@@ -133,6 +133,7 @@ const tok = C.signPreview(1_000_000);
 ok(C.verifyPreview(tok, 1_000_001) && !C.verifyPreview(tok, 1_000_000 + 61 * 60 * 1000), 'el token de vista previa vale una hora');
 ok(C.sameSiteRedirect('https://www.clubplatform.org/api/platform-config/ping', 'clubplatform.org') && C.sameSiteRedirect('https://clubplatform.org/', 'clubplatform.org'), 'dominio: la redirección raíz ↔ www cuenta como el mismo sitio');
 ok(!C.sameSiteRedirect('https://app.clubplatform.org/', 'clubplatform.org') && !C.sameSiteRedirect('https://otro.org/', 'clubplatform.org') && !C.sameSiteRedirect('no-es-url', 'clubplatform.org'), 'dominio: una redirección al panel o a otro sitio NO es conexión');
+ok(/AAAA/.test(C.domainHint({ dns: { ok: true, ipv6: ['2a02:4780::1'] }, https: true })) && /certificado/.test(C.domainHint({ dns: { ok: true, ipv6: [] }, https: false, httpsError: 'CERT_HAS_EXPIRED' })) && C.domainHint({ dns: { ok: true, ipv6: [] }, https: true }) === null, 'dominio: el AAAA y el certificado genérico se explican; sin pendientes, nada');
 ok(!C.verifyPreview(`${tok}x`, 1_000_001) && !C.verifyPreview('', 0) && !C.verifyPreview('abc.def', 0) && !C.verifyPreview(`${9e15}.${'0'.repeat(64)}`, 0), 'uno alterado o inventado no vale');
 const heroC = site.pages[0].blocks[0].content;
 const tv = C.textView(heroC);

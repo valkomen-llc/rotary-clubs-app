@@ -189,9 +189,11 @@ export const DomainTab = ({ p, onPayload }: { p: Payload; onPayload: (p: Payload
                                     <p className="text-sm font-semibold font-mono text-gray-900">{v.host}</p>
                                     <ul className="space-y-1.5 mt-1.5">
                                         <Linea ok={v.dns.ok}>DNS: {v.dns.ok ? `resuelve (${v.dns.cname ? `CNAME ${v.dns.cname} → ` : ''}${v.dns.records.join(', ')})` : `no resuelve${v.dns.error ? ` (${v.dns.error})` : ''}`}</Linea>
+                                        <Linea ok={!(v.dns.ipv6 || []).length}>IPv6 (AAAA): {(v.dns.ipv6 || []).length ? `presente (${v.dns.ipv6.join(', ')}): hay que borrarlo` : 'ninguno, correcto'}</Linea>
                                         <Linea ok={v.https}>HTTPS / certificado: {v.https ? 'responde por HTTPS' : `sin respuesta${v.httpsError ? ` (${v.httpsError})` : ''}`}</Linea>
                                         <Linea ok={v.servesSite ?? v.reachesThisApp}>{v.reachesThisApp ? 'Llega a esta aplicación.' : v.redirectsTo ? <>Redirige a <span className="font-mono">{v.redirectsTo}</span>{v.servesSite ? ', que llega a esta aplicación.' : '.'}</> : 'Todavía no llega a esta aplicación.'}</Linea>
                                     </ul>
+                                    {v.hint ? <p className="text-xs text-amber-900 bg-amber-50 rounded-lg px-3 py-2 mt-2">{v.hint}</p> : null}
                                 </div>
                             ))}
                             {!st.reachesThisApp ? (
@@ -201,7 +203,7 @@ export const DomainTab = ({ p, onPayload }: { p: Payload; onPayload: (p: Payload
                                         <tr><td className="pr-3">A</td><td className="pr-3">@</td><td>76.76.21.21</td></tr>
                                         <tr><td className="pr-3">CNAME</td><td className="pr-3">www</td><td>cname.vercel-dns.com</td></tr>
                                     </tbody></table>
-                                    <p className="mt-1.5 text-sky-900/80">Borra cualquier otro registro A o AAAA de @ y de www. El certificado HTTPS lo emite Vercel solo, unos minutos después de que el DNS se propague.</p>
+                                    <p className="mt-1.5 text-sky-900/80">Borra cualquier otro registro A, y todo registro AAAA (IPv6), de @ y de www. El certificado HTTPS lo emite Vercel solo, unos minutos después de que el DNS se propague.</p>
                                 </div>
                             ) : null}
                         </div>
