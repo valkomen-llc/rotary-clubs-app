@@ -93,6 +93,16 @@ Por eso:
   porque lee el menú, el logotipo y los botones de un CLUB. `test:platform-site`
   compara las clases contra `Navbar.tsx`: si cambian allá, la prueba avisa. El
   ajuste `settings.header` quedó sin uso (se conserva en el esquema).
+- **«Comprobar» revisa la raíz Y www (v4.1364).** Vercel redirige una
+  variante a la otra cuando una es la principal (el 2026-11-28,
+  `clubplatform.org` → 308 → `www.clubplatform.org`). Una comprobación que
+  sólo mira la raíz y trata toda redirección como «no llega» reporta un fallo
+  con el dominio bien conectado. `sameSiteRedirect` acepta raíz ↔ www y nada
+  más: una redirección al panel u otro sitio sigue siendo «no llega».
+- **El dominio principal en Vercel debe ser la RAÍZ**, con `www` redirigiendo
+  a ella: la canónica, el sitemap y el robots del sitio usan
+  `https://clubplatform.org/`. Si Vercel deja `www` como principal, la
+  canónica apunta a una dirección que redirige.
 - **Analíticas**: entrada `platform-site` con `exactHostnames` (filtro
   `inListFilter` de host exacto + `pagePath` que no empiece por `/admin`). El
   conteo propio (`PlatformSiteDaily`) no guarda IP, sólo cuenta el sitio en vivo
@@ -126,6 +136,11 @@ menú sólo se pinta al administrador central.
 7. Ante un error: «Versiones» → **Revertir a ésta**, o «Dominio» → desactivar.
 
 ## Pendientes para publicación (requieren autorización, no se hicieron)
+
+Estado al 2026-11-28: los dominios YA están en el proyecto `rotary-clubs-website`.
+`www.clubplatform.org` apunta por CNAME a Vercel; `clubplatform.org` sigue con el
+registro A del aparcamiento del registrador (`2.57.91.91`, DNS `dns-parking.com`):
+hay que cambiarlo a `76.76.21.21`, en el proveedor del dominio.
 
 1. **Mover `clubplatform.org` y `www.clubplatform.org`** del proyecto de Vercel
    `saas-landing` al proyecto `rotary-clubs-website`. Hasta entonces, activar el

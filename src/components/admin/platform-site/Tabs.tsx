@@ -183,11 +183,28 @@ export const DomainTab = ({ p, onPayload }: { p: Payload; onPayload: (p: Payload
             <div className="space-y-5">
                 <Tarjeta title="Estado de conexión del dominio" actions={<button type="button" className={btnSecundario} onClick={check}><RefreshCw className="w-4 h-4" /> Comprobar</button>}>
                     {!st ? <Cargando /> : st.error ? <p className="text-sm text-rose-700">{st.error}</p> : (
-                        <ul className="space-y-2">
-                            <Linea ok={st.dns.ok}>DNS: {st.dns.ok ? `resuelve (${st.dns.records.join(', ')})` : `no resuelve${st.dns.error ? ` (${st.dns.error})` : ''}`}</Linea>
-                            <Linea ok={st.https}>HTTPS / certificado: {st.https ? 'responde por HTTPS' : `sin respuesta${st.httpsError ? ` (${st.httpsError})` : ''}`}</Linea>
-                            <Linea ok={st.reachesThisApp}>{st.reachesThisApp ? 'El dominio llega a esta aplicación: el sitio puede mostrarse ahí.' : st.redirectsTo ? <>El dominio hoy <strong>redirige</strong> a <span className="font-mono">{st.redirectsTo}</span>: lo atiende otro despliegue, no esta aplicación.</> : 'El dominio todavía no llega a esta aplicación.'}</Linea>
-                        </ul>
+                        <div className="space-y-4">
+                            {(st.variants || [st]).map((v: any) => (
+                                <div key={v.host}>
+                                    <p className="text-sm font-semibold font-mono text-gray-900">{v.host}</p>
+                                    <ul className="space-y-1.5 mt-1.5">
+                                        <Linea ok={v.dns.ok}>DNS: {v.dns.ok ? `resuelve (${v.dns.cname ? `CNAME ${v.dns.cname} → ` : ''}${v.dns.records.join(', ')})` : `no resuelve${v.dns.error ? ` (${v.dns.error})` : ''}`}</Linea>
+                                        <Linea ok={v.https}>HTTPS / certificado: {v.https ? 'responde por HTTPS' : `sin respuesta${v.httpsError ? ` (${v.httpsError})` : ''}`}</Linea>
+                                        <Linea ok={v.servesSite ?? v.reachesThisApp}>{v.reachesThisApp ? 'Llega a esta aplicación.' : v.redirectsTo ? <>Redirige a <span className="font-mono">{v.redirectsTo}</span>{v.servesSite ? ', que llega a esta aplicación.' : '.'}</> : 'Todavía no llega a esta aplicación.'}</Linea>
+                                    </ul>
+                                </div>
+                            ))}
+                            {!st.reachesThisApp ? (
+                                <div className="rounded-xl bg-sky-50 border border-sky-100 p-3 text-xs text-sky-950">
+                                    <p className="font-semibold mb-1">Registros DNS que espera Vercel (en el proveedor del dominio)</p>
+                                    <table className="w-full font-mono"><tbody>
+                                        <tr><td className="pr-3">A</td><td className="pr-3">@</td><td>76.76.21.21</td></tr>
+                                        <tr><td className="pr-3">CNAME</td><td className="pr-3">www</td><td>cname.vercel-dns.com</td></tr>
+                                    </tbody></table>
+                                    <p className="mt-1.5 text-sky-900/80">Borra cualquier otro registro A o AAAA de @ y de www. El certificado HTTPS lo emite Vercel solo, unos minutos después de que el DNS se propague.</p>
+                                </div>
+                            ) : null}
+                        </div>
                     )}
                     <p className="text-[11px] text-gray-500 mt-3">Comprobación de sólo lectura. Este módulo no modifica DNS ni la configuración del proveedor de alojamiento: conectar el dominio a esta aplicación es un paso manual y autorizado (ver «Pendientes para publicación» en la documentación).</p>
                 </Tarjeta>
