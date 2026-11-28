@@ -20,7 +20,7 @@ import {
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1349.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1364.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -323,24 +323,55 @@ export const adminConfig = async (req, res) => {
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
+/** Un host: su DNS, si responde por HTTPS y si lo que responde es ESTA aplicación. */
+async function probeHost(host) {
+    const out = { host, dns: { ok: false, records: [], cname: null }, https: false, status: null, redirectsTo: null, reachesThisApp: false };
+    try { out.dns.cname = (await withTimeout(dns.promises.resolveCname(host), 4000))[0] || null; } catch { /* sin CNAME: normal en el dominio raíz */ }
+    try {
+        const a = await withTimeout(dns.promises.resolve4(host), 4000);
+        out.dns.ok = a.length > 0; out.dns.records = a.slice(0, 4);
+    } catch (e) { out.dns.error = e.code || e.message; }
+    try {
+        // El mismo `ping` público de la plataforma: si responde con su forma, el host sirve ESTA aplicación.
+        const r = await fetch(`https://${host}/api/platform-config/ping`, { redirect: 'manual', signal: AbortSignal.timeout(6000), headers: { 'user-agent': 'clubplatform-domain-check' } });
+        out.https = true; out.status = r.status;
+        if (r.status >= 300 && r.status < 400) out.redirectsTo = r.headers.get('location');
+        else if (r.ok) { const j = await r.json().catch(() => null); out.reachesThisApp = j?.status === 'ok'; }
+    } catch (e) { out.httpsError = e.name === 'TimeoutError' ? 'timeout' : (e.cause?.code || e.message); }
+    return out;
+}
+
+/**
+ * ¿Una redirección se queda dentro del mismo dominio (raíz ↔ www)? Es lo que
+ * hace Vercel cuando uno de los dos es el principal: el visitante sí llega al
+ * sitio, sólo que por la otra variante.
+ */
+export const sameSiteRedirect = (location, host) => {
+    try {
+        const to = normalizeHost(new URL(location).hostname);
+        return Boolean(to) && to === normalizeHost(host);
+    } catch { return false; }
+};
+
 // GET /admin/domain-status → ¿el dominio llega a ESTE despliegue? Sólo lectura: no toca DNS ni Vercel.
+// Revisa la raíz y la variante www (Vercel suele redirigir una a la otra).
 export const adminDomainStatus = async (req, res) => {
     try {
         const site = await S.getSite();
         const host = site?.publicHost || 'clubplatform.org';
-        const out = { host, dns: { ok: false, records: [] }, reachesThisApp: false, https: false, redirectsTo: null, checkedAt: new Date().toISOString(), currentHost: hostOf(req) };
-        try {
-            const a = await withTimeout(dns.promises.resolve4(host), 4000);
-            out.dns = { ok: a.length > 0, records: a.slice(0, 4) };
-        } catch (e) { out.dns.error = e.code || e.message; }
-        try {
-            // El mismo `ping` público de la plataforma: si responde con su forma, el dominio sirve ESTA aplicación.
-            const r = await fetch(`https://${host}/api/platform-config/ping`, { redirect: 'manual', signal: AbortSignal.timeout(6000), headers: { 'user-agent': 'clubplatform-domain-check' } });
-            out.https = true;
-            if (r.status >= 300 && r.status < 400) out.redirectsTo = r.headers.get('location');
-            else if (r.ok) { const j = await r.json().catch(() => null); out.reachesThisApp = j?.status === 'ok'; }
-        } catch (e) { out.httpsError = e.name === 'TimeoutError' ? 'timeout' : (e.cause?.code || e.message); }
-        res.json(out);
+        const [root, www] = await Promise.all([probeHost(host), probeHost(`www.${host}`)]);
+        const serves = (v, other) => v.reachesThisApp || (Boolean(v.redirectsTo) && sameSiteRedirect(v.redirectsTo, host) && other.reachesThisApp);
+        const variants = [
+            { ...root, servesSite: serves(root, www) },
+            { ...www, servesSite: serves(www, root) },
+        ];
+        res.json({
+            host, variants,
+            // Resumen, para quien lee sólo estos campos (la raíz es la dirección pública del sitio).
+            dns: root.dns, https: root.https, httpsError: root.httpsError, redirectsTo: root.redirectsTo,
+            reachesThisApp: variants.every(v => v.servesSite),
+            checkedAt: new Date().toISOString(), currentHost: hostOf(req),
+        });
     } catch (e) { fail(res, e); }
 };
 
@@ -452,6 +483,6 @@ export default {
     roleOf, canView, canEdit, canReview, canPublish, canDomain, canMembers, canLeads, signPreview, verifyPreview, textView, mergeText,
     publicPage, publicSitemap, publicRobots, publicLead, publicVisit,
     adminGet, adminAccess, adminCreate, adminSaveDraft, adminSubmitReview, adminDecideReview, adminPublish, adminVersions, adminRestore, adminRollback,
-    adminPreviewToken, adminConfig, adminDomainStatus, adminEvents, adminStats, adminSourceSites, adminNewBlock, adminNewPage,
+    adminPreviewToken, adminConfig, adminDomainStatus, sameSiteRedirect, adminEvents, adminStats, adminSourceSites, adminNewBlock, adminNewPage,
     adminMembers, adminAddMember, adminRemoveMember, adminLeads, adminUpdateLead, adminAiSuggest,
 };

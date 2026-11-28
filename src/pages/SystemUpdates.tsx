@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1363.0 | 2026-11-27 (Campañas de WhatsApp: el 131049 de Meta explicado, sin reintentos inútiles)
+// UI V4.1364.0 | 2026-11-28 (Sitio web de Club Platform: la comprobación del dominio revisa la raíz y www)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1364.0',
+        title: 'Sitio web de Club Platform: «Comprobar» revisa clubplatform.org y www.clubplatform.org 🌐',
+        description: 'La comprobación del dominio del sitio institucional sólo miraba clubplatform.org y trataba cualquier redirección como «no llega». Pero Vercel redirige la raíz a www (o al revés) cuando uno de los dos es el principal, así que, con todo bien conectado, el panel habría seguido diciendo que el dominio no llegaba. Ahora revisa las dos variantes —DNS (A y CNAME), HTTPS y si responde esta aplicación—, acepta la redirección entre ellas como conexión válida y, mientras falte algo, muestra los registros DNS que espera Vercel.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'dominio', 'dns'],
+        type: 'improvement',
+        impact: 'Media: el estado del dominio se puede creer mientras se conecta clubplatform.org.',
+        changes: [
+            { type: 'improved', text: '«Comprobar» revisa clubplatform.org y www.clubplatform.org por separado: DNS, HTTPS y si llegan a esta aplicación.' },
+            { type: 'fixed', text: 'La redirección entre la raíz y www cuenta como conexión válida; una redirección al panel u otro sitio, no.' },
+            { type: 'added', text: 'Mientras el dominio no llegue, la tarjeta muestra los registros DNS que espera Vercel (A @ y CNAME www).' },
+        ],
+    },
     {
         version: '4.1363.0',
         title: 'Campañas de WhatsApp: por qué Meta no entregó, y qué sí funciona 📵',
