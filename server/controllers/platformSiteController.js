@@ -20,7 +20,7 @@ import {
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1364.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1365.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -325,8 +325,12 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeo
 
 /** Un host: su DNS, si responde por HTTPS y si lo que responde es ESTA aplicación. */
 async function probeHost(host) {
-    const out = { host, dns: { ok: false, records: [], cname: null }, https: false, status: null, redirectsTo: null, reachesThisApp: false };
+    const out = { host, dns: { ok: false, records: [], cname: null, ipv6: [] }, https: false, status: null, redirectsTo: null, reachesThisApp: false };
     try { out.dns.cname = (await withTimeout(dns.promises.resolveCname(host), 4000))[0] || null; } catch { /* sin CNAME: normal en el dominio raíz */ }
+    // IPv6: Vercel no sirve dominios propios por IPv6. Un registro AAAA que dejó el
+    // aparcamiento del registrador manda allí a quien prefiere IPv6 —entre ellos
+    // Let's Encrypt— y Vercel no puede emitir el certificado (v4.1365).
+    try { out.dns.ipv6 = (await withTimeout(dns.promises.resolve6(host), 4000)).slice(0, 4); } catch { /* sin AAAA: lo correcto */ }
     try {
         const a = await withTimeout(dns.promises.resolve4(host), 4000);
         out.dns.ok = a.length > 0; out.dns.records = a.slice(0, 4);
@@ -338,8 +342,19 @@ async function probeHost(host) {
         if (r.status >= 300 && r.status < 400) out.redirectsTo = r.headers.get('location');
         else if (r.ok) { const j = await r.json().catch(() => null); out.reachesThisApp = j?.status === 'ok'; }
     } catch (e) { out.httpsError = e.name === 'TimeoutError' ? 'timeout' : (e.cause?.code || e.message); }
+    out.hint = domainHint(out);
     return out;
 }
+
+/** Qué hacer, en palabras, según lo que se vio. `null` = nada pendiente. */
+export const domainHint = (v) => {
+    if (v.dns?.ipv6?.length) return `Hay un registro AAAA (IPv6: ${v.dns.ipv6[0]}). Bórralo en el proveedor del dominio: Vercel no usa IPv6 y, mientras exista, no puede emitir el certificado.`;
+    if (!v.dns?.ok) return 'El DNS no resuelve todavía. Revisa el registro A (raíz) o CNAME (www) en el proveedor del dominio.';
+    if (['CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'].includes(v.httpsError))
+        return 'El DNS ya apunta, pero Vercel todavía no emitió el certificado de este dominio y entrega uno genérico. Se emite solo cuando todo el DNS apunta a Vercel (sin registros A viejos ni AAAA); puede tardar hasta unas horas por la propagación.';
+    if (v.httpsError) return 'El dominio no responde por HTTPS todavía.';
+    return null;
+};
 
 /**
  * ¿Una redirección se queda dentro del mismo dominio (raíz ↔ www)? Es lo que
@@ -483,6 +498,6 @@ export default {
     roleOf, canView, canEdit, canReview, canPublish, canDomain, canMembers, canLeads, signPreview, verifyPreview, textView, mergeText,
     publicPage, publicSitemap, publicRobots, publicLead, publicVisit,
     adminGet, adminAccess, adminCreate, adminSaveDraft, adminSubmitReview, adminDecideReview, adminPublish, adminVersions, adminRestore, adminRollback,
-    adminPreviewToken, adminConfig, adminDomainStatus, sameSiteRedirect, adminEvents, adminStats, adminSourceSites, adminNewBlock, adminNewPage,
+    adminPreviewToken, adminConfig, adminDomainStatus, sameSiteRedirect, domainHint, adminEvents, adminStats, adminSourceSites, adminNewBlock, adminNewPage,
     adminMembers, adminAddMember, adminRemoveMember, adminLeads, adminUpdateLead, adminAiSuggest,
 };

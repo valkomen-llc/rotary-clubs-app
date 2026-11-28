@@ -99,6 +99,12 @@ Por eso:
   sólo mira la raíz y trata toda redirección como «no llega» reporta un fallo
   con el dominio bien conectado. `sameSiteRedirect` acepta raíz ↔ www y nada
   más: una redirección al panel u otro sitio sigue siendo «no llega».
+- **Un AAAA bloquea el certificado (v4.1365).** Vercel no sirve dominios propios
+  por IPv6, y Let's Encrypt prueba IPv6 primero: un registro AAAA heredado del
+  aparcamiento del registrador hace que la emisión falle con
+  `http_pretest_domain_not_resolving_to_vercel_error` aunque el A ya apunte bien.
+  Mientras no hay certificado, Vercel entrega uno genérico y el navegador ve
+  `CERT_HAS_EXPIRED`. «Comprobar» revisa los AAAA y lo explica (`domainHint`).
 - **El dominio principal en Vercel debe ser la RAÍZ**, con `www` redirigiendo
   a ella: la canónica, el sitemap y el robots del sitio usan
   `https://clubplatform.org/`. Si Vercel deja `www` como principal, la

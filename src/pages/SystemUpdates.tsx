@@ -34,13 +34,26 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1364.0 | 2026-11-28 (Sitio web de Club Platform: la comprobación del dominio revisa la raíz y www)
+// UI V4.1365.0 | 2026-11-28 (Sitio web de Club Platform: el dominio avisa de los AAAA y del certificado pendiente)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1365.0',
+        title: 'Sitio web de Club Platform: «Comprobar» detecta el IPv6 que bloquea el certificado 🔐',
+        description: 'Con el DNS de clubplatform.org ya apuntando a Vercel, el certificado HTTPS seguía sin emitirse: Vercel respondía que el dominio «no resuelve a Vercel». La causa típica es un registro AAAA (IPv6) que deja el aparcamiento del registrador: Vercel no usa IPv6 y Let’s Encrypt lo prueba primero. «Comprobar» ahora revisa los AAAA de la raíz y de www y explica en palabras qué falta: borrar un AAAA, esperar la propagación o que Vercel emita el certificado.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'dominio', 'dns', 'https'],
+        type: 'improvement',
+        impact: 'Media: el panel dice por qué el certificado no se emite y qué hacer.',
+        changes: [
+            { type: 'added', text: 'Revisión de registros AAAA (IPv6) en clubplatform.org y www, que deben no existir.' },
+            { type: 'added', text: 'Explicación por variante: AAAA presente, DNS sin resolver, certificado todavía no emitido (CERT_HAS_EXPIRED) o sin respuesta HTTPS.' },
+        ],
+    },
     {
         version: '4.1364.0',
         title: 'Sitio web de Club Platform: «Comprobar» revisa clubplatform.org y www.clubplatform.org 🌐',
