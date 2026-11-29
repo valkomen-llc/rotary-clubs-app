@@ -180,6 +180,13 @@ Por eso:
   el dorado de la configuración de colores: `ACCENTS.gold` #E29C00 en `light` y
   `concrete`, #F7A81B (dorado Rotary) en `geo` y `night`. Sólo `black` conserva
   el verde del original (#7bd93f). Lo comprueba `test:platform-site`.
+- **Open Sans en todo (v4.1381).** El sitio salía en la fuente del sistema: su
+  raíz usa `font-sans` y la familia `sans` de Tailwind no estaba definida, así
+  que le ganaba al `body` en Open Sans. Ahora `tailwind.config.js` define
+  `fontFamily.sans` con Open Sans primero (regla de TODO el proyecto, ver
+  CLAUDE.md), y `how-we-work.module.css` fija `--site-body-font` y
+  `--site-heading-font` en Open Sans. Barrera `check:fonts` en `prebuild`, y el
+  e2e comprueba que cada texto de cabecera, contenido y pie se pinta en Open Sans.
 - **Submenús en el menú principal (v4.1376).** `nav.links[].children` (un
   nivel, `NAV_CHILDREN_MAX` = 16), cada hijo con su acción de la misma lista
   cerrada. Un padre con hijos puede quedar en «Sin acción»: se guarda si tiene
@@ -342,7 +349,7 @@ hay que cambiarlo a `76.76.21.21`, en el proveedor del dominio.
 
 - `npm run test:platform-site`: 339 comprobaciones puras (v4.1379); con
   `TEST_DATABASE_URL`, 47 más contra Postgres.
-- `npm run test:platform-site:e2e` (base local + `dist/`): 119 comprobaciones (v4.1378) —
+- `npm run test:platform-site:e2e` (base local + `dist/`): 120 comprobaciones (v4.1381) —
   matriz de permisos por HTTP con tokens reales, borrador que no se filtra,
   vista previa, activación, formulario, reversión, y Chromium sobre el build:
   sitio público a 1440/820/390 px sin desborde, head resuelto sin JavaScript,

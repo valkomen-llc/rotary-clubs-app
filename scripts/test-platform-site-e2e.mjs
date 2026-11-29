@@ -284,6 +284,10 @@ try {
                 ok((await page.locator('[data-block="process"] [data-visual="team"]').textContent()).includes('Socios y juntas'), 'cómo trabajamos: las palabras propias llegan al dibujo');
                 await page.locator('[data-block="process"] [data-visual="diagnosis"]').hover(); const h1s = (await est())[0][2];
                 ok(h1s === false, 'cómo trabajamos: con el puntero encima, el dibujo se detiene');
+                // v4.1381: TODO texto del sitio en Open Sans (regla del proyecto, `check:fonts`).
+                const familias = await page.evaluate(() => [...document.querySelectorAll('header, main, footer')].flatMap(r => [...r.querySelectorAll('*')]).filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())).map(el => getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g, '').trim()));
+                const ajenas = [...new Set(familias.filter(f => f !== 'Open Sans'))];
+                ok(familias.length > 50 && ajenas.length === 0, `Open Sans en todos los textos del sitio (${familias.length} elementos${ajenas.length ? `; otras: ${ajenas.join(', ')}` : ''})`);
                 if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-como-trabajamos.png`, fullPage: false });
                 const raw = await (await fetch(`http://127.0.0.1:${PORT}/`, { headers: { 'X-Forwarded-Host': 'clubplatform.org' } })).text();
                 ok(raw.includes('<link rel="canonical" href="https://clubplatform.org/">') && raw.includes('application/ld+json') && raw.includes('og:title'), 'SIN JavaScript: el head ya viene resuelto del servidor');

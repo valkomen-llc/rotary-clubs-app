@@ -72,6 +72,14 @@ detalle y la historia de cada una está en el archivo indicado.
   render y el formulario pierde el foco tras cada letra.
 - **Ningún `fetch` a un tercero sin tope de tiempo, y ningún `.json()` a
   ciegas** (`src/lib/leerJson.ts`).
+- **`npm run check:fonts`** — **la tipografía del proyecto es Open Sans** (la de
+  Rotary), en TODO lo que sea texto: sitios, sitio de Club Platform y panel. Se
+  carga en `index.html`, va en `body` y `h1–h6` (`src/index.css`) y es la
+  familia `sans` de Tailwind (`font-sans`). Ningún componente ni hoja del sitio
+  declara otra familia; un CSS module usa `inherit` o `'Open Sans'`. Hasta
+  v4.1380 `font-sans` caía en la fuente del sistema y el sitio de Club Platform
+  salía en otra letra. Excepción: los editores donde el USUARIO elige la fuente
+  (diseños, video, correo) — ahí la fuente es un dato, no la del sitio.
 
 ## Content Studio / Generador de Publicaciones
 
