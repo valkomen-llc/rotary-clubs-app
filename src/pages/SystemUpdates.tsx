@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1373.0 | 2026-11-29 (Sitio web de Club Platform: velocidad, tamaño y qué logos van en la franja; aparecen los sitios que faltaban)
+// UI V4.1374.0 | 2026-11-29 (Sitio web de Club Platform: el contacto sale de la portada y pasa a clubplatform.org/contacto)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1374.0',
+        title: 'Sitio web de Club Platform: el contacto pasa a su propia página, como en los demás sitios ✉️',
+        description: 'El formulario de contacto sale de la portada del sitio institucional y pasa a clubplatform.org/contacto, con la misma estructura de la página «Contacto» de los sitios de clubes y distritos: encabezado «Contáctanos», tarjetas (solicitar información, agendar capacitación y acceso al panel), el formulario con una columna lateral y las preguntas frecuentes. Los botones «Solicitar información» llevan ahora a esa página. Los textos del formulario siguen editándose en el contenedor «Llamado final y contacto», que queda oculto en la portada.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'contacto'],
+        type: 'feature',
+        impact: 'Media: la portada queda más limpia y el contacto tiene su página.',
+        changes: [
+            { type: 'removed', text: 'El formulario de contacto ya no aparece en la portada.' },
+            { type: 'added', text: 'Página clubplatform.org/contacto con la estructura de la página Contacto de los sitios, dentro de la plantilla.' },
+            { type: 'changed', text: '«Solicitar información» lleva a /contacto; las solicitudes siguen llegando a «Solicitudes».' },
+        ],
+    },
     {
         version: '4.1373.0',
         title: 'Sitio web de Club Platform: la franja de logos se configura — velocidad, tamaño y qué sitios salen 🎛️',

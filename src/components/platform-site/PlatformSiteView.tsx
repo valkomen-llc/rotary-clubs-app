@@ -421,7 +421,7 @@ const FaqBlock = ({ block }: { block: ResolvedBlock }) => {
 
 const FIELD = 'w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-rotary-blue/30 focus:border-rotary-blue';
 
-const ContactForm = ({ data, ctx }: { data: any; ctx: Ctx }) => {
+export const ContactForm = ({ data, ctx }: { data: any; ctx: { accent: string; preview: boolean; previewToken?: string } }) => {
     const [f, setF] = useState({ name: '', email: '', organization: '', roleTitle: '', country: '', message: '', consent: false, website: '' });
     const [estado, setEstado] = useState<'idle' | 'enviando' | 'ok'>('idle');
     const [error, setError] = useState('');

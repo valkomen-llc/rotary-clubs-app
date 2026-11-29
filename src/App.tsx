@@ -249,6 +249,7 @@ const CursoAprender = lazyWithRetry(() => import('./pages/CursoAprender'), 'Curs
 const MisCursos = lazyWithRetry(() => import('./pages/MisCursos'), 'MisCursos');
 const GestionEducativaAdmin = lazyWithRetry(() => import('./pages/admin/GestionEducativaAdmin'), 'GestionEducativaAdmin');
 const MiCapacitacion = lazyWithRetry(() => import('./pages/MiCapacitacion'), 'MiCapacitacion');
+const PlatformContactPage = lazyWithRetry(() => import('./components/platform-site/PlatformContactPage'), 'PlatformContactPage');
 const PlatformToolPage = lazyWithRetry(() => import('./pages/PlatformToolPage'), 'PlatformToolPage');
 const SharedReport = lazyWithRetry(() => import('./pages/SharedReport'), 'SharedReport');
 const DistrictDirectoryPage = lazyWithRetry(() => import('./pages/DistrictDirectoryPage'), 'DistrictDirectoryPage');
@@ -712,6 +713,8 @@ function App() {
                 <Route path="/" element={<SmartHome />} />
                 <Route path="/agendar-capacitacion" element={<PlatformToolPage title="Agendar capacitación" render={(embedded) => <AgendarCapacitacion embedded={embedded} />} />} />
                 <Route path="/mi-capacitacion/:token" element={<PlatformToolPage title="Mi capacitación" render={(embedded) => <MiCapacitacion embedded={embedded} />} />} />
+                {/* v4.1374: en clubplatform.org, el contacto de Club Platform con la plantilla del sitio; en un club, su página de siempre. */}
+                <Route path="/contacto" element={<PlatformToolPage title="Contacto" render={(embedded) => (embedded ? <PlatformContactPage /> : <Contacto />)} />} />
                 <Route path="*" element={<RutaLibre />} />
                 </Route>
                 {/* Vista previa PRIVADA del sitio institucional: borrador con token firmado, nunca indexable. */}
@@ -755,7 +758,6 @@ function App() {
                 <Route path="/programas/:slug/detalle" element={<ProgramaDetalle />} />
                 <Route path="/proyectos" element={<Proyectos />} />
                 <Route path="/proyectos/:id" element={<ProyectoDetalle />} />
-                <Route path="/contacto" element={<Contacto />} />
                 <Route path="/estados-financieros" element={<EstadosFinancieros />} />
                 <Route path="/descargas" element={<Descargas />} />
                 {/* La galería de la Conferencia Bidistrital. Era la portada forzada de
