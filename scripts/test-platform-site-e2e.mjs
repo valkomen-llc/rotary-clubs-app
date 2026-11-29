@@ -234,6 +234,27 @@ try {
             await ctx.close();
         }
 
+        // v4.1368: la agenda de capacitación, dentro de la plantilla del sitio institucional.
+        { const { ctx, page } = await open({ width: 1440, height: 900 }, SHOTS ? 2 : 1);
+            await page.goto(`${PUB}/agendar-capacitacion`, { waitUntil: 'networkidle' });
+            await page.waitForSelector('h1:has-text("Agenda de Capacitaciones y Soporte")');
+            ok(await page.locator('.bg-rotary-topbar a[href="https://www.endpolio.org"]').count() === 1 && await page.locator('header nav[aria-label="Principal"] a').first().isVisible() && await page.locator('footer').count() >= 1, 'agenda: con la barra superior, la cabecera y el pie del sitio institucional');
+            ok(await page.locator('h1').count() === 1 && await page.locator('header img[alt="Club Platform"]').count() === 0 && await noOverflow(page), 'agenda: sin la cabecera propia de antes y sin desborde');
+            ok((await page.title()).startsWith('Agendar capacitación |'), 'agenda: título del sitio');
+            const raw = await (await fetch(`http://127.0.0.1:${PORT}/agendar-capacitacion`, { headers: { 'X-Forwarded-Host': 'clubplatform.org' } })).text();
+            ok(raw.includes('<link rel="canonical" href="https://clubplatform.org/agendar-capacitacion">'), 'agenda: SIN JavaScript, head y canónica del dominio principal');
+            if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-agenda.png` });
+            // El menú del sitio vuelve a la portada sin salir del dominio.
+            await page.goto(`${PUB}/`, { waitUntil: 'networkidle' });
+            ok(page.url() === `${PUB}/`, 'agenda: el dominio principal sigue sirviendo la portada');
+            await ctx.close(); }
+        { const { ctx, page } = await open({ width: 1280, height: 800 });
+            await page.route(/^https:\/\/clubplatform\.org\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>principal</title>' }));
+            await page.goto(`${APP}/agendar-capacitacion?activated=1&site=abc`);
+            await page.waitForURL('https://clubplatform.org/agendar-capacitacion?activated=1&site=abc', { timeout: 15000 });
+            ok(true, 'agenda: app.clubplatform.org/agendar-capacitacion lleva al dominio principal con sus parámetros');
+            await ctx.close(); }
+
         // Aislamiento: el sitio de un club no cambia, y el panel sigue en su host.
         { const { ctx, page } = await open({ width: 1280, height: 800 });
             await page.goto(`http://rotaryejemplo.org:${PORT}/`, { waitUntil: 'networkidle' });

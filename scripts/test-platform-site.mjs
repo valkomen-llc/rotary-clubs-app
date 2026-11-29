@@ -119,6 +119,23 @@ const head = renderPlatformHead(base, { config: dos, host: 'clubplatform.org', p
 ok(head.includes('<title>Condiciones | Club Platform for Rotary</title>') && head.includes('<link rel="canonical" href="https://clubplatform.org/condiciones">') && !head.includes('Viejo') && head.includes('lang="es"'), 'el head se resuelve en el servidor');
 ok(!head.includes('application/ld+json') && renderPlatformHead(base, { config: dos, host: 'clubplatform.org', path: '/' }).includes('application/ld+json'), 'el JSON-LD va sólo en la portada');
 ok(renderPlatformHead(base, { config: dos, host: 'clubplatform.org', path: '/oculta' }) === null, 'una página inactiva no tiene documento propio');
+{
+    // v4.1368: la agenda de capacitación vive en el sitio institucional.
+    const th = renderPlatformHead(base, { config: dos, host: 'clubplatform.org', path: '/agendar-capacitacion' });
+    ok(th && th.includes('<title>Agendar capacitación | ') && th.includes('href="https://clubplatform.org/agendar-capacitacion"') && !th.includes('application/ld+json'), 'agenda: head propio en el dominio principal, con su canónica');
+    ok(S.sitemapXml(dos, 'clubplatform.org').includes('<loc>https://clubplatform.org/agendar-capacitacion</loc>'), 'agenda: está en el sitemap');
+    ok(S.RESERVED_SLUGS.includes('agendar-capacitacion') && S.RESERVED_SLUGS.includes('mi-capacitacion'), 'agenda: ninguna página del editor la tapa');
+    const ctxA = { page: dos.pages[0], site: dos };
+    eq(S.resolveButton({ label: 'Agendar', action: { type: 'training', target: '' } }, ctxA), { label: 'Agendar', icon: undefined, variant: undefined, kind: 'link', href: '/agendar-capacitacion' }, 'agenda: la acción «Agendar capacitación» lleva a /agendar-capacitacion del MISMO sitio');
+    ok(S.resolveButton({ label: 'Agendar', action: { type: 'external', target: 'https://app.clubplatform.org/agendar-capacitacion' } }, ctxA).href === '/agendar-capacitacion' && S.resolveButton({ label: 'A', action: { type: 'external', target: 'https://app.clubplatform.org/agendar-capacitacion/?x=1' } }, ctxA).kind === 'link', 'agenda: un enlace al panel /agendar-capacitacion se sirve en el dominio principal');
+    ok(S.resolveButton({ label: 'Otro', action: { type: 'external', target: 'https://app.clubplatform.org/login' } }, ctxA).kind === 'external' && S.resolveButton({ label: 'Otro', action: { type: 'external', target: 'https://otro.org/agendar-capacitacion' } }, ctxA).kind === 'external', 'agenda: otros enlaces externos no se tocan');
+    ok(S.shapeButton({ label: 'Agendar', action: { type: 'training', target: 'basura' } }).action.type === 'training' && S.shapeButton({ label: 'Agendar', action: { type: 'training', target: 'basura' } }).action.target === '', 'agenda: la acción se guarda sin destino libre');
+    ok(read('src/lib/platformSiteSpec.ts').includes("id: 'training'"), 'agenda: el espejo TS ofrece la acción');
+    const app = read('src/App.tsx');
+    ok(/path="\/agendar-capacitacion" element=\{<PlatformToolPage/.test(app) && /path="\/mi-capacitacion\/:token" element=\{<PlatformToolPage/.test(app), 'agenda y gestión de la cita: dentro de la plantilla del sitio');
+    const tool = read('src/pages/PlatformToolPage.tsx');
+    ok(tool.includes('window.location.replace(`https://${j.host}${location.pathname}${location.search}') && tool.includes("cache: 'no-store'"), 'app.clubplatform.org lleva la agenda al dominio principal, con sus parámetros');
+}
 resetLiveSiteCache();
 ok(await liveSite({ load: async () => ({ publicLive: false, published: site, publicHost: 'clubplatform.org' }) }) === null, 'publicado pero SIN activar: el dominio no cambia');
 resetLiveSiteCache();

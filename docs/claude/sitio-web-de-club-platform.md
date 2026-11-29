@@ -115,6 +115,20 @@ Por eso:
   liviano de `blockReadiness`) del enlace que no saldrá en público; quien manda
   sigue siendo el servidor. El destino de «Iniciar sesión» no se configura:
   siempre `https://app.clubplatform.org/`.
+- **La agenda de capacitación vive en el sitio institucional (v4.1368).**
+  `/agendar-capacitacion` y `/mi-capacitacion/:token` pasan por
+  `PlatformToolPage`: en el dominio del sitio EN VIVO se pintan dentro de
+  `PlatformSiteShell` (barra superior, cabecera configurable y pie, el mismo
+  `chrome` publicado), con `embedded` en `AgendarCapacitacion` y
+  `MiCapacitacion` para no repetir su cabecera propia; en app.clubplatform.org
+  redirigen a `https://{publicHost}{ruta}{parámetros}` (el `success_url` de
+  Stripe y los enlaces de correo ya emitidos siguen funcionando); sin sitio en
+  vivo o en el dominio de un club se ven como antes. Las herramientas son la
+  lista cerrada `PLATFORM_TOOLS` (head con canónica en el servidor, sitemap,
+  `RESERVED_SLUGS`). Acción de botón `training`, y un enlace «externo» a
+  `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
+  interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
+  `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
 - **«Comprobar» revisa la raíz Y www (v4.1364).** Vercel redirige una
   variante a la otra cuando una es la principal (el 2026-11-28,
   `clubplatform.org` → 308 → `www.clubplatform.org`). Una comprobación que

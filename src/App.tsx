@@ -246,6 +246,7 @@ const CursoAprender = lazyWithRetry(() => import('./pages/CursoAprender'), 'Curs
 const MisCursos = lazyWithRetry(() => import('./pages/MisCursos'), 'MisCursos');
 const GestionEducativaAdmin = lazyWithRetry(() => import('./pages/admin/GestionEducativaAdmin'), 'GestionEducativaAdmin');
 const MiCapacitacion = lazyWithRetry(() => import('./pages/MiCapacitacion'), 'MiCapacitacion');
+const PlatformToolPage = lazyWithRetry(() => import('./pages/PlatformToolPage'), 'PlatformToolPage');
 const SharedReport = lazyWithRetry(() => import('./pages/SharedReport'), 'SharedReport');
 const DistrictDirectoryPage = lazyWithRetry(() => import('./pages/DistrictDirectoryPage'), 'DistrictDirectoryPage');
 const RegistroClubDirectorio = lazyWithRetry(() => import('./pages/RegistroClubDirectorio'), 'RegistroClubDirectorio');
@@ -828,8 +829,9 @@ function App() {
                 <Route path="/clubes/:type/:slug" element={<ClubPublicProfile />} />
 
                 {/* Herramienta pública de capacitaciones (sin login), como el generador de pendones */}
-                <Route path="/agendar-capacitacion" element={<AgendarCapacitacion />} />
-                <Route path="/mi-capacitacion/:token" element={<MiCapacitacion />} />
+                {/* v4.1368: en clubplatform.org van dentro de la plantilla del sitio institucional; app.clubplatform.org redirige allá. */}
+                <Route path="/agendar-capacitacion" element={<PlatformToolPage title="Agendar capacitación" render={(embedded) => <AgendarCapacitacion embedded={embedded} />} />} />
+                <Route path="/mi-capacitacion/:token" element={<PlatformToolPage title="Mi capacitación" render={(embedded) => <MiCapacitacion embedded={embedded} />} />} />
 
                 {/* Postulación de proyectos — Feria de Proyectos Rotary Colombia.
                     Ruta canónica /postular-proyecto; los slugs anteriores redirigen

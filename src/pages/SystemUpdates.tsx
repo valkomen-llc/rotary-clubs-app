@@ -34,13 +34,28 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1367.0 | 2026-11-29 (Sitio web de Club Platform: guardar y publicar en un paso, sin caché que retrase lo publicado)
+// UI V4.1368.0 | 2026-11-29 (Sitio web de Club Platform: la agenda de capacitación pasa a clubplatform.org/agendar-capacitacion)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1368.0',
+        title: 'La agenda de capacitación pasa a clubplatform.org, dentro del sitio institucional 📅',
+        description: 'El formato para agendar capacitaciones y soporte ahora vive en el dominio principal: clubplatform.org/agendar-capacitacion, con la barra superior, la cabecera y el pie del sitio web de Club Platform. Quien entra por la dirección anterior (app.clubplatform.org/agendar-capacitacion) llega a la nueva conservando lo que traía, así que los enlaces ya compartidos y el regreso del pago de Stripe siguen funcionando. La gestión de una cita (/mi-capacitacion) también va dentro de la plantilla. En «Diseño», los botones tienen la acción «Agendar capacitación», y un botón que ya apuntaba al panel se sirve en el dominio principal sin cambiar nada.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'capacitaciones', 'agenda'],
+        type: 'feature',
+        impact: 'Media: la agenda de capacitación es parte del sitio público de Club Platform.',
+        changes: [
+            { type: 'added', text: 'clubplatform.org/agendar-capacitacion con la plantilla del sitio institucional (también /mi-capacitacion).' },
+            { type: 'changed', text: 'app.clubplatform.org/agendar-capacitacion lleva al dominio principal, conservando los parámetros.' },
+            { type: 'added', text: 'Acción de botón «Agendar capacitación» en el editor del sitio.' },
+            { type: 'added', text: 'Título, descripción y canónica propios para buscadores, y la agenda en el sitemap.' },
+        ],
+    },
     {
         version: '4.1367.0',
         title: 'Sitio web de Club Platform: «Guardar y publicar» en un paso, y lo publicado se ve al instante ⚡',
