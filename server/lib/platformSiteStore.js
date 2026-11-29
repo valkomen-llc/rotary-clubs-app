@@ -226,51 +226,90 @@ export async function removeMember(id, { actor }) {
 const KIND = { club: 'Club', district: 'Distrito', association: 'Asociación', 'Evento o Convención': 'Evento', 'Feria de Proyectos': 'Feria de proyectos', 'Programa de Intercambio': 'Programa de intercambio', Zona: 'Zona' };
 
 /**
- * Sitios del ecosistema que se pueden mostrar: publicados y con dominio
- * PROPIO. Sólo columnas públicas (lo mismo que cualquiera ve al visitarlos).
- * `ids` acota a los elegidos; sin `ids`, es el catálogo para el editor.
+ * Sitios del ecosistema (v4.1373–v4.1375).
+ *
+ * «Activo» es lo mismo que en `sitePublication.normalizeSiteStatus`: todo lo
+ * que no sea en construcción ni inactivo (`published`, `production` o vacío
+ * también son públicos).
+ *
+ * El DOMINIO de un sitio de distrito NO está en su fila de `Club`: vive en
+ * `District.domain` y se resuelve al leer (regla v4.744 de «El dominio propio de
+ * un sitio»). Por eso se cruza con `districtSite.pickDistrictSite`, el MISMO
+ * criterio que usa `by-domain`: si no, el Distrito 4281 —que sí tiene su
+ * dominio conectado— figuraba «sin dominio propio».
  */
-/**
- * v4.1373: «activo» es lo mismo que en `sitePublication.normalizeSiteStatus`:
- * TODO lo que no sea en construcción ni inactivo. `published`, `production` o
- * vacío también son sitios públicos; filtrar por `status = 'active'` dejaba
- * fuera de la franja a muchos sitios que funcionan.
- */
-const NOT_PUBLIC_STATUSES = `('draft','construction','under_construction','inactive','suspended','disabled')`;
-const PUBLIC_SITE = `lower(trim(COALESCE(status, ''))) NOT IN ${NOT_PUBLIC_STATUSES}`;
-const OWN_DOMAIN = `domain IS NOT NULL AND trim(domain) <> '' AND domain NOT ILIKE '%clubplatform.org%' AND domain NOT ILIKE '%vercel.app%'`;
+const DRAFT_STATUSES = ['draft', 'construction', 'under_construction'];
+const INACTIVE_STATUSES = ['inactive', 'suspended', 'disabled'];
+const cleanDomain = (d) => String(d || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^www\./i, '').toLowerCase();
+export const isOwnDomain = (d) => { const c = cleanDomain(d); return Boolean(c) && c.includes('.') && !/clubplatform\.org$|vercel\.app$/i.test(c); };
 
-/**
- * Para el editor de la franja: TODOS los sitios, con el motivo por el que
- * aparecen o no (sin logotipo, sin dominio propio, en construcción, inactivo).
- */
-export async function logoCandidates() {
+/** Puro: por qué un sitio sale o no en la franja. '' = puede salir. */
+export function siteReason({ status, domain, logo }) {
+    const st = String(status ?? '').trim().toLowerCase();
+    if (INACTIVE_STATUSES.includes(st)) return 'inactivo';
+    if (DRAFT_STATUSES.includes(st)) return 'en_construccion';
+    if (!isOwnDomain(domain)) return 'sin_dominio';
+    if (!String(logo || '').trim()) return 'sin_logo';
+    return '';
+}
+
+/** clubId → dominio propio del DISTRITO del que ese club es el sitio. */
+let districtMemo = { at: 0, map: null };
+async function districtDomainMap() {
+    if (districtMemo.map && Date.now() - districtMemo.at < 60_000) return districtMemo.map;
+    const out = new Map();
+    try {
+        const { DISTRICT_SITE_SQL, districtSiteParams, pickDistrictSite } = await import('./districtSite.js');
+        const { rows: districts } = await db.query(`SELECT id, number, subdomain, domain FROM "District" WHERE domain IS NOT NULL AND btrim(domain) <> '' LIMIT 200`);
+        for (const d of districts) {
+            if (!isOwnDomain(d.domain)) continue;
+            const { rows } = await db.query(DISTRICT_SITE_SQL, districtSiteParams(d));
+            const site = pickDistrictSite(d, rows);
+            if (site && !out.has(site.id)) out.set(site.id, cleanDomain(d.domain));
+        }
+    } catch (e) { console.warn('[platform-site] dominios de distrito:', e.message); }
+    districtMemo = { at: Date.now(), map: out };
+    return out;
+}
+
+/** Todas las filas de sitios con su dominio EFECTIVO (el propio o el de su distrito). */
+async function siteRows(ids = null) {
     const { rows } = await db.query(
-        `SELECT id, name, logo, domain, type, status FROM "Club" WHERE COALESCE(type, '') <> 'platform' ORDER BY name LIMIT 1000`
+        `SELECT id, name, logo, domain, type, status FROM "Club" WHERE COALESCE(type, '') <> 'platform' ${ids ? 'AND id = ANY($1)' : ''} ORDER BY name LIMIT 2000`,
+        ids ? [ids] : []
     );
-    const norm = (v) => String(v ?? '').trim().toLowerCase();
+    const dist = await districtDomainMap();
     return rows.map(r => {
-        const st = norm(r.status);
-        const draft = ['draft', 'construction', 'under_construction'].includes(st);
-        const inactive = ['inactive', 'suspended', 'disabled'].includes(st);
-        const domain = String(r.domain || '').trim();
-        const ownDomain = Boolean(domain) && !/clubplatform\.org|vercel\.app/i.test(domain);
-        const logo = String(r.logo || '').trim();
-        const reason = inactive ? 'inactivo' : draft ? 'en_construccion' : !ownDomain ? 'sin_dominio' : !logo ? 'sin_logo' : '';
-        return { id: r.id, name: r.name, logo, kind: KIND[r.type] || '', domain: ownDomain ? domain.replace(/^https?:\/\//, '').replace(/\/.*$/, '') : '', eligible: !reason, reason };
+        const own = isOwnDomain(r.domain) ? cleanDomain(r.domain) : (dist.get(r.id) || '');
+        return { ...r, logo: String(r.logo || '').trim(), effectiveDomain: own, reason: siteReason({ status: r.status, domain: own, logo: r.logo }) };
     });
 }
 
+const publicSite = (r) => ({ id: r.id, name: r.name, logo: r.logo || '', url: r.effectiveDomain ? `https://${r.effectiveDomain}` : '', kind: KIND[r.type] || '' });
+
+/** Para el editor de la franja: TODOS los sitios, con el motivo por el que salen o no. */
+export async function logoCandidates() {
+    return (await siteRows()).map(r => ({ id: r.id, name: r.name, logo: r.logo, kind: KIND[r.type] || '', domain: r.effectiveDomain, eligible: !r.reason, reason: r.reason }));
+}
+
+/**
+ * Sitios publicados y con dominio propio (el suyo o el de su distrito). Sólo
+ * columnas públicas. `ids` acota a los elegidos; sin `ids`, todos.
+ * (La franja no exige logotipo aquí: lo filtra `logosFor`.)
+ */
 export async function ecosystemSites(ids = null) {
     if (ids && !ids.length) return [];
-    const { rows } = await db.query(
-        `SELECT id, name, logo, domain, type FROM "Club"
-          WHERE ${PUBLIC_SITE} AND ${OWN_DOMAIN}
-            ${ids ? 'AND id = ANY($1)' : ''}
-          ORDER BY name LIMIT 300`,
-        ids ? [ids] : []
-    );
-    return rows.map(r => ({ id: r.id, name: r.name, logo: r.logo || '', url: `https://${String(r.domain).replace(/^https?:\/\//, '').replace(/\/.*$/, '')}`, kind: KIND[r.type] || '' }));
+    return (await siteRows(ids)).filter(r => !r.reason || r.reason === 'sin_logo').slice(0, 500).map(publicSite);
+}
+
+/**
+ * Los sitios que el editor INCLUYÓ a mano en la franja aunque no cumplan el
+ * criterio (p. ej. un sitio que figura «en construcción» pero ya funciona).
+ * Basta con que tenga logotipo; el enlace sólo va si tiene dominio propio.
+ */
+export async function forcedLogoSites(ids = []) {
+    if (!ids.length) return [];
+    return (await siteRows(ids)).filter(r => r.logo).map(publicSite);
 }
 
 // ─── Solicitudes del formulario público ────────────────────────────────
@@ -330,6 +369,6 @@ export async function visitStats(days = 30) {
 
 export default {
     getSite, createSite, saveDraft, setReview, publish, versions, restoreToDraft, rollback, updateConfig, events, audit,
-    members, memberRole, upsertMember, removeMember, ecosystemSites, logoCandidates,
+    members, memberRole, upsertMember, removeMember, ecosystemSites, logoCandidates, forcedLogoSites,
     createLead, recentLeadCount, markLeadNotified, listLeads, updateLead, LEAD_STATES, recordVisit, visitStats,
 };

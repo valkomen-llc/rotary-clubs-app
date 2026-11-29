@@ -97,7 +97,21 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     eq(S.resolvePage(S.shapeSite(ocult), '', { sites: fuentes }).blocks.find(b => b.type === 'logos').data.sites.map(x => x.id), ['c3'], 'franja (v4.1373): en automático, un sitio ocultado no sale');
     ok(S.resolvePage(base, '', { sites: fuentes }).blocks.find(b => b.type === 'logos').data.height === 44, 'franja (v4.1373): el alto llega al público');
     const store = read('server/lib/platformSiteStore.js');
-    ok(store.includes("NOT_PUBLIC_STATUSES = `('draft','construction','under_construction','inactive','suspended','disabled')`") && store.includes('NOT IN ${NOT_PUBLIC_STATUSES}') && store.includes('WHERE ${PUBLIC_SITE} AND ${OWN_DOMAIN}') && !/WHERE status = 'active' AND domain/.test(store), 'franja (v4.1373): «activo» como en todo el sitio —published, production o vacío también—, no sólo status = active');
+    ok(/const DRAFT_STATUSES = \['draft', 'construction', 'under_construction'\]/.test(store) && /const INACTIVE_STATUSES = \['inactive', 'suspended', 'disabled'\]/.test(store) && !/WHERE status = 'active'/.test(store), 'franja (v4.1373): «activo» como en todo el sitio —published, production o vacío también—, no sólo status = active');
+    ok(/pickDistrictSite\(d, rows\)/.test(store) && /DISTRICT_SITE_SQL/.test(store) && /districtSiteParams\(d\)/.test(store), 'franja (v4.1375): el dominio de un sitio de distrito sale de District, con el MISMO criterio que by-domain');
+    {
+        const ST = await import(`${REPO}/server/lib/platformSiteStore.js`);
+        ok(ST.siteReason({ status: 'published', domain: 'rotary4281.org', logo: 'x' }) === '' && ST.siteReason({ status: 'draft', domain: 'rye4281.org', logo: 'x' }) === 'en_construccion' && ST.siteReason({ status: 'active', domain: 'pasto.clubplatform.org', logo: 'x' }) === 'sin_dominio' && ST.siteReason({ status: 'active', domain: 'https://www.uno.org/', logo: '' }) === 'sin_logo' && ST.siteReason({ status: 'suspended', domain: 'x.org', logo: 'x' }) === 'inactivo', 'franja (v4.1375): el motivo de cada sitio');
+    }
+    {
+        const ord = structuredClone(base); const lb2 = ord.pages[0].blocks.find(b => b.type === 'logos'); lb2.content.order = ['c3', 'c1'];
+        eq(S.resolvePage(S.shapeSite(ord), '', { sites: fuentes }).blocks.find(b => b.type === 'logos').data.sites.map(x => x.id), ['c3', 'c1'], 'franja (v4.1375): el orden manual manda');
+        const inc = structuredClone(base); inc.pages[0].blocks.find(b => b.type === 'logos').content.includeIds = ['rye'];
+        const rr = S.resolvePage(S.shapeSite(inc), '', { sites: fuentes, logoSites: [{ id: 'rye', name: 'RYE 4281', logo: 'https://s3/rye.png', url: 'https://rye4281.org' }] }).blocks.find(b => b.type === 'logos').data.sites.map(x => x.id);
+        ok(rr.includes('rye') && rr.includes('c1'), 'franja (v4.1375): un sitio incluido a mano sale aunque no cumpla el criterio');
+        const incOculto = structuredClone(inc); incOculto.pages[0].blocks.find(b => b.type === 'logos').content.excludeIds = ['rye'];
+        ok(!S.resolvePage(S.shapeSite(incOculto), '', { sites: fuentes, logoSites: [{ id: 'rye', name: 'RYE', logo: 'https://s3/rye.png', url: '' }] }).blocks.find(b => b.type === 'logos').data.sites.some(x => x.id === 'rye'), 'franja (v4.1375): ocultar manda sobre incluir');
+    }
     ok(/sin_logo/.test(store) && /sin_dominio/.test(store) && /en_construccion/.test(store) && /'inactivo'/.test(store), 'franja (v4.1373): el editor sabe por qué falta cada sitio');
     const vista = read('src/components/platform-site/PlatformSiteView.tsx');
     ok(vista.includes('@keyframes cp-logos-mover') && vista.includes('animation-play-state:paused') && !/cp-logos[\s\S]{0,400}prefers-reduced-motion/.test(vista) && /LOGO_MIN_PER_LAP = 10/.test(vista), 'franja (v4.1372): SIEMPRE una línea en movimiento —también con pocos sitios, que se repiten—; se detiene con el puntero o el foco');
@@ -105,10 +119,10 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(/style=\{\{ height: alto \}\} className=\{`w-auto max-w-none/.test(vista) && !/max-w-\[180px\]/.test(vista), 'franja (v4.1372–v4.1373): todos al MISMO alto configurado, sin ancho máximo que encoja un nombre largo (la rueda sale igual)');
     ok(/platform-site\/public\/logo\//.test(vista), 'franja (v4.1372): los logotipos pasan por el recorte del servidor');
     { const CC = await import(`${REPO}/server/controllers/platformSiteController.js`); ok(CC.logoHostAllowed('https://rotary-platform-assets.s3.us-east-1.amazonaws.com/x.png') && !CC.logoHostAllowed('http://s3.amazonaws.com/x.png') && !CC.logoHostAllowed('https://127.0.0.1/x.png') && !CC.logoHostAllowed('https://localhost/x.png') && !CC.logoHostAllowed('https://[::1]/x.png') && !CC.logoHostAllowed('javascript:alert(1)'), 'franja (v4.1372): el recorte sólo descarga https de un host público'); }
-    ok(/router\.get\('\/public\/logo\/:id', ctrl\.publicLogo\)/.test(read('server/routes/platform-site.js')) && /S\.ecosystemSites\(\[id\]\)/.test(read('server/controllers/platformSiteController.js')), 'franja (v4.1372): el recorte sólo sirve el logotipo GUARDADO de un sitio activo, nunca una URL de la petición');
+    ok(/router\.get\('\/public\/logo\/:id', ctrl\.publicLogo\)/.test(read('server/routes/platform-site.js')) && /S\.forcedLogoSites\(\[id\]\)/.test(read('server/controllers/platformSiteController.js')), 'franja (v4.1372): el recorte sólo sirve el logotipo GUARDADO de un sitio, nunca una URL de la petición');
     ok(/aria-hidden=\{copia \|\| undefined\}/.test(vista) && /tabIndex=\{copia \? -1 : undefined\}/.test(vista), 'franja: la copia que da continuidad no la leen ni la recorren los lectores de pantalla y el teclado');
     const ctl = read('server/controllers/platformSiteController.js');
-    ok(/b\.type === 'logos' && b\.content\.mode === 'auto'\)\) return \{ sites: await S\.ecosystemSites\(\) \}/.test(ctl), 'franja: en automático lee todos los sitios activos con dominio conectado');
+    ok(/b\.type === 'logos' && b\.content\.mode === 'auto'\)\) return \{ sites: await S\.ecosystemSites\(\), logoSites \}/.test(ctl), 'franja: en automático lee todos los sitios activos con dominio conectado');
     ok(/SITE_SCHEMA_VERSION = [3-9];/.test(read('src/lib/platformSiteSpec.ts')) && read('src/lib/platformSiteSpec.ts').includes("logos: { id: 'logos'"), 'franja: el espejo TS la conoce');
 }
 
@@ -284,7 +298,7 @@ const addCols = [...ensure.matchAll(/ADD COLUMN IF NOT EXISTS "(\w+)"/g)].map(m 
 ok(addCols.every(c => Object.values(OWNED_COLUMNS).flat().includes(c)), 'todo ADD COLUMN va enumerado en el atajo');
 const store = read('server/lib/platformSiteStore.js');
 ok(!/INSERT INTO "Club"|UPDATE "Club"|DELETE FROM "Club"/.test(store), 'el módulo NO escribe en la tabla de clubes');
-ok(/SELECT id, name, logo, domain, type FROM "Club"/.test(store) && /status = 'active'/.test(store), 'y de un club sólo LEE columnas públicas de sitios publicados');
+ok(/SELECT id, name, logo, domain, type, status FROM "Club"/.test(store) && /const publicSite = \(r\) => \(\{ id: r\.id, name: r\.name, logo: r\.logo \|\| '', url: /.test(store), 'y de un club sólo LEE columnas públicas y sólo entrega nombre, logotipo y enlace');
 for (const f of ['server/lib/platformSiteStore.js', 'server/controllers/platformSiteController.js', 'server/lib/ensurePlatformSiteSchema.js']) {
     const src = read(f);
     for (const m of src.matchAll(/db\.query\(\s*`([\s\S]*?)`\s*[,)]/g)) ok(!m[1].includes('`'), `${f}: sin comilla invertida dentro de un SQL`);

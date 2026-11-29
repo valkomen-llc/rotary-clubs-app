@@ -129,6 +129,17 @@ Por eso:
   `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
   interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
   `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
+- **Orden, incluidos a mano y el dominio de los distritos en la franja (v4.1375).**
+  `logos.order` (orden manual; lo no ordenado va después por nombre) e
+  `includeIds` (sitios mostrados aunque no cumplan el criterio: basta con que
+  tengan logotipo; `excludeIds` manda sobre incluir). Los incluidos se leen con
+  `forcedLogoSites` y viajan a `resolvePage` como `sources.logoSites`. **El
+  dominio de un sitio de distrito vive en `District.domain`**, no en su fila de
+  `Club` (regla v4.744 de «El dominio propio de un sitio»): `siteRows` lo cruza
+  con `DISTRICT_SITE_SQL` + `pickDistrictSite`, el MISMO criterio de `by-domain`
+  (memoria de 60 s). Sin eso, el Distrito 4281 figuraba «sin dominio propio».
+  El motivo de cada sitio lo da `siteReason` (puro). El recorte de logotipos
+  (`/public/logo/:id`) acepta cualquier sitio con logotipo guardado.
 - **El contacto es una página propia: `/contacto` (v4.1374).** Pedido: quitarlo
   de la portada y hacerlo «como en los demás sitios». `PlatformContactPage`
   copia la estructura de `src/pages/Contacto.tsx` (encabezado
