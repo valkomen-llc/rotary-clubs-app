@@ -129,6 +129,15 @@ Por eso:
   `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
   interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
   `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
+- **Submenús en el menú principal (v4.1376).** `nav.links[].children` (un
+  nivel, `NAV_CHILDREN_MAX` = 16), cada hijo con su acción de la misma lista
+  cerrada. Un padre con hijos puede quedar en «Sin acción»: se guarda si tiene
+  destino propio o algún hijo válido, y se pinta si él o algún hijo resuelve
+  (`chrome.nav[].children`, padre con `href: ''`). `NavDropdown` copia el
+  comportamiento y el estilo del desplegable del `Navbar` (puntero, clic,
+  Escape, clic fuera, tarjeta blanca redondeada); en móvil, `MobileNavGroup`.
+  `chromeForPath` también vuelve `/#ancla` las anclas de los hijos. Editor:
+  `SubLinks` dentro de cada enlace de «Diseño → Menú».
 - **Orden, incluidos a mano y el dominio de los distritos en la franja (v4.1375).**
   `logos.order` (orden manual; lo no ordenado va después por nombre) e
   `includeIds` (sitios mostrados aunque no cumplan el criterio: basta con que

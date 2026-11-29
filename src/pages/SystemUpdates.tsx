@@ -34,13 +34,26 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1375.0 | 2026-11-29 (Sitio web de Club Platform: ordenar los logos de la franja e incluir sitios activos que figuraban como no activos)
+// UI V4.1376.0 | 2026-11-29 (Sitio web de Club Platform: submenús desplegables en el menú principal)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1376.0',
+        title: 'Sitio web de Club Platform: submenús en el menú principal 📂',
+        description: 'Cada enlace del menú principal del sitio institucional puede tener un submenú desplegable, como en los sitios de clubes y distritos. Por ejemplo, «Soluciones» → para distritos, clubes rotarios, Rotaract, Interact, programas de intercambio, asociaciones, eventos y conferencias, ferias de proyectos, zonas, coordinaciones… Cada opción tiene su destino (una página del sitio, un contenedor, la agenda, el contacto o un enlace externo) y se ordena con flechas. El enlace padre puede quedar sin destino propio: entonces sólo abre la lista. En el sitio se abre al pasar el puntero o con clic y teclado, y en el móvil se despliega dentro del menú.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'menú', 'submenú'],
+        type: 'feature',
+        impact: 'Media: el menú del sitio institucional puede organizar muchas opciones.',
+        changes: [
+            { type: 'added', text: 'Submenú por enlace del menú principal, hasta 16 opciones, con orden y destino propio.' },
+            { type: 'added', text: 'Desplegable accesible en escritorio y grupo desplegable en el menú móvil, con el estilo de los sitios.' },
+        ],
+    },
     {
         version: '4.1375.0',
         title: 'Sitio web de Club Platform: ordenar los logos de la franja e incluir los sitios que faltaban 🔀',

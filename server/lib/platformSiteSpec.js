@@ -348,6 +348,7 @@ export const LOGO_SIZE = { min: 60, max: 200, step: 10, default: 100 };
 export const LOGO_STRIP = { seconds: { min: 2, max: 15, default: 6 }, height: { min: 28, max: 96, default: 44 } };
 
 /** Un enlace de menú o de pie sirve si tiene texto y un destino real (un `javascript:` queda sin destino). */
+export const NAV_CHILDREN_MAX = 16;
 const usableLink = (l) => Boolean(l.label) && l.action.type !== 'none' && (l.action.type !== 'external' || Boolean(l.action.target));
 
 const shapeSettings = (raw) => {
@@ -363,7 +364,12 @@ const shapeSettings = (raw) => {
         header: oneOf(s.header, ['dark', 'light'], 'dark'),
         nav: {
             // Enlaces a contenedores de la portada; las páginas con «Mostrar en el menú» se suman solas.
-            links: items(nav.links, 8, x => ({ id: idOr(x.id, 'nav'), label: str(x.label, 30), action: shapeButton({ label: 'x', action: x.action }).action })).filter(usableLink),
+            // v4.1376: cada enlace puede tener un SUBMENÚ (un nivel, como en los sitios). Un
+            // padre con submenú no necesita destino propio: abre la lista.
+            links: items(nav.links, 8, x => ({
+                id: idOr(x.id, 'nav'), label: str(x.label, 30), action: shapeButton({ label: 'x', action: x.action }).action,
+                children: items(x.children, NAV_CHILDREN_MAX, y => ({ id: idOr(y.id, 'sub'), label: str(y.label, 60), action: shapeButton({ label: 'x', action: y.action }).action })).filter(usableLink),
+            })).filter(l => usableLink(l) || (Boolean(l.label) && l.children.length > 0)),
             cta: shapeButton(nav.cta, { label: 'Solicitar información', variant: 'gold', action: { type: 'contact', target: '' } }),
             // Los dos botones de la cabecera (v4.1366): mostrar, estilo, texto y orden.
             showCta: bool(nav.showCta, true),
@@ -756,7 +762,13 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
     }
     const s = site.settings;
     const nav = [
-        ...s.nav.links.map(l => ({ id: l.id, ...resolveButton({ label: l.label, action: l.action }, ctx) })).filter(l => l.href),
+        // v4.1376: un enlace con submenú se pinta si él o alguno de sus hijos lleva a algún lado.
+        ...s.nav.links.map(l => {
+            const own = resolveButton({ label: l.label, action: l.action }, ctx);
+            const children = (l.children || []).map(c => ({ id: c.id, ...resolveButton({ label: c.label, action: c.action }, ctx) })).filter(c => c.href);
+            if (!own?.href && !children.length) return null;
+            return own?.href ? { id: l.id, ...own, ...(children.length ? { children } : {}) } : { id: l.id, label: l.label, kind: 'link', href: '', children };
+        }).filter(Boolean),
         ...site.pages.slice(1).filter(p => p.enabled && p.showInNav).map(p => ({ id: p.id, label: p.navLabel, kind: 'link', href: `${base}/${p.slug}`, current: p.id === page.id })),
     ];
     const home = site.pages[0];
@@ -905,6 +917,6 @@ export default {
     SITE_SCHEMA_VERSION, PLATFORM_SITE_ID, PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, DEFAULT_PUBLIC_HOST,
     BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, LOGO_STRIP, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
-    PLATFORM_TOOLS, toolForUrl, logosFor, contactContent, contactFaq,
+    PLATFORM_TOOLS, toolForUrl, logosFor, NAV_CHILDREN_MAX, contactContent, contactFaq,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };
