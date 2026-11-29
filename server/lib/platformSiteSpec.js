@@ -261,6 +261,9 @@ const CONTENT_SHAPERS = {
         secondsPerLogo: clampInt(c.secondsPerLogo, LOGO_STRIP.seconds.min, LOGO_STRIP.seconds.max, LOGO_STRIP.seconds.default),
         height: clampInt(c.height, LOGO_STRIP.height.min, LOGO_STRIP.height.max, LOGO_STRIP.height.default),
         excludeIds: arr(c.excludeIds).map(x => str(x, 80)).filter(Boolean).slice(0, 500),
+        // v4.1375: incluidos a mano aunque no cumplan el criterio, y el orden manual.
+        includeIds: arr(c.includeIds).map(x => str(x, 80)).filter(Boolean).slice(0, 200),
+        order: [...new Set(arr(c.order).map(x => str(x, 80)).filter(Boolean))].slice(0, 500),
         link: bool(c.link, true),
         grayscale: bool(c.grayscale, false),
         moreLabel: str(c.moreLabel, 40),
@@ -667,13 +670,23 @@ export const contactFaq = (site) => {
     return f ? { title: f.content.title || 'Preguntas frecuentes', items: f.content.items.filter(i => i.question && i.answer).map(i => ({ id: i.id, question: i.question, answer: i.answer })) } : null;
 };
 
-export const logosFor = (c, sitesById) => {
+export const logosFor = (c, sitesById, forcedById = new Map()) => {
     const fuera = new Set(c.excludeIds || []);
-    const all = c.mode === 'selected' ? c.siteIds.map(id => sitesById.get(id)).filter(Boolean) : [...sitesById.values()].filter(x => !fuera.has(x.id));
-    return all.filter(x => x.logo && /^(https?:\/\/|\/[^/])/i.test(x.logo));
+    const all = c.mode === 'selected'
+        ? c.siteIds.map(id => sitesById.get(id) || forcedById.get(id)).filter(Boolean)
+        : [...sitesById.values()].filter(x => !fuera.has(x.id));
+    // v4.1375: los incluidos a mano (aunque figuren en construcción o sin dominio).
+    for (const id of c.includeIds || []) { const x = forcedById.get(id) || sitesById.get(id); if (x && !fuera.has(id) && !all.some(y => y.id === id)) all.push(x); }
+    const conLogo = all.filter(x => x.logo && /^(https?:\/\/|\/[^/])/i.test(x.logo));
+    // Orden: el manual primero; lo que no tiene lugar asignado, después, por nombre.
+    const pos = new Map((c.order || []).map((id, i) => [id, i]));
+    return conLogo.sort((a, b) => {
+        const pa = pos.has(a.id) ? pos.get(a.id) : Infinity; const pb = pos.has(b.id) ? pos.get(b.id) : Infinity;
+        return pa !== pb ? pa - pb : String(a.name).localeCompare(String(b.name), 'es');
+    });
 };
 
-export const blockReadiness = (b, sitesById = new Map()) => {
+export const blockReadiness = (b, sitesById = new Map(), forcedById = new Map()) => {
     const c = b.content; const notes = []; let ready = true;
     if (b.type === 'hero') ready = Boolean(c.title);
     else if (b.type === 'about' || b.type === 'feature') ready = Boolean(c.title || c.description);
@@ -688,7 +701,7 @@ export const blockReadiness = (b, sitesById = new Map()) => {
     else if (b.type === 'architecture') ready = c.nodes.some(x => x.label);
     else if (b.type === 'benefits') ready = c.items.some(x => x.title);
     else if (b.type === 'logos') {
-        ready = logosFor(c, sitesById).length > 0;
+        ready = logosFor(c, sitesById, forcedById).length > 0;
         if (!ready) notes.push(c.mode === 'auto' ? 'Todavía no hay sitios activos con dominio conectado y logotipo: la franja no se mostrará en público.' : 'Ninguno de los sitios elegidos está activo con logotipo: la franja no se mostrará en público.');
     }
     else if (b.type === 'sites') {
@@ -718,13 +731,14 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
     const page = site.pages.find(p => p.slug === (pageSlug || '') && (p.enabled || preview));
     if (!page) return null;
     const sitesById = new Map(arr(sources.sites).map(s => [s.id, s]));
-    const shown = (x) => x.enabled && (preview || blockReadiness(x, sitesById).ready);
+    const forcedById = new Map(arr(sources.logoSites).map(s => [s.id, s]));
+    const shown = (x) => x.enabled && (preview || blockReadiness(x, sitesById, forcedById).ready);
     const ctx = { page, site, base, shown };
     const rb = (b) => resolveButton(b, ctx);
     const blocks = [];
     for (const b of page.blocks) {
         if (!b.enabled) continue;
-        const c = b.content; const { ready, notes } = blockReadiness(b, sitesById); let data = c;
+        const c = b.content; const { ready, notes } = blockReadiness(b, sitesById, forcedById); let data = c;
         if (!ready && !preview) continue;
         if (b.type === 'hero') data = { ...c, buttons: c.buttons.map(rb).filter(Boolean), image: c.visual === 'image' ? img(c.image, preview) : null };
         else if (b.type === 'about') data = { ...c, flow: c.flow.filter(f => f.label), image: img(c.image, false), button: rb(c.button) };
@@ -732,7 +746,7 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
         else if (b.type === 'steps') data = { ...c, steps: c.steps.filter(x => x.title) };
         else if (b.type === 'architecture') data = { ...c, nodes: c.nodes.filter(x => x.label) };
         else if (b.type === 'benefits') data = { ...c, items: c.items.filter(i => i.title) };
-        else if (b.type === 'logos') data = { title: c.title, speed: c.speed, secondsPerLogo: c.secondsPerLogo, height: c.height, grayscale: c.grayscale, moreLabel: c.moreLabel, moreHref: c.moreLabel ? (page.blocks.find(x => x.type === 'sites' && shown(x)) ? `#${page.blocks.find(x => x.type === 'sites' && shown(x)).id}` : '') : '', sites: logosFor(c, sitesById).map(x => ({ id: x.id, name: x.name, logo: x.logo, url: c.link ? (x.url || '') : '' })) };
+        else if (b.type === 'logos') data = { title: c.title, speed: c.speed, secondsPerLogo: c.secondsPerLogo, height: c.height, grayscale: c.grayscale, moreLabel: c.moreLabel, moreHref: c.moreLabel ? (page.blocks.find(x => x.type === 'sites' && shown(x)) ? `#${page.blocks.find(x => x.type === 'sites' && shown(x)).id}` : '') : '', sites: logosFor(c, sitesById, forcedById).map(x => ({ id: x.id, name: x.name, logo: x.logo, url: c.link ? (x.url || '') : '' })) };
         else if (b.type === 'sites') data = { title: c.title, description: c.description, sites: c.siteIds.map(id => sitesById.get(id)).filter(Boolean).map(x => ({ id: x.id, name: x.name, logo: c.showLogo ? (x.logo || '') : '', url: c.showLink ? (x.url || '') : '', kind: x.kind || '' })) };
         else if (b.type === 'feature') data = { ...c, image: img(c.image, preview), button: rb(c.button) };
         else if (b.type === 'faq') data = { ...c, items: c.items.filter(i => i.question && i.answer) };

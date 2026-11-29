@@ -21,7 +21,7 @@ import {
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1374.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1375.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -72,10 +72,13 @@ export const verifyPreview = (token, now = Date.now()) => {
 
 const sourcesFor = async (config) => {
     const blocks = config.pages.flatMap(p => p.blocks.filter(b => b.enabled));
+    // v4.1375: los sitios incluidos a mano en la franja aunque no cumplan el criterio.
+    const forced = [...new Set(blocks.filter(b => b.type === 'logos').flatMap(b => b.content.includeIds || []))];
+    const logoSites = forced.length ? await S.forcedLogoSites(forced) : [];
     // v4.1371: la franja automática necesita TODOS los sitios activos con dominio conectado.
-    if (blocks.some(b => b.type === 'logos' && b.content.mode === 'auto')) return { sites: await S.ecosystemSites() };
+    if (blocks.some(b => b.type === 'logos' && b.content.mode === 'auto')) return { sites: await S.ecosystemSites(), logoSites };
     const ids = [...new Set(blocks.filter(b => b.type === 'sites' || b.type === 'logos').flatMap(b => b.content.siteIds))];
-    return { sites: await S.ecosystemSites(ids) };
+    return { sites: await S.ecosystemSites(ids), logoSites };
 };
 
 // GET /public?path=/&t=
@@ -198,7 +201,7 @@ export const logoHostAllowed = (url) => {
 export const publicLogo = async (req, res) => {
     try {
         const id = String(req.params.id || '').slice(0, 80);
-        const [site] = id ? await S.ecosystemSites([id]) : [];
+        const [site] = id ? await S.forcedLogoSites([id]) : [];
         if (!site?.logo || !logoHostAllowed(site.logo)) return res.status(404).set('Cache-Control', 'no-store').end();
         let out = logoCache.get(site.logo);
         if (!out) {

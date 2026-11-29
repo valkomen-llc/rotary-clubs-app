@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1374.0 | 2026-11-29 (Sitio web de Club Platform: el contacto sale de la portada y pasa a clubplatform.org/contacto)
+// UI V4.1375.0 | 2026-11-29 (Sitio web de Club Platform: ordenar los logos de la franja e incluir sitios activos que figuraban como no activos)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1375.0',
+        title: 'Sitio web de Club Platform: ordenar los logos de la franja e incluir los sitios que faltaban 🔀',
+        description: 'En «Franja de logos», la pestaña «En la franja» tiene flechas para ordenar los logotipos: así pasan en el sitio. En «Faltan», un sitio con logotipo se puede marcar en «Incluir» para mostrarlo aunque no cumpla el criterio automático (por ejemplo, uno que figura «en construcción» pero ya funciona). Además, el sitio de un Distrito ya no figura «sin dominio propio»: su dominio vive en el registro del Distrito y ahora se toma de ahí, con el mismo criterio que usa la plataforma para servirlo.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'logos', 'distritos'],
+        type: 'feature',
+        impact: 'Media: control del orden de la franja y logos que faltaban.',
+        changes: [
+            { type: 'added', text: 'Orden manual de los logotipos de la franja con flechas.' },
+            { type: 'added', text: '«Incluir» en «Faltan»: mostrar un sitio aunque figure en construcción o sin dominio.' },
+            { type: 'fixed', text: 'El sitio de un Distrito toma el dominio de su registro de Distrito (p. ej. Distrito 4281).' },
+        ],
+    },
     {
         version: '4.1374.0',
         title: 'Sitio web de Club Platform: el contacto pasa a su propia página, como en los demás sitios ✉️',

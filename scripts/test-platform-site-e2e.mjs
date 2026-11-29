@@ -35,9 +35,13 @@ const ok = (c, m) => { assert.ok(c, m); n++; console.log(`  ✓ ${m}`); };
 
 // ── Base mínima ──────────────────────────────────────────────────────
 for (const t of PLATFORM_SITE_TABLES) await db.query(`DROP TABLE IF EXISTS "${t}" CASCADE`);
-await db.query(`DROP TABLE IF EXISTS "User", "Club" CASCADE`);
-await db.query(`CREATE TABLE "User" (id TEXT PRIMARY KEY, email TEXT UNIQUE, role TEXT, name TEXT, "clubId" TEXT)`);
-await db.query(`CREATE TABLE "Club" (id TEXT PRIMARY KEY, name TEXT, logo TEXT, domain TEXT, type TEXT, status TEXT)`);
+await db.query(`DROP TABLE IF EXISTS "User", "Club", "District", "Setting" CASCADE`);
+await db.query(`CREATE TABLE "User" (id TEXT PRIMARY KEY, email TEXT UNIQUE, role TEXT, name TEXT, "clubId" TEXT, "districtId" TEXT)`);
+await db.query(`CREATE TABLE "Club" (id TEXT PRIMARY KEY, name TEXT, logo TEXT, domain TEXT, type TEXT, status TEXT, "districtId" TEXT, district TEXT, subdomain TEXT, "updatedAt" TIMESTAMPTZ DEFAULT NOW())`);
+// v4.1375: el dominio de un distrito vive en District y se resuelve con el criterio de by-domain.
+await db.query(`CREATE TABLE "District" (id TEXT PRIMARY KEY, name TEXT, number INT, subdomain TEXT, domain TEXT)`);
+await db.query(`CREATE TABLE "Setting" (id TEXT PRIMARY KEY, "clubId" TEXT)`);
+await db.query(`INSERT INTO "District" (id, name, number, subdomain, domain) VALUES ('d-4281', 'Distrito 4281', 4281, 'distrito4281', 'rotary4281.org')`);
 await db.query(`INSERT INTO "User" (id, email, role, name, "clubId") VALUES ('u-admin', 'central@ejemplo.org', 'administrator', 'Admin Central', NULL), ('u-ed', 'editora@ejemplo.org', 'editor', 'Editora', 'club-1'), ('u-rev', 'revisor@ejemplo.org', 'editor', 'Revisor', 'club-1'), ('u-club', 'club@ejemplo.org', 'club_admin', 'Admin de Club', 'club-1'), ('u-local', 'local@ejemplo.org', 'administrator', 'Administrador local', 'club-1')`);
 await db.query(`INSERT INTO "Club" (id, name, logo, domain, type, status) VALUES ('club-1', 'Rotary Club Ejemplo', NULL, 'rotaryejemplo.org', 'club', 'active'), ('club-2', 'Distrito Ejemplo', NULL, 'distritoejemplo.org', 'district', 'active')`);
 // v4.1371: sitios con logotipo para la franja (uno sin dominio y otro inactivo NO deben salir).
@@ -45,8 +49,11 @@ await db.query(`INSERT INTO "Club" (id, name, logo, domain, type, status) VALUES
     ('logo-1', 'Club Logo Uno', '/geo-darkblue.png', 'logouno.org', 'club', 'active'), ('logo-2', 'Club Logo Dos', '/geo-darkblue.png', 'logodos.org', 'club', 'active'),
     ('logo-3', 'Club Logo Tres', '/geo-darkblue.png', 'logotres.org', 'club', 'active'), ('logo-4', 'Club Logo Cuatro', '/geo-darkblue.png', 'logocuatro.org', 'club', 'active'),
     ('logo-5', 'Distrito Logo Cinco', '/geo-darkblue.png', 'logocinco.org', 'district', 'active'),
+    ('dist-4281', 'Distrito 4281 de Rotary International', '/geo-darkblue.png', NULL, 'district', 'active'),
+    ('rye-4281', 'RYE 4281', '/geo-darkblue.png', 'rye4281.org', 'association', 'draft'),
     ('logo-6', 'Club Publicado Seis', '/geo-darkblue.png', 'logoseis.org', 'club', 'published'),
     ('logo-x', 'Sin dominio', '/geo-darkblue.png', NULL, 'club', 'active'), ('logo-y', 'Inactivo', '/geo-darkblue.png', 'inactivo.org', 'club', 'suspended')`);
+await db.query(`UPDATE "Club" SET "districtId" = 'd-4281', district = '4281' WHERE id = 'dist-4281'`);
 
 const token = (u) => jwt.sign(u, JWT_SECRET, { audience: PLATFORM_AUDIENCE, expiresIn: '1h' });
 const T = {
@@ -167,6 +174,18 @@ try {
         const cand = (await call('/admin/sources/logo-candidates', { t: T.admin })).json.sites;
         const por = Object.fromEntries(cand.map(x => [x.id, x]));
         ok(por['logo-6']?.eligible && por['logo-1']?.eligible, 'franja: un sitio «published» también cuenta como activo');
+        ok(por['dist-4281']?.eligible && por['dist-4281']?.domain === 'rotary4281.org', 'franja (v4.1375): el sitio del Distrito toma el dominio de su registro de Distrito');
+        ok(por['rye-4281']?.reason === 'en_construccion', 'franja (v4.1375): un sitio en construcción figura en «Faltan» con su motivo');
+        // Incluir a mano y ordenar: llega al público; luego se deja como estaba.
+        const cur = (await call('/admin', { t: T.admin })).json;
+        const d = structuredClone(cur.draft); const lb = d.pages[0].blocks.find(b => b.type === 'logos');
+        lb.content.includeIds = ['rye-4281']; lb.content.order = ['rye-4281', 'dist-4281'];
+        const sp = await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } });
+        resetLiveSiteCache();
+        const ids = (await call('/public?path=/')).json?.page?.blocks?.find(b => b.type === 'logos')?.data?.sites?.map(x => x.id) || [];
+        ok(sp.status === 200 && ids[0] === 'rye-4281' && ids[1] === 'dist-4281' && ids.length === 8, `franja (v4.1375): el incluido a mano sale y el orden manual manda (${ids.slice(0, 3).join(', ')}…)`);
+        const cur2 = (await call('/admin', { t: T.admin })).json; const d2 = structuredClone(cur2.draft); const lb2 = d2.pages[0].blocks.find(b => b.type === 'logos'); lb2.content.includeIds = []; lb2.content.order = [];
+        await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d2, baseVersion: cur2.draftVersion } }); resetLiveSiteCache();
         ok(por['logo-x']?.reason === 'sin_dominio' && por['logo-y']?.reason === 'inactivo' && por['club-1']?.reason === 'sin_logo', 'franja: el editor dice por qué falta cada sitio (sin dominio, inactivo, sin logotipo)');
         ok((await call('/admin/sources/logo-candidates', { t: T.rev })).status === 403, 'franja: el listado es sólo para quien edita');
     }
@@ -192,13 +211,13 @@ try {
     ok((await call('/public?path=/')).json.page.blocks[0].data.title === 'Publicación con error', 'una segunda publicación llega al público');
     ok((await call('/admin/rollback', { method: 'POST', t: T.admin, body: { version: 1 } })).status === 400, 'revertir exige motivo');
     const rb = await call('/admin/rollback', { method: 'POST', t: T.admin, body: { version: 1, note: 'Error en el título' } });
-    ok(rb.json.publishedVersion === 4 && (await call('/public?path=/')).json.page.blocks[0].data.title === 'Título de la editora', 'REVERSIÓN: el público vuelve a la versión 1');
+    ok(rb.json.publishedVersion === 6 && (await call('/public?path=/')).json.page.blocks[0].data.title === 'Título de la editora', 'REVERSIÓN: el público vuelve a la versión 1');
     const vers = (await call('/admin/versions', { t: T.rev })).json.versions;
-    ok(vers.length === 4 && vers[0].restoredFrom === 1, 'el historial conserva las cuatro versiones (una de «Guardar y publicar»)');
+    ok(vers.length === 6 && vers[0].restoredFrom === 1, 'el historial conserva las seis versiones (tres de «Guardar y publicar»)');
     const ms = (await call('/admin/members', { t: T.admin })).json.members;
     await call(`/admin/members/${ms.find(x => x.role === 'editor').id}`, { method: 'DELETE', t: T.admin });
     ok((await call('/admin', { t: T.ed })).status === 403, 'retirar el acceso surte efecto en el acto, con el mismo token');
-    ok((await db.query(`SELECT COUNT(*)::int n FROM "Club"`)).rows[0].n === 10, 'la tabla de clubes quedó intacta');
+    ok((await db.query(`SELECT COUNT(*)::int n FROM "Club"`)).rows[0].n === 12, 'la tabla de clubes quedó intacta');
 
     // ── Navegador ────────────────────────────────────────────────────
     if (!hasDist) { console.log('\n(Sin dist/: se omite el navegador. Corre `npm run build`.)'); }
@@ -231,8 +250,8 @@ try {
                 if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-cabecera.png`, clip: { x: 0, y: 0, width: vp.width, height: 160 } });
                 ok(await page.evaluate(() => document.querySelector('[data-block="hero"]')?.nextElementSibling?.getAttribute('data-block') === 'logos'), 'franja de logos: justo debajo de la portada');
                 const nombres = await page.locator('[data-block="logos"] li:not([aria-hidden]) img').evaluateAll(xs => xs.map(x => x.getAttribute('alt')).sort());
-                ok(JSON.stringify(nombres) === JSON.stringify(['Club Logo Cuatro', 'Club Logo Dos', 'Club Logo Tres', 'Club Logo Uno', 'Club Publicado Seis', 'Distrito Logo Cinco']), `franja de logos: sólo los sitios activos con dominio conectado y logotipo (${nombres.join(', ')})`);
-                ok(await page.locator('[data-block="logos"] .cp-logos-pista').evaluate(el => getComputedStyle(el).animationName === 'cp-logos-mover' && getComputedStyle(el).animationIterationCount === 'infinite') && await page.locator('[data-block="logos"] li[aria-hidden="true"]').count() === 18 && await page.locator('[data-block="logos"] ul').evaluate(el => getComputedStyle(el).flexWrap === 'nowrap'), 'franja de logos: UNA línea que se desplaza sin fin; con pocos sitios se repiten (copias ocultas)');
+                ok(JSON.stringify(nombres) === JSON.stringify(['Club Logo Cuatro', 'Club Logo Dos', 'Club Logo Tres', 'Club Logo Uno', 'Club Publicado Seis', 'Distrito 4281 de Rotary International', 'Distrito Logo Cinco']), `franja de logos: sólo los sitios activos con dominio conectado y logotipo (${nombres.join(', ')})`);
+                ok(await page.locator('[data-block="logos"] .cp-logos-pista').evaluate(el => getComputedStyle(el).animationName === 'cp-logos-mover' && getComputedStyle(el).animationIterationCount === 'infinite') && await page.locator('[data-block="logos"] li[aria-hidden="true"]').count() === 21 && await page.locator('[data-block="logos"] ul').evaluate(el => getComputedStyle(el).flexWrap === 'nowrap'), 'franja de logos: UNA línea que se desplaza sin fin; con pocos sitios se repiten (copias ocultas)');
                 ok(new Set(await page.locator('[data-block="logos"] li:not([aria-hidden]) img').evaluateAll(xs => xs.map(x => Math.round(x.getBoundingClientRect().height)))).size === 1, 'franja de logos: todos los logotipos a la MISMA altura');
                 ok(await page.locator('[data-block="logos"] a[href="https://logouno.org"]').count() >= 1, 'franja de logos: cada logotipo abre su sitio');
                 if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-franja.png`, clip: { x: 0, y: 0, width: vp.width, height: 1100 } });
