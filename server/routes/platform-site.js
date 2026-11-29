@@ -31,6 +31,7 @@ router.get('/admin/domain-status', ctrl.canDomain, ctrl.adminDomainStatus);
 router.get('/admin/events', ctrl.canView, ctrl.adminEvents);
 router.get('/admin/stats', ctrl.canView, ctrl.adminStats);
 router.get('/admin/sources/sites', ctrl.canEdit, ctrl.adminSourceSites);
+router.get('/admin/sources/logo-candidates', ctrl.canEdit, ctrl.adminLogoCandidates);
 router.get('/admin/new-block', ctrl.canEdit, ctrl.adminNewBlock);
 router.get('/admin/new-page', ctrl.canEdit, ctrl.adminNewPage);
 router.get('/admin/members', ctrl.canMembers, ctrl.adminMembers);

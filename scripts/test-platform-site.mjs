@@ -66,10 +66,20 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(!S.shapeSite(quitada).pages[0].blocks.some(b => b.type === 'logos'), 'franja: en el esquema 3, quitarla se respeta (no vuelve sola)');
     ok(S.shapeSite(S.shapeSite(v2)).pages[0].blocks.filter(b => b.type === 'logos').length === 1, 'franja: nunca dos');
     ok(S.newBlock('logos').content.mode === 'auto' && S.BLOCK_TYPES.logos.single, 'franja: nace automática y hay una por página');
+    const nb = S.newBlock('logos').content;
+    ok(nb.secondsPerLogo === 6 && nb.height === 44 && nb.excludeIds.length === 0, 'franja (v4.1373): de fábrica 6 s por logotipo y 44 px de alto');
+    const ext = S.shapeBlock({ type: 'logos', content: { secondsPerLogo: 99, height: 5, excludeIds: ['a', 7, ''] } }).content;
+    ok(ext.secondsPerLogo === S.LOGO_STRIP.seconds.max && ext.height === S.LOGO_STRIP.height.min && JSON.stringify(ext.excludeIds) === '["a","7"]', 'franja (v4.1373): velocidad y alto acotados');
+    const ocult = structuredClone(base); ocult.pages[0].blocks.find(b => b.type === 'logos').content.excludeIds = ['c1'];
+    eq(S.resolvePage(S.shapeSite(ocult), '', { sites: fuentes }).blocks.find(b => b.type === 'logos').data.sites.map(x => x.id), ['c3'], 'franja (v4.1373): en automático, un sitio ocultado no sale');
+    ok(S.resolvePage(base, '', { sites: fuentes }).blocks.find(b => b.type === 'logos').data.height === 44, 'franja (v4.1373): el alto llega al público');
+    const store = read('server/lib/platformSiteStore.js');
+    ok(store.includes("NOT_PUBLIC_STATUSES = `('draft','construction','under_construction','inactive','suspended','disabled')`") && store.includes('NOT IN ${NOT_PUBLIC_STATUSES}') && store.includes('WHERE ${PUBLIC_SITE} AND ${OWN_DOMAIN}') && !/WHERE status = 'active' AND domain/.test(store), 'franja (v4.1373): «activo» como en todo el sitio —published, production o vacío también—, no sólo status = active');
+    ok(/sin_logo/.test(store) && /sin_dominio/.test(store) && /en_construccion/.test(store) && /'inactivo'/.test(store), 'franja (v4.1373): el editor sabe por qué falta cada sitio');
     const vista = read('src/components/platform-site/PlatformSiteView.tsx');
     ok(vista.includes('@keyframes cp-logos-mover') && vista.includes('animation-play-state:paused') && !/cp-logos[\s\S]{0,400}prefers-reduced-motion/.test(vista) && /LOGO_MIN_PER_LAP = 10/.test(vista), 'franja (v4.1372): SIEMPRE una línea en movimiento —también con pocos sitios, que se repiten—; se detiene con el puntero o el foco');
     ok(vista.includes('flex w-max flex-nowrap') && !vista.includes('flex flex-wrap items-center justify-center gap-y-6'), 'franja (v4.1372): nunca en varias filas');
-    ok(/h-14 md:h-16 w-auto max-w-none/.test(vista) && !/max-w-\[180px\]/.test(vista), 'franja (v4.1372): todos a la misma altura, sin ancho máximo que encoja un nombre largo (la rueda sale igual)');
+    ok(/style=\{\{ height: alto \}\} className=\{`w-auto max-w-none/.test(vista) && !/max-w-\[180px\]/.test(vista), 'franja (v4.1372–v4.1373): todos al MISMO alto configurado, sin ancho máximo que encoja un nombre largo (la rueda sale igual)');
     ok(/platform-site\/public\/logo\//.test(vista), 'franja (v4.1372): los logotipos pasan por el recorte del servidor');
     { const CC = await import(`${REPO}/server/controllers/platformSiteController.js`); ok(CC.logoHostAllowed('https://rotary-platform-assets.s3.us-east-1.amazonaws.com/x.png') && !CC.logoHostAllowed('http://s3.amazonaws.com/x.png') && !CC.logoHostAllowed('https://127.0.0.1/x.png') && !CC.logoHostAllowed('https://localhost/x.png') && !CC.logoHostAllowed('https://[::1]/x.png') && !CC.logoHostAllowed('javascript:alert(1)'), 'franja (v4.1372): el recorte sólo descarga https de un host público'); }
     ok(/router\.get\('\/public\/logo\/:id', ctrl\.publicLogo\)/.test(read('server/routes/platform-site.js')) && /S\.ecosystemSites\(\[id\]\)/.test(read('server/controllers/platformSiteController.js')), 'franja (v4.1372): el recorte sólo sirve el logotipo GUARDADO de un sitio activo, nunca una URL de la petición');

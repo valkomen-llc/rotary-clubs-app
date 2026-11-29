@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import { api, setPath, type Payload } from './api';
 import { Tarjeta, Campo, campo, btnPrimario, btnSecundario, Toggle, ImageField } from '../programas/ui';
 import PlatformIcon from '../../platform-site/PlatformIcon';
-import { ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, ICONS, SPACINGS, slugify, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
+import { ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, ICONS, LOGO_STRIP, SPACINGS, slugify, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
 
 const area = `${campo} min-h-[90px]`;
 const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const a = [...list]; [a[i], a[j]] = [a[j], a[i]]; return a; };
@@ -79,6 +79,57 @@ const Lista = ({ items, render, onChange, make, addLabel, max, disabled }: { ite
 );
 
 /** Elegir sitios REALES y publicados del ecosistema. Sólo datos públicos. */
+/** Por qué un sitio no sale en la franja (v4.1373). */
+const REASON_LABEL: Record<string, string> = {
+    sin_logo: 'Sin logotipo cargado',
+    sin_dominio: 'Sin dominio propio conectado',
+    en_construccion: 'Sitio en construcción',
+    inactivo: 'Sitio inactivo o suspendido',
+};
+interface LogoCandidate { id: string; name: string; logo: string; kind: string; domain: string; eligible: boolean; reason: string }
+
+/**
+ * Qué logotipos van en la franja y cuáles faltan (v4.1373). En automático se
+ * DESMARCAN los que no deben salir (`excludeIds`); en «sólo los que elijo» se
+ * MARCAN los que sí (`siteIds`). «Faltan» lista los sitios que no pueden salir
+ * todavía y por qué, con enlace a la gestión de sitios para completarlos.
+ */
+const LogoSitesManager = ({ mode, siteIds, excludeIds, onSiteIds, onExcludeIds, disabled }: { mode: string; siteIds: string[]; excludeIds: string[]; onSiteIds: (v: string[]) => void; onExcludeIds: (v: string[]) => void; disabled?: boolean }) => {
+    const [sites, setSites] = useState<LogoCandidate[] | null>(null);
+    const [vista, setVista] = useState<'si' | 'no' | 'faltan'>('si');
+    const [q, setQ] = useState('');
+    useEffect(() => { api<{ sites: LogoCandidate[] }>('/admin/sources/logo-candidates').then(r => setSites(r.sites)).catch(e => { toast.error(e?.message || 'No se pudieron cargar los sitios.'); setSites([]); }); }, []);
+    if (!sites) return <p className="text-sm text-gray-500 inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Cargando sitios…</p>;
+    const auto = mode !== 'selected';
+    const shown = (s: LogoCandidate) => s.eligible && (auto ? !excludeIds.includes(s.id) : siteIds.includes(s.id));
+    const toggle = (s: LogoCandidate, on: boolean) => {
+        if (auto) onExcludeIds(on ? excludeIds.filter(x => x !== s.id) : [...excludeIds, s.id]);
+        else onSiteIds(on ? [...siteIds, s.id] : siteIds.filter(x => x !== s.id));
+    };
+    const aptos = sites.filter(s => s.eligible);
+    const enFranja = aptos.filter(shown); const fuera = aptos.filter(s => !shown(s)); const faltan = sites.filter(s => !s.eligible);
+    const lista = (vista === 'si' ? enFranja : vista === 'no' ? fuera : faltan).filter(s => !q || `${s.name} ${s.domain}`.toLowerCase().includes(q.toLowerCase()));
+    const tab = (id: typeof vista, label: string, n: number) => <button type="button" onClick={() => setVista(id)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${vista === id ? 'bg-rotary-blue text-white' : 'text-gray-600 hover:bg-gray-50'}`}>{label} ({n})</button>;
+    return (
+        <div className="rounded-xl border border-gray-100 p-3">
+            <div className="flex flex-wrap items-center gap-1 mb-2">{tab('si', 'En la franja', enFranja.length)}{tab('no', auto ? 'Ocultos' : 'Sin elegir', fuera.length)}{tab('faltan', 'Faltan', faltan.length)}</div>
+            <input className={campo} placeholder="Buscar un sitio…" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar sitio" />
+            {vista === 'faltan' ? <p className="text-[11px] text-gray-500 mt-1">Sitios que todavía no pueden salir en la franja. Para que aparezcan: que estén activos, con su dominio propio conectado y con el logotipo cargado, desde <a href="/admin/clubes" className="text-rotary-blue underline">Gestión de sitios</a>.</p> : <p className="text-[11px] text-gray-500 mt-1">{auto ? 'Desmarca los que no deben salir. Un sitio nuevo que cumpla las condiciones entra solo.' : 'Marca los que deben salir.'} Confirma con cada club antes de mostrar su logotipo.</p>}
+            <ul className="mt-2 max-h-72 overflow-y-auto divide-y divide-gray-100 rounded-xl border border-gray-100">
+                {lista.map(s => (
+                    <li key={s.id} className="flex items-center gap-3 px-3 py-2">
+                        {vista !== 'faltan' ? <input type="checkbox" className="w-4 h-4 accent-[#17458f]" checked={shown(s)} disabled={disabled} onChange={e => toggle(s, e.target.checked)} aria-label={`Mostrar ${s.name}`} /> : null}
+                        <span className="w-16 h-8 flex items-center justify-center shrink-0">{s.logo ? <img src={s.logo} alt="" className="max-h-8 max-w-16 object-contain" loading="lazy" /> : <span className="text-[10px] text-gray-400">sin logo</span>}</span>
+                        <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-gray-900 truncate">{s.name}</span><span className="block text-[11px] text-gray-500 truncate">{[s.kind, s.domain].filter(Boolean).join(' · ')}</span></span>
+                        {vista === 'faltan' ? <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 rounded-full px-2 py-0.5 shrink-0">{REASON_LABEL[s.reason] || s.reason}</span> : null}
+                    </li>
+                ))}
+                {!lista.length ? <li className="px-3 py-6 text-center text-sm text-gray-500">{vista === 'faltan' ? 'No falta ninguno.' : 'Ninguno.'}</li> : null}
+            </ul>
+        </div>
+    );
+};
+
 const SitesPicker = ({ value, onChange, disabled }: { value: string[]; onChange: (ids: string[]) => void; disabled?: boolean }) => {
     const [sites, setSites] = useState<{ id: string; name: string; logo: string; url: string; kind: string }[] | null>(null);
     const [q, setQ] = useState('');
@@ -215,19 +266,25 @@ const BlockFields = ({ block, set, page, pages, ro }: { block: SiteBlock; set: (
             </>) : null}
 
             {t === 'logos' ? (<>
+                <div className="grid sm:grid-cols-2 gap-4">
+                    <Campo label={`Velocidad: ${c.secondsPerLogo || LOGO_STRIP.seconds.default} s por logotipo`} hint="Más segundos = más lento.">
+                        <input type="range" className="w-full accent-[#17458f]" min={LOGO_STRIP.seconds.min} max={LOGO_STRIP.seconds.max} step={1} value={c.secondsPerLogo || LOGO_STRIP.seconds.default} disabled={ro} onChange={e => set('content.secondsPerLogo', Number(e.target.value))} />
+                    </Campo>
+                    <Campo label={`Tamaño: ${c.height || LOGO_STRIP.height.default} px de alto`} hint="Todos los logotipos usan el mismo alto: la rueda de Rotary sale igual.">
+                        <input type="range" className="w-full accent-[#17458f]" min={LOGO_STRIP.height.min} max={LOGO_STRIP.height.max} step={2} value={c.height || LOGO_STRIP.height.default} disabled={ro} onChange={e => set('content.height', Number(e.target.value))} />
+                    </Campo>
+                </div>
                 <Campo label="Qué logotipos se muestran">
                     <select className={campo} value={c.mode || 'auto'} disabled={ro} onChange={e => set('content.mode', e.target.value)}>
-                        <option value="auto">Automático: todos los sitios activos con su dominio conectado</option>
+                        <option value="auto">Automático: todos los sitios activos con dominio conectado, menos los que oculto</option>
                         <option value="selected">Sólo los sitios que elijo</option>
                     </select>
                 </Campo>
-                <p className="text-[11px] text-gray-500 -mt-2">Sólo aparecen sitios activos, con dominio propio conectado y con logotipo cargado. Un sitio nuevo entra solo en modo automático. Van en UNA línea que avanza como carrusel; cada logotipo se recorta de su margen y se muestra a la misma altura, para que la rueda de Rotary sea igual en todos.</p>
-                {c.mode === 'selected' ? <Campo label="Sitios de la franja"><SitesPicker value={c.siteIds || []} onChange={v => set('content.siteIds', v)} disabled={ro} /></Campo> : null}
+                <LogoSitesManager mode={c.mode || 'auto'} siteIds={c.siteIds || []} excludeIds={c.excludeIds || []} onSiteIds={v => set('content.siteIds', v)} onExcludeIds={v => set('content.excludeIds', v)} disabled={ro} />
                 <div className="grid sm:grid-cols-2 gap-3">
-                    <Campo label="Velocidad"><select className={campo} value={c.speed || 'normal'} disabled={ro} onChange={e => set('content.speed', e.target.value)}><option value="slow">Lenta</option><option value="normal">Normal</option><option value="fast">Rápida</option></select></Campo>
                     <Campo label="Enlace «ver todos»" hint="Lleva a «Sitios del ecosistema» si está publicado. Vacío: sin enlace."><input className={campo} maxLength={40} value={c.moreLabel || ''} disabled={ro} onChange={e => set('content.moreLabel', e.target.value)} placeholder="Ver todos los sitios" /></Campo>
+                    <div className="space-y-2 pt-6"><Toggle checked={c.link !== false} onChange={v => set('content.link', v)} label="Cada logotipo abre su sitio" /><Toggle checked={!!c.grayscale} onChange={v => set('content.grayscale', v)} label="Logotipos en gris (color al pasar el puntero)" /></div>
                 </div>
-                <div className="grid sm:grid-cols-2 gap-3"><Toggle checked={c.link !== false} onChange={v => set('content.link', v)} label="Cada logotipo abre su sitio" /><Toggle checked={!!c.grayscale} onChange={v => set('content.grayscale', v)} label="Logotipos en gris (color al pasar el puntero)" /></div>
             </>) : null}
 
             {t === 'feature' ? (<><ImageEditor value={c.image} onChange={v => set('content.image', v)} disabled={ro} />{boton('button', 'Botón')}</>) : null}

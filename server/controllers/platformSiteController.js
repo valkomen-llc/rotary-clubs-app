@@ -21,7 +21,7 @@ import {
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1372.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1373.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -479,6 +479,8 @@ export const adminStats = async (req, res) => { try { res.json(await S.visitStat
 
 // GET /admin/sources/sites → catálogo de sitios publicados (datos públicos)
 export const adminSourceSites = async (_req, res) => { try { res.json({ sites: await S.ecosystemSites() }); } catch (e) { fail(res, e); } };
+// GET /admin/sources/logo-candidates → todos los sitios con el motivo por el que salen o no en la franja (v4.1373)
+export const adminLogoCandidates = async (_req, res) => { try { res.json({ sites: await S.logoCandidates() }); } catch (e) { fail(res, e); } };
 
 // GET /admin/new-block?type=   ·   GET /admin/new-page?title=
 export const adminNewBlock = (req, res) => { const b = newBlock(String(req.query.type || '')); return b ? res.json({ block: b }) : res.status(400).json({ error: 'Tipo de contenedor no válido.' }); };
@@ -578,7 +580,7 @@ export const adminAiSuggest = async (req, res) => {
 export default {
     roleOf, canView, canEdit, canReview, canPublish, canDomain, canMembers, canLeads, signPreview, verifyPreview, textView, mergeText,
     publicPage, publicSitemap, publicRobots, publicLead, publicVisit, publicLogo, logoHostAllowed,
-    adminGet, adminAccess, adminCreate, adminSaveDraft, adminSubmitReview, adminDecideReview, adminPublish, adminSaveAndPublish, adminVersions, adminRestore, adminRollback,
+    adminGet, adminAccess, adminCreate, adminSaveDraft, adminSubmitReview, adminDecideReview, adminPublish, adminSaveAndPublish, adminLogoCandidates, adminVersions, adminRestore, adminRollback,
     adminPreviewToken, adminConfig, adminDomainStatus, sameSiteRedirect, domainHint, adminEvents, adminStats, adminSourceSites, adminNewBlock, adminNewPage,
     adminMembers, adminAddMember, adminRemoveMember, adminLeads, adminUpdateLead, adminAiSuggest,
 };

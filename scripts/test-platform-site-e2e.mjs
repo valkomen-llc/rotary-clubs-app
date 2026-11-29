@@ -45,6 +45,7 @@ await db.query(`INSERT INTO "Club" (id, name, logo, domain, type, status) VALUES
     ('logo-1', 'Club Logo Uno', '/geo-darkblue.png', 'logouno.org', 'club', 'active'), ('logo-2', 'Club Logo Dos', '/geo-darkblue.png', 'logodos.org', 'club', 'active'),
     ('logo-3', 'Club Logo Tres', '/geo-darkblue.png', 'logotres.org', 'club', 'active'), ('logo-4', 'Club Logo Cuatro', '/geo-darkblue.png', 'logocuatro.org', 'club', 'active'),
     ('logo-5', 'Distrito Logo Cinco', '/geo-darkblue.png', 'logocinco.org', 'district', 'active'),
+    ('logo-6', 'Club Publicado Seis', '/geo-darkblue.png', 'logoseis.org', 'club', 'published'),
     ('logo-x', 'Sin dominio', '/geo-darkblue.png', NULL, 'club', 'active'), ('logo-y', 'Inactivo', '/geo-darkblue.png', 'inactivo.org', 'club', 'suspended')`);
 
 const token = (u) => jwt.sign(u, JWT_SECRET, { audience: PLATFORM_AUDIENCE, expiresIn: '1h' });
@@ -161,6 +162,14 @@ try {
         ok(/no-cache/.test(h2.headers.get('cache-control') || '') && !/s-maxage/.test(h2.headers.get('cache-control') || ''), 'lo público no queda en la caché del CDN');
         ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: null, baseVersion: sp.json.draftVersion } })).json.publishedVersion === sp.json.publishedVersion, 'sin cambios no crea una versión vacía');
     }
+    {
+        // v4.1373: el editor de la franja sabe qué sitios salen y por qué faltan los demás.
+        const cand = (await call('/admin/sources/logo-candidates', { t: T.admin })).json.sites;
+        const por = Object.fromEntries(cand.map(x => [x.id, x]));
+        ok(por['logo-6']?.eligible && por['logo-1']?.eligible, 'franja: un sitio «published» también cuenta como activo');
+        ok(por['logo-x']?.reason === 'sin_dominio' && por['logo-y']?.reason === 'inactivo' && por['club-1']?.reason === 'sin_logo', 'franja: el editor dice por qué falta cada sitio (sin dominio, inactivo, sin logotipo)');
+        ok((await call('/admin/sources/logo-candidates', { t: T.rev })).status === 403, 'franja: el listado es sólo para quien edita');
+    }
     ok((await call('/public?path=/no-existe')).json.notFound === true, 'una página que no existe: 404 con su motivo');
     ok(/<loc>https:\/\/clubplatform\.org\/<\/loc>/.test((await call('/public/sitemap.xml')).text) && /Sitemap:/.test((await call('/public/robots.txt')).text), 'en vivo: sitemap y robots abiertos');
 
@@ -189,7 +198,7 @@ try {
     const ms = (await call('/admin/members', { t: T.admin })).json.members;
     await call(`/admin/members/${ms.find(x => x.role === 'editor').id}`, { method: 'DELETE', t: T.admin });
     ok((await call('/admin', { t: T.ed })).status === 403, 'retirar el acceso surte efecto en el acto, con el mismo token');
-    ok((await db.query(`SELECT COUNT(*)::int n FROM "Club"`)).rows[0].n === 9, 'la tabla de clubes quedó intacta');
+    ok((await db.query(`SELECT COUNT(*)::int n FROM "Club"`)).rows[0].n === 10, 'la tabla de clubes quedó intacta');
 
     // ── Navegador ────────────────────────────────────────────────────
     if (!hasDist) { console.log('\n(Sin dist/: se omite el navegador. Corre `npm run build`.)'); }
@@ -222,8 +231,8 @@ try {
                 if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-cabecera.png`, clip: { x: 0, y: 0, width: vp.width, height: 160 } });
                 ok(await page.evaluate(() => document.querySelector('[data-block="hero"]')?.nextElementSibling?.getAttribute('data-block') === 'logos'), 'franja de logos: justo debajo de la portada');
                 const nombres = await page.locator('[data-block="logos"] li:not([aria-hidden]) img').evaluateAll(xs => xs.map(x => x.getAttribute('alt')).sort());
-                ok(JSON.stringify(nombres) === JSON.stringify(['Club Logo Cuatro', 'Club Logo Dos', 'Club Logo Tres', 'Club Logo Uno', 'Distrito Logo Cinco']), `franja de logos: sólo los sitios activos con dominio conectado y logotipo (${nombres.join(', ')})`);
-                ok(await page.locator('[data-block="logos"] .cp-logos-pista').evaluate(el => getComputedStyle(el).animationName === 'cp-logos-mover' && getComputedStyle(el).animationIterationCount === 'infinite') && await page.locator('[data-block="logos"] li[aria-hidden="true"]').count() === 15 && await page.locator('[data-block="logos"] ul').evaluate(el => getComputedStyle(el).flexWrap === 'nowrap'), 'franja de logos: UNA línea que se desplaza sin fin; con pocos sitios se repiten (copias ocultas)');
+                ok(JSON.stringify(nombres) === JSON.stringify(['Club Logo Cuatro', 'Club Logo Dos', 'Club Logo Tres', 'Club Logo Uno', 'Club Publicado Seis', 'Distrito Logo Cinco']), `franja de logos: sólo los sitios activos con dominio conectado y logotipo (${nombres.join(', ')})`);
+                ok(await page.locator('[data-block="logos"] .cp-logos-pista').evaluate(el => getComputedStyle(el).animationName === 'cp-logos-mover' && getComputedStyle(el).animationIterationCount === 'infinite') && await page.locator('[data-block="logos"] li[aria-hidden="true"]').count() === 18 && await page.locator('[data-block="logos"] ul').evaluate(el => getComputedStyle(el).flexWrap === 'nowrap'), 'franja de logos: UNA línea que se desplaza sin fin; con pocos sitios se repiten (copias ocultas)');
                 ok(new Set(await page.locator('[data-block="logos"] li:not([aria-hidden]) img').evaluateAll(xs => xs.map(x => Math.round(x.getBoundingClientRect().height)))).size === 1, 'franja de logos: todos los logotipos a la MISMA altura');
                 ok(await page.locator('[data-block="logos"] a[href="https://logouno.org"]').count() >= 1, 'franja de logos: cada logotipo abre su sitio');
                 if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-franja.png`, clip: { x: 0, y: 0, width: vp.width, height: 1100 } });

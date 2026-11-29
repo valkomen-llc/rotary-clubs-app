@@ -49,6 +49,8 @@ export const HEADER_BUTTON_STYLES: Labeled[] = [
     { id: 'outline', label: 'Contorno (blanco)' },
 ];
 export const LOGO_SIZE = { min: 60, max: 200, step: 10, default: 100 };
+/** Espejo de `LOGO_STRIP` del servidor (v4.1373). */
+export const LOGO_STRIP = { seconds: { min: 2, max: 15, default: 6 }, height: { min: 28, max: 96, default: 44 } };
 export const ACCENTS: (Labeled & { hex: string })[] = [{ id: 'gold', label: 'Dorado', hex: '#E29C00' }, { id: 'sky', label: 'Celeste', hex: '#38bdf8' }, { id: 'white', label: 'Blanco', hex: '#ffffff' }];
 
 export interface BlockTypeSpec { id: string; label: string; single: boolean; source: string | null; help: string }

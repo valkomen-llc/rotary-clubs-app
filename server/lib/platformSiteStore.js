@@ -230,11 +230,42 @@ const KIND = { club: 'Club', district: 'Distrito', association: 'Asociación', '
  * PROPIO. Sólo columnas públicas (lo mismo que cualquiera ve al visitarlos).
  * `ids` acota a los elegidos; sin `ids`, es el catálogo para el editor.
  */
+/**
+ * v4.1373: «activo» es lo mismo que en `sitePublication.normalizeSiteStatus`:
+ * TODO lo que no sea en construcción ni inactivo. `published`, `production` o
+ * vacío también son sitios públicos; filtrar por `status = 'active'` dejaba
+ * fuera de la franja a muchos sitios que funcionan.
+ */
+const NOT_PUBLIC_STATUSES = `('draft','construction','under_construction','inactive','suspended','disabled')`;
+const PUBLIC_SITE = `lower(trim(COALESCE(status, ''))) NOT IN ${NOT_PUBLIC_STATUSES}`;
+const OWN_DOMAIN = `domain IS NOT NULL AND trim(domain) <> '' AND domain NOT ILIKE '%clubplatform.org%' AND domain NOT ILIKE '%vercel.app%'`;
+
+/**
+ * Para el editor de la franja: TODOS los sitios, con el motivo por el que
+ * aparecen o no (sin logotipo, sin dominio propio, en construcción, inactivo).
+ */
+export async function logoCandidates() {
+    const { rows } = await db.query(
+        `SELECT id, name, logo, domain, type, status FROM "Club" WHERE COALESCE(type, '') <> 'platform' ORDER BY name LIMIT 1000`
+    );
+    const norm = (v) => String(v ?? '').trim().toLowerCase();
+    return rows.map(r => {
+        const st = norm(r.status);
+        const draft = ['draft', 'construction', 'under_construction'].includes(st);
+        const inactive = ['inactive', 'suspended', 'disabled'].includes(st);
+        const domain = String(r.domain || '').trim();
+        const ownDomain = Boolean(domain) && !/clubplatform\.org|vercel\.app/i.test(domain);
+        const logo = String(r.logo || '').trim();
+        const reason = inactive ? 'inactivo' : draft ? 'en_construccion' : !ownDomain ? 'sin_dominio' : !logo ? 'sin_logo' : '';
+        return { id: r.id, name: r.name, logo, kind: KIND[r.type] || '', domain: ownDomain ? domain.replace(/^https?:\/\//, '').replace(/\/.*$/, '') : '', eligible: !reason, reason };
+    });
+}
+
 export async function ecosystemSites(ids = null) {
     if (ids && !ids.length) return [];
     const { rows } = await db.query(
         `SELECT id, name, logo, domain, type FROM "Club"
-          WHERE status = 'active' AND domain IS NOT NULL AND domain <> '' AND domain NOT ILIKE '%clubplatform.org%' AND domain NOT ILIKE '%vercel.app%'
+          WHERE ${PUBLIC_SITE} AND ${OWN_DOMAIN}
             ${ids ? 'AND id = ANY($1)' : ''}
           ORDER BY name LIMIT 300`,
         ids ? [ids] : []
@@ -299,6 +330,6 @@ export async function visitStats(days = 30) {
 
 export default {
     getSite, createSite, saveDraft, setReview, publish, versions, restoreToDraft, rollback, updateConfig, events, audit,
-    members, memberRole, upsertMember, removeMember, ecosystemSites,
+    members, memberRole, upsertMember, removeMember, ecosystemSites, logoCandidates,
     createLead, recentLeadCount, markLeadNotified, listLeads, updateLead, LEAD_STATES, recordVisit, visitStats,
 };
