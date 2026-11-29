@@ -40,6 +40,12 @@ await db.query(`CREATE TABLE "User" (id TEXT PRIMARY KEY, email TEXT UNIQUE, rol
 await db.query(`CREATE TABLE "Club" (id TEXT PRIMARY KEY, name TEXT, logo TEXT, domain TEXT, type TEXT, status TEXT)`);
 await db.query(`INSERT INTO "User" (id, email, role, name, "clubId") VALUES ('u-admin', 'central@ejemplo.org', 'administrator', 'Admin Central', NULL), ('u-ed', 'editora@ejemplo.org', 'editor', 'Editora', 'club-1'), ('u-rev', 'revisor@ejemplo.org', 'editor', 'Revisor', 'club-1'), ('u-club', 'club@ejemplo.org', 'club_admin', 'Admin de Club', 'club-1'), ('u-local', 'local@ejemplo.org', 'administrator', 'Administrador local', 'club-1')`);
 await db.query(`INSERT INTO "Club" (id, name, logo, domain, type, status) VALUES ('club-1', 'Rotary Club Ejemplo', NULL, 'rotaryejemplo.org', 'club', 'active'), ('club-2', 'Distrito Ejemplo', NULL, 'distritoejemplo.org', 'district', 'active')`);
+// v4.1371: sitios con logotipo para la franja (uno sin dominio y otro inactivo NO deben salir).
+await db.query(`INSERT INTO "Club" (id, name, logo, domain, type, status) VALUES
+    ('logo-1', 'Club Logo Uno', '/geo-darkblue.png', 'logouno.org', 'club', 'active'), ('logo-2', 'Club Logo Dos', '/geo-darkblue.png', 'logodos.org', 'club', 'active'),
+    ('logo-3', 'Club Logo Tres', '/geo-darkblue.png', 'logotres.org', 'club', 'active'), ('logo-4', 'Club Logo Cuatro', '/geo-darkblue.png', 'logocuatro.org', 'club', 'active'),
+    ('logo-5', 'Distrito Logo Cinco', '/geo-darkblue.png', 'logocinco.org', 'district', 'active'),
+    ('logo-x', 'Sin dominio', '/geo-darkblue.png', NULL, 'club', 'active'), ('logo-y', 'Inactivo', '/geo-darkblue.png', 'inactivo.org', 'club', 'suspended')`);
 
 const token = (u) => jwt.sign(u, JWT_SECRET, { audience: PLATFORM_AUDIENCE, expiresIn: '1h' });
 const T = {
@@ -183,7 +189,7 @@ try {
     const ms = (await call('/admin/members', { t: T.admin })).json.members;
     await call(`/admin/members/${ms.find(x => x.role === 'editor').id}`, { method: 'DELETE', t: T.admin });
     ok((await call('/admin', { t: T.ed })).status === 403, 'retirar el acceso surte efecto en el acto, con el mismo token');
-    ok((await db.query(`SELECT COUNT(*)::int n FROM "Club"`)).rows[0].n === 2, 'la tabla de clubes quedó intacta');
+    ok((await db.query(`SELECT COUNT(*)::int n FROM "Club"`)).rows[0].n === 9, 'la tabla de clubes quedó intacta');
 
     // ── Navegador ────────────────────────────────────────────────────
     if (!hasDist) { console.log('\n(Sin dist/: se omite el navegador. Corre `npm run build`.)'); }
@@ -214,6 +220,12 @@ try {
                 ok((await page.locator('header').evaluate(el => getComputedStyle(el).backgroundColor)) === 'rgb(255, 255, 255)' && (await page.locator('.bg-rotary-topbar').first().evaluate(el => getComputedStyle(el).backgroundColor)) === 'rgb(40, 53, 75)', 'cabecera blanca bajo la barra azul #28354b');
                 ok(await page.locator('header a:has-text("Iniciar sesión")').isVisible() && await page.locator('header nav[aria-label="Principal"] a').first().isVisible(), 'menú, botón y «Iniciar sesión» visibles en la cabecera');
                 if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-cabecera.png`, clip: { x: 0, y: 0, width: vp.width, height: 160 } });
+                ok(await page.evaluate(() => document.querySelector('[data-block="hero"]')?.nextElementSibling?.getAttribute('data-block') === 'logos'), 'franja de logos: justo debajo de la portada');
+                const nombres = await page.locator('[data-block="logos"] li:not([aria-hidden]) img').evaluateAll(xs => xs.map(x => x.getAttribute('alt')).sort());
+                ok(JSON.stringify(nombres) === JSON.stringify(['Club Logo Cuatro', 'Club Logo Dos', 'Club Logo Tres', 'Club Logo Uno', 'Distrito Logo Cinco']), `franja de logos: sólo los sitios activos con dominio conectado y logotipo (${nombres.join(', ')})`);
+                ok(await page.locator('[data-block="logos"] .cp-logos-pista').evaluate(el => getComputedStyle(el).animationName === 'cp-logos-mover' && getComputedStyle(el).animationIterationCount === 'infinite') && await page.locator('[data-block="logos"] li[aria-hidden="true"]').count() === 5, 'franja de logos: se desplaza sin fin, con una copia oculta para la continuidad');
+                ok(await page.locator('[data-block="logos"] a[href="https://logouno.org"]').count() >= 1, 'franja de logos: cada logotipo abre su sitio');
+                if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-franja.png`, clip: { x: 0, y: 0, width: vp.width, height: 1100 } });
                 ok(page.url() === `${PUB}/`, 'clubplatform.org YA NO redirige al panel: muestra el sitio');
                 ok(await page.locator('h1').count() === 1 && await page.locator('main#contenido').count() === 1 && await page.locator('a[href="#contenido"]').count() === 1, 'un solo h1, <main> y «Saltar al contenido»');
                 ok((await page.title()).includes('Club Platform') && (await page.locator('link[rel="canonical"]').getAttribute('href')) === 'https://clubplatform.org/', 'título y canónica del sitio');

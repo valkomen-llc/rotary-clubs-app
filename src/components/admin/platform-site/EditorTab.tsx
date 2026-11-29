@@ -214,6 +214,22 @@ const BlockFields = ({ block, set, page, pages, ro }: { block: SiteBlock; set: (
                 <div className="grid sm:grid-cols-2 gap-3"><Toggle checked={c.showLogo !== false} onChange={v => set('content.showLogo', v)} label="Mostrar logotipo" /><Toggle checked={c.showLink !== false} onChange={v => set('content.showLink', v)} label="Mostrar enlace público" /></div>
             </>) : null}
 
+            {t === 'logos' ? (<>
+                <Campo label="Qué logotipos se muestran">
+                    <select className={campo} value={c.mode || 'auto'} disabled={ro} onChange={e => set('content.mode', e.target.value)}>
+                        <option value="auto">Automático: todos los sitios activos con su dominio conectado</option>
+                        <option value="selected">Sólo los sitios que elijo</option>
+                    </select>
+                </Campo>
+                <p className="text-[11px] text-gray-500 -mt-2">Sólo aparecen sitios activos, con dominio propio conectado y con logotipo cargado. Un sitio nuevo entra solo en modo automático. Con cinco logotipos o más, la franja se desplaza; con menos, quedan quietos y centrados.</p>
+                {c.mode === 'selected' ? <Campo label="Sitios de la franja"><SitesPicker value={c.siteIds || []} onChange={v => set('content.siteIds', v)} disabled={ro} /></Campo> : null}
+                <div className="grid sm:grid-cols-2 gap-3">
+                    <Campo label="Velocidad"><select className={campo} value={c.speed || 'normal'} disabled={ro} onChange={e => set('content.speed', e.target.value)}><option value="slow">Lenta</option><option value="normal">Normal</option><option value="fast">Rápida</option></select></Campo>
+                    <Campo label="Enlace «ver todos»" hint="Lleva a «Sitios del ecosistema» si está publicado. Vacío: sin enlace."><input className={campo} maxLength={40} value={c.moreLabel || ''} disabled={ro} onChange={e => set('content.moreLabel', e.target.value)} placeholder="Ver todos los sitios" /></Campo>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3"><Toggle checked={c.link !== false} onChange={v => set('content.link', v)} label="Cada logotipo abre su sitio" /><Toggle checked={!!c.grayscale} onChange={v => set('content.grayscale', v)} label="Logotipos en gris (color al pasar el puntero)" /></div>
+            </>) : null}
+
             {t === 'feature' ? (<><ImageEditor value={c.image} onChange={v => set('content.image', v)} disabled={ro} />{boton('button', 'Botón')}</>) : null}
 
             {t === 'faq' ? (

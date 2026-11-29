@@ -129,6 +129,17 @@ Por eso:
   `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
   interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
   `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
+- **Franja de logos (v4.1371).** Contenedor `logos` (uno por página). Modo
+  `auto` (de fábrica): TODOS los sitios de `ecosystemSites()` —`Club` activo
+  con dominio propio que no es `*.clubplatform.org` ni `*.vercel.app`— que
+  tengan logotipo (`logosFor`: `https://…` o ruta `/…`); `selected`: los
+  `siteIds` elegidos. Sin ningún logotipo no se pinta. Con 5 o más se desplaza
+  (CSS `cp-logos-mover`, la lista duplicada con la copia `aria-hidden` y fuera
+  del orden de tabulación; pausa con el puntero o el foco; quieta con «Reducir
+  movimiento»); con menos, fila centrada. `sourcesFor` carga todos los sitios
+  si hay una franja automática. Esquema 2 → 3: se inserta UNA vez bajo la
+  portada; en el esquema 3 quitarla o moverla se respeta. Sólo viajan nombre,
+  logotipo y enlace público.
 - **La portada usa el fondo de «Somos gente de acción» (v4.1370).** El
   `hero` nace con `background: 'geo'` (`SITE_ACTION_BG`, la MISMA constante que
   `ActionSection` de los sitios de distritos y clubes). Esquema 1 → 2: al sanear,
