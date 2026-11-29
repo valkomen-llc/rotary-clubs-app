@@ -21,7 +21,7 @@ import {
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1371.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1372.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -166,6 +166,50 @@ export const publicLead = async (req, res) => {
 };
 
 // POST /public/visit  { path, first }
+// GET /public/logo/:id  (v4.1372)
+// El logotipo de un sitio de la franja, RECORTADO de su margen y a una altura
+// fija: así la rueda de Rotary de cada logo sale del mismo tamaño. Sólo sirve
+// el logotipo guardado de un sitio activo del ecosistema (nunca una URL que
+// llegue en la petición) y sólo por https.
+const LOGO_MAX_BYTES = 8 * 1024 * 1024;
+const LOGO_HEIGHT = 160;
+const logoCache = new Map();
+export const logoHostAllowed = (url) => {
+    try {
+        const u = new URL(String(url));
+        if (u.protocol !== 'https:') return false;
+        const h = u.hostname.toLowerCase();
+        if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return false;
+        if (/^[\d.]+$/.test(h) || h.includes(':')) return false; // sin IP literales
+        return true;
+    } catch { return false; }
+};
+export const publicLogo = async (req, res) => {
+    try {
+        const id = String(req.params.id || '').slice(0, 80);
+        const [site] = id ? await S.ecosystemSites([id]) : [];
+        if (!site?.logo || !logoHostAllowed(site.logo)) return res.status(404).set('Cache-Control', 'no-store').end();
+        let out = logoCache.get(site.logo);
+        if (!out) {
+            const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 8000);
+            let buf;
+            try {
+                const r = await fetch(site.logo, { signal: ctrl.signal, redirect: 'follow' });
+                if (!r.ok) return res.status(404).set('Cache-Control', 'no-store').end();
+                if (Number(r.headers.get('content-length') || 0) > LOGO_MAX_BYTES) return res.status(413).end();
+                buf = Buffer.from(await r.arrayBuffer());
+            } finally { clearTimeout(timer); }
+            if (buf.length > LOGO_MAX_BYTES) return res.status(413).end();
+            const sharp = (await import('sharp')).default;
+            try { out = await sharp(buf).trim({ threshold: 18 }).resize({ height: LOGO_HEIGHT }).png().toBuffer(); }
+            catch { out = await sharp(buf).resize({ height: LOGO_HEIGHT }).png().toBuffer(); }
+            if (logoCache.size > 300) logoCache.clear();
+            logoCache.set(site.logo, out);
+        }
+        res.set('Content-Type', 'image/png').set('Cache-Control', 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400').send(out);
+    } catch { res.status(404).set('Cache-Control', 'no-store').end(); }
+};
+
 export const publicVisit = async (req, res) => {
     try {
         const site = await S.getSite();
@@ -533,7 +577,7 @@ export const adminAiSuggest = async (req, res) => {
 
 export default {
     roleOf, canView, canEdit, canReview, canPublish, canDomain, canMembers, canLeads, signPreview, verifyPreview, textView, mergeText,
-    publicPage, publicSitemap, publicRobots, publicLead, publicVisit,
+    publicPage, publicSitemap, publicRobots, publicLead, publicVisit, publicLogo, logoHostAllowed,
     adminGet, adminAccess, adminCreate, adminSaveDraft, adminSubmitReview, adminDecideReview, adminPublish, adminSaveAndPublish, adminVersions, adminRestore, adminRollback,
     adminPreviewToken, adminConfig, adminDomainStatus, sameSiteRedirect, domainHint, adminEvents, adminStats, adminSourceSites, adminNewBlock, adminNewPage,
     adminMembers, adminAddMember, adminRemoveMember, adminLeads, adminUpdateLead, adminAiSuggest,

@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1371.0 | 2026-11-29 (Sitio web de Club Platform: franja de logos de los sitios que ya usan la plataforma)
+// UI V4.1372.0 | 2026-11-29 (Sitio web de Club Platform: la franja de logos en una sola línea, con las ruedas de Rotary del mismo tamaño)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1372.0',
+        title: 'Sitio web de Club Platform: la franja de logos en una sola línea y con las ruedas del mismo tamaño 🎡',
+        description: 'La franja de logos del sitio institucional se veía en varias filas (en equipos con «Reducir movimiento» activado quedaba quieta como cuadrícula) y con ruedas de Rotary de distintos tamaños: cada imagen traía su propio margen en blanco y los nombres largos se encogían. Ahora va siempre en UNA línea que avanza como carrusel, de lado a lado; con pocos sitios, la tira se repite para no dejar huecos. Cada logotipo se recorta de su margen en el servidor y todos se muestran a la misma altura, sin encoger los nombres largos, para respetar el manejo de la marca de Rotary. Se detiene al pasar el puntero.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'logos', 'marca'],
+        type: 'fix',
+        impact: 'Media: la franja de logos respeta la marca de Rotary.',
+        changes: [
+            { type: 'fixed', text: 'Siempre una sola línea en movimiento; nunca una cuadrícula de varias filas.' },
+            { type: 'fixed', text: 'Logotipos recortados de su margen y a la misma altura: la rueda de Rotary sale igual en todos.' },
+            { type: 'improved', text: 'Con pocos sitios la tira se repite para que el carrusel no tenga huecos.' },
+        ],
+    },
     {
         version: '4.1371.0',
         title: 'Sitio web de Club Platform: franja con los logos de quienes ya usan la plataforma 🏛️',
