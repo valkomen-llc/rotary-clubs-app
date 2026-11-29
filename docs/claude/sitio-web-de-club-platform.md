@@ -129,6 +129,18 @@ Por eso:
   `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
   interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
   `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
+- **El contacto es una página propia: `/contacto` (v4.1374).** Pedido: quitarlo
+  de la portada y hacerlo «como en los demás sitios». `PlatformContactPage`
+  copia la estructura de `src/pages/Contacto.tsx` (encabezado
+  `PAGE_HEADER_BACKGROUND`, tarjetas sobre `bg-rotary-concrete`, formulario +
+  columna lateral, preguntas frecuentes) con el `ContactForm` del sitio
+  institucional. `/contacto` es una herramienta (`PLATFORM_TOOLS`) dentro de la
+  plantilla persistente: en clubplatform.org pinta la de Club Platform, en un
+  club la suya de siempre (`PlatformToolPage` → `embedded`). Esquema 3 → 4: el
+  contenedor `contact` de la portada se OCULTA (no se borra): sus textos
+  (`contactContent`) alimentan la página y `publicLead`, que ya no exige que esté
+  visible. Una acción `contact` sin contenedor visible lleva a `/contacto`.
+  `GET /public/contact` da los textos y las preguntas publicadas (`contactFaq`).
 - **La franja se configura y ya no deja sitios por fuera (v4.1373).**
   `secondsPerLogo` (2–15, de fábrica 6) y `height` (28–96 px, de fábrica 44) en
   `LOGO_STRIP`; `excludeIds` = los que se ocultan en modo automático. El

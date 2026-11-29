@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 3;
+export const SITE_SCHEMA_VERSION = 4;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -109,6 +109,8 @@ const ACTION_IDS = BUTTON_ACTIONS.map(a => a.id);
  */
 export const PLATFORM_TOOLS = [
     { id: 'training', path: '/agendar-capacitacion', title: 'Agendar capacitación', description: 'Agenda una capacitación o una sesión de soporte de Club Platform para tu club, distrito u organización: elige el tema, la fecha y la hora.' },
+    // v4.1374: la página de contacto, como la de los sitios de clubes y distritos.
+    { id: 'contact', path: '/contacto', title: 'Contacto', description: 'Escríbele al equipo de Club Platform: solicita información, una presentación de la plataforma o soporte para tu club, distrito u organización.' },
 ];
 /** Un enlace «externo» a una herramienta propia (p. ej. app.clubplatform.org/agendar-capacitacion) se sirve en el sitio. */
 export const toolForUrl = (url) => {
@@ -413,6 +415,12 @@ export const shapeSite = (raw) => {
         while (home.blocks.some(b => b.id === logos.id)) logos.id = `${logos.id}-x`;
         home.blocks.splice(at >= 0 ? at + 1 : 0, 0, logos);
     }
+    // Esquema 3 → 4 (v4.1374): el contacto sale de la portada y pasa a
+    // /contacto. El contenedor se OCULTA, no se borra: sus textos (título,
+    // formulario, autorización) son los que usa la página de contacto.
+    if ((Number(s.schemaVersion) || 1) < 4 && pages[0]) {
+        for (const b of pages[0].blocks) if (b.type === 'contact') b.enabled = false;
+    }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings: shapeSettings(s.settings), pages };
 };
 
@@ -628,7 +636,8 @@ export const resolveButton = (b, { page, site, base = '', shown = (x) => x.enabl
         const here = page.blocks.find(x => x.type === 'contact' && shown(x));
         if (here) return { ...out, kind: 'anchor', href: `#${here.id}` };
         const inHome = site.pages[0].blocks.find(x => x.type === 'contact' && shown(x));
-        return inHome ? { ...out, kind: 'link', href: `${home}#${inHome.id}` } : null;
+        // v4.1374: sin el contenedor en la página, el contacto es su propia página.
+        return inHome ? { ...out, kind: 'link', href: `${home}#${inHome.id}` } : { ...out, kind: 'link', href: '/contacto' };
     }
     if (t === 'app') return { ...out, kind: 'external', href: `https://${ADMIN_HOST}/`, sameTab: true };
     // v4.1368: la agenda vive en el sitio institucional, con su cabecera y su pie.
@@ -647,6 +656,17 @@ export const resolveButton = (b, { page, site, base = '', shown = (x) => x.enabl
  * que NO se va a pintar tampoco debe pintarse: sería un ancla a ninguna parte.
  */
 /** Los sitios de la franja: activos, con dominio conectado y CON logotipo (sin logotipo no hay nada que mostrar). */
+/** El contacto de la página /contacto: el contenedor de contacto (visible u oculto) o, si no hay, el de fábrica. */
+export const contactContent = (site) => {
+    const c = site.pages.flatMap(p => p.blocks).find(x => x.type === 'contact');
+    return c ? c.content : CONTENT_SHAPERS.contact({ title: 'Conoce Club Platform', description: 'Cuéntanos sobre tu club o distrito y te mostramos cómo funcionaría la plataforma en tu caso.' });
+};
+/** Las preguntas frecuentes publicadas, para la página de contacto. */
+export const contactFaq = (site) => {
+    const f = site.pages.flatMap(p => p.blocks).find(x => x.type === 'faq' && x.enabled);
+    return f ? { title: f.content.title || 'Preguntas frecuentes', items: f.content.items.filter(i => i.question && i.answer).map(i => ({ id: i.id, question: i.question, answer: i.answer })) } : null;
+};
+
 export const logosFor = (c, sitesById) => {
     const fuera = new Set(c.excludeIds || []);
     const all = c.mode === 'selected' ? c.siteIds.map(id => sitesById.get(id)).filter(Boolean) : [...sitesById.values()].filter(x => !fuera.has(x.id));
@@ -871,6 +891,6 @@ export default {
     SITE_SCHEMA_VERSION, PLATFORM_SITE_ID, PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, DEFAULT_PUBLIC_HOST,
     BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, LOGO_STRIP, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
-    PLATFORM_TOOLS, toolForUrl, logosFor,
+    PLATFORM_TOOLS, toolForUrl, logosFor, contactContent, contactFaq,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

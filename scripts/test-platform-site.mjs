@@ -42,6 +42,29 @@ ok(site.pages[0].blocks.find(b => b.type === 'solutions').content.items.every(i 
 ok(S.publishChecklist(site).warnings.some(w => /sin verificar/.test(w)), 'y el resumen lo avisa');
 ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempotente');
 
+// ── 1ab. El contacto, página propia (v4.1374) ───────────────────────
+{
+    const d = S.defaultSite();
+    ok(d.pages[0].blocks.find(b => b.type === 'contact').enabled === false, 'contacto: ya no se muestra en la portada (el contenedor queda oculto, con sus textos)');
+    const v3 = structuredClone(d); v3.schemaVersion = 3; v3.pages[0].blocks.find(b => b.type === 'contact').enabled = true;
+    const m4 = S.shapeSite(v3);
+    ok(m4.schemaVersion === 4 && m4.pages[0].blocks.find(b => b.type === 'contact').enabled === false, 'contacto: un sitio del esquema 3 lo saca de la portada UNA vez');
+    const vuelta = structuredClone(m4); vuelta.pages[0].blocks.find(b => b.type === 'contact').enabled = true;
+    ok(S.shapeSite(vuelta).pages[0].blocks.find(b => b.type === 'contact').enabled === true, 'contacto: en el esquema 4, volver a mostrarlo se respeta');
+    const r = S.resolvePage(d, '', { sites: [] });
+    ok(r.blocks[0].data.buttons.some(b => b.href === '/contacto' && b.kind === 'link') && r.chrome.cta?.href === '/contacto', 'contacto: «Solicitar información» lleva a /contacto');
+    ok(!r.blocks.some(b => b.type === 'contact'), 'contacto: la portada pública no pinta el formulario');
+    ok(S.contactContent(d).formEnabled && S.contactContent(d).title && S.contactFaq(d).items.length > 0, 'contacto: la página toma los textos del contenedor oculto y las preguntas publicadas');
+    ok(S.contactContent({ pages: [{ blocks: [] }] }).consentText.length > 10, 'contacto: sin contenedor, textos de fábrica');
+    ok(S.PLATFORM_TOOLS.some(t => t.path === '/contacto') && S.RESERVED_SLUGS.includes('contacto'), 'contacto: /contacto es herramienta del sitio y ninguna página la tapa');
+    const appSrc = read('src/App.tsx');
+    ok(/<Route element=\{<PlatformHostLayout \/>\}>[\s\S]*?path="\/contacto" element=\{<PlatformToolPage title="Contacto" render=\{\(embedded\) => \(embedded \? <PlatformContactPage \/> : <Contacto \/>\)\}/.test(appSrc) && (appSrc.match(/path="\/contacto"/g) || []).length === 1, 'contacto: en clubplatform.org la página de Club Platform con la plantilla; en un club, la suya de siempre');
+    const ctl = read('server/controllers/platformSiteController.js');
+    ok(/const contact = \{ content: contactContent\(config\) \};/.test(ctl) && /router\.get\('\/public\/contact', ctrl\.publicContact\)/.test(read('server/routes/platform-site.js')), 'contacto: el formulario recibe solicitudes aunque el contenedor esté oculto');
+    const pg = read('src/components/platform-site/PlatformContactPage.tsx');
+    ok(pg.includes('PAGE_HEADER_BACKGROUND') && pg.includes('bg-rotary-concrete') && pg.includes('Contáctanos') && pg.includes('<ContactForm'), 'contacto: la misma estructura que la página Contacto de los sitios');
+}
+
 // ── 1aa. Franja de logos (v4.1371) ──────────────────────────────────
 {
     const fuentes = [
@@ -60,7 +83,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(rs.data.sites.length === 1 && rs.data.sites[0].id === 'c3' && rs.data.sites[0].url === '', 'franja: «sólo los que elijo» respeta la lista y el enlace apagado');
     const v2 = structuredClone(base); v2.schemaVersion = 2; v2.pages[0].blocks = v2.pages[0].blocks.filter(b => b.type !== 'logos');
     const m = S.shapeSite(v2);
-    ok(m.schemaVersion === 3 && m.pages[0].blocks[1].type === 'logos' && m.pages[0].blocks[0].type === 'hero', 'franja: un sitio del esquema 2 la recibe UNA vez, justo bajo la portada');
+    ok(m.schemaVersion >= 3 && m.pages[0].blocks[1].type === 'logos' && m.pages[0].blocks[0].type === 'hero', 'franja: un sitio del esquema 2 la recibe UNA vez, justo bajo la portada');
     ok(JSON.stringify(S.shapeSite(m)) === JSON.stringify(m), 'franja: la migración es idempotente');
     const quitada = structuredClone(m); quitada.pages[0].blocks = quitada.pages[0].blocks.filter(b => b.type !== 'logos');
     ok(!S.shapeSite(quitada).pages[0].blocks.some(b => b.type === 'logos'), 'franja: en el esquema 3, quitarla se respeta (no vuelve sola)');
@@ -86,7 +109,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(/aria-hidden=\{copia \|\| undefined\}/.test(vista) && /tabIndex=\{copia \? -1 : undefined\}/.test(vista), 'franja: la copia que da continuidad no la leen ni la recorren los lectores de pantalla y el teclado');
     const ctl = read('server/controllers/platformSiteController.js');
     ok(/b\.type === 'logos' && b\.content\.mode === 'auto'\)\) return \{ sites: await S\.ecosystemSites\(\) \}/.test(ctl), 'franja: en automático lee todos los sitios activos con dominio conectado');
-    ok(/SITE_SCHEMA_VERSION = 3;/.test(read('src/lib/platformSiteSpec.ts')) && read('src/lib/platformSiteSpec.ts').includes("logos: { id: 'logos'"), 'franja: el espejo TS la conoce');
+    ok(/SITE_SCHEMA_VERSION = [3-9];/.test(read('src/lib/platformSiteSpec.ts')) && read('src/lib/platformSiteSpec.ts').includes("logos: { id: 'logos'"), 'franja: el espejo TS la conoce');
 }
 
 // ── 1a. Fondo de la portada (v4.1370) ───────────────────────────────
@@ -99,7 +122,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(S.shapeSite(otro).pages[0].blocks[0].style.background === 'white', 'portada: otro fondo elegido a mano no se toca');
     const elegido = JSON.parse(JSON.stringify(m)); elegido.pages[0].blocks[0].style.background = 'navy';
     ok(S.shapeSite(elegido).pages[0].blocks[0].style.background === 'navy', 'portada: en el esquema 2, volver a elegir azul marino se respeta');
-    ok(/SITE_SCHEMA_VERSION = [23];/.test(read('src/lib/platformSiteSpec.ts')), 'portada: el espejo TS va en el esquema 2 o posterior');
+    ok(/SITE_SCHEMA_VERSION = [2-9];/.test(read('src/lib/platformSiteSpec.ts')), 'portada: el espejo TS va en el esquema 2 o posterior');
     const sc = read('src/lib/siteChrome.ts'); const act = read('src/sections/ActionSection.tsx');
     ok(sc.includes("backgroundImage: \"url('/geo-darkblue.png')\"") && act.includes(': SITE_ACTION_BG}'), 'portada: la textura es la MISMA constante de «Somos gente de acción»');
 }
@@ -156,13 +179,13 @@ const conSitios = structuredClone(site); conSitios.pages[0].blocks.find(b => b.t
 const rs = S.resolvePage(conSitios, '', { sites: [{ id: 'a', name: 'Rotary A', logo: 'https://x/l.png', url: 'https://a.org', internal: 'secreto', email: 'x@y.z' }] }).blocks.find(b => b.type === 'sites');
 eq(rs.data.sites, [{ id: 'a', name: 'Rotary A', logo: 'https://x/l.png', url: 'https://a.org', kind: '' }], 'de un sitio sólo salen nombre, logotipo y enlace; lo que no está publicado no aparece');
 ok(pub.chrome.nav.every(l => l.href) && !pub.chrome.nav.some(l => l.href === '#soluciones'), 'el menú no enlaza a un contenedor que no se pinta');
-ok(pub.chrome.cta?.href === '#contacto' && pub.chrome.loginHref === 'https://app.clubplatform.org/', 'el botón del menú va al contacto; «Ingresar» al panel');
+ok(pub.chrome.cta?.href === '/contacto' && pub.chrome.loginHref === 'https://app.clubplatform.org/', 'el botón del menú va a la página de contacto (v4.1374); «Ingresar» al panel');
 ok(prev.chrome.home === '/vista-previa/sitio-institucional/', 'la vista previa navega dentro de su ruta privada');
 const dos = S.shapeSite({ ...site, pages: [...site.pages, { title: 'Condiciones', showInNav: true, blocks: [{ type: 'text', content: { title: 'Condiciones', body: 'Texto' } }] }, { title: 'Oculta', enabled: false, blocks: [{ type: 'text', content: { title: 'x' } }] }] });
 ok(S.resolvePage(dos, 'condiciones', {})?.page.title === 'Condiciones', 'una página se resuelve por su dirección');
 ok(S.resolvePage(dos, 'oculta', {}) === null && S.resolvePage(dos, 'oculta', {}, { preview: true }) !== null, 'una página inactiva no existe en público');
 ok(S.resolvePage(dos, 'no-existe', {}) === null, 'una dirección desconocida no resuelve');
-ok(S.resolvePage(dos, 'condiciones', {}).chrome.cta.href === '/#contacto', 'desde otra página, el contacto vuelve a la portada');
+ok(S.resolvePage(dos, 'condiciones', {}).chrome.cta.href === '/contacto', 'desde otra página, el contacto lleva a la página de contacto (v4.1374)');
 ok(S.resolvePage(dos, '', {}).chrome.nav.some(l => l.href === '/condiciones') && !S.resolvePage(dos, '', {}).chrome.nav.some(l => /oculta/.test(l.href)), 'el menú suma las páginas activas');
 
 // ── 4. SEO ───────────────────────────────────────────────────────────

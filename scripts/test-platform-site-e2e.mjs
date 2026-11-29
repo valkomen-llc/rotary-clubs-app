@@ -243,9 +243,19 @@ try {
                 ok(await page.locator('img:not([alt])').count() === 0, 'ninguna imagen sin alt');
                 const raw = await (await fetch(`http://127.0.0.1:${PORT}/`, { headers: { 'X-Forwarded-Host': 'clubplatform.org' } })).text();
                 ok(raw.includes('<link rel="canonical" href="https://clubplatform.org/">') && raw.includes('application/ld+json') && raw.includes('og:title'), 'SIN JavaScript: el head ya viene resuelto del servidor');
+                // v4.1374: el formulario ya no está en la portada: vive en /contacto.
+                ok(await page.locator('form input[autocomplete="name"]').count() === 0 && await page.locator('[data-block="contact"]').count() === 0, 'contacto: la portada ya no tiene el formulario');
+                await page.click('header a:has-text("Solicitar información")');
+                await page.waitForSelector('h1:has-text("Contáctanos")');
+                ok(page.url() === `${PUB}/contacto` && await page.locator('.bg-rotary-topbar a[href="https://www.endpolio.org"]').count() === 1 && await page.locator('footer').count() >= 1 && await noOverflow(page), 'contacto: «Solicitar información» abre /contacto con la plantilla del sitio');
+                ok(await page.locator('section.bg-rotary-concrete a').count() === 3 && await page.locator('h2:has-text("Envíanos un mensaje")').count() === 1, 'contacto: la estructura de la página Contacto de los sitios (tarjetas, formulario, columna lateral)');
+                if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-contacto.png`, fullPage: true });
                 await page.fill('form input[autocomplete="name"]', 'Visitante'); await page.fill('form input[type="email"]', 'visitante@ejemplo.org'); await page.check('form input[type="checkbox"]');
-                await page.click('form button[type="submit"]'); await page.waitForSelector('[role="status"]');
-                ok((await db.query(`SELECT COUNT(*)::int n FROM "PlatformSiteLead" WHERE email = 'visitante@ejemplo.org'`)).rows[0].n === 1, 'el formulario real guarda la solicitud');
+                await page.click('form button[type="submit"]'); await page.waitForSelector('[role="status"]:has-text("Recibimos")');
+                ok((await db.query(`SELECT COUNT(*)::int n FROM "PlatformSiteLead" WHERE email = 'visitante@ejemplo.org' AND "pagePath" = '/contacto'`)).rows[0].n === 1, 'el formulario real de /contacto guarda la solicitud');
+                const rawC = await (await fetch(`http://127.0.0.1:${PORT}/contacto`, { headers: { 'X-Forwarded-Host': 'clubplatform.org' } })).text();
+                ok(rawC.includes('<link rel="canonical" href="https://clubplatform.org/contacto">'), 'contacto: SIN JavaScript, head y canónica propios');
+                await page.goto(`${PUB}/`, { waitUntil: 'networkidle' });
             }
             if (name === 'movil') { await page.click('button[aria-controls="menu-movil"]'); ok(await page.locator('#menu-movil a').count() >= 3, 'menú móvil accesible'); await page.keyboard.press('Escape'); }
             if (name === 'escritorio') ok(await page.locator('text=Vista previa:').count() === 0, 'el público no ve avisos de edición');

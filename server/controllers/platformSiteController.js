@@ -16,12 +16,12 @@ import { JWT_SECRET } from '../middleware/auth.js';
 import S from '../lib/platformSiteStore.js';
 import { resetLiveSiteCache } from '../lib/platformSiteServe.js';
 import {
-    shapeSite, validateSite, publishChecklist, resolvePage, newBlock, newPage, structuredData, sitemapXml, robotsTxt, can, canPublishNow, shapeBlock,
+    shapeSite, validateSite, publishChecklist, resolvePage, contactContent, contactFaq, newBlock, newPage, structuredData, sitemapXml, robotsTxt, can, canPublishNow, shapeBlock,
     BLOCK_TYPES, BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, ACCENTS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, RESERVED_SLUGS, PLATFORM_FACTS,
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1373.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1374.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -103,6 +103,16 @@ export const publicPage = async (req, res) => {
     } catch (e) { fail(res, e); }
 };
 
+// GET /public/contact → los textos de la página /contacto y las preguntas frecuentes publicadas (v4.1374)
+export const publicContact = async (_req, res) => {
+    try {
+        const site = await S.getSite();
+        if (!site?.publicLive || !site.published) return res.status(404).json({ live: false });
+        res.set('Cache-Control', 'no-cache, max-age=0, must-revalidate');
+        res.json({ contact: contactContent(site.published), faq: contactFaq(site.published) });
+    } catch (e) { fail(res, e); }
+};
+
 // GET /public/sitemap.xml · /public/robots.txt
 export const publicSitemap = async (_req, res) => {
     try {
@@ -131,8 +141,9 @@ export const publicLead = async (req, res) => {
         const preview = Boolean(b.t) && verifyPreview(b.t);
         if (!site || (!preview && !(site.publicLive && site.published))) return res.status(404).json({ error: 'El formulario no está disponible.' });
         const config = preview ? site.draft : site.published;
-        const contact = config.pages.flatMap(p => p.blocks).find(x => x.type === 'contact' && x.enabled);
-        if (!contact?.content.formEnabled) return res.status(404).json({ error: 'El formulario no está disponible.' });
+        // v4.1374: el formulario vive en /contacto; sus textos salen del contenedor de contacto, visible u oculto.
+        const contact = { content: contactContent(config) };
+        if (!contact.content.formEnabled) return res.status(404).json({ error: 'El formulario no está disponible.' });
         const lead = {
             name: clean(b.name, 120), email: clean(b.email, 160).toLowerCase(), organization: clean(b.organization, 160), roleTitle: clean(b.roleTitle, 120),
             country: clean(b.country, 80), phone: clean(b.phone, 40), message: String(b.message ?? '').trim().slice(0, 2000), pagePath: clean(b.pagePath, 200),
@@ -579,7 +590,7 @@ export const adminAiSuggest = async (req, res) => {
 
 export default {
     roleOf, canView, canEdit, canReview, canPublish, canDomain, canMembers, canLeads, signPreview, verifyPreview, textView, mergeText,
-    publicPage, publicSitemap, publicRobots, publicLead, publicVisit, publicLogo, logoHostAllowed,
+    publicPage, publicContact, publicSitemap, publicRobots, publicLead, publicVisit, publicLogo, logoHostAllowed,
     adminGet, adminAccess, adminCreate, adminSaveDraft, adminSubmitReview, adminDecideReview, adminPublish, adminSaveAndPublish, adminLogoCandidates, adminVersions, adminRestore, adminRollback,
     adminPreviewToken, adminConfig, adminDomainStatus, sameSiteRedirect, domainHint, adminEvents, adminStats, adminSourceSites, adminNewBlock, adminNewPage,
     adminMembers, adminAddMember, adminRemoveMember, adminLeads, adminUpdateLead, adminAiSuggest,
