@@ -34,7 +34,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 // ── 1. El sitio inicial ──────────────────────────────────────────────
 const site = S.defaultSite();
 ok(site.pages.length === 1 && site.pages[0].slug === '', 'nace con la portada en «/»');
-eq(site.pages[0].blocks.map(b => b.type), ['hero', 'logos', 'about', 'solutions', 'steps', 'architecture', 'benefits', 'sites', 'faq', 'contact'], 'las nueve secciones del encargo, en orden, con la franja de logos bajo la portada (v4.1371)');
+eq(site.pages[0].blocks.map(b => b.type), ['hero', 'logos', 'about', 'solutions', 'steps', 'process', 'architecture', 'benefits', 'sites', 'faq', 'contact'], 'las nueve secciones del encargo, en orden, con la franja de logos bajo la portada (v4.1371) y «Cómo trabajamos» OCULTO tras «Cómo funciona» (v4.1378)');
 ok(site.settings.name === 'Club Platform for Rotary' && site.settings.language === 'es', 'nombre e idioma inicial');
 ok(S.validateSite(site).ok, 'el sitio inicial es un borrador válido');
 ok(S.publishChecklist(site).ok, 'y no tiene bloqueos para publicar');
@@ -83,13 +83,63 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(/const SubLinks = /.test(read('src/components/admin/platform-site/Tabs.tsx')) && /withChildren \/>/.test(read('src/components/admin/platform-site/Tabs.tsx')), 'submenú: se edita en «Diseño → Menú»');
 }
 
+// ── 1ac. «Cómo trabajamos», clonado de Valkomerce (v4.1378) ──────────
+{
+    const d = S.defaultSite();
+    const proc = d.pages[0].blocks.find(b => b.type === 'process');
+    ok(proc && proc.enabled === false && proc.id === 'como-trabajamos', 'cómo trabajamos: entra OCULTO en la portada (lo publicado no cambia hasta mostrarlo y publicar)');
+    ok(S.BLOCK_TYPES.process.single && S.SITE_SCHEMA_VERSION === 5, 'cómo trabajamos: uno por página, esquema 5');
+    eq(proc.content.items.map(i => i.visual), ['diagnosis', 'infrastructure', 'team', 'improvement'], 'cómo trabajamos: las cuatro animaciones del original, en orden');
+    eq(proc.content.items.map(i => i.title), ['Entendemos tu organización', 'Construimos tu ecosistema digital', 'Conectamos tu organización', 'Medimos y evolucionamos'], 'cómo trabajamos: los títulos del encargo');
+    eq(proc.content.motion, { enabled: true, speed: 100, pause: 100, finalPause: 100, depth: 100, rows: 3, reducedMotion: 'gentle' }, 'cómo trabajamos: el movimiento recomendado es el de Valkomerce');
+    eq(S.PROCESS_MOTION_LIMITS, { speed: [25, 300], pause: [25, 300], finalPause: [0, 300], depth: [0, 200], rows: [2, 4] }, 'cómo trabajamos: los límites de Valkomerce');
+    // La migración: un sitio del esquema 4 lo recibe UNA vez, tras «Cómo funciona», oculto.
+    const v4 = structuredClone(d); v4.schemaVersion = 4; v4.pages[0].blocks = v4.pages[0].blocks.filter(b => b.type !== 'process');
+    const m5 = S.shapeSite(v4); const tipos = m5.pages[0].blocks.map(b => b.type);
+    ok(tipos.indexOf('process') === tipos.indexOf('steps') + 1 && m5.pages[0].blocks.find(b => b.type === 'process').enabled === false, 'cómo trabajamos: un sitio del esquema 4 lo recibe una vez, oculto, tras «Cómo funciona»');
+    const borrado = structuredClone(m5); borrado.pages[0].blocks = borrado.pages[0].blocks.filter(b => b.type !== 'process');
+    ok(!S.shapeSite(borrado).pages[0].blocks.some(b => b.type === 'process'), 'cómo trabajamos: en el esquema 5, quitarlo se respeta');
+    // Saneado: listas cerradas, límites, cuatro pasos, palabras sin cifras.
+    const b = S.shapeBlock({ type: 'process', content: { tone: 'rojo', accent: 'x', tablet: 'z', head: 'h', motion: { speed: 9999, depth: -5, rows: 9, reducedMotion: 'no', enabled: 'si' }, items: [1, 2, 3, 4, 5].map(n => ({ title: `Paso ${n}`, visual: n === 1 ? 'team' : 'nada', labels: ['Ventas 2025', '30 %', 'Socios', ...Array(30).fill('x')] })) } }).content;
+    ok(b.tone === 'night' && b.accent === 'sky' && b.tablet === 'two' && b.head === 'statement', 'cómo trabajamos: tono, acento, tableta y cabecera de lista cerrada');
+    ok(b.motion.speed === 300 && b.motion.depth === 0 && b.motion.rows === 4 && b.motion.reducedMotion === 'gentle' && b.motion.enabled === true, 'cómo trabajamos: el movimiento se acota a los límites');
+    ok(b.items.length === 4 && b.items[0].visual === 'team' && b.items[1].visual === 'infrastructure', 'cómo trabajamos: máximo cuatro pasos; sin dibujo válido, el de su lugar');
+    ok(b.items[0].labels[0] === '' && b.items[0].labels[1] === '' && b.items[0].labels[2] === 'Socios' && b.items[0].labels.length === S.PROCESS_VISUAL_LABELS.team.length, 'cómo trabajamos: una palabra con cifras no se guarda y no hay más palabras que lugares');
+    // Lo que se pinta: oculto no llega; mostrado llega con sus pasos y su botón.
+    ok(!S.resolvePage(d, '', {}).blocks.some(x => x.type === 'process'), 'cómo trabajamos: oculto, no se pinta en público');
+    const visible = structuredClone(d); const vp = visible.pages[0].blocks.find(x => x.type === 'process'); vp.enabled = true; vp.content.button = { label: 'Agendar capacitación', icon: '', variant: 'primary', action: { type: 'training', target: '' } };
+    const rp = S.resolvePage(S.shapeSite(visible), '', {}).blocks.find(x => x.type === 'process');
+    ok(rp && rp.data.items.length === 4 && rp.data.button?.href === '/agendar-capacitacion' && rp.data.tone === 'night', 'cómo trabajamos: mostrado, llega con sus cuatro pasos y su enlace de cierre');
+    const sinTitulos = structuredClone(visible); sinTitulos.pages[0].blocks.find(x => x.type === 'process').content.items.forEach(i => { i.title = ''; });
+    ok(!S.resolvePage(S.shapeSite(sinTitulos), '', {}).blocks.some(x => x.type === 'process'), 'cómo trabajamos: sin títulos no se publica');
+    ok(S.newBlock('process').content.items.length === 4 && S.newBlock('process').enabled, 'cómo trabajamos: agregarlo desde el editor trae los cuatro pasos');
+    // Ninguna palabra de fábrica es una cifra, y el dominio es ilustrativo.
+    ok(Object.values(S.PROCESS_VISUAL_LABELS).flat().every(w => !S.isFigureLabel(w)), 'cómo trabajamos: ninguna palabra de fábrica lleva cifras');
+    eq(Object.fromEntries(Object.entries(S.PROCESS_VISUAL_LABELS).map(([k, v]) => [k, v.length])), { diagnosis: 12, infrastructure: 10, team: 16, improvement: 11 }, 'cómo trabajamos: las mismas cantidades de palabras que el original');
+    // Espejo y clonación: el navegador conoce lo mismo y el motor es el de Valkomerce.
+    const ts = read('src/lib/platformSiteSpec.ts');
+    for (const [k, v] of Object.entries(S.PROCESS_VISUAL_LABELS)) ok(v.every(w => ts.includes(`'${w}'`)), `cómo trabajamos: el espejo TS tiene las palabras de «${k}»`);
+    ok(S.PROCESS_TONES.every(x => ts.includes(`id: '${x.id}'`)) && S.PROCESS_ACCENTS.every(x => ts.includes(`id: '${x.id}', label: '${x.label}', dark: '${x.dark}', light: '${x.light}'`)), 'cómo trabajamos: el espejo TS tiene los mismos tonos y acentos');
+    ok(/PROCESS_MOTION_LIMITS = \{ speed: \[25, 300\], pause: \[25, 300\], finalPause: \[0, 300\], depth: \[0, 200\], rows: \[2, 4\] \}/.test(ts), 'cómo trabajamos: el espejo TS tiene los mismos límites');
+    const dir = 'src/components/platform-site/how-we-work/';
+    const T = (f) => read(dir + f);
+    ok(/hold: 1500,\s*final: 2500,\s*settle: 700,\s*fadeOut: 400,\s*fadeIn: 400,\s*scroll: 650,\s*select: 240/.test(T('diagnosis-timeline.ts')), 'cómo trabajamos 01: los tiempos del original');
+    ok(T('conveyor.ts').includes('export const ROW_MS = 3000;') && T('conveyor.ts').includes('export const DONE_AT = 0.5;'), 'cómo trabajamos 02 y 04: la banda continua del original (3 s por fila)');
+    ok(/emit: 300, travel: 1250, work: 1750, beat: 250/.test(T('team-timeline.ts')) && /travel: 2000,[\s\S]*spacing: 700,[\s\S]*perTrain: 3,[\s\S]*stagger: 0.25/.test(T('team-flow.ts')), 'cómo trabajamos 03: el núcleo y los pulsos del original');
+    ok(T('improvement.tsx').includes('const MINI_PER_ROW = 1.2;') && (T('improvement.tsx').match(/\(\) => \(/g) || []).length >= 10, 'cómo trabajamos 04: los diez dibujos pequeños del original');
+    ok(T('motion-clock.ts').includes('IntersectionObserver') && T('motion-clock.ts').includes('visibilitychange') && T('motion-clock.ts').includes('pointerenter'), 'cómo trabajamos: se pausa fuera de pantalla, con la pestaña oculta y con el puntero encima');
+    ok(T('how-we-work.module.css').includes("@keyframes miniConverge") && T('how-we-work.module.css').includes('@keyframes team-breathe') && T('how-we-work.module.css').includes('cubic-bezier(0.45, 0, 0.25, 1)'), 'cómo trabajamos: la hoja original con sus animaciones');
+    ok(!/from '@valkomerce|valkomerce\//.test(['diagnosis.tsx', 'infrastructure.tsx', 'team.tsx', 'improvement.tsx', 'visuals.tsx', 'HowWeWorkBlock.tsx', 'motion-clock.ts', 'conveyor-motion.ts'].map(T).join('\n')), 'cómo trabajamos: copia independiente, sin importar nada de Valkomerce');
+    ok(read('src/components/admin/platform-site/EditorTab.tsx').includes('const ProcessFields = ') && read('src/components/admin/platform-site/EditorTab.tsx').includes("t === 'process' ? <ProcessFields"), 'cómo trabajamos: el editor tiene sus controles');
+}
+
 // ── 1ab. El contacto, página propia (v4.1374) ───────────────────────
 {
     const d = S.defaultSite();
     ok(d.pages[0].blocks.find(b => b.type === 'contact').enabled === false, 'contacto: ya no se muestra en la portada (el contenedor queda oculto, con sus textos)');
     const v3 = structuredClone(d); v3.schemaVersion = 3; v3.pages[0].blocks.find(b => b.type === 'contact').enabled = true;
     const m4 = S.shapeSite(v3);
-    ok(m4.schemaVersion === 4 && m4.pages[0].blocks.find(b => b.type === 'contact').enabled === false, 'contacto: un sitio del esquema 3 lo saca de la portada UNA vez');
+    ok(m4.schemaVersion >= 4 && m4.pages[0].blocks.find(b => b.type === 'contact').enabled === false, 'contacto: un sitio del esquema 3 lo saca de la portada UNA vez');
     const vuelta = structuredClone(m4); vuelta.pages[0].blocks.find(b => b.type === 'contact').enabled = true;
     ok(S.shapeSite(vuelta).pages[0].blocks.find(b => b.type === 'contact').enabled === true, 'contacto: en el esquema 4, volver a mostrarlo se respeta');
     const r = S.resolvePage(d, '', { sites: [] });

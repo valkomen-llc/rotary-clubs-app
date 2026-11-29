@@ -30,7 +30,8 @@ import PublicTopBar from '../PublicTopBar';
 import { SITE_ACTION_BG, SITE_FOOTER_BG } from '../../lib/siteChrome';
 import { CTA_SOFT, CTA_SOLID, ctaSkin } from '../../lib/ctaStyles';
 import { leerJson } from '../../lib/leerJson';
-import { ACCENTS, BACKGROUND_CLASS, isDarkBackground, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
+import HowWeWorkBlock from './how-we-work/HowWeWorkBlock';
+import { ACCENTS, BACKGROUND_CLASS, isDarkBackground, processAccentHex, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
@@ -372,6 +373,30 @@ const LogosBlock = ({ block }: { block: ResolvedBlock }) => {
     );
 };
 
+/**
+ * «Cómo trabajamos» (v4.1378): el bloque animado de Valkomerce, clonado en
+ * `./how-we-work/`. Aquí sólo se le pasan los datos resueltos y el enlace de
+ * cierre, que se pinta con `SmartLink` como cualquier botón del sitio.
+ */
+const ProcessBlock = ({ block }: { block: ResolvedBlock }) => {
+    const d = block.data;
+    const cta: ResolvedButton | null = d.button || null;
+    return (
+        <HowWeWorkBlock
+            id={block.id}
+            spacing={block.style.spacing}
+            animation={block.style.animation}
+            data={{ head: d.head, eyebrow: d.eyebrow, title: d.title, description: d.description, tone: d.tone, accentHex: processAccentHex(d.accent, d.tone), tablet: d.tablet, motion: d.motion, items: d.items, hasCta: Boolean(cta?.href) }}
+            renderCta={(className, arrow) => cta ? (
+                <SmartLink b={cta} className={className}>
+                    <span>{cta.label}</span>{arrow}
+                    {cta.kind === 'external' && !cta.sameTab ? <span className="sr-only"> (se abre en una pestaña nueva)</span> : null}
+                </SmartLink>
+            ) : null}
+        />
+    );
+};
+
 const FeatureBlock = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
     const d = block.data; const dark = isDarkBackground(block.style.background); const textFirst = block.style.imageSide === 'right';
     return (
@@ -656,6 +681,7 @@ const BlockSwitch = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
         case 'text': return <TextBlock block={block} />;
         case 'faq': return <FaqBlock block={block} />;
         case 'contact': return <ContactBlock block={block} ctx={ctx} />;
+        case 'process': return <ProcessBlock block={block} />;
         default: return null;
     }
 };

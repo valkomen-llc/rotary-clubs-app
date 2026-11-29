@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import { api, setPath, type Payload } from './api';
 import { Tarjeta, Campo, campo, btnPrimario, btnSecundario, Toggle, ImageField } from '../programas/ui';
 import PlatformIcon from '../../platform-site/PlatformIcon';
-import { ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, ICONS, LOGO_STRIP, SPACINGS, slugify, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
+import { ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
 
 const area = `${campo} min-h-[90px]`;
 const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const a = [...list]; [a[i], a[j]] = [a[j], a[i]]; return a; };
@@ -216,6 +216,94 @@ const Asistente = ({ block, onApply, disabled }: { block: SiteBlock; onApply: (b
 };
 
 /** Los campos de cada tipo de contenedor. */
+/** Un control deslizante de porcentaje del movimiento (v4.1378). */
+const Deslizador = ({ label, hint, value, min, max, step = 5, unit = '%', onChange, disabled }: { label: string; hint?: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void; disabled?: boolean }) => (
+    <Campo label={`${label}: ${value}${unit}`} hint={hint}>
+        <input type="range" className="w-full accent-[#17458f]" min={min} max={max} step={step} value={value} disabled={disabled} onChange={e => onChange(Number(e.target.value))} />
+    </Campo>
+);
+
+/** Las palabras de un dibujo, por lugar: vacía, vale la de fábrica (v4.1378). */
+const PalabrasDelDibujo = ({ visual, labels, onChange, disabled }: { visual: ProcessVisual; labels: string[]; onChange: (v: string[]) => void; disabled?: boolean }) => {
+    const defaults = PROCESS_VISUAL_LABELS[visual] || [];
+    const slots = PROCESS_VISUAL_SLOTS[visual] || [];
+    const own = Array.from({ length: defaults.length }, (_, i) => labels[i] || '');
+    const cambios = own.filter(Boolean).length;
+    return (
+        <details className="text-sm">
+            <summary className="cursor-pointer text-xs font-semibold text-gray-600">Palabras de la animación{cambios ? ` · ${cambios} cambiada(s)` : ' · las de fábrica'}</summary>
+            <p className="text-[11px] text-gray-500 mt-2">Cada campo vacío usa la palabra de fábrica (en gris). Sin cifras, porcentajes ni montos: la animación ilustra el proceso, no muestra resultados.</p>
+            <div className="grid sm:grid-cols-2 gap-2 mt-2">
+                {defaults.map((d, i) => (
+                    <label key={i} className="block">
+                        <span className="block text-[11px] text-gray-500 mb-0.5">{slots[i] || `Palabra ${i + 1}`}</span>
+                        <input className={`${campo} ${own[i] && isFigureLabel(own[i]) ? 'border-rose-400' : ''}`} maxLength={40} value={own[i]} placeholder={d} disabled={disabled}
+                            onChange={e => { const next = [...own]; next[i] = e.target.value; let end = next.length; while (end > 0 && !next[end - 1]) end--; onChange(next.slice(0, end)); }} />
+                        {own[i] && isFigureLabel(own[i]) ? <span className="block text-[11px] text-rose-600 mt-0.5">Lleva una cifra: no se guardará.</span> : null}
+                    </label>
+                ))}
+            </div>
+            {cambios && !disabled ? <button type="button" className="text-xs text-rotary-blue hover:underline mt-2" onClick={() => onChange([])}>Volver a las palabras de fábrica</button> : null}
+        </details>
+    );
+};
+
+/**
+ * «Cómo trabajamos» (v4.1378): cabecera, tono, acento, disposición en tableta,
+ * movimiento de las cuatro animaciones y los pasos con sus palabras. Cada
+ * control está conectado al bloque: lo que no se usa no se ofrece.
+ */
+const ProcessFields = ({ c, set, ro, boton }: { c: any; set: (path: string, v: any) => void; ro: boolean; boton: (k: string, label: string) => ReactNode }) => {
+    const m = { ...DEFAULT_PROCESS_MOTION, ...(c.motion || {}) };
+    const L = PROCESS_MOTION_LIMITS;
+    const setM = (k: string, v: any) => set('content.motion', { ...m, [k]: v });
+    return (
+        <div className="space-y-4">
+            <div className="grid sm:grid-cols-2 gap-3">
+                <Campo label="Cabecera"><select className={campo} value={c.head || 'statement'} disabled={ro} onChange={e => set('content.head', e.target.value)}><option value="statement">Enunciado: etiqueta a la izquierda, titular grande a la derecha</option><option value="title">Título con la descripción al lado</option></select></Campo>
+                <Campo label="Tono del fondo"><select className={campo} value={c.tone || 'night'} disabled={ro} onChange={e => set('content.tone', e.target.value)}>{PROCESS_TONES.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></Campo>
+                <Campo label="Color de acento" hint="Números, selección, pulsos y etiquetas. Se ajusta solo al tono para que se lea.">
+                    <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-full border border-gray-200 shrink-0" style={{ background: processAccentHex(c.accent || 'sky', c.tone || 'night') }} aria-hidden />
+                        <select className={campo} value={c.accent || 'sky'} disabled={ro} onChange={e => set('content.accent', e.target.value)}>{PROCESS_ACCENTS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+                    </div>
+                </Campo>
+                <Campo label="En tableta" hint="En escritorio siempre van las cuatro etapas en una fila; en el móvil, una debajo de otra."><select className={campo} value={c.tablet || 'two'} disabled={ro} onChange={e => set('content.tablet', e.target.value)}><option value="two">Dos por dos (como el original)</option><option value="one">Una columna</option></select></Campo>
+            </div>
+
+            <div className="rounded-xl border border-gray-100 p-4 space-y-3">
+                <Toggle checked={m.enabled !== false} onChange={v => setM('enabled', v)} label="Animaciones activas" hint="Apagadas, los cuatro dibujos se quedan quietos en su primer cuadro. Las animaciones se pausan solas fuera de la pantalla, con la pestaña oculta y con el puntero encima." />
+                {m.enabled !== false ? (<>
+                    <div className="grid sm:grid-cols-2 gap-x-4">
+                        <Deslizador label="Velocidad" hint="El ritmo de todo. 100 % es el del original." value={m.speed} min={L.speed[0]} max={L.speed[1]} onChange={v => setM('speed', v)} disabled={ro} />
+                        <Deslizador label="Intensidad (profundidad)" hint="Cuánto se atenúa lo que no está seleccionado. 0 % deja todo igual." value={m.depth} min={L.depth[0]} max={L.depth[1]} onChange={v => setM('depth', v)} disabled={ro} />
+                        <Deslizador label="Pausa en cada elemento" hint="01: cuánto se queda cada aspecto. 03: cuánto trabaja cada área." value={m.pause} min={L.pause[0]} max={L.pause[1]} onChange={v => setM('pause', v)} disabled={ro} />
+                        <Deslizador label="Pausa final de la lista" hint="01: antes de volver a empezar." value={m.finalPause} min={L.finalPause[0]} max={L.finalPause[1]} onChange={v => setM('finalPause', v)} disabled={ro} />
+                        <Deslizador label="Filas a la vista" hint="01, 02 y 04." value={m.rows} min={L.rows[0]} max={L.rows[1]} step={1} unit="" onChange={v => setM('rows', v)} disabled={ro} />
+                        <Campo label="Si el dispositivo pide «Reducir movimiento»"><select className={campo} value={m.reducedMotion} disabled={ro} onChange={e => setM('reducedMotion', e.target.value)}><option value="gentle">Más lento y suave</option><option value="still">Quieto</option></select></Campo>
+                    </div>
+                    {!ro ? <button type="button" className="text-xs text-rotary-blue hover:underline" onClick={() => set('content.motion', { ...DEFAULT_PROCESS_MOTION })}>Volver al movimiento del original</button> : null}
+                </>) : null}
+            </div>
+
+            <Campo label="Etapas" hint="La numeración (01, 02…) se pone sola según el orden. Hasta cuatro.">
+                <Lista items={c.items || []} max={4} disabled={ro} addLabel="Agregar etapa"
+                    make={() => ({ id: uid('proc'), title: '', text: '', visual: PROCESS_VISUALS[(c.items || []).length % 4], labels: [] })}
+                    onChange={v => set('content.items', v)}
+                    render={(it, s, i) => (
+                        <div className="space-y-2">
+                            <input className={campo} placeholder="Título de la etapa" maxLength={80} value={it.title} disabled={ro} onChange={e => s('title', e.target.value)} />
+                            <textarea className={campo} placeholder="Descripción" maxLength={320} value={it.text} disabled={ro} onChange={e => s('text', e.target.value)} />
+                            <Campo label="Animación"><select className={campo} value={it.visual} disabled={ro} onChange={e => set('content.items', (c.items || []).map((x: any, j: number) => (j === i ? { ...x, visual: e.target.value, labels: [] } : x)))}>{PROCESS_VISUALS.map(v => <option key={v} value={v}>{PROCESS_VISUAL_NAMES[v]}</option>)}</select></Campo>
+                            <PalabrasDelDibujo visual={it.visual} labels={it.labels || []} onChange={v => s('labels', v)} disabled={ro} />
+                        </div>
+                    )} />
+            </Campo>
+            {boton('button', 'Enlace de cierre (opcional, bajo una línea)')}
+        </div>
+    );
+};
+
 const BlockFields = ({ block, set, page, pages, ro }: { block: SiteBlock; set: (path: string, v: any) => void; page: SitePage; pages: SitePage[]; ro: boolean }) => {
     const c: any = block.content; const t = block.type;
     const texto = (k: string, label: string, ph = '') => <Campo label={label}><input className={campo} value={c[k] || ''} placeholder={ph} disabled={ro} onChange={e => set(`content.${k}`, e.target.value)} /></Campo>;
@@ -223,9 +311,9 @@ const BlockFields = ({ block, set, page, pages, ro }: { block: SiteBlock; set: (
     const boton = (k: string, label: string) => <ButtonEditor label={label} value={c[k]} onChange={b => set(`content.${k}`, b)} page={page} pages={pages} disabled={ro} />;
     return (
         <div className="space-y-4">
-            {t === 'hero' ? texto('eyebrow', 'Antetítulo') : null}
-            {texto('title', 'Título')}
-            {t === 'text' ? largo('body', 'Texto', 'Separa los párrafos con una línea en blanco.') : largo('description', 'Descripción')}
+            {t === 'hero' || t === 'process' ? texto('eyebrow', t === 'process' ? 'Etiqueta superior' : 'Antetítulo') : null}
+            {t === 'process' ? largo('title', 'Titular principal', 'Un fragmento entre [[ y ]] va en el color de acento.') : texto('title', 'Título')}
+            {t === 'text' ? largo('body', 'Texto', 'Separa los párrafos con una línea en blanco.') : largo('description', t === 'process' ? 'Descripción (opcional)' : 'Descripción', t === 'process' ? 'Con la cabecera «Enunciado», sigue al titular en gris, en el mismo párrafo.' : undefined)}
 
             {t === 'hero' ? (<>
                 <Campo label="Composición visual" hint="«Representación del panel» es un esquema: no es una captura ni muestra cifras. Para enseñar una pantalla real, elige «Imagen real» y súbela.">
@@ -308,6 +396,8 @@ const BlockFields = ({ block, set, page, pages, ro }: { block: SiteBlock; set: (
                     <div className="space-y-2 pt-6"><Toggle checked={c.link !== false} onChange={v => set('content.link', v)} label="Cada logotipo abre su sitio" /><Toggle checked={!!c.grayscale} onChange={v => set('content.grayscale', v)} label="Logotipos en gris (color al pasar el puntero)" /></div>
                 </div>
             </>) : null}
+
+            {t === 'process' ? <ProcessFields c={c} set={set} ro={ro} boton={boton} /> : null}
 
             {t === 'feature' ? (<><ImageEditor value={c.image} onChange={v => set('content.image', v)} disabled={ro} />{boton('button', 'Botón')}</>) : null}
 
@@ -410,8 +500,9 @@ const EditorTab = ({ p, site, update, ro }: Props) => {
                         {nota && (!nota.ready || nota.notes.length) ? <div className="rounded-xl bg-amber-50 border border-amber-100 text-amber-900 text-xs px-3 py-2 mb-4">{nota.notes.join(' ') || 'Faltan datos: este contenedor no se mostrará en público.'}<span className="block text-amber-800/70 mt-0.5">Los avisos se actualizan al guardar.</span></div> : null}
                         <div className="grid md:grid-cols-2 xl:grid-cols-5 gap-3 mb-5 pb-5 border-b border-gray-100">
                             <Campo label="Nombre interno"><input className={campo} value={block.name} disabled={ro} onChange={e => setBlock('name', e.target.value)} /></Campo>
-                            <Campo label="Fondo"><select className={campo} value={block.style.background} disabled={ro} onChange={e => setBlock('style.background', e.target.value)}>{BACKGROUNDS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Campo>
-                            <Campo label="Alineación"><select className={campo} value={block.style.align} disabled={ro} onChange={e => setBlock('style.align', e.target.value)}><option value="left">Izquierda</option><option value="center">Centrada</option></select></Campo>
+                            {/* «Cómo trabajamos» tiene su propio tono y su propia composición (v4.1378). */}
+                            {block.type !== 'process' ? <Campo label="Fondo"><select className={campo} value={block.style.background} disabled={ro} onChange={e => setBlock('style.background', e.target.value)}>{BACKGROUNDS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Campo> : null}
+                            {block.type !== 'process' ? <Campo label="Alineación"><select className={campo} value={block.style.align} disabled={ro} onChange={e => setBlock('style.align', e.target.value)}><option value="left">Izquierda</option><option value="center">Centrada</option></select></Campo> : null}
                             <Campo label="Espaciado"><select className={campo} value={block.style.spacing} disabled={ro} onChange={e => setBlock('style.spacing', e.target.value)}>{SPACINGS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Campo>
                             <Campo label="Animación"><select className={campo} value={block.style.animation} disabled={ro} onChange={e => setBlock('style.animation', e.target.value)}>{ANIMATIONS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Campo>
                             {['hero', 'about', 'feature'].includes(block.type) ? <Campo label="Lado de la imagen"><select className={campo} value={block.style.imageSide} disabled={ro} onChange={e => setBlock('style.imageSide', e.target.value)}><option value="right">Derecha</option><option value="left">Izquierda</option></select></Campo> : null}

@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1377.0 | 2026-11-29 (Sitio web de Club Platform: íconos en el menú y los submenús; el padre ya no se repite)
+// UI V4.1378.0 | 2026-11-29 (Sitio web de Club Platform: «Cómo trabajamos» animado, clonado de Valkomerce)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1378.0',
+        title: 'Sitio web de Club Platform: «Cómo trabajamos», el bloque animado de Valkomerce ✨',
+        description: 'Nuevo contenedor «Cómo trabajamos (animado)» para el sitio institucional: las cuatro etapas numeradas del bloque de Valkomerce —diagnóstico, construcción, conexión y medición— con sus mismas animaciones (la lista que se recorre, la banda continua de servicios, el núcleo con los pulsos de información y los indicadores con sus dibujos), copiadas del original sin simplificarlas y adaptadas a los conceptos de Club Platform. Desde «Páginas y contenido» se editan la etiqueta, el titular, los títulos y textos de las etapas, las palabras de cada animación, el tono del fondo, el color de acento, la velocidad, la intensidad, las pausas, las filas visibles, el comportamiento con «Reducir movimiento» y la disposición en tableta. Llega OCULTO en la portada: lo publicado no cambia hasta mostrarlo, revisarlo en la vista previa y publicar.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'animación', 'cómo trabajamos'],
+        type: 'feature',
+        impact: 'Media: una sección de metodología con la calidad visual de Valkomerce, lista para aprobar y publicar.',
+        changes: [
+            { type: 'added', text: 'Contenedor «Cómo trabajamos (animado)» con las cuatro animaciones de Valkomerce, en una copia independiente.' },
+            { type: 'added', text: 'Controles en el editor: textos, palabras de las animaciones, tono, acento, velocidad, intensidad, pausas, filas y tableta.' },
+            { type: 'improved', text: 'Las animaciones se pausan fuera de pantalla, con la pestaña oculta y con el puntero encima, y respetan «Reducir movimiento».' },
+        ],
+    },
     {
         version: '4.1377.0',
         title: 'Sitio web de Club Platform: íconos en los submenús y «Soluciones» ya no se repite 🧩',
