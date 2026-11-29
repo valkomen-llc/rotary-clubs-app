@@ -108,12 +108,15 @@ const PlatformSiteAdmin = () => {
         if (decision === 'changes_requested' && !note?.trim()) return;
         run(() => api<Payload>('/admin/review/decide', { method: 'POST', body: JSON.stringify({ decision, note, baseVersion: p.draftVersion }) }), decision === 'approved' ? 'Borrador aprobado para publicar.' : 'Cambios solicitados.');
     };
+    /**
+     * v4.1367: el administrador central guarda y publica en UN paso, sin revisión
+     * ni nota obligatoria. Queda versión inmutable y bitácora; «Versiones» revierte.
+     */
     const publicar = () => {
-        if (!p) return;
-        const avisos = p.publish.checklist.warnings;
-        const note = window.prompt(`Vas a publicar el borrador ${p.draftVersion} como versión ${(p.publishedVersion || 0) + 1}.${p.domain.publicLive ? `\nEl sitio está EN VIVO: ${p.domain.publicHost} cambiará de inmediato.` : '\nEl dominio público no está activado: nadie lo verá todavía.'}${avisos.length ? `\n\nAvisos:\n- ${avisos.join('\n- ')}` : ''}\n\nDescribe brevemente los cambios:`);
-        if (note === null) return;
-        run(() => api<Payload>('/admin/publish', { method: 'POST', body: JSON.stringify({ baseVersion: p.draftVersion, note }) }), 'Versión publicada.');
+        if (!p || !site) return;
+        if (dirty) { const errs = validateSiteLight(site); if (errs.length) { toast.error(errs[0].message); setTab('contenido'); return; } }
+        const enVivo = p.domain.publicLive ? `Publicado: ${p.domain.publicHost} ya muestra los cambios.` : 'Publicado. El dominio público todavía no está activado («Dominio»).';
+        run(() => api<Payload>('/admin/save-publish', { method: 'PUT', body: JSON.stringify({ site: dirty ? site : null, baseVersion: p.draftVersion }) }), enVivo);
     };
     const descartar = () => { if (window.confirm('¿Descartar los cambios sin guardar?')) load(); };
 
@@ -152,17 +155,17 @@ const PlatformSiteAdmin = () => {
                         </div>
                         <div className="flex flex-wrap gap-2">
                             {dirty ? <button type="button" className={btnSecundario} onClick={descartar}><Undo2 className="w-4 h-4" /> Descartar</button> : null}
-                            {can('edit') ? <button type="button" className={btnPrimario} disabled={busy || !dirty} onClick={guardar}><Save className="w-4 h-4" /> Guardar borrador</button> : null}
+                            {can('edit') ? <button type="button" className={can('publish') ? btnSecundario : btnPrimario} disabled={busy || !dirty} onClick={guardar} title="Guarda sin publicar: el sitio público no cambia."><Save className="w-4 h-4" /> Guardar borrador</button> : null}
                             <button type="button" className={btnSecundario} onClick={() => setTab('preview')}><Eye className="w-4 h-4" /> Vista previa</button>
-                            {can('edit') && rev.required && !['in_review'].includes(rev.status) && !(rev.status === 'approved' && rev.current) && p.unpublishedChanges ? <button type="button" className={btnSecundario} disabled={busy || dirty} onClick={enviarRevision}><Send className="w-4 h-4" /> Enviar a revisión</button> : null}
-                            {can('review') && p.unpublishedChanges && !(rev.status === 'approved' && rev.current) ? (<>
+                            {can('edit') && !can('publish') && rev.required && !['in_review'].includes(rev.status) && !(rev.status === 'approved' && rev.current) && p.unpublishedChanges ? <button type="button" className={btnSecundario} disabled={busy || dirty} onClick={enviarRevision}><Send className="w-4 h-4" /> Enviar a revisión</button> : null}
+                            {can('review') && !can('publish') && p.unpublishedChanges && !(rev.status === 'approved' && rev.current) ? (<>
                                 <button type="button" className={btnSecundario} disabled={busy || dirty} onClick={() => decidir('changes_requested')}>Pedir cambios</button>
                                 <button type="button" className={btnSecundario} disabled={busy || dirty} onClick={() => decidir('approved')}><ShieldCheck className="w-4 h-4" /> Aprobar</button>
                             </>) : null}
-                            {can('publish') ? <button type="button" className={btnPrimario} disabled={busy || dirty || !p.publish.allowed || !p.unpublishedChanges} title={!p.publish.allowed ? p.publish.reason : !p.unpublishedChanges ? 'No hay cambios por publicar.' : ''} onClick={publicar}><Send className="w-4 h-4" /> Publicar cambios</button> : null}
+                            {can('publish') ? <button type="button" className={btnPrimario} disabled={busy || (!dirty && !p.unpublishedChanges)} title={!dirty && !p.unpublishedChanges ? 'No hay cambios por publicar.' : 'Guarda y publica de inmediato.'} onClick={publicar}><Send className="w-4 h-4" /> {dirty ? 'Guardar y publicar' : 'Publicar cambios'}</button> : null}
                         </div>
                     </div>
-                    {can('publish') && !p.publish.allowed && p.unpublishedChanges && !dirty ? <p className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-1.5 mt-3">{p.publish.reason}</p> : null}
+                    {can('publish') && !p.publish.allowed && p.unpublishedChanges && !dirty && p.publish.reason ? <p className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-1.5 mt-3">{p.publish.reason}</p> : null}
                     {rev.status === 'changes_requested' && rev.note ? <p className="text-xs text-rose-800 bg-rose-50 rounded-lg px-3 py-1.5 mt-3">Cambios solicitados por {rev.reviewedByName || 'revisión'}: «{rev.note}»</p> : null}
                     <div className="flex flex-wrap gap-1 mt-4 -mb-1" role="tablist" aria-label="Secciones del módulo">
                         {visibles.map(t => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === t.id ? 'bg-rotary-blue text-white' : 'text-gray-600 hover:bg-gray-50'}`}><t.icon className="w-4 h-4" /> {t.label}</button>)}

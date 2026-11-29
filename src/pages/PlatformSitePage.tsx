@@ -75,7 +75,7 @@ const PlatformSitePage = ({ mode }: { mode: 'public' | 'preview' }) => {
         (async () => {
             try {
                 const qs = new URLSearchParams({ path: sitePath }); if (token) qs.set('t', token);
-                const r = await fetch(`${API}/platform-site/public?${qs}`, { signal: ctrl.signal });
+                const r = await fetch(`${API}/platform-site/public?${qs}`, { signal: ctrl.signal, cache: 'no-store' });
                 const { data: j } = await leerJson<any>(r);
                 if (!vivo) return;
                 if (r.ok && j?.page) {

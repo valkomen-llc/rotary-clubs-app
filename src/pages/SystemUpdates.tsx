@@ -34,13 +34,28 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1366.0 | 2026-11-29 (Sitio web de Club Platform: cabecera configurable — menú, logotipo y botones)
+// UI V4.1367.0 | 2026-11-29 (Sitio web de Club Platform: guardar y publicar en un paso, sin caché que retrase lo publicado)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1367.0',
+        title: 'Sitio web de Club Platform: «Guardar y publicar» en un paso, y lo publicado se ve al instante ⚡',
+        description: 'El administrador central ya no tiene que guardar un borrador, aprobarlo con un comentario y luego publicarlo: hace el ajuste y pulsa «Guardar y publicar». Queda la versión en el historial, así que «Versiones» sigue pudiendo revertir. Además, los cambios publicados tardaban hasta 15 minutos en verse en clubplatform.org porque la respuesta del sitio quedaba en la caché del CDN; ahora se ven al recargar. La vista previa de la cabecera se dibuja a ancho de escritorio, sin cortar el menú ni los botones.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'publicación', 'caché'],
+        type: 'fix',
+        impact: 'Alta: los ajustes del sitio institucional se publican de inmediato.',
+        changes: [
+            { type: 'improved', text: '«Guardar y publicar»: un solo clic para el administrador central, sin revisión ni nota obligatoria.' },
+            { type: 'fixed', text: 'Lo publicado ya no queda hasta 15 minutos en la caché del CDN.' },
+            { type: 'fixed', text: 'La vista previa de la cabecera ya no parte el menú ni corta los botones.' },
+            { type: 'improved', text: 'La revisión sigue existiendo para los editores: envían a revisión y un administrador publica.' },
+        ],
+    },
     {
         version: '4.1366.0',
         title: 'Sitio web de Club Platform: la cabecera se configura — menú, logotipo y botones 🧭',

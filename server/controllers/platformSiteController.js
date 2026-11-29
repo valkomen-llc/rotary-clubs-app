@@ -14,13 +14,14 @@ import crypto from 'crypto';
 import dns from 'dns';
 import { JWT_SECRET } from '../middleware/auth.js';
 import S from '../lib/platformSiteStore.js';
+import { resetLiveSiteCache } from '../lib/platformSiteServe.js';
 import {
     shapeSite, validateSite, publishChecklist, resolvePage, newBlock, newPage, structuredData, sitemapXml, robotsTxt, can, canPublishNow, shapeBlock,
     BLOCK_TYPES, BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, ACCENTS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, RESERVED_SLUGS, PLATFORM_FACTS,
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1366.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1367.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -87,7 +88,9 @@ export const publicPage = async (req, res) => {
         const page = resolvePage(config, slug, await sourcesFor(config), { preview, base });
         if (!page) return res.status(404).json({ live: site.publicLive, exists: true, notFound: true });
         // La vista previa nunca se guarda en caché ni se indexa.
-        res.set('Cache-Control', preview ? 'no-store' : 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+        // v4.1367: SIN caché en el CDN. Con cinco minutos de caché más diez de «stale»
+        // un cambio publicado tardaba hasta 15 minutos en verse en clubplatform.org.
+        res.set('Cache-Control', preview ? 'no-store' : 'no-cache, max-age=0, must-revalidate');
         if (preview) res.set('X-Robots-Tag', 'noindex, nofollow');
         res.json({
             live: site.publicLive, preview, host: site.publicHost, page,
@@ -275,6 +278,37 @@ export const adminPublish = async (req, res) => {
         if (!check.ok) return res.status(400).json({ error: check.blocking[0], errors: check.blocking });
         const r = await S.publish({ actor: actorOf(req), baseVersion: req.body?.baseVersion, note: String(req.body?.note || '').slice(0, 300) });
         if (!r.ok) return r.conflict ? conflict(res, null) : res.status(400).json({ error: r.error });
+        resetLiveSiteCache();
+        res.json(await payload(req.platformRole));
+    } catch (e) { fail(res, e); }
+};
+
+// PUT /admin/save-publish  { site, baseVersion, note? }  (administrador central)
+// Guardar y publicar en UN paso: el ajuste queda en vivo sin borrador intermedio,
+// sin revisión y sin nota obligatoria. Sigue dejando versión inmutable y bitácora.
+export const adminSaveAndPublish = async (req, res) => {
+    try {
+        const cur = await S.getSite();
+        if (!cur) return res.status(404).json({ error: 'El sitio institucional todavía no existe.' });
+        let base = req.body?.baseVersion;
+        if (req.body?.site) {
+            const site = shapeSite(req.body.site);
+            const juicio = validateSite(site);
+            if (!juicio.ok) return res.status(400).json({ error: juicio.errors[0].message, errors: juicio.errors });
+            const check = publishChecklist(site);
+            if (!check.ok) return res.status(400).json({ error: check.blocking[0], errors: check.blocking });
+            const r = await S.saveDraft(site, { actor: actorOf(req), baseVersion: base });
+            if (!r.ok) return conflict(res, r.current);
+            base = r.site.draftVersion;
+        } else {
+            const check = publishChecklist(cur.draft);
+            if (!check.ok) return res.status(400).json({ error: check.blocking[0], errors: check.blocking });
+        }
+        const after = await S.getSite();
+        if (after.published && Number(after.publishedDraftVersion) === Number(after.draftVersion)) return res.json(await payload(req.platformRole));
+        const p = await S.publish({ actor: actorOf(req), baseVersion: base, note: String(req.body?.note || 'Publicación directa desde el panel').slice(0, 300) });
+        if (!p.ok) return p.conflict ? conflict(res, null) : res.status(400).json({ error: p.error });
+        resetLiveSiteCache();
         res.json(await payload(req.platformRole));
     } catch (e) { fail(res, e); }
 };
@@ -497,7 +531,7 @@ export const adminAiSuggest = async (req, res) => {
 export default {
     roleOf, canView, canEdit, canReview, canPublish, canDomain, canMembers, canLeads, signPreview, verifyPreview, textView, mergeText,
     publicPage, publicSitemap, publicRobots, publicLead, publicVisit,
-    adminGet, adminAccess, adminCreate, adminSaveDraft, adminSubmitReview, adminDecideReview, adminPublish, adminVersions, adminRestore, adminRollback,
+    adminGet, adminAccess, adminCreate, adminSaveDraft, adminSubmitReview, adminDecideReview, adminPublish, adminSaveAndPublish, adminVersions, adminRestore, adminRollback,
     adminPreviewToken, adminConfig, adminDomainStatus, sameSiteRedirect, domainHint, adminEvents, adminStats, adminSourceSites, adminNewBlock, adminNewPage,
     adminMembers, adminAddMember, adminRemoveMember, adminLeads, adminUpdateLead, adminAiSuggest,
 };

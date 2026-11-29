@@ -491,7 +491,7 @@ export const SiteHeaderBar = ({ chrome, preview = false }: { chrome: ResolvedChr
             <div className={CONTAINER}>
                 <div className="flex items-center justify-between min-h-[4rem] py-2 gap-4">
                     <Brand chrome={chrome} />
-                    <nav className="hidden md:flex items-center space-x-6" aria-label="Principal">{chrome.nav.map(l => <SmartLink key={l.id} b={l} className={NAV_LINK}>{l.label}</SmartLink>)}</nav>
+                    <nav className="hidden md:flex items-center space-x-6 whitespace-nowrap" aria-label="Principal">{chrome.nav.map(l => <SmartLink key={l.id} b={l} className={NAV_LINK}>{l.label}</SmartLink>)}</nav>
                     <div className="flex items-center gap-3">
                         <HeaderButtons chrome={chrome} />
                         <button type="button" className="md:hidden text-gray-600 p-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold" aria-expanded={open} aria-controls="menu-movil" aria-label={open ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setOpen(o => !o)}>{open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}</button>

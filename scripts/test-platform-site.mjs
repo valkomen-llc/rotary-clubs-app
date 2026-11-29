@@ -136,8 +136,14 @@ ok(!S.isCentralAdmin({ role: 'administrator', clubId: 'club-1' }) && !S.isCentra
 eq(S.ASSIGNABLE_ROLES, ['editor', 'reviewer'], 'el rol de administrador central no se asigna desde el módulo');
 const gate = (o) => S.canPublishNow({ role: 'admin', requireReview: true, reviewStatus: 'approved', reviewedVersion: 4, draftVersion: 4, ...o });
 ok(gate({}).ok, 'aprobado tal como está: se publica');
-ok(!gate({ draftVersion: 5 }).ok, 'una edición posterior INVALIDA la aprobación');
-ok(!gate({ reviewStatus: 'in_review' }).ok && !gate({ role: 'editor' }).ok && !gate({ role: 'reviewer' }).ok, 'ni en revisión, ni un editor, ni un revisor');
+ok(gate({ draftVersion: 5 }).ok && gate({ reviewStatus: 'in_review' }).ok && gate({ reviewStatus: 'draft' }).ok, 'v4.1367: el administrador central publica DIRECTO, sin aprobarse a sí mismo');
+ok(!gate({ role: 'editor' }).ok && !gate({ role: 'reviewer' }).ok, 'un editor o un revisor no publican');
+{
+    const ctl = read('server/controllers/platformSiteController.js');
+    ok(!/s-maxage=300/.test(ctl) && /no-cache, max-age=0, must-revalidate/.test(ctl), 'v4.1367: lo público no queda en la caché del CDN (un cambio publicado se ve al recargar)');
+    ok(/router\.put\('\/admin\/save-publish', ctrl\.canPublish, ctrl\.adminSaveAndPublish\)/.test(read('server/routes/platform-site.js')), 'v4.1367: «Guardar y publicar» sólo para quien puede publicar');
+    ok((ctl.match(/resetLiveSiteCache\(\)/g) || []).length >= 2, 'v4.1367: publicar reinicia la memoria del head');
+}
 ok(gate({ requireReview: false, reviewStatus: 'draft' }).ok, 'sin revisión obligatoria, el administrador central publica');
 const cambiado = structuredClone(site); cambiado.pages[0].blocks[0].content.title = 'Otro'; cambiado.pages[0].blocks[1].enabled = false; cambiado.pages[0].blocks.pop();
 const diff = S.diffSummary(site, S.shapeSite(cambiado));
@@ -277,7 +283,7 @@ try {
     const s2 = await St.saveDraft(S.shapeSite(d2), { actor: admin, baseVersion: 2 });
     check('editar después de aprobar vuelve a «borrador»', s2.site.reviewStatus === 'draft' && s2.site.draftVersion === 3);
     check('y lo publicado NO cambia', (await St.getSite()).published.pages[0].blocks[0].content.title === 'Título editado');
-    check('la compuerta lo rechaza', S.canPublishNow({ role: 'admin', requireReview: true, reviewStatus: s2.site.reviewStatus, reviewedVersion: s2.site.reviewedVersion, draftVersion: s2.site.draftVersion }).ok === false);
+    check('un editor no puede publicarlo', S.canPublishNow({ role: 'editor', requireReview: true, reviewStatus: s2.site.reviewStatus, reviewedVersion: s2.site.reviewedVersion, draftVersion: s2.site.draftVersion }).ok === false);
     await St.setReview('approved', { actor: admin, baseVersion: 3 });
     const p2 = await St.publish({ actor: admin, baseVersion: 3, note: 'Con error' });
     check('segunda publicación', p2.ok && p2.site.publishedVersion === 2 && (await St.versions())[0].summary.some(x => /cambios en «Portada»/.test(x)));

@@ -20,6 +20,7 @@ router.put('/admin/draft', ctrl.canEdit, ctrl.adminSaveDraft);
 router.post('/admin/review/submit', ctrl.canEdit, ctrl.adminSubmitReview);
 router.post('/admin/review/decide', ctrl.canReview, ctrl.adminDecideReview);
 router.post('/admin/publish', ctrl.canPublish, ctrl.adminPublish);
+router.put('/admin/save-publish', ctrl.canPublish, ctrl.adminSaveAndPublish);
 router.get('/admin/versions', ctrl.canView, ctrl.adminVersions);
 router.post('/admin/versions/restore', ctrl.canEdit, ctrl.adminRestore);
 router.post('/admin/rollback', ctrl.canPublish, ctrl.adminRollback);

@@ -3,7 +3,7 @@
  * vista previa responsive, diseño, SEO, dominio, versiones, solicitudes,
  * accesos y actividad. Todas fuera del componente principal.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ExternalLink, Globe, Loader2, Monitor, RefreshCw, RotateCcw, Smartphone, Tablet, Trash2, Undo2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, fecha, setPath, type Payload } from './api';
@@ -112,14 +112,32 @@ const previewChrome = (site: Site): ResolvedChrome => {
     };
 };
 
+/**
+ * Pinta el contenido a ancho de escritorio y lo reduce para que quepa en la
+ * tarjeta: a su ancho real, el menú se partía en dos líneas y el botón se cortaba.
+ */
+const ScaledPreview = ({ width, children }: { width: number; children: React.ReactNode }) => {
+    const outer = useRef<HTMLDivElement>(null); const inner = useRef<HTMLDivElement>(null);
+    const [k, setK] = useState(1); const [h, setH] = useState<number | undefined>(undefined);
+    useEffect(() => {
+        const el = outer.current; if (!el) return;
+        const fit = () => { const s = Math.min(1, el.clientWidth / width); setK(s); setH(inner.current ? inner.current.offsetHeight * s : undefined); };
+        fit(); const ro = new ResizeObserver(fit); ro.observe(el); if (inner.current) ro.observe(inner.current);
+        return () => ro.disconnect();
+    }, [width]);
+    return (
+        <div ref={outer} className="rounded-xl border border-gray-200 overflow-hidden pointer-events-none select-none" style={{ height: h }} aria-hidden="true">
+            <div ref={inner} style={{ width, transform: `scale(${k})`, transformOrigin: 'top left' }}>{children}</div>
+        </div>
+    );
+};
+
 const HeaderCard = ({ site, set, ro }: { site: Site; set: (path: string, v: any) => void; ro: boolean }) => {
     const s = site.settings; const n = s.nav; const size = s.logoSize || LOGO_SIZE.default;
     return (
         <Tarjeta title="Cabecera">
             <div className="space-y-4">
-                <div className="rounded-xl border border-gray-200 overflow-hidden pointer-events-none select-none" aria-hidden="true">
-                    <SiteHeaderBar chrome={previewChrome(site)} preview />
-                </div>
+                <ScaledPreview width={1280}><SiteHeaderBar chrome={previewChrome(site)} preview /></ScaledPreview>
                 <p className="text-[11px] text-gray-500 -mt-2">Vista previa en vivo (escritorio). En el móvil, el menú y los botones van en el menú desplegable.</p>
                 <Campo label={`Tamaño del logotipo: ${size} %`} hint="100 % es el tamaño de los sitios institucionales (hasta 60 px de alto).">
                     <input type="range" className="w-full accent-[#17458f]" min={LOGO_SIZE.min} max={LOGO_SIZE.max} step={LOGO_SIZE.step} value={size} disabled={ro} onChange={e => set('logoSize', Number(e.target.value))} />

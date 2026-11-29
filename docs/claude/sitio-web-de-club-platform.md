@@ -74,8 +74,18 @@ Por eso:
   con club es el administrador local de ese club: 403.
 - **El rol se lee de la base en cada petición**: retirar un acceso surte efecto
   con el mismo token.
-- **Una edición invalida la aprobación**: `reviewedVersion` debe ser igual a
-  `draftVersion` para publicar con revisión obligatoria.
+- **El administrador central publica DIRECTO (v4.1367).** «Guardar y publicar»
+  (`PUT /admin/save-publish`, sólo `canPublish`) guarda y publica en un paso, sin
+  revisión ni nota obligatoria: pedirle al mismo administrador que se aprobara a
+  sí mismo con un comentario era sólo trámite, y el pedido fue explícito.
+  `canPublishNow` sólo exige el rol. La revisión queda como el camino de los
+  EDITORES (enviar a revisión → aprobar); cada publicación sigue dejando
+  versión inmutable y bitácora, y «Versiones» revierte.
+- **Lo público NO va a la caché del CDN (v4.1367).** `GET /public` respondía
+  `s-maxage=300, stale-while-revalidate=600`: un cambio publicado tardaba hasta
+  15 minutos en verse y parecía que «no se publicaba». Ahora `no-cache`, el
+  cliente pide con `cache: 'no-store'` y publicar reinicia la memoria del head
+  (`resetLiveSiteCache`, 30 s por instancia).
 - **Reversión no borra**: escribe una versión NUEVA con `restoredFrom`.
 - **`clubplatform.org` no redirige a ciegas.** Se quitaron las redirecciones de
   `index.html` y `ClubContext`; `PlatformSitePage` pregunta al servidor y, si el
@@ -149,7 +159,7 @@ menú sólo se pinta al administrador central.
 3. «Diseño» (correo de contacto, cabecera —logotipo y botones—, orden del menú, pie) y «SEO» (título, descripción,
    imagen para compartir).
 4. «Vista previa» en escritorio, tableta y móvil.
-5. Enviar a revisión → aprobar → **Publicar cambios**.
+5. Administrador central: **Guardar y publicar**. Un editor: guardar → enviar a revisión → un administrador publica.
 6. «Dominio»: comprobar conexión y, con autorización, **Activar el sitio público**.
 7. Ante un error: «Versiones» → **Revertir a ésta**, o «Dominio» → desactivar.
 
