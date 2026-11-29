@@ -89,6 +89,7 @@ export const BUTTON_ACTIONS = [
     { id: 'page', label: 'Ir a otra página del sitio' },
     { id: 'contact', label: 'Ir al formulario de contacto' },
     { id: 'app', label: 'Entrar al panel (app.clubplatform.org)' },
+    { id: 'training', label: 'Agendar capacitación (/agendar-capacitacion)' },
     { id: 'external', label: 'Enlace externo' },
     { id: 'none', label: 'Sin acción (oculto)' },
 ];
@@ -101,10 +102,30 @@ const ACTION_IDS = BUTTON_ACTIONS.map(a => a.id);
  * real. `api` y `admin` además no deben quedar nunca detrás de contenido
  * editable.
  */
+/**
+ * Herramientas de la plataforma que viven DENTRO del sitio institucional, con
+ * su cabecera y su pie (v4.1368). No son páginas del editor: son rutas de la
+ * aplicación. Su dirección queda reservada para que ninguna página la tape.
+ */
+export const PLATFORM_TOOLS = [
+    { id: 'training', path: '/agendar-capacitacion', title: 'Agendar capacitación', description: 'Agenda una capacitación o una sesión de soporte de Club Platform para tu club, distrito u organización: elige el tema, la fecha y la hora.' },
+];
+/** Un enlace «externo» a una herramienta propia (p. ej. app.clubplatform.org/agendar-capacitacion) se sirve en el sitio. */
+export const toolForUrl = (url) => {
+    try {
+        const u = new URL(String(url || ''));
+        if (!/^(www\.|app\.)?clubplatform\.org$/i.test(u.hostname)) return null;
+        const path = u.pathname.replace(/\/+$/, '') || '/';
+        const t = PLATFORM_TOOLS.find(x => x.path === path);
+        return t ? { ...t, search: u.search } : null;
+    } catch { return null; }
+};
+
 export const RESERVED_SLUGS = [
     'admin', 'api', 'login', 'registro', 'restablecer', 'verify-email', 'assets', 'static', 'sitemap.xml', 'robots.txt', 'favicon.ico',
     'blog', 'proyectos', 'eventos', 'contacto', 'programas', 'cursos', 'mis-cursos', 'aportes', 'checkout', 'tienda', 'shop', 'cart', 'order',
     'quienes-somos', 'nuestras-causas', 'mi-proyecto', 'mi-inscripcion', 'capacitaciones', 'descargas', 'donacion', 'r', 'l', 'vista-previa',
+    'agendar-capacitacion', 'mi-capacitacion',
 ];
 
 export const slugify = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -575,7 +596,13 @@ export const resolveButton = (b, { page, site, base = '', shown = (x) => x.enabl
         return inHome ? { ...out, kind: 'link', href: `${home}#${inHome.id}` } : null;
     }
     if (t === 'app') return { ...out, kind: 'external', href: `https://${ADMIN_HOST}/`, sameTab: true };
-    if (t === 'external') return target ? { ...out, kind: 'external', href: target } : null;
+    // v4.1368: la agenda vive en el sitio institucional, con su cabecera y su pie.
+    if (t === 'training') return { ...out, kind: 'link', href: '/agendar-capacitacion' };
+    if (t === 'external') {
+        if (!target) return null;
+        const tool = toolForUrl(target);
+        return tool ? { ...out, kind: 'link', href: `${tool.path}${tool.search || ''}` } : { ...out, kind: 'external', href: target };
+    }
     return null;
 };
 
@@ -698,6 +725,7 @@ export const structuredData = (site, host) => {
 export const sitemapXml = (site, host, lastmod = null) => {
     const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const urls = site.pages.filter(p => p.enabled && !p.seo.noindex).map((p, i) => `  <url><loc>${esc(`https://${host}${i === 0 ? '/' : `/${p.slug}`}`)}</loc>${lastmod ? `<lastmod>${esc(String(lastmod).slice(0, 10))}</lastmod>` : ''}<priority>${i === 0 ? '1.0' : '0.7'}</priority></url>`);
+    for (const t of PLATFORM_TOOLS) urls.push(`  <url><loc>${esc(`https://${host}${t.path}`)}</loc><priority>0.6</priority></url>`);
     return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 };
 
@@ -796,5 +824,6 @@ export default {
     SITE_SCHEMA_VERSION, PLATFORM_SITE_ID, PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, DEFAULT_PUBLIC_HOST,
     BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
+    PLATFORM_TOOLS, toolForUrl,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

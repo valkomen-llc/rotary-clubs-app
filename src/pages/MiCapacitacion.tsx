@@ -24,7 +24,8 @@ const fmtTime = (iso: string) => new Intl.DateTimeFormat('es', { hour: '2-digit'
 
 interface DaySlots { dateKey: string; slots: { startAt: string; endAt: string }[]; }
 
-const MiCapacitacion: React.FC = () => {
+/** `embedded`: dentro del sitio institucional, con su cabecera y pie (v4.1368). */
+const MiCapacitacion: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     const { token } = useParams<{ token: string }>();
     const [loading, setLoading] = useState(true);
     const [appt, setAppt] = useState<any>(null);
@@ -80,7 +81,14 @@ const MiCapacitacion: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen bg-rotary-concrete bg-gradient-to-br from-blue-50 to-white">
+        <div className={`${embedded ? '' : 'min-h-screen '}bg-rotary-concrete bg-gradient-to-br from-blue-50 to-white`}>
+            {embedded ? (
+                <div className="bg-white border-b border-gray-100">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                        <h1 className="font-semibold text-gray-900 flex items-center gap-2 text-2xl"><CalendarClock className="w-6 h-6 text-indigo-600" aria-hidden />Mi capacitación</h1>
+                    </div>
+                </div>
+            ) : (<>
             <PublicTopBar />
             <header className="bg-white border-b border-gray-100">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center gap-3">
@@ -88,6 +96,7 @@ const MiCapacitacion: React.FC = () => {
                     <div className="border-l border-gray-200 pl-3 font-medium text-gray-900 flex items-center gap-2 text-lg"><CalendarClock className="w-5 h-5 text-indigo-600" />Mi capacitación</div>
                 </div>
             </header>
+            </>)}
 
             <main className="max-w-xl mx-auto px-4 py-10">
                 {loading ? (

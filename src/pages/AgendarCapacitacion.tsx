@@ -24,7 +24,8 @@ const STEPS = ['Tipo', 'Tu sitio', 'Fecha y hora', 'Tus datos', 'Confirmar'];
 const fmtDay = (iso: string) => new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long', timeZone: USER_TZ }).format(new Date(iso));
 const fmtTime = (iso: string) => new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit', timeZone: USER_TZ }).format(new Date(iso));
 
-const AgendarCapacitacion: React.FC = () => {
+/** `embedded`: dentro del sitio institucional (clubplatform.org), que pone su propia cabecera y pie (v4.1368). */
+const AgendarCapacitacion: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
     const [params] = useSearchParams();
     const { setLang, languageChosen } = useLang();
     const [step, setStep] = useState(0);
@@ -180,7 +181,14 @@ const AgendarCapacitacion: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen bg-rotary-concrete bg-gradient-to-br from-blue-50 to-white">
+        <div className={`${embedded ? '' : 'min-h-screen '}bg-rotary-concrete bg-gradient-to-br from-blue-50 to-white`}>
+            {embedded ? (
+                <div className="bg-white border-b border-gray-100">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                        <h1 className="font-semibold text-gray-900 flex items-center gap-2 text-2xl"><CalendarClock className="w-6 h-6 text-indigo-600" aria-hidden />Agenda de Capacitaciones y Soporte</h1>
+                    </div>
+                </div>
+            ) : (<>
             {/* Barra superior (Iniciar sesión · idioma) */}
             <PublicTopBar />
 
@@ -193,6 +201,7 @@ const AgendarCapacitacion: React.FC = () => {
                     </div>
                 </div>
             </header>
+            </>)}
 
             <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                 {done ? (

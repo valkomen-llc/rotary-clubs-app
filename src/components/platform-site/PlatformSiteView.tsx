@@ -570,4 +570,16 @@ const PlatformSiteView = ({ page, preview = false, previewToken }: { page: Resol
     );
 };
 
+/**
+ * La plantilla del sitio institucional (barra superior, cabecera y pie) alrededor
+ * de una herramienta propia de la plataforma, p. ej. la agenda de capacitación (v4.1368).
+ */
+export const PlatformSiteShell = ({ chrome, children }: { chrome: ResolvedChrome; children: ReactNode }) => (
+    <div className="min-h-screen bg-white flex flex-col font-sans text-gray-800" lang={chrome.language}>
+        <SiteHeader chrome={chrome} />
+        <main id="contenido" className="flex-1">{children}</main>
+        <SiteFooter chrome={chrome} />
+    </div>
+);
+
 export default PlatformSiteView;

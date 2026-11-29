@@ -37,6 +37,7 @@ export const BUTTON_ACTIONS: Labeled[] = [
     { id: 'page', label: 'Ir a otra página del sitio' },
     { id: 'contact', label: 'Ir al formulario de contacto' },
     { id: 'app', label: 'Entrar al panel (app.clubplatform.org)' },
+    { id: 'training', label: 'Agendar capacitación (/agendar-capacitacion)' },
     { id: 'external', label: 'Enlace externo' },
     { id: 'none', label: 'Sin acción (oculto)' },
 ];

@@ -11,7 +11,7 @@
 // comportándose exactamente como antes.
 // ════════════════════════════════════════════════════════════════════
 import { stripManagedTags } from './seoRender.js';
-import { seoFor, structuredData, sitemapXml, robotsTxt, normalizeHost } from './platformSiteSpec.js';
+import { seoFor, structuredData, sitemapXml, robotsTxt, normalizeHost, PLATFORM_TOOLS } from './platformSiteSpec.js';
 
 const TTL_MS = 30_000;
 let cache = { at: 0, value: null };
@@ -37,8 +37,10 @@ const escAttr = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&qu
 export function renderPlatformHead(html, { config, host, path }) {
     const slug = String(path || '/').replace(/^\/+|\/+$/g, '');
     const page = config.pages.find(p => p.slug === slug && p.enabled);
-    if (!page) return null;
-    const seo = seoFor(config, page);
+    // v4.1368: una herramienta propia (la agenda) también lleva el head del sitio.
+    const tool = page ? null : PLATFORM_TOOLS.find(t => t.path === `/${slug}`);
+    if (!page && !tool) return null;
+    const seo = page ? seoFor(config, page) : { title: `${tool.title} | ${config.settings.name}`, description: tool.description, image: config.settings.seo.image || '', noindex: false, path: tool.path, siteName: config.settings.name };
     const url = `https://${host}${seo.path}`;
     const tags = [
         `<meta name="description" content="${escAttr(seo.description)}">`,
@@ -55,7 +57,7 @@ export function renderPlatformHead(html, { config, host, path }) {
         ...(seo.image ? [`<meta name="twitter:image" content="${escAttr(seo.image)}">`] : []),
         `<link rel="canonical" href="${escAttr(url)}">`,
     ];
-    const ld = page.id === config.pages[0].id ? structuredData(config, host) : null;
+    const ld = page && page.id === config.pages[0].id ? structuredData(config, host) : null;
     if (ld) tags.push(`<script type="application/ld+json" id="seo-jsonld">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`);
     let out = stripManagedTags(html);
     const title = `<title>${escAttr(seo.title)}</title>`;
