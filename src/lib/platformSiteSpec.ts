@@ -29,6 +29,13 @@ export const ICONS: Labeled[] = [
     { id: 'settings', label: 'Configuración' }, { id: 'palette', label: 'Identidad visual' }, { id: 'rocket', label: 'Publicación' }, { id: 'refresh', label: 'Evolución' },
     { id: 'heart', label: 'Corazón' }, { id: 'star', label: 'Estrella' }, { id: 'check', label: 'Verificado' }, { id: 'sparkles', label: 'Destellos' },
     { id: 'help', label: 'Pregunta' }, { id: 'arrow', label: 'Flecha' },
+    // v4.1377: para los menús y submenús (tipos de organización y soluciones).
+    { id: 'district', label: 'Distrito' }, { id: 'club', label: 'Club' }, { id: 'rotaract', label: 'Rotaract / jóvenes profesionales' },
+    { id: 'interact', label: 'Interact / escuela' }, { id: 'exchange', label: 'Programa de intercambio' }, { id: 'association', label: 'Asociación' },
+    { id: 'fair', label: 'Feria de proyectos' }, { id: 'convention', label: 'Evento o convención' }, { id: 'zone', label: 'Zona / región' },
+    { id: 'coordination', label: 'Coordinación' }, { id: 'finance', label: 'Tecnología financiera' }, { id: 'crowdfunding', label: 'Crowdfunding' },
+    { id: 'fundraising', label: 'Recaudación de fondos' }, { id: 'donation', label: 'Donación' }, { id: 'award', label: 'Reconocimiento' },
+    { id: 'training', label: 'Capacitación' }, { id: 'idea', label: 'Idea / innovación' }, { id: 'target', label: 'Objetivo' },
 ];
 export const SPACINGS: Labeled[] = [{ id: 'compact', label: 'Compacto' }, { id: 'normal', label: 'Normal' }, { id: 'wide', label: 'Amplio' }];
 export const ANIMATIONS: Labeled[] = [{ id: 'none', label: 'Sin animación' }, { id: 'fade', label: 'Aparecer' }, { id: 'rise', label: 'Aparecer subiendo' }];
@@ -80,7 +87,7 @@ export interface BlockStyle { background: string; align: 'left' | 'center'; imag
 export interface SiteBlock { id: string; type: string; name: string; enabled: boolean; content: any; style: BlockStyle }
 export interface PageSeo { title: string; description: string; image: string; noindex: boolean }
 export interface SitePage { id: string; slug: string; title: string; navLabel: string; showInNav: boolean; enabled: boolean; seo: PageSeo; blocks: SiteBlock[] }
-export interface NavLink { id: string; label: string; action: ButtonAction; children?: NavLink[] }
+export interface NavLink { id: string; label: string; icon?: string; action: ButtonAction; children?: NavLink[] }
 export interface SiteSettings {
     name: string; tagline: string; language: string; logoUrl: string; logoSize: number; accent: string; header: 'dark' | 'light';
     nav: { links: NavLink[]; cta: SiteButton; showCta: boolean; ctaStyle: string; showLogin: boolean; loginLabel: string; loginStyle: string; buttonsOrder: 'cta-first' | 'login-first' };

@@ -104,7 +104,7 @@ const SubLinks = ({ link, onChange, site, ro }: { link: any; onChange: (children
                                     </div>
                                 ) : null}
                                 <div className="flex-1 bg-white rounded-xl">
-                                    <ButtonEditor label={`Opción ${i + 1}`} value={{ label: c.label, icon: '', variant: 'primary', action: c.action }} onChange={b => onChange(kids.map((x, j) => (j === i ? { ...x, label: b.label, action: b.action } : x)))} page={null} pages={site.pages} disabled={ro} />
+                                    <ButtonEditor label={`Opción ${i + 1}`} value={{ label: c.label, icon: c.icon || '', variant: 'primary', action: c.action }} onChange={b => onChange(kids.map((x, j) => (j === i ? { ...x, label: b.label, icon: b.icon || '', action: b.action } : x)))} page={null} pages={site.pages} disabled={ro} />
                                     {why ? <p className="mt-1 text-[11px] text-amber-700 flex items-center gap-1"><AlertTriangle className="w-3 h-3 shrink-0" /> {why}</p> : null}
                                 </div>
                                 {!ro ? <button type="button" className="p-2 text-gray-400 hover:text-rose-600 mt-3" onClick={() => onChange(kids.filter((_, j) => j !== i))} aria-label="Quitar opción"><Trash2 className="w-4 h-4" /></button> : null}
@@ -133,7 +133,7 @@ const LinkList = ({ items, onChange, site, ro, addLabel, max = 8, withChildren =
                             </div>
                         ) : null}
                         <div className="flex-1">
-                            <ButtonEditor label={`Enlace ${i + 1}`} value={{ label: l.label, icon: '', variant: 'primary', action: l.action }} onChange={b => onChange(items.map((x, j) => (j === i ? { ...x, label: b.label, action: b.action } : x)))} page={null} pages={site.pages} disabled={ro} />
+                            <ButtonEditor label={`Enlace ${i + 1}`} value={{ label: l.label, icon: l.icon || '', variant: 'primary', action: l.action }} onChange={b => onChange(items.map((x, j) => (j === i ? { ...x, label: b.label, icon: b.icon || '', action: b.action } : x)))} page={null} pages={site.pages} disabled={ro} />
                             {why ? <p className="mt-1 text-[11px] text-amber-700 flex items-center gap-1"><AlertTriangle className="w-3 h-3 shrink-0" /> {why}</p> : null}
                             {withChildren ? <SubLinks link={l} site={site} ro={ro} onChange={kids => onChange(items.map((x, j) => (j === i ? { ...x, children: kids } : x)))} /> : null}
                         </div>
@@ -149,12 +149,12 @@ const LinkList = ({ items, onChange, site, ro, addLabel, max = 8, withChildren =
 /** La cabecera tal como quedará, con los ajustes del borrador (sin navegar). */
 const previewChrome = (site: Site): ResolvedChrome => {
     const s = site.settings; const n = s.nav;
-    const btn = (label: string, id: string) => ({ label, kind: 'anchor' as const, href: '#', id });
+    const btn = (label: string, id: string, icon = '') => ({ label, kind: 'anchor' as const, href: '#', id, icon });
     return {
         name: s.name, tagline: s.tagline, logoUrl: s.logoUrl, logoSize: s.logoSize || LOGO_SIZE.default, accent: s.accent, header: s.header, language: s.language, home: '#',
         nav: n.links.filter(l => !linkHiddenReason(l, site)).map(l => {
-            const kids = (l.children || []).filter(c => !linkHiddenReason(c, site)).map(c => btn(c.label, c.id));
-            return kids.length ? { ...btn(l.label, l.id), href: l.action?.type === 'none' ? '' : '#', children: kids } : btn(l.label, l.id);
+            const kids = (l.children || []).filter(c => !linkHiddenReason(c, site)).map(c => btn(c.label, c.id, c.icon || ''));
+            return kids.length ? { ...btn(l.label, l.id, l.icon || ''), href: l.action?.type === 'none' ? '' : '#', children: kids } : btn(l.label, l.id, l.icon || '');
         }),
         cta: n.showCta !== false && n.cta?.label ? btn(n.cta.label, 'cta') : null, ctaStyle: n.ctaStyle || 'solid',
         showLogin: n.showLogin, loginLabel: n.loginLabel || 'Iniciar sesión', loginStyle: n.loginStyle || 'outline', loginHref: '#', buttonsOrder: n.buttonsOrder || 'cta-first',

@@ -129,6 +129,15 @@ Por eso:
   `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
   interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
   `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
+- **Íconos en el menú y el padre no se repite (v4.1377).** `nav.links[].icon` y
+  `children[].icon` (lista cerrada `ICONS`, ampliada con tipos de organización y
+  soluciones: `district`, `club`, `rotaract`, `interact`, `exchange`,
+  `association`, `fair`, `convention`, `zone`, `coordination`, `finance`,
+  `crowdfunding`, `fundraising`, `donation`, `award`, `training`, `idea`,
+  `target`; `PlatformIcon` los pinta con lucide). El editor descartaba el ícono
+  al guardar (`icon: ''` fijo): ahora lo conserva. El desplegable lista SÓLO
+  los hijos: el padre ya no se repite como primera opción aunque tenga destino
+  propio (pedido explícito).
 - **Submenús en el menú principal (v4.1376).** `nav.links[].children` (un
   nivel, `NAV_CHILDREN_MAX` = 16), cada hijo con su acción de la misma lista
   cerrada. Un padre con hijos puede quedar en «Sin acción»: se guarda si tiene

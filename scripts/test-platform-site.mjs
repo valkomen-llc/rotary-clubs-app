@@ -63,6 +63,20 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     const muchos = structuredClone(sm); muchos.settings.nav.links[0].children = Array.from({ length: 30 }, (_, i) => ({ label: `O${i}`, action: { type: 'external', target: 'https://x.org' } }));
     ok(S.shapeSite(muchos).settings.nav.links[0].children.length === S.NAV_CHILDREN_MAX, 'submenú: con tope de opciones');
     ok(JSON.stringify(S.shapeSite(shaped)) === JSON.stringify(shaped), 'submenú: sanear es idempotente');
+    {
+        // v4.1377: íconos en enlaces y opciones; el padre no se repite dentro de su submenú.
+        const ic = structuredClone(shaped); const icl = ic.settings.nav.links.find(l => l.id === 'nav-soluciones');
+        icl.icon = 'layers'; icl.action = { type: 'section', target: 'que-es' }; icl.children[0].icon = 'district'; icl.children[1].icon = '<svg>';
+        const ics = S.shapeSite(ic).settings.nav.links.find(l => l.id === 'nav-soluciones');
+        ok(ics.icon === 'layers' && ics.children[0].icon === 'district' && ics.children[1].icon === '', 'submenú (v4.1377): el ícono se guarda sólo si es de la lista cerrada');
+        const icn = S.resolvePage(S.shapeSite(ic), '', { sites: [] }).chrome.nav.find(l => l.id === 'nav-soluciones');
+        ok(icn.icon === 'layers' && icn.children[0].icon === 'district' && icn.children.length === 2, 'submenú (v4.1377): el ícono llega al público, en el enlace y en cada opción');
+        ok(['district', 'club', 'rotaract', 'interact', 'exchange', 'association', 'fair', 'convention', 'zone', 'coordination', 'finance', 'crowdfunding', 'fundraising'].every(id => S.ICONS.some(i => i.id === id)), 'submenú (v4.1377): íconos para cada tipo de organización y solución');
+        const vv = read('src/components/platform-site/PlatformSiteView.tsx');
+        ok(!vv.includes('-self`') && /const hijos = item\.children \|\| \[\];[\s\S]*const hijos = item\.children \|\| \[\];/.test(vv), 'submenú (v4.1377): el padre NO se repite dentro de su propio submenú (escritorio y móvil)');
+        const tt = read('src/components/admin/platform-site/Tabs.tsx');
+        ok(tt.includes("icon: c.icon || '', variant: 'primary'") && tt.includes("icon: l.icon || '', variant: 'primary'") && tt.includes("icon: b.icon || ''"), 'submenú (v4.1377): el editor ya no descarta el ícono elegido');
+    }
     const vista = read('src/components/platform-site/PlatformSiteView.tsx');
     ok(/const NavDropdown = /.test(vista) && /aria-haspopup="true"/.test(vista) && /e\.key === 'Escape'/.test(vista) && /const MobileNavGroup = /.test(vista), 'submenú: desplegable accesible en escritorio y grupo en el menú móvil');
     ok(/children: out\.children\.map\(linkify\)/.test(read('src/components/platform-site/platformHost.ts')), 'submenú: sus anclas funcionan fuera de la portada');
