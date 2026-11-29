@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1379.0 | 2026-11-29 (Sitio web de Club Platform: «Cómo trabajamos» con la identidad visual de Club Platform)
+// UI V4.1380.0 | 2026-11-29 (Sitio web de Club Platform: «Cómo trabajamos» en dorado en vez de verde)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1380.0',
+        title: 'Sitio web de Club Platform: «Cómo trabajamos» en dorado, sin verde ✨',
+        description: 'Los verdes de las animaciones de «Cómo trabajamos» —los aspectos ya revisados de la etapa 01, el visto bueno de cada servicio configurado en la 02, los pulsos que vuelven al núcleo en la 03 y el reporte, el hallazgo y las acciones confirmadas de la 04— pasan al dorado de la configuración de colores de Club Platform: #E29C00 sobre los fondos blanco y gris, y el dorado de Rotary (#F7A81B) sobre el azul y el tono noche. Sólo el tono «Negro», que reproduce el original de Valkomerce, conserva el verde.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'identidad visual', 'cómo trabajamos'],
+        type: 'improvement',
+        impact: 'Baja: la sección usa sólo los colores de Club Platform.',
+        changes: [
+            { type: 'improved', text: 'Lo terminado en las cuatro animaciones va en dorado de Club Platform en vez de verde.' },
+        ],
+    },
     {
         version: '4.1379.0',
         title: 'Sitio web de Club Platform: «Cómo trabajamos» con la identidad visual de Club Platform 🎨',

@@ -20,6 +20,12 @@
  *    números como «Cómo funciona», títulos en negrita, tarjetas como las de
  *    «Soluciones», azul Rotary y el punto dorado—. El motor de animación es el
  *    mismo; sólo cambian colores, tipografía, superficies y espaciado.
+ * 6. DORADO EN VEZ DE VERDE (v4.1380): lo terminado —el aspecto ya leído en 01,
+ *    el servicio configurado en 02, el trabajo que vuelve al núcleo en 03, el
+ *    reporte, el hallazgo y la acción confirmada en 04— va en el dorado de la
+ *    configuración de colores de Club Platform (`ACCENTS.gold`, #E29C00 sobre
+ *    claro; #F7A81B, el dorado de Rotary, sobre oscuro). Sólo «Negro» conserva
+ *    el verde del original.
  * 4. En tableta, el panel elige 2 × 2 (como el original) o una columna
  *    (`.stepsTwo` sólo cuando es 2 × 2; ver «Layout» al final).
  */
@@ -38,7 +44,8 @@
   --site-muted: #9aa4b5;
   --site-accent: #4fb8f0;
   --vk-blue-400: #4fb8f0;
-  --vk-success: #7bd93f;
+  /* v4.1380: lo terminado va en el dorado de Rotary, no en verde (Valkomerce). */
+  --vk-success: #f7a81b;
   color-scheme: dark;
 }
 
@@ -59,6 +66,8 @@
   --site-surface: #000;
   --site-text: #fff;
   --site-muted: #8a8a8a;
+  /* «Negro» es el original tal cual: conserva el verde de Valkomerce. */
+  --vk-success: #7bd93f;
 }
 
 .section[data-spacing='compact'] {
@@ -1862,7 +1871,7 @@
   --site-line-strong: #d1d5db;
   --site-text: #1f2937;
   --site-muted: #4b5563;
-  --vk-success: #16a34a;
+  --vk-success: #e29c00;
   color-scheme: light;
 }
 
@@ -1872,7 +1881,7 @@
   --site-line-strong: #cfd5dc;
   --site-text: #1f2937;
   --site-muted: #4b5563;
-  --vk-success: #16a34a;
+  --vk-success: #e29c00;
   --cp-card: #fff;
   --cp-card-line: #e5e7eb;
   color-scheme: light;
@@ -1887,7 +1896,7 @@
   --site-line-strong: rgb(255 255 255 / 0.26);
   --site-text: #fff;
   --site-muted: rgb(255 255 255 / 0.82);
-  --vk-success: #86e05a;
+  --vk-success: #f7a81b;
   --cp-card: rgb(255 255 255 / 0.08);
   --cp-card-line: rgb(255 255 255 / 0.18);
   --cp-shadow: none;

@@ -174,6 +174,12 @@ Por eso:
   blanco + azul Rotary UNA vez; uno elegido a mano se respeta. Con la identidad,
   los nombres de las áreas de 03 son algo más pequeños y, en columnas estrechas,
   sin ícono, para que «Comunicación» se lea entero.
+- **Dorado en vez de verde (v4.1380).** El color de «lo terminado»
+  (`--process-done` = `--vk-success`: aspecto leído en 01, servicio configurado
+  y su rastro en 02, pulsos de vuelta en 03, reporte/hallazgo/acción en 04) es
+  el dorado de la configuración de colores: `ACCENTS.gold` #E29C00 en `light` y
+  `concrete`, #F7A81B (dorado Rotary) en `geo` y `night`. Sólo `black` conserva
+  el verde del original (#7bd93f). Lo comprueba `test:platform-site`.
 - **Submenús en el menú principal (v4.1376).** `nav.links[].children` (un
   nivel, `NAV_CHILDREN_MAX` = 16), cada hijo con su acción de la misma lista
   cerrada. Un padre con hijos puede quedar en «Sin acción»: se guarda si tiene
