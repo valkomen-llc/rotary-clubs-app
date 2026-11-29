@@ -76,6 +76,13 @@ export const ICONS = [
     { id: 'settings', label: 'Configuración' }, { id: 'palette', label: 'Identidad visual' }, { id: 'rocket', label: 'Publicación' }, { id: 'refresh', label: 'Evolución' },
     { id: 'heart', label: 'Corazón' }, { id: 'star', label: 'Estrella' }, { id: 'check', label: 'Verificado' }, { id: 'sparkles', label: 'Destellos' },
     { id: 'help', label: 'Pregunta' }, { id: 'arrow', label: 'Flecha' },
+    // v4.1377: para los menús y submenús (tipos de organización y soluciones).
+    { id: 'district', label: 'Distrito' }, { id: 'club', label: 'Club' }, { id: 'rotaract', label: 'Rotaract / jóvenes profesionales' },
+    { id: 'interact', label: 'Interact / escuela' }, { id: 'exchange', label: 'Programa de intercambio' }, { id: 'association', label: 'Asociación' },
+    { id: 'fair', label: 'Feria de proyectos' }, { id: 'convention', label: 'Evento o convención' }, { id: 'zone', label: 'Zona / región' },
+    { id: 'coordination', label: 'Coordinación' }, { id: 'finance', label: 'Tecnología financiera' }, { id: 'crowdfunding', label: 'Crowdfunding' },
+    { id: 'fundraising', label: 'Recaudación de fondos' }, { id: 'donation', label: 'Donación' }, { id: 'award', label: 'Reconocimiento' },
+    { id: 'training', label: 'Capacitación' }, { id: 'idea', label: 'Idea / innovación' }, { id: 'target', label: 'Objetivo' },
 ];
 export const ICON_IDS = ICONS.map(i => i.id);
 export const isIcon = (v) => ICON_IDS.includes(String(v || ''));
@@ -368,7 +375,9 @@ const shapeSettings = (raw) => {
             // padre con submenú no necesita destino propio: abre la lista.
             links: items(nav.links, 8, x => ({
                 id: idOr(x.id, 'nav'), label: str(x.label, 30), action: shapeButton({ label: 'x', action: x.action }).action,
-                children: items(x.children, NAV_CHILDREN_MAX, y => ({ id: idOr(y.id, 'sub'), label: str(y.label, 60), action: shapeButton({ label: 'x', action: y.action }).action })).filter(usableLink),
+                // v4.1377: ícono opcional, de la lista cerrada, en el enlace y en cada opción del submenú.
+                icon: isIcon(x.icon) ? x.icon : '',
+                children: items(x.children, NAV_CHILDREN_MAX, y => ({ id: idOr(y.id, 'sub'), label: str(y.label, 60), icon: isIcon(y.icon) ? y.icon : '', action: shapeButton({ label: 'x', action: y.action }).action })).filter(usableLink),
             })).filter(l => usableLink(l) || (Boolean(l.label) && l.children.length > 0)),
             cta: shapeButton(nav.cta, { label: 'Solicitar información', variant: 'gold', action: { type: 'contact', target: '' } }),
             // Los dos botones de la cabecera (v4.1366): mostrar, estilo, texto y orden.
@@ -764,10 +773,10 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
     const nav = [
         // v4.1376: un enlace con submenú se pinta si él o alguno de sus hijos lleva a algún lado.
         ...s.nav.links.map(l => {
-            const own = resolveButton({ label: l.label, action: l.action }, ctx);
-            const children = (l.children || []).map(c => ({ id: c.id, ...resolveButton({ label: c.label, action: c.action }, ctx) })).filter(c => c.href);
+            const own = resolveButton({ label: l.label, icon: l.icon, action: l.action }, ctx);
+            const children = (l.children || []).map(c => ({ id: c.id, ...resolveButton({ label: c.label, icon: c.icon, action: c.action }, ctx) })).filter(c => c.href);
             if (!own?.href && !children.length) return null;
-            return own?.href ? { id: l.id, ...own, ...(children.length ? { children } : {}) } : { id: l.id, label: l.label, kind: 'link', href: '', children };
+            return own?.href ? { id: l.id, ...own, ...(children.length ? { children } : {}) } : { id: l.id, label: l.label, icon: l.icon, kind: 'link', href: '', children };
         }).filter(Boolean),
         ...site.pages.slice(1).filter(p => p.enabled && p.showInNav).map(p => ({ id: p.id, label: p.navLabel, kind: 'link', href: `${base}/${p.slug}`, current: p.id === page.id })),
     ];

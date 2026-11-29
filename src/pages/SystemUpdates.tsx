@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1376.0 | 2026-11-29 (Sitio web de Club Platform: submenús desplegables en el menú principal)
+// UI V4.1377.0 | 2026-11-29 (Sitio web de Club Platform: íconos en el menú y los submenús; el padre ya no se repite)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1377.0',
+        title: 'Sitio web de Club Platform: íconos en los submenús y «Soluciones» ya no se repite 🧩',
+        description: 'Cada enlace del menú principal y cada opción de su submenú pueden llevar un ícono elegido de la lista del editor (antes el selector se mostraba, pero el ícono no se guardaba). La lista suma íconos para cada tipo de organización y solución: distrito, club, Rotaract, Interact, programa de intercambio, asociación, feria de proyectos, evento o convención, zona, coordinación, tecnología financiera, crowdfunding, recaudación de fondos y más. Además, al abrir «Soluciones» ya no aparece «Soluciones» otra vez como primera opción: el desplegable muestra sólo las opciones que contiene.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'menú', 'íconos'],
+        type: 'improvement',
+        impact: 'Media: submenús más claros y con identidad visual.',
+        changes: [
+            { type: 'fixed', text: 'El ícono elegido para un enlace o una opción del submenú se guarda y se muestra.' },
+            { type: 'added', text: 'Íconos nuevos para tipos de organización y soluciones.' },
+            { type: 'fixed', text: 'El enlace padre ya no se repite dentro de su propio submenú (escritorio y móvil).' },
+        ],
+    },
     {
         version: '4.1376.0',
         title: 'Sitio web de Club Platform: submenús en el menú principal 📂',

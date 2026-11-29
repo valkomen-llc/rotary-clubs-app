@@ -536,17 +536,18 @@ const NavDropdown = ({ item }: { item: ResolvedButton }) => {
     useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
     const entrar = () => { if (timer.current) clearTimeout(timer.current); setOpen(true); };
     const salir = () => { timer.current = setTimeout(() => setOpen(false), 180); };
-    const hijos = [...(item.href ? [{ ...item, children: undefined, id: `${item.id}-self` }] : []), ...(item.children || [])];
+    // v4.1377: el padre NO se repite dentro de su propio submenú: sólo van sus opciones.
+    const hijos = item.children || [];
     return (
         <div ref={ref} className="relative" onMouseEnter={entrar} onMouseLeave={salir}>
             <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="true" className={`${NAV_LINK} inline-flex items-center gap-1`}>
-                <span>{item.label}</span><ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden />
+                {item.icon ? <PlatformIcon id={item.icon} className="w-4 h-4" /> : null}<span>{item.label}</span><ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden />
             </button>
             {open ? (
                 <div role="menu" aria-orientation="vertical" className="absolute top-full left-0 mt-2 min-w-[240px] max-w-[340px] bg-white rounded-2xl shadow-xl border border-gray-100 py-2.5 z-50 whitespace-normal">
                     {hijos.map(h => (
                         <SmartLink key={h.id} b={h} className={SUBMENU_ITEM} onNavigate={() => setOpen(false)}>
-                            <span>{h.label}</span>{h.kind === 'external' && !h.sameTab ? <ExternalLink className="w-3 h-3 text-gray-400 shrink-0" aria-hidden /> : null}
+                            <span className="flex items-center gap-3 min-w-0">{h.icon ? <span className="w-8 h-8 rounded-lg bg-sky-50 text-rotary-blue flex items-center justify-center shrink-0"><PlatformIcon id={h.icon} className="w-4 h-4" /></span> : null}<span>{h.label}</span></span>{h.kind === 'external' && !h.sameTab ? <ExternalLink className="w-3 h-3 text-gray-400 shrink-0" aria-hidden /> : null}
                         </SmartLink>
                     ))}
                 </div>
@@ -558,13 +559,13 @@ const NavDropdown = ({ item }: { item: ResolvedButton }) => {
 /** El mismo submenú en el menú móvil: el padre despliega sus hijos debajo. */
 const MobileNavGroup = ({ item, onNavigate }: { item: ResolvedButton; onNavigate: () => void }) => {
     const [open, setOpen] = useState(false);
-    const hijos = [...(item.href ? [{ ...item, children: undefined, id: `${item.id}-self` }] : []), ...(item.children || [])];
+    const hijos = item.children || [];
     return (
         <div>
             <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="w-full flex items-center justify-between text-rotary-blue">
-                <span>{item.label}</span><ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+                <span className="inline-flex items-center gap-2">{item.icon ? <PlatformIcon id={item.icon} className="w-4 h-4" /> : null}{item.label}</span><ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
             </button>
-            {open ? <div className="mt-2 ml-3 pl-3 border-l border-gray-200 flex flex-col space-y-2 text-sm">{hijos.map(h => <SmartLink key={h.id} b={h} className="text-gray-700 hover:text-rotary-blue" onNavigate={onNavigate}>{h.label}</SmartLink>)}</div> : null}
+            {open ? <div className="mt-2 ml-3 pl-3 border-l border-gray-200 flex flex-col space-y-2 text-sm">{hijos.map(h => <SmartLink key={h.id} b={h} className="text-gray-700 hover:text-rotary-blue inline-flex items-center gap-2" onNavigate={onNavigate}>{h.icon ? <PlatformIcon id={h.icon} className="w-4 h-4 text-rotary-blue" /> : null}{h.label}</SmartLink>)}</div> : null}
         </div>
     );
 };
@@ -593,7 +594,7 @@ export const SiteHeaderBar = ({ chrome, preview = false }: { chrome: ResolvedChr
             <div className={CONTAINER}>
                 <div className="flex items-center justify-between min-h-[4rem] py-2 gap-4">
                     <Brand chrome={chrome} />
-                    <nav className="hidden md:flex items-center space-x-6 whitespace-nowrap" aria-label="Principal">{chrome.nav.map(l => (l.children?.length ? <NavDropdown key={l.id} item={l} /> : <SmartLink key={l.id} b={l} className={NAV_LINK}>{l.label}</SmartLink>))}</nav>
+                    <nav className="hidden md:flex items-center space-x-6 whitespace-nowrap" aria-label="Principal">{chrome.nav.map(l => (l.children?.length ? <NavDropdown key={l.id} item={l} /> : <SmartLink key={l.id} b={l} className={`${NAV_LINK} inline-flex items-center gap-1.5`}>{l.icon ? <PlatformIcon id={l.icon} className="w-4 h-4" /> : null}{l.label}</SmartLink>))}</nav>
                     <div className="flex items-center gap-3">
                         <HeaderButtons chrome={chrome} />
                         <button type="button" className="md:hidden text-gray-600 p-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold" aria-expanded={open} aria-controls="menu-movil" aria-label={open ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setOpen(o => !o)}>{open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}</button>

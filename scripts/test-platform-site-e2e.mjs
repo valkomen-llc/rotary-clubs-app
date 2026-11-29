@@ -290,7 +290,7 @@ try {
             const d = structuredClone(cur.draft); d.settings.nav.showCta = true; d.settings.nav.cta = { label: 'Agendar capacitación', icon: '', variant: 'primary', action: { type: 'training', target: '' } };
             // v4.1376: «Soluciones» con submenú y sin destino propio.
             const solL = d.settings.nav.links.find(l => l.id === 'nav-soluciones');
-            if (solL) { solL.action = { type: 'none', target: '' }; solL.children = [{ id: 'sub-que', label: 'Para distritos', action: { type: 'section', target: 'que-es' } }, { id: 'sub-cto', label: 'Para clubes rotarios', action: { type: 'contact', target: '' } }]; }
+            if (solL) { solL.action = { type: 'none', target: '' }; solL.children = [{ id: 'sub-que', label: 'Para distritos', icon: 'district', action: { type: 'section', target: 'que-es' } }, { id: 'sub-cto', label: 'Para clubes rotarios', action: { type: 'contact', target: '' } }]; }
             ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } })).status === 200, 'plantilla persistente: botón «Agendar capacitación» publicado');
             resetLiveSiteCache();
             const { ctx, page } = await open({ width: 1440, height: 900 });
@@ -304,7 +304,8 @@ try {
             // v4.1376: el submenú se abre con el puntero y navega sin desmontar la cabecera.
             await page.hover('header nav[aria-label="Principal"] button:has-text("Soluciones")');
             await page.waitForSelector('header [role="menu"]');
-            ok(await page.locator('header [role="menu"] a').count() === 2 && await page.locator('header [role="menu"] a:has-text("Para clubes rotarios")').isVisible(), 'submenú: «Soluciones» despliega sus opciones al pasar el puntero');
+            ok(await page.locator('header [role="menu"] a').count() === 2 && await page.locator('header [role="menu"] a:has-text("Para clubes rotarios")').isVisible(), 'submenú: «Soluciones» despliega sus opciones al pasar el puntero, sin repetirse a sí mismo');
+            ok(await page.locator('header [role="menu"] a:has-text("Para distritos") svg').count() === 1 && await page.locator('header [role="menu"] a:has-text("Soluciones")').count() === 0, 'submenú (v4.1377): la opción lleva su ícono y «Soluciones» no aparece dentro de su propio menú');
             if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-submenu.png`, clip: { x: 0, y: 0, width: 1440, height: 420 } });
             await page.click('header [role="menu"] a:has-text("Para clubes rotarios")');
             await page.waitForSelector('h1:has-text("Contáctanos")');
