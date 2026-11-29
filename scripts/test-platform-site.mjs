@@ -42,6 +42,33 @@ ok(site.pages[0].blocks.find(b => b.type === 'solutions').content.items.every(i 
 ok(S.publishChecklist(site).warnings.some(w => /sin verificar/.test(w)), 'y el resumen lo avisa');
 ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempotente');
 
+// ── 1ac. Submenús del menú principal (v4.1376) ──────────────────────
+{
+    const sm = S.defaultSite(); const sol = sm.settings.nav.links.find(l => l.id === 'nav-soluciones');
+    sol.action = { type: 'none', target: '' };
+    sol.children = [
+        { id: 'sub-dist', label: 'Para distritos', action: { type: 'section', target: 'que-es' } },
+        { id: 'sub-club', label: 'Para clubes rotarios', action: { type: 'external', target: 'https://ejemplo.org/clubes' } },
+        { id: 'sub-mal', label: 'Malo', action: { type: 'external', target: 'javascript:alert(1)' } },
+        { id: 'sub-sin', label: 'Sin destino', action: { type: 'none', target: '' } },
+    ];
+    const shaped = S.shapeSite(sm);
+    const ss = shaped.settings.nav.links.find(l => l.id === 'nav-soluciones');
+    eq(ss.children.map(c => c.id), ['sub-dist', 'sub-club'], 'submenú: se guardan sólo las opciones con destino válido (javascript: y «sin acción» fuera)');
+    ok(ss.action.type === 'none', 'submenú: el padre con submenú puede quedar sin destino propio');
+    const nv = S.resolvePage(shaped, '', { sites: [] }).chrome.nav.find(l => l.id === 'nav-soluciones');
+    ok(nv && nv.href === '' && nv.children.length === 2 && nv.children[0].href === '#que-es' && nv.children[1].kind === 'external', 'submenú: el padre se pinta con sus hijos resueltos aunque él no lleve a ningún lado');
+    const vacio = structuredClone(shaped); vacio.settings.nav.links.find(l => l.id === 'nav-soluciones').children = [];
+    ok(!S.shapeSite(vacio).settings.nav.links.some(l => l.id === 'nav-soluciones'), 'submenú: un padre sin destino ni hijos no se guarda');
+    const muchos = structuredClone(sm); muchos.settings.nav.links[0].children = Array.from({ length: 30 }, (_, i) => ({ label: `O${i}`, action: { type: 'external', target: 'https://x.org' } }));
+    ok(S.shapeSite(muchos).settings.nav.links[0].children.length === S.NAV_CHILDREN_MAX, 'submenú: con tope de opciones');
+    ok(JSON.stringify(S.shapeSite(shaped)) === JSON.stringify(shaped), 'submenú: sanear es idempotente');
+    const vista = read('src/components/platform-site/PlatformSiteView.tsx');
+    ok(/const NavDropdown = /.test(vista) && /aria-haspopup="true"/.test(vista) && /e\.key === 'Escape'/.test(vista) && /const MobileNavGroup = /.test(vista), 'submenú: desplegable accesible en escritorio y grupo en el menú móvil');
+    ok(/children: out\.children\.map\(linkify\)/.test(read('src/components/platform-site/platformHost.ts')), 'submenú: sus anclas funcionan fuera de la portada');
+    ok(/const SubLinks = /.test(read('src/components/admin/platform-site/Tabs.tsx')) && /withChildren \/>/.test(read('src/components/admin/platform-site/Tabs.tsx')), 'submenú: se edita en «Diseño → Menú»');
+}
+
 // ── 1ab. El contacto, página propia (v4.1374) ───────────────────────
 {
     const d = S.defaultSite();

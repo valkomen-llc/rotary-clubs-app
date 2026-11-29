@@ -288,6 +288,9 @@ try {
         // v4.1369: el botón de la cabecera lleva a la agenda SIN desmontar la plantilla.
         { const cur = (await call('/admin', { t: T.admin })).json;
             const d = structuredClone(cur.draft); d.settings.nav.showCta = true; d.settings.nav.cta = { label: 'Agendar capacitación', icon: '', variant: 'primary', action: { type: 'training', target: '' } };
+            // v4.1376: «Soluciones» con submenú y sin destino propio.
+            const solL = d.settings.nav.links.find(l => l.id === 'nav-soluciones');
+            if (solL) { solL.action = { type: 'none', target: '' }; solL.children = [{ id: 'sub-que', label: 'Para distritos', action: { type: 'section', target: 'que-es' } }, { id: 'sub-cto', label: 'Para clubes rotarios', action: { type: 'contact', target: '' } }]; }
             ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } })).status === 200, 'plantilla persistente: botón «Agendar capacitación» publicado');
             resetLiveSiteCache();
             const { ctx, page } = await open({ width: 1440, height: 900 });
@@ -298,6 +301,15 @@ try {
             await page.waitForSelector('h1:has-text("Agenda de Capacitaciones y Soporte")');
             ok(page.url() === `${PUB}/agendar-capacitacion`, 'plantilla persistente: el botón navega dentro del sitio, sin recargar');
             ok(await page.evaluate(() => window.__hdr === document.querySelector('header') && window.__top === document.querySelector('.bg-rotary-topbar') && window.__foot === document.querySelector('footer') && window.__blank === 0), 'plantilla persistente: barra, cabecera y pie son los MISMOS nodos y nunca desaparecieron');
+            // v4.1376: el submenú se abre con el puntero y navega sin desmontar la cabecera.
+            await page.hover('header nav[aria-label="Principal"] button:has-text("Soluciones")');
+            await page.waitForSelector('header [role="menu"]');
+            ok(await page.locator('header [role="menu"] a').count() === 2 && await page.locator('header [role="menu"] a:has-text("Para clubes rotarios")').isVisible(), 'submenú: «Soluciones» despliega sus opciones al pasar el puntero');
+            if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-submenu.png`, clip: { x: 0, y: 0, width: 1440, height: 420 } });
+            await page.click('header [role="menu"] a:has-text("Para clubes rotarios")');
+            await page.waitForSelector('h1:has-text("Contáctanos")');
+            ok(page.url() === `${PUB}/contacto` && await page.evaluate(() => window.__hdr === document.querySelector('header')), 'submenú: una opción navega sin desmontar la cabecera');
+            await page.keyboard.press('Escape');
             await page.click('header nav[aria-label="Principal"] a >> nth=0');
             await page.waitForSelector('[data-block="hero"] h1');
             ok(page.url() === `${PUB}/#que-es` && await page.evaluate(() => window.__hdr === document.querySelector('header') && window.__blank === 0), 'plantilla persistente: el menú vuelve a la portada sin desmontar la cabecera');

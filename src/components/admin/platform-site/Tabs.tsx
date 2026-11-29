@@ -4,12 +4,12 @@
  * accesos y actividad. Todas fuera del componente principal.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ExternalLink, Globe, Loader2, Monitor, RefreshCw, RotateCcw, Smartphone, Tablet, Trash2, Undo2, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ExternalLink, Globe, Loader2, Monitor, RefreshCw, RotateCcw, Smartphone, Tablet, Trash2, Undo2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, fecha, setPath, type Payload } from './api';
 import { ButtonEditor } from './EditorTab';
 import { Tarjeta, Campo, campo, btnPrimario, btnSecundario, btnPeligro, Toggle, ImageField, Cargando } from '../programas/ui';
-import { ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, PREVIEW_BASE, ROLE_LABELS, type ResolvedChrome, type Site, type SiteBlock } from '../../../lib/platformSiteSpec';
+import { ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, NAV_CHILDREN_MAX, PREVIEW_BASE, ROLE_LABELS, type ResolvedChrome, type Site, type SiteBlock } from '../../../lib/platformSiteSpec';
 import { SiteHeaderBar } from '../../platform-site/PlatformSiteView';
 
 const area = `${campo} min-h-[80px]`;
@@ -61,6 +61,9 @@ const blockWillShow = (b: SiteBlock): boolean => {
 const linkHiddenReason = (l: any, site: Site): string => {
     const t = l?.action?.type; const target = l?.action?.target || '';
     if (!l?.label) return 'Sin texto: no se muestra.';
+    // v4.1376: con submenú, el padre se muestra si algún hijo lleva a algún lado.
+    if ((l.children || []).some((c: any) => !linkHiddenReason(c, site)) && (t === 'none' || !t)) return '';
+    if (t === 'none') return (l.children || []).length ? 'Ninguna opción del submenú lleva a algún lado: no se muestra.' : 'Sin acción: no se muestra.';
     if (t === 'section') {
         if (!target) return 'Sin contenedor elegido: no se muestra.';
         const b = site.pages[0]?.blocks.find(x => x.id === target);
@@ -72,7 +75,50 @@ const linkHiddenReason = (l: any, site: Site): string => {
     return '';
 };
 
-const LinkList = ({ items, onChange, site, ro, addLabel, max = 8 }: { items: any[]; onChange: (v: any[]) => void; site: Site; ro: boolean; addLabel: string; max?: number }) => {
+/**
+ * El submenú de un enlace del menú principal (v4.1376), como en los sitios de
+ * clubes y distritos: un nivel, hasta `NAV_CHILDREN_MAX` opciones, cada una con
+ * su destino (contenedor, página, agenda, enlace externo…). Con submenú, el
+ * enlace padre puede quedar «Sin acción»: entonces sólo abre la lista.
+ */
+const SubLinks = ({ link, onChange, site, ro }: { link: any; onChange: (children: any[]) => void; site: Site; ro: boolean }) => {
+    const kids: any[] = link.children || [];
+    const [open, setOpen] = useState(kids.length > 0);
+    const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= kids.length) return; const n = [...kids]; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+    return (
+        <div className="mt-2 rounded-xl border border-dashed border-gray-200 bg-gray-50/60">
+            <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-gray-700">
+                <span>Submenú {kids.length ? `(${kids.length})` : ''}</span><ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open ? (
+                <div className="px-3 pb-3 space-y-3">
+                    {kids.length ? <p className="text-[11px] text-gray-500">Con submenú, el enlace «{link.label}» abre esta lista. Si no debe llevar a ningún lado por sí mismo, deja su acción en «Sin acción (oculto)».</p> : <p className="text-[11px] text-gray-500">Agrega opciones para convertir «{link.label}» en un menú desplegable.</p>}
+                    {kids.map((c, i) => {
+                        const why = linkHiddenReason(c, site);
+                        return (
+                            <div key={c.id || i} className="flex items-start gap-2">
+                                {!ro ? (
+                                    <div className="flex flex-col mt-3">
+                                        <button type="button" className="p-1 text-gray-400 hover:text-rotary-blue disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Subir «${c.label}»`}><ArrowUp className="w-3.5 h-3.5" /></button>
+                                        <button type="button" className="p-1 text-gray-400 hover:text-rotary-blue disabled:opacity-30" disabled={i === kids.length - 1} onClick={() => move(i, 1)} aria-label={`Bajar «${c.label}»`}><ArrowDown className="w-3.5 h-3.5" /></button>
+                                    </div>
+                                ) : null}
+                                <div className="flex-1 bg-white rounded-xl">
+                                    <ButtonEditor label={`Opción ${i + 1}`} value={{ label: c.label, icon: '', variant: 'primary', action: c.action }} onChange={b => onChange(kids.map((x, j) => (j === i ? { ...x, label: b.label, action: b.action } : x)))} page={null} pages={site.pages} disabled={ro} />
+                                    {why ? <p className="mt-1 text-[11px] text-amber-700 flex items-center gap-1"><AlertTriangle className="w-3 h-3 shrink-0" /> {why}</p> : null}
+                                </div>
+                                {!ro ? <button type="button" className="p-2 text-gray-400 hover:text-rose-600 mt-3" onClick={() => onChange(kids.filter((_, j) => j !== i))} aria-label="Quitar opción"><Trash2 className="w-4 h-4" /></button> : null}
+                            </div>
+                        );
+                    })}
+                    {!ro && kids.length < NAV_CHILDREN_MAX ? <button type="button" className={btnSecundario} onClick={() => { setOpen(true); onChange([...kids, { id: uid('sub'), label: 'Nueva opción', action: { type: 'page', target: '' } }]); }}>Agregar opción al submenú</button> : null}
+                </div>
+            ) : null}
+        </div>
+    );
+};
+
+const LinkList = ({ items, onChange, site, ro, addLabel, max = 8, withChildren = false }: { items: any[]; onChange: (v: any[]) => void; site: Site; ro: boolean; addLabel: string; max?: number; withChildren?: boolean }) => {
     const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= items.length) return; const n = [...items]; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
     return (
         <div className="space-y-3">
@@ -89,6 +135,7 @@ const LinkList = ({ items, onChange, site, ro, addLabel, max = 8 }: { items: any
                         <div className="flex-1">
                             <ButtonEditor label={`Enlace ${i + 1}`} value={{ label: l.label, icon: '', variant: 'primary', action: l.action }} onChange={b => onChange(items.map((x, j) => (j === i ? { ...x, label: b.label, action: b.action } : x)))} page={null} pages={site.pages} disabled={ro} />
                             {why ? <p className="mt-1 text-[11px] text-amber-700 flex items-center gap-1"><AlertTriangle className="w-3 h-3 shrink-0" /> {why}</p> : null}
+                            {withChildren ? <SubLinks link={l} site={site} ro={ro} onChange={kids => onChange(items.map((x, j) => (j === i ? { ...x, children: kids } : x)))} /> : null}
                         </div>
                         {!ro ? <button type="button" className="p-2 text-gray-400 hover:text-rose-600 mt-3" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label="Quitar enlace"><Trash2 className="w-4 h-4" /></button> : null}
                     </div>
@@ -105,7 +152,10 @@ const previewChrome = (site: Site): ResolvedChrome => {
     const btn = (label: string, id: string) => ({ label, kind: 'anchor' as const, href: '#', id });
     return {
         name: s.name, tagline: s.tagline, logoUrl: s.logoUrl, logoSize: s.logoSize || LOGO_SIZE.default, accent: s.accent, header: s.header, language: s.language, home: '#',
-        nav: n.links.filter(l => !linkHiddenReason(l, site)).map(l => btn(l.label, l.id)),
+        nav: n.links.filter(l => !linkHiddenReason(l, site)).map(l => {
+            const kids = (l.children || []).filter(c => !linkHiddenReason(c, site)).map(c => btn(c.label, c.id));
+            return kids.length ? { ...btn(l.label, l.id), href: l.action?.type === 'none' ? '' : '#', children: kids } : btn(l.label, l.id);
+        }),
         cta: n.showCta !== false && n.cta?.label ? btn(n.cta.label, 'cta') : null, ctaStyle: n.ctaStyle || 'solid',
         showLogin: n.showLogin, loginLabel: n.loginLabel || 'Iniciar sesión', loginStyle: n.loginStyle || 'outline', loginHref: '#', buttonsOrder: n.buttonsOrder || 'cta-first',
         footer: { text: '', note: '', links: [] },
@@ -194,8 +244,8 @@ export const DesignTab = ({ site, update, ro }: { site: Site; update: (fn: (s: S
             </div>
             <div className="space-y-5">
                 <Tarjeta title="Menú">
-                    <p className="text-[11px] text-gray-500 mb-3">Qué enlaces van en el menú y en qué orden (flechas). Las páginas con «Mostrar en el menú» se agregan solas al final. Un enlace a un contenedor apagado o sin contenido publicable no se muestra en público.</p>
-                    <LinkList items={s.nav.links} onChange={v => set('nav.links', v)} site={site} ro={ro} addLabel="Agregar enlace al menú" />
+                    <p className="text-[11px] text-gray-500 mb-3">Qué enlaces van en el menú y en qué orden (flechas). Cada enlace puede tener un submenú desplegable (por ejemplo «Soluciones» → para distritos, clubes, Rotaract…). Las páginas con «Mostrar en el menú» se agregan solas al final. Un enlace a un contenedor apagado o sin contenido publicable no se muestra en público.</p>
+                    <LinkList items={s.nav.links} onChange={v => set('nav.links', v)} site={site} ro={ro} addLabel="Agregar enlace al menú" withChildren />
                 </Tarjeta>
                 <Tarjeta title="Pie de página">
                     <div className="space-y-4">

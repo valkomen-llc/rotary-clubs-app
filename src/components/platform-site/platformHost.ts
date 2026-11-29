@@ -49,7 +49,10 @@ export const fetchPublic = (path: string, signal?: AbortSignal) => {
 };
 
 /** Fuera de la portada, un ancla de la portada (`#que-es`) se vuelve enlace a ella (`/#que-es`). */
-const linkify = (b: ResolvedButton): ResolvedButton => (b.kind === 'anchor' ? { ...b, kind: 'link', href: `/${b.href}` } : b);
+const linkify = (b: ResolvedButton): ResolvedButton => {
+    const out = b.kind === 'anchor' ? { ...b, kind: 'link' as const, href: `/${b.href}` } : b;
+    return out.children?.length ? { ...out, children: out.children.map(linkify) } : out;
+};
 export const chromeForPath = (home: ResolvedChrome, path: string): ResolvedChrome => {
     if ((path || '/') === '/') return home;
     return { ...home, nav: home.nav.map(linkify), cta: home.cta ? linkify(home.cta) : null, footer: { ...home.footer, links: home.footer.links.map(linkify) } };
