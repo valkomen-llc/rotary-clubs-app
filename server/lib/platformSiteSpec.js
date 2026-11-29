@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 1;
+export const SITE_SCHEMA_VERSION = 2;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -179,7 +179,8 @@ export const BLOCK_TYPES = {
 export const BLOCK_TYPE_IDS = Object.keys(BLOCK_TYPES);
 
 const STYLE_DEFAULTS = {
-    hero: { background: 'navy', align: 'left', imageSide: 'right' },
+    // v4.1370: la portada lleva el fondo de «Somos gente de acción» de los sitios de distritos y clubes.
+    hero: { background: 'geo', align: 'left', imageSide: 'right' },
     about: { background: 'white', align: 'left', imageSide: 'right' },
     solutions: { background: 'gray', align: 'center', imageSide: 'right' },
     steps: { background: 'white', align: 'center', imageSide: 'right' },
@@ -379,6 +380,13 @@ export const shapeSite = (raw) => {
         pages.push(page);
     });
     if (!pages.length) pages.push(shapePage({ title: 'Inicio', blocks: [] }, { home: true }));
+    // Migración única (esquema 1 → 2, v4.1370): la portada que conservaba el
+    // azul marino de fábrica pasa al fondo con textura de «Somos gente de
+    // acción». Un sitio ya en esquema 2 no se toca: si alguien elige otra vez
+    // azul marino, se respeta.
+    if ((Number(s.schemaVersion) || 1) < 2) {
+        for (const p of pages) for (const b of p.blocks) if (b.type === 'hero' && b.style.background === 'navy') b.style = { ...b.style, background: 'geo' };
+    }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings: shapeSettings(s.settings), pages };
 };
 

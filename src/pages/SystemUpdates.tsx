@@ -34,13 +34,26 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1369.0 | 2026-11-29 (Sitio web de Club Platform: la cabecera y el pie quedan fijos al navegar, sin pantalla en blanco)
+// UI V4.1370.0 | 2026-11-29 (Sitio web de Club Platform: la portada con el fondo de «Somos gente de acción»)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1370.0',
+        title: 'Sitio web de Club Platform: la portada con el fondo de «Somos gente de acción» 🎨',
+        description: 'La portada (hero) del sitio institucional deja el azul marino liso y pasa al mismo fondo que la sección «Somos gente de acción» de los sitios de distritos y clubes: azul institucional con la textura geométrica de Rotary. Se aplica solo al sitio publicado y al borrador, sin volver a publicar. Si más adelante se elige otro fondo para la portada en «Páginas y contenido», esa elección se respeta.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'diseño', 'portada'],
+        type: 'improvement',
+        impact: 'Baja: cambio visual de la portada del sitio institucional.',
+        changes: [
+            { type: 'changed', text: 'Fondo de la portada: azul institucional con textura, la misma constante (SITE_ACTION_BG) de «Somos gente de acción».' },
+            { type: 'improved', text: 'Migración única: sólo cambia la portada que conservaba el azul marino de fábrica.' },
+        ],
+    },
     {
         version: '4.1369.0',
         title: 'Sitio web de Club Platform: navegar ya no deja la página en blanco ⚡',

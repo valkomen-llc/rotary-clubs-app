@@ -42,6 +42,21 @@ ok(site.pages[0].blocks.find(b => b.type === 'solutions').content.items.every(i 
 ok(S.publishChecklist(site).warnings.some(w => /sin verificar/.test(w)), 'y el resumen lo avisa');
 ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempotente');
 
+// ── 1a. Fondo de la portada (v4.1370) ───────────────────────────────
+{
+    ok(S.defaultSite().pages[0].blocks[0].style.background === 'geo', 'portada: nace con el fondo de «Somos gente de acción»');
+    const viejo = JSON.parse(JSON.stringify(S.defaultSite())); viejo.schemaVersion = 1; viejo.pages[0].blocks[0].style.background = 'navy';
+    const m = S.shapeSite(viejo);
+    ok(m.schemaVersion === 2 && m.pages[0].blocks[0].style.background === 'geo', 'portada: un sitio del esquema 1 con el azul marino de fábrica pasa a la textura');
+    const otro = JSON.parse(JSON.stringify(viejo)); otro.pages[0].blocks[0].style.background = 'white';
+    ok(S.shapeSite(otro).pages[0].blocks[0].style.background === 'white', 'portada: otro fondo elegido a mano no se toca');
+    const elegido = JSON.parse(JSON.stringify(m)); elegido.pages[0].blocks[0].style.background = 'navy';
+    ok(S.shapeSite(elegido).pages[0].blocks[0].style.background === 'navy', 'portada: en el esquema 2, volver a elegir azul marino se respeta');
+    ok(/SITE_SCHEMA_VERSION = 2;/.test(read('src/lib/platformSiteSpec.ts')), 'portada: el espejo TS va en el esquema 2');
+    const sc = read('src/lib/siteChrome.ts'); const act = read('src/sections/ActionSection.tsx');
+    ok(sc.includes("backgroundImage: \"url('/geo-darkblue.png')\"") && act.includes(': SITE_ACTION_BG}'), 'portada: la textura es la MISMA constante de «Somos gente de acción»');
+}
+
 // ── 1b. Cabecera configurable (v4.1366) ─────────────────────────────
 {
     const d = S.defaultSite().settings;
@@ -70,7 +85,7 @@ ok(sucio.settings.logoUrl === '' && sucio.settings.accent === 'gold' && sucio.se
 ok(sucio.pages[0].blocks.length === 1, 'un tipo de contenedor desconocido se descarta');
 const hb = sucio.pages[0].blocks[0];
 ok(hb.content.buttons[0].action.target === '' && hb.content.buttons[1].action.type === 'none', 'javascript: no es un enlace; una acción inventada queda sin acción');
-eq([hb.style.background, hb.style.spacing, hb.style.animation], ['navy', 'normal', 'rise'], 'estilo de lista cerrada');
+eq([hb.style.background, hb.style.spacing, hb.style.animation], ['geo', 'normal', 'rise'], 'estilo de lista cerrada');
 ok(sucio.pages[1].slug === 'admin' && sucio.pages[2].slug === 'admin-2', 'direcciones repetidas se distinguen');
 const v = S.validateSite(sucio);
 ok(!v.ok && v.errors.some(e => /reservada/.test(e.message)), '«/admin» está reservada: no se puede guardar');
