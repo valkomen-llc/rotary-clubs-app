@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1368.0 | 2026-11-29 (Sitio web de Club Platform: la agenda de capacitación pasa a clubplatform.org/agendar-capacitacion)
+// UI V4.1369.0 | 2026-11-29 (Sitio web de Club Platform: la cabecera y el pie quedan fijos al navegar, sin pantalla en blanco)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1369.0',
+        title: 'Sitio web de Club Platform: navegar ya no deja la página en blanco ⚡',
+        description: 'Al pulsar «Agendar capacitación» (o cualquier enlace del sitio institucional), la página quedaba en blanco y luego aparecía la nueva sección. Ahora la barra superior, la cabecera y el pie quedan fijos y sólo cambia el contenido de la sección. Volver a una página ya visitada es instantáneo. Además, los enlaces del menú a secciones de la portada («Qué es», «Cómo funciona»…) funcionan desde cualquier página: un redirector de enlaces antiguos los convertía en direcciones inexistentes.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'navegación', 'rendimiento'],
+        type: 'improvement',
+        impact: 'Media: navegación fluida en clubplatform.org.',
+        changes: [
+            { type: 'improved', text: 'Barra superior, cabecera y pie persistentes: sólo cambia el contenido.' },
+            { type: 'improved', text: 'Las páginas ya visitadas se muestran al instante; la agenda se descarga por adelantado.' },
+            { type: 'fixed', text: 'Los enlaces del menú a secciones de la portada ya no terminan en «Página no encontrada».' },
+        ],
+    },
     {
         version: '4.1368.0',
         title: 'La agenda de capacitación pasa a clubplatform.org, dentro del sitio institucional 📅',

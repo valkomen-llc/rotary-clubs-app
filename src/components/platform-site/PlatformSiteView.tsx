@@ -556,19 +556,29 @@ const BlockSwitch = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
     }
 };
 
-const PlatformSiteView = ({ page, preview = false, previewToken }: { page: ResolvedPage; preview?: boolean; previewToken?: string }) => {
+/** El contenido que todavía llega: dentro de <main>, nunca a pantalla completa (v4.1369). */
+export const ContentLoading = () => (
+    <div className="min-h-[60vh] flex items-center justify-center text-gray-400 gap-2" role="status"><Loader2 className="w-5 h-5 animate-spin" aria-hidden /> Cargando…</div>
+);
+
+/** Sólo los contenedores de una página: lo que cambia al navegar dentro del sitio (v4.1369). */
+export const PlatformSiteBlocks = ({ page, preview = false, previewToken }: { page: ResolvedPage; preview?: boolean; previewToken?: string }) => {
     const ctx: Ctx = { accent: page.chrome.accent, preview, previewToken };
     return (
-        <div className="min-h-screen bg-white flex flex-col font-sans text-gray-800" lang={page.chrome.language}>
-            <SiteHeader chrome={page.chrome} />
-            <main id="contenido" className="flex-1">
-                {page.blocks.map(b => <BlockSwitch key={b.id} block={b} ctx={ctx} />)}
-                {!page.blocks.length ? <div className={`${CONTAINER} py-32 text-center text-gray-500`}>Esta página todavía no tiene contenido publicado.</div> : null}
-            </main>
-            <SiteFooter chrome={page.chrome} />
-        </div>
+        <>
+            {page.blocks.map(b => <BlockSwitch key={b.id} block={b} ctx={ctx} />)}
+            {!page.blocks.length ? <div className={`${CONTAINER} py-32 text-center text-gray-500`}>Esta página todavía no tiene contenido publicado.</div> : null}
+        </>
     );
 };
+
+const PlatformSiteView = ({ page, preview = false, previewToken }: { page: ResolvedPage; preview?: boolean; previewToken?: string }) => (
+    <div className="min-h-screen bg-white flex flex-col font-sans text-gray-800" lang={page.chrome.language}>
+        <SiteHeader chrome={page.chrome} />
+        <main id="contenido" className="flex-1"><PlatformSiteBlocks page={page} preview={preview} previewToken={previewToken} /></main>
+        <SiteFooter chrome={page.chrome} />
+    </div>
+);
 
 /**
  * La plantilla del sitio institucional (barra superior, cabecera y pie) alrededor

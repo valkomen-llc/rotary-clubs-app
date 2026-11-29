@@ -11,7 +11,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import PlatformSiteView from '../components/platform-site/PlatformSiteView';
+import PlatformSiteView, { ContentLoading, PlatformSiteBlocks } from '../components/platform-site/PlatformSiteView';
+import { cachedPublic, fetchPublic, usePlatformHost } from '../components/platform-site/platformHost';
 import { leerJson } from '../lib/leerJson';
 import { ADMIN_HOST, PREVIEW_BASE, type ResolvedPage } from '../lib/platformSiteSpec';
 
@@ -66,10 +67,33 @@ const PlatformSitePage = ({ mode }: { mode: 'public' | 'preview' }) => {
     const [params] = useSearchParams();
     const token = mode === 'preview' ? (params.get('t') || '') : '';
     const sitePath = mode === 'preview' ? (location.pathname.slice(PREVIEW_BASE.length) || '/') : location.pathname;
-    const [data, setData] = useState<{ page: ResolvedPage; host: string; preview: boolean; jsonLd: unknown } | null>(null);
-    const [estado, setEstado] = useState<'cargando' | 'ok' | 'no-existe' | 'no-pagina' | 'vencido' | 'error'>('cargando');
+    // v4.1369: en el dominio público, la barra, la cabecera y el pie los pone la
+    // plantilla persistente; esta página sólo pinta sus contenedores.
+    const hostCtx = usePlatformHost();
+    const shell = mode === 'public' ? hostCtx : null;
+    const inicial = shell ? cachedPublic(sitePath) : null;
+    const [data, setData] = useState<{ page: ResolvedPage; host: string; preview: boolean; jsonLd: unknown } | null>(inicial);
+    const [estado, setEstado] = useState<'cargando' | 'ok' | 'no-existe' | 'no-pagina' | 'vencido' | 'error'>(inicial ? 'ok' : 'cargando');
 
     useEffect(() => {
+        if (!shell) return;
+        let vivo = true;
+        fetchPublic(sitePath).then(({ ok, data: j }) => {
+            if (!vivo) return;
+            if (ok && j?.page) { setData(j); setEstado('ok'); return; }
+            if (j?.notFound) { setEstado('no-pagina'); return; }
+            if (!inicial) window.location.replace(`https://${ADMIN_HOST}/`);
+        }).catch(() => { if (vivo && !inicial) setEstado('error'); });
+        return () => { vivo = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sitePath, shell ? 1 : 0]);
+    useEffect(() => {
+        if (shell && estado === 'ok' && data) shell.setPageChrome(sitePath, data.page.chrome);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [estado, data, sitePath]);
+
+    useEffect(() => {
+        if (shell) return;
         let vivo = true;
         const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 15000);
         (async () => {
@@ -90,7 +114,8 @@ const PlatformSitePage = ({ mode }: { mode: 'public' | 'preview' }) => {
             finally { clearTimeout(timer); }
         })();
         return () => { vivo = false; ctrl.abort(); clearTimeout(timer); };
-    }, [sitePath, token, mode]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sitePath, token, mode, shell ? 1 : 0]);
 
     useEffect(() => {
         if (estado !== 'ok' || !data) return;
@@ -102,6 +127,12 @@ const PlatformSitePage = ({ mode }: { mode: 'public' | 'preview' }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [estado, data]);
 
+    if (shell) {
+        if (estado === 'no-pagina') return <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-32 text-center"><h1 className="text-2xl font-semibold text-gray-900">Página no encontrada</h1><p className="text-gray-600 mt-2">Esta dirección no corresponde a ninguna página del sitio.</p></div>;
+        if (estado === 'error') return <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-32 text-center text-gray-600">No pudimos cargar la página. Inténtalo de nuevo en unos segundos.</div>;
+        if (estado !== 'ok' || !data) return <ContentLoading />;
+        return <PlatformSiteBlocks page={data.page} />;
+    }
     if (estado === 'cargando') return <div className="min-h-screen flex items-center justify-center bg-rotary-navy text-white/80 gap-2"><Loader2 className="w-5 h-5 animate-spin" aria-hidden /> Cargando…</div>;
     if (estado === 'vencido') return <Aviso title="La vista previa venció" text="El enlace de vista previa dura una hora. Genera uno nuevo desde «Sitio web de Club Platform»." />;
     if (estado === 'no-existe') return <Aviso title="El sitio todavía no existe" text="Crea el sitio institucional desde el panel central." />;

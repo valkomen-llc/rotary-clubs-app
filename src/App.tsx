@@ -12,8 +12,10 @@ const HashRedirector = () => {
     
     useEffect(() => {
         const hash = window.location.hash;
-        if (hash) {
-            // Si hay un hash, limpiarlo y navegar a la ruta real
+        // Sólo los enlaces ANTIGUOS con ruta en el hash (`/#/blog`). Un ancla a
+        // una sección (`/#que-es`, del menú del sitio institucional) no es una
+        // ruta: convertirla en `/que-es` llevaba a «Página no encontrada» (v4.1369).
+        if (hash.startsWith('#/')) {
             const cleanPath = hash.replace(/^#/, '') || '/';
             navigate(cleanPath, { replace: true });
         }
@@ -70,6 +72,7 @@ import SubvencionesSection from './sections/SubvencionesSection';
 
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { ClubProvider, useClub } from './contexts/ClubContext';
+import PlatformHostLayout from './components/platform-site/PlatformHostLayout';
 import { CartProvider } from './contexts/CartContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { Toaster } from './components/ui/sonner';
@@ -702,7 +705,15 @@ function App() {
               }>
               <Routes>
                 <Route path="/conferencia" element={<Navigate to="/eventos/2038324a-0e04-497c-9328-fbaeb9ce2992" replace />} />
+                {/* v4.1369: en clubplatform.org estas rutas comparten la plantilla PERSISTENTE del
+                    sitio institucional (barra, cabecera y pie no se desmontan al navegar). En
+                    cualquier otro dominio `PlatformHostLayout` es transparente. */}
+                <Route element={<PlatformHostLayout />}>
                 <Route path="/" element={<SmartHome />} />
+                <Route path="/agendar-capacitacion" element={<PlatformToolPage title="Agendar capacitación" render={(embedded) => <AgendarCapacitacion embedded={embedded} />} />} />
+                <Route path="/mi-capacitacion/:token" element={<PlatformToolPage title="Mi capacitación" render={(embedded) => <MiCapacitacion embedded={embedded} />} />} />
+                <Route path="*" element={<RutaLibre />} />
+                </Route>
                 {/* Vista previa PRIVADA del sitio institucional: borrador con token firmado, nunca indexable. */}
                 <Route path="/vista-previa/sitio-institucional/*" element={<PlatformSitePage mode="preview" />} />
                 <Route path="/login" element={<AppLogin />} />
@@ -829,9 +840,7 @@ function App() {
                 <Route path="/clubes/:type/:slug" element={<ClubPublicProfile />} />
 
                 {/* Herramienta pública de capacitaciones (sin login), como el generador de pendones */}
-                {/* v4.1368: en clubplatform.org van dentro de la plantilla del sitio institucional; app.clubplatform.org redirige allá. */}
-                <Route path="/agendar-capacitacion" element={<PlatformToolPage title="Agendar capacitación" render={(embedded) => <AgendarCapacitacion embedded={embedded} />} />} />
-                <Route path="/mi-capacitacion/:token" element={<PlatformToolPage title="Mi capacitación" render={(embedded) => <MiCapacitacion embedded={embedded} />} />} />
+                {/* /agendar-capacitacion y /mi-capacitacion: arriba, dentro de la plantilla persistente (v4.1368–v4.1369). */}
 
                 {/* Postulación de proyectos — Feria de Proyectos Rotary Colombia.
                     Ruta canónica /postular-proyecto; los slugs anteriores redirigen
@@ -1560,7 +1569,6 @@ function App() {
                   vuelta de Facebook en `/_=_`. Va ÚLTIMA: una ruta comodín
                   sólo alcanza lo que ninguna otra reclamó.
                 */}
-                <Route path="*" element={<RutaLibre />} />
               </Routes>
               </Suspense>
               {/*
