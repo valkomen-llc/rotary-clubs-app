@@ -28,7 +28,7 @@ import { ArrowRight, CheckCircle2, ChevronDown, ExternalLink, Image as ImageIcon
 import PlatformIcon from './PlatformIcon';
 import PublicTopBar from '../PublicTopBar';
 import { SITE_ACTION_BG, SITE_FOOTER_BG } from '../../lib/siteChrome';
-import { CTA_SOLID, ctaSkin } from '../../lib/ctaStyles';
+import { CTA_SOFT, CTA_SOLID, ctaSkin } from '../../lib/ctaStyles';
 import { leerJson } from '../../lib/leerJson';
 import { ACCENTS, BACKGROUND_CLASS, isDarkBackground, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
 
@@ -443,50 +443,80 @@ const NAV_LINK = 'text-rotary-blue font-medium text-sm hover:text-rotary-gold tr
 const HEADER_CTA_SHAPE = 'items-center justify-center gap-2 font-bold text-sm px-5 py-2.5 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-rotary-gold';
 const LOGIN_SKIN = 'bg-white text-rotary-blue ring-1 ring-inset ring-rotary-blue/25 hover:bg-rotary-blue hover:text-white hover:ring-rotary-blue';
 
-const Brand = ({ chrome }: { chrome: ResolvedChrome }) => (
-    <Link to={chrome.home} className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold rounded" aria-label={`${chrome.name} — inicio`} data-no-translate>
-        {chrome.logoUrl ? <img src={chrome.logoUrl} alt={chrome.name} className="w-auto h-auto max-h-[60px] max-w-[200px] object-contain object-left" /> : (
-            <span className="flex flex-col leading-tight font-bold text-xl">
-                <span className="text-rotary-blue">Club Platform</span>
-                <span><span style={{ color: accentHex(chrome.accent === 'white' ? 'gold' : chrome.accent) }}>for</span> <span className="text-rotary-blue">Rotary</span></span>
-            </span>
-        )}
-    </Link>
-);
+/** La piel de cada estilo de botón de la cabecera (lista cerrada `HEADER_BUTTON_STYLES`). */
+const headerButtonSkin = (style: string): string => {
+    if (style === 'soft') return ctaSkin(CTA_SOFT);
+    if (style === 'accent') return 'text-gray-900 hover:brightness-95';
+    if (style === 'outline') return LOGIN_SKIN;
+    return ctaSkin(CTA_SOLID);
+};
+const headerButtonStyle = (style: string, accent: string): CSSProperties | undefined => (style === 'accent' ? { backgroundColor: accentHex(accent === 'white' ? 'gold' : accent) } : undefined);
 
-const SiteHeader = ({ chrome }: { chrome: ResolvedChrome }) => {
+/** Logotipo o nombre en texto, al tamaño configurado (100 % = el de los sitios institucionales). */
+const Brand = ({ chrome }: { chrome: ResolvedChrome }) => {
+    const k = (chrome.logoSize || 100) / 100;
+    return (
+        <Link to={chrome.home} className="flex items-center gap-3 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold rounded" aria-label={`${chrome.name} — inicio`} data-no-translate>
+            {chrome.logoUrl ? <img src={chrome.logoUrl} alt={chrome.name} className="w-auto h-auto object-contain object-left" style={{ maxHeight: Math.round(60 * k), maxWidth: Math.round(200 * k) }} /> : (
+                <span className="flex flex-col leading-tight font-bold" style={{ fontSize: Math.round(20 * k) }}>
+                    <span className="text-rotary-blue">Club Platform</span>
+                    <span><span style={{ color: accentHex(chrome.accent === 'white' ? 'gold' : chrome.accent) }}>for</span> <span className="text-rotary-blue">Rotary</span></span>
+                </span>
+            )}
+        </Link>
+    );
+};
+
+/** Los dos botones de la cabecera, en el orden y con el estilo configurados. */
+const HeaderButtons = ({ chrome, mobile = false, onNavigate }: { chrome: ResolvedChrome; mobile?: boolean; onNavigate?: () => void }) => {
+    const cta = chrome.cta ? (
+        <SmartLink key="cta" b={chrome.cta} className={`${mobile ? 'inline-flex' : 'hidden lg:inline-flex'} ${HEADER_CTA_SHAPE} ${headerButtonSkin(chrome.ctaStyle)}`} style={headerButtonStyle(chrome.ctaStyle, chrome.accent)} onNavigate={onNavigate}>{chrome.cta.label}</SmartLink>
+    ) : null;
+    const login = chrome.showLogin ? (
+        <a key="login" href={chrome.loginHref} className={`${mobile ? 'inline-flex' : 'hidden sm:inline-flex'} ${HEADER_CTA_SHAPE} ${headerButtonSkin(chrome.loginStyle)}`} style={headerButtonStyle(chrome.loginStyle, chrome.accent)}><LogIn className="w-4 h-4" aria-hidden /> {chrome.loginLabel || 'Iniciar sesión'}</a>
+    ) : null;
+    return <>{chrome.buttonsOrder === 'login-first' ? [login, cta] : [cta, login]}</>;
+};
+
+/**
+ * La barra blanca de la cabecera. `preview`: dentro del editor del panel (sin
+ * posición fija), para ver los cambios mientras se configuran.
+ */
+export const SiteHeaderBar = ({ chrome, preview = false }: { chrome: ResolvedChrome; preview?: boolean }) => {
     const [open, setOpen] = useState(false);
     useEffect(() => { if (!open) return; const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey); }, [open]);
     const close = () => setOpen(false);
     return (
-        <>
-            <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:bg-white focus:text-rotary-blue focus:px-4 focus:py-2 focus:rounded-lg focus:z-[80]">Saltar al contenido</a>
-            <PublicTopBar rotaryLinks />
-            <header className="bg-white shadow-sm sticky top-0 z-50 transition-all duration-300">
-                <div className={CONTAINER}>
-                    <div className="flex items-center justify-between min-h-[4rem] py-2 gap-4">
-                        <Brand chrome={chrome} />
-                        <nav className="hidden md:flex items-center space-x-6" aria-label="Principal">{chrome.nav.map(l => <SmartLink key={l.id} b={l} className={NAV_LINK}>{l.label}</SmartLink>)}</nav>
-                        <div className="flex items-center gap-3">
-                            {chrome.cta ? <SmartLink b={chrome.cta} className={`hidden lg:inline-flex ${HEADER_CTA_SHAPE} ${ctaSkin(CTA_SOLID)}`}>{chrome.cta.label}</SmartLink> : null}
-                            {chrome.showLogin ? <a href={chrome.loginHref} className={`hidden sm:inline-flex ${HEADER_CTA_SHAPE} ${LOGIN_SKIN}`}><LogIn className="w-4 h-4" aria-hidden /> Iniciar sesión</a> : null}
-                            <button type="button" className="md:hidden text-gray-600 p-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold" aria-expanded={open} aria-controls="menu-movil" aria-label={open ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setOpen(o => !o)}>{open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}</button>
-                        </div>
+        <header className={`${preview ? 'bg-white shadow-sm relative' : 'bg-white shadow-sm sticky top-0 z-50'} transition-all duration-300`}>
+            <div className={CONTAINER}>
+                <div className="flex items-center justify-between min-h-[4rem] py-2 gap-4">
+                    <Brand chrome={chrome} />
+                    <nav className="hidden md:flex items-center space-x-6" aria-label="Principal">{chrome.nav.map(l => <SmartLink key={l.id} b={l} className={NAV_LINK}>{l.label}</SmartLink>)}</nav>
+                    <div className="flex items-center gap-3">
+                        <HeaderButtons chrome={chrome} />
+                        <button type="button" className="md:hidden text-gray-600 p-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold" aria-expanded={open} aria-controls="menu-movil" aria-label={open ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setOpen(o => !o)}>{open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}</button>
                     </div>
-                    {open ? (
-                        <nav id="menu-movil" className="md:hidden py-4 border-t" aria-label="Principal (móvil)">
-                            <div className="flex flex-col space-y-3 font-medium">
-                                {chrome.nav.map(l => <SmartLink key={l.id} b={l} className="text-rotary-blue" onNavigate={close}>{l.label}</SmartLink>)}
-                                {chrome.cta ? <SmartLink b={chrome.cta} className={`inline-flex ${HEADER_CTA_SHAPE} ${ctaSkin(CTA_SOLID)}`} onNavigate={close}>{chrome.cta.label}</SmartLink> : null}
-                                {chrome.showLogin ? <a href={chrome.loginHref} className={`inline-flex ${HEADER_CTA_SHAPE} ${LOGIN_SKIN}`}><LogIn className="w-4 h-4" aria-hidden /> Iniciar sesión</a> : null}
-                            </div>
-                        </nav>
-                    ) : null}
                 </div>
-            </header>
-        </>
+                {open ? (
+                    <nav id="menu-movil" className="md:hidden py-4 border-t" aria-label="Principal (móvil)">
+                        <div className="flex flex-col space-y-3 font-medium">
+                            {chrome.nav.map(l => <SmartLink key={l.id} b={l} className="text-rotary-blue" onNavigate={close}>{l.label}</SmartLink>)}
+                            <HeaderButtons chrome={chrome} mobile onNavigate={close} />
+                        </div>
+                    </nav>
+                ) : null}
+            </div>
+        </header>
     );
 };
+
+const SiteHeader = ({ chrome }: { chrome: ResolvedChrome }) => (
+    <>
+        <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:bg-white focus:text-rotary-blue focus:px-4 focus:py-2 focus:rounded-lg focus:z-[80]">Saltar al contenido</a>
+        <PublicTopBar rotaryLinks />
+        <SiteHeaderBar chrome={chrome} />
+    </>
+);
 
 const SiteFooter = ({ chrome }: { chrome: ResolvedChrome }) => (
     <footer className="text-white/80" style={{ backgroundColor: SITE_FOOTER_BG }}>

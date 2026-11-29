@@ -42,6 +42,24 @@ ok(site.pages[0].blocks.find(b => b.type === 'solutions').content.items.every(i 
 ok(S.publishChecklist(site).warnings.some(w => /sin verificar/.test(w)), 'y el resumen lo avisa');
 ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempotente');
 
+// ── 1b. Cabecera configurable (v4.1366) ─────────────────────────────
+{
+    const d = S.defaultSite().settings;
+    ok(d.logoSize === 100 && d.nav.showCta && d.nav.showLogin && d.nav.ctaStyle === 'solid' && d.nav.loginStyle === 'outline' && d.nav.buttonsOrder === 'cta-first' && d.nav.loginLabel === 'Iniciar sesión', 'cabecera: los valores de fábrica son los de los sitios institucionales');
+    const raro = S.shapeSite({ ...S.defaultSite(), settings: { ...d, logoSize: 999, nav: { ...d.nav, ctaStyle: '<script>', loginStyle: 'x', buttonsOrder: 'al-revés', loginLabel: 'x'.repeat(80), showCta: 'sí' } } }).settings;
+    ok(raro.logoSize === S.LOGO_SIZE.max && raro.nav.ctaStyle === 'solid' && raro.nav.loginStyle === 'outline' && raro.nav.buttonsOrder === 'cta-first' && raro.nav.loginLabel.length === 30, 'cabecera: tamaño acotado, estilos y orden de lista cerrada, texto acotado');
+    ok(S.shapeSite({ ...S.defaultSite(), settings: { ...d, logoSize: 10 } }).settings.logoSize === S.LOGO_SIZE.min, 'cabecera: el logotipo no baja del mínimo');
+    const conf = S.defaultSite();
+    conf.settings = { ...conf.settings, logoSize: 150, nav: { ...conf.settings.nav, showCta: false, loginLabel: 'Entrar', loginStyle: 'accent', buttonsOrder: 'login-first', links: [...conf.settings.nav.links].reverse() } };
+    const ch = S.resolvePage(S.shapeSite(conf), '', { sites: [] }).chrome;
+    ok(ch.logoSize === 150 && ch.cta === null && ch.showLogin && ch.loginLabel === 'Entrar' && ch.loginStyle === 'accent' && ch.buttonsOrder === 'login-first', 'cabecera: lo configurado llega a la cabecera pública (botón destacado oculto, acceso con otro texto, primero el acceso)');
+    eq(ch.nav.map(l => l.id), conf.settings.nav.links.map(l => l.id).filter(id => ch.nav.some(x => x.id === id)), 'menú: se pinta en el orden elegido');
+    ok(!ch.nav.some(l => l.id === 'nav-soluciones'), 'menú: «Soluciones» sin capacidades verificadas sigue oculto');
+    ok(S.HEADER_BUTTON_STYLES.map(x => x.id).join() === 'solid,soft,accent,outline', 'cabecera: cuatro estilos de botón');
+    const tsSpec = read('src/lib/platformSiteSpec.ts');
+    ok(/LOGO_SIZE = \{ min: 60, max: 200, step: 10, default: 100 \}/.test(tsSpec) && S.HEADER_BUTTON_STYLES.every(x => tsSpec.includes(`id: '${x.id}'`)), 'cabecera: el espejo TS tiene los mismos límites y estilos');
+}
+
 // ── 2. Saneado ───────────────────────────────────────────────────────
 const sucio = S.shapeSite({ settings: { name: '<script>alert(1)</script>', logoUrl: 'javascript:alert(1)', accent: 'rojo', header: 'x', contact: { email: 'no-es-correo' } }, pages: [
     { title: 'Inicio', blocks: [{ type: 'hero', content: { title: 'T', buttons: [{ label: 'Malo', action: { type: 'external', target: 'javascript:alert(1)' } }, { label: 'Otro', action: { type: 'inventada', target: 'x' } }] }, style: { background: 'rosa', spacing: 'gigante', animation: 'explota' } }, { type: 'no-existe', content: {} }] },

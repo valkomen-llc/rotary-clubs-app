@@ -4,12 +4,13 @@
  * accesos y actividad. Todas fuera del componente principal.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ExternalLink, Globe, Loader2, Monitor, RefreshCw, RotateCcw, Smartphone, Tablet, Trash2, Undo2, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ExternalLink, Globe, Loader2, Monitor, RefreshCw, RotateCcw, Smartphone, Tablet, Trash2, Undo2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, fecha, setPath, type Payload } from './api';
 import { ButtonEditor } from './EditorTab';
 import { Tarjeta, Campo, campo, btnPrimario, btnSecundario, btnPeligro, Toggle, ImageField, Cargando } from '../programas/ui';
-import { ACCENTS, PREVIEW_BASE, ROLE_LABELS, type Site } from '../../../lib/platformSiteSpec';
+import { ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, PREVIEW_BASE, ROLE_LABELS, type ResolvedChrome, type Site, type SiteBlock } from '../../../lib/platformSiteSpec';
+import { SiteHeaderBar } from '../../platform-site/PlatformSiteView';
 
 const area = `${campo} min-h-[80px]`;
 const uid = (p: string) => `${p}-${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0')}`;
@@ -44,42 +45,139 @@ export const PreviewTab = ({ site, dirty, draftVersion }: { site: Site; dirty: b
 
 // ── Diseño y personalización ──────────────────────────────────────────
 
-const LinkList = ({ items, onChange, site, ro, addLabel }: { items: any[]; onChange: (v: any[]) => void; site: Site; ro: boolean; addLabel: string }) => (
-    <div className="space-y-3">
-        {items.map((l, i) => (
-            <div key={l.id || i} className="flex items-start gap-2">
-                <div className="flex-1"><ButtonEditor label={`Enlace ${i + 1}`} value={{ label: l.label, icon: '', variant: 'primary', action: l.action }} onChange={b => onChange(items.map((x, j) => (j === i ? { ...x, label: b.label, action: b.action } : x)))} page={null} pages={site.pages} disabled={ro} /></div>
-                {!ro ? <button type="button" className="p-2 text-gray-400 hover:text-rose-600 mt-3" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label="Quitar enlace"><Trash2 className="w-4 h-4" /></button> : null}
+/**
+ * ¿El enlace del menú se verá en público? Espejo liviano de `blockReadiness` y
+ * `resolveButton` del servidor: un ancla a un contenedor apagado, inexistente o
+ * sin contenido publicable (p. ej. «Soluciones» sin capacidades verificadas) se omite.
+ */
+const blockWillShow = (b: SiteBlock): boolean => {
+    if (!b.enabled) return false;
+    const c = b.content || {};
+    if (b.type === 'solutions') return (c.items || []).some((i: any) => i.title && i.verified);
+    if (b.type === 'sites') return (c.siteIds || []).length > 0;
+    if (b.type === 'faq') return (c.items || []).some((i: any) => i.question && i.answer);
+    return true;
+};
+const linkHiddenReason = (l: any, site: Site): string => {
+    const t = l?.action?.type; const target = l?.action?.target || '';
+    if (!l?.label) return 'Sin texto: no se muestra.';
+    if (t === 'section') {
+        if (!target) return 'Sin contenedor elegido: no se muestra.';
+        const b = site.pages[0]?.blocks.find(x => x.id === target);
+        if (!b) return 'El contenedor ya no existe: no se muestra.';
+        if (!b.enabled) return `«${b.name}» está apagado: el enlace no se muestra.`;
+        if (!blockWillShow(b)) return `«${b.name}» todavía no tiene contenido publicable${b.type === 'solutions' ? ' (ninguna capacidad verificada)' : ''}: el enlace no se muestra.`;
+    }
+    if (t === 'page' && !site.pages.some(p => p.slug === target && p.enabled)) return 'La página no existe o está apagada: el enlace no se muestra.';
+    return '';
+};
+
+const LinkList = ({ items, onChange, site, ro, addLabel, max = 8 }: { items: any[]; onChange: (v: any[]) => void; site: Site; ro: boolean; addLabel: string; max?: number }) => {
+    const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= items.length) return; const n = [...items]; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+    return (
+        <div className="space-y-3">
+            {items.map((l, i) => {
+                const why = linkHiddenReason(l, site);
+                return (
+                    <div key={l.id || i} className="flex items-start gap-2">
+                        {!ro ? (
+                            <div className="flex flex-col mt-3">
+                                <button type="button" className="p-1 text-gray-400 hover:text-rotary-blue disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Subir «${l.label}»`}><ArrowUp className="w-4 h-4" /></button>
+                                <button type="button" className="p-1 text-gray-400 hover:text-rotary-blue disabled:opacity-30" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label={`Bajar «${l.label}»`}><ArrowDown className="w-4 h-4" /></button>
+                            </div>
+                        ) : null}
+                        <div className="flex-1">
+                            <ButtonEditor label={`Enlace ${i + 1}`} value={{ label: l.label, icon: '', variant: 'primary', action: l.action }} onChange={b => onChange(items.map((x, j) => (j === i ? { ...x, label: b.label, action: b.action } : x)))} page={null} pages={site.pages} disabled={ro} />
+                            {why ? <p className="mt-1 text-[11px] text-amber-700 flex items-center gap-1"><AlertTriangle className="w-3 h-3 shrink-0" /> {why}</p> : null}
+                        </div>
+                        {!ro ? <button type="button" className="p-2 text-gray-400 hover:text-rose-600 mt-3" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label="Quitar enlace"><Trash2 className="w-4 h-4" /></button> : null}
+                    </div>
+                );
+            })}
+            {!ro && items.length < max ? <button type="button" className={btnSecundario} onClick={() => onChange([...items, { id: uid('nav'), label: 'Nuevo enlace', action: { type: 'section', target: '' } }])}>{addLabel}</button> : null}
+        </div>
+    );
+};
+
+/** La cabecera tal como quedará, con los ajustes del borrador (sin navegar). */
+const previewChrome = (site: Site): ResolvedChrome => {
+    const s = site.settings; const n = s.nav;
+    const btn = (label: string, id: string) => ({ label, kind: 'anchor' as const, href: '#', id });
+    return {
+        name: s.name, tagline: s.tagline, logoUrl: s.logoUrl, logoSize: s.logoSize || LOGO_SIZE.default, accent: s.accent, header: s.header, language: s.language, home: '#',
+        nav: n.links.filter(l => !linkHiddenReason(l, site)).map(l => btn(l.label, l.id)),
+        cta: n.showCta !== false && n.cta?.label ? btn(n.cta.label, 'cta') : null, ctaStyle: n.ctaStyle || 'solid',
+        showLogin: n.showLogin, loginLabel: n.loginLabel || 'Iniciar sesión', loginStyle: n.loginStyle || 'outline', loginHref: '#', buttonsOrder: n.buttonsOrder || 'cta-first',
+        footer: { text: '', note: '', links: [] },
+    };
+};
+
+const HeaderCard = ({ site, set, ro }: { site: Site; set: (path: string, v: any) => void; ro: boolean }) => {
+    const s = site.settings; const n = s.nav; const size = s.logoSize || LOGO_SIZE.default;
+    return (
+        <Tarjeta title="Cabecera">
+            <div className="space-y-4">
+                <div className="rounded-xl border border-gray-200 overflow-hidden pointer-events-none select-none" aria-hidden="true">
+                    <SiteHeaderBar chrome={previewChrome(site)} preview />
+                </div>
+                <p className="text-[11px] text-gray-500 -mt-2">Vista previa en vivo (escritorio). En el móvil, el menú y los botones van en el menú desplegable.</p>
+                <Campo label={`Tamaño del logotipo: ${size} %`} hint="100 % es el tamaño de los sitios institucionales (hasta 60 px de alto).">
+                    <input type="range" className="w-full accent-[#17458f]" min={LOGO_SIZE.min} max={LOGO_SIZE.max} step={LOGO_SIZE.step} value={size} disabled={ro} onChange={e => set('logoSize', Number(e.target.value))} />
+                </Campo>
+                <Campo label="Orden de los botones">
+                    <select className={campo} value={n.buttonsOrder || 'cta-first'} disabled={ro} onChange={e => set('nav.buttonsOrder', e.target.value)}>
+                        <option value="cta-first">Primero el botón destacado, después «{n.loginLabel || 'Iniciar sesión'}»</option>
+                        <option value="login-first">Primero «{n.loginLabel || 'Iniciar sesión'}», después el botón destacado</option>
+                    </select>
+                </Campo>
+                <div className="rounded-xl border border-gray-100 p-3 space-y-3">
+                    <Toggle checked={n.showCta !== false} onChange={v => set('nav.showCta', v)} label={`Mostrar el botón destacado («${n.cta?.label || 'sin texto'}»)`} />
+                    {n.showCta !== false ? (
+                        <>
+                            <ButtonEditor label="Botón destacado" value={n.cta} onChange={b => set('nav.cta', b)} page={null} pages={site.pages} disabled={ro} />
+                            <Campo label="Estilo"><select className={campo} value={n.ctaStyle || 'solid'} disabled={ro} onChange={e => set('nav.ctaStyle', e.target.value)}>{HEADER_BUTTON_STYLES.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></Campo>
+                        </>
+                    ) : null}
+                </div>
+                <div className="rounded-xl border border-gray-100 p-3 space-y-3">
+                    <Toggle checked={n.showLogin} onChange={v => set('nav.showLogin', v)} label="Mostrar el botón de acceso (lleva a app.clubplatform.org)" />
+                    {n.showLogin ? (
+                        <div className="grid sm:grid-cols-2 gap-3">
+                            <Campo label="Texto"><input className={campo} maxLength={30} value={n.loginLabel ?? ''} disabled={ro} onChange={e => set('nav.loginLabel', e.target.value)} placeholder="Iniciar sesión" /></Campo>
+                            <Campo label="Estilo"><select className={campo} value={n.loginStyle || 'outline'} disabled={ro} onChange={e => set('nav.loginStyle', e.target.value)}>{HEADER_BUTTON_STYLES.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></Campo>
+                        </div>
+                    ) : null}
+                </div>
             </div>
-        ))}
-        {!ro && items.length < 8 ? <button type="button" className={btnSecundario} onClick={() => onChange([...items, { id: uid('nav'), label: 'Nuevo enlace', action: { type: 'section', target: '' } }])}>{addLabel}</button> : null}
-    </div>
-);
+        </Tarjeta>
+    );
+};
 
 export const DesignTab = ({ site, update, ro }: { site: Site; update: (fn: (s: Site) => Site) => void; ro: boolean }) => {
     const s = site.settings;
     const set = (path: string, v: any) => update(x => ({ ...x, settings: setPath(x.settings, path, v) }));
     return (
         <div className="grid xl:grid-cols-2 gap-5 items-start">
-            <Tarjeta title="Identidad">
-                <div className="space-y-4">
-                    <Campo label="Nombre del sitio"><input className={campo} value={s.name} disabled={ro} onChange={e => set('name', e.target.value)} /></Campo>
-                    <Campo label="Lema"><input className={campo} value={s.tagline} disabled={ro} onChange={e => set('tagline', e.target.value)} /></Campo>
-                    <ImageField label="Logotipo (opcional)" value={s.logoUrl} onChange={v => set('logoUrl', v)} hint="Sin logotipo se muestra el nombre «Club Platform for Rotary» en texto." />
-                    <div className="grid sm:grid-cols-2 gap-3">
-                        <Campo label="Color de acento"><select className={campo} value={s.accent} disabled={ro} onChange={e => set('accent', e.target.value)}>{ACCENTS.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></Campo>
-                        <Campo label="Idioma inicial"><select className={campo} value={s.language} disabled={ro} onChange={e => set('language', e.target.value)}><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option></select></Campo>
+            <div className="space-y-5">
+                <Tarjeta title="Identidad">
+                    <div className="space-y-4">
+                        <Campo label="Nombre del sitio"><input className={campo} value={s.name} disabled={ro} onChange={e => set('name', e.target.value)} /></Campo>
+                        <Campo label="Lema"><input className={campo} value={s.tagline} disabled={ro} onChange={e => set('tagline', e.target.value)} /></Campo>
+                        <ImageField label="Logotipo (opcional)" value={s.logoUrl} onChange={v => set('logoUrl', v)} hint="Sin logotipo se muestra el nombre «Club Platform for Rotary» en texto. El tamaño se ajusta en «Cabecera»." />
+                        <div className="grid sm:grid-cols-2 gap-3">
+                            <Campo label="Color de acento"><select className={campo} value={s.accent} disabled={ro} onChange={e => set('accent', e.target.value)}>{ACCENTS.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></Campo>
+                            <Campo label="Idioma inicial"><select className={campo} value={s.language} disabled={ro} onChange={e => set('language', e.target.value)}><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option></select></Campo>
+                        </div>
+                        <p className="text-[11px] text-gray-500">La barra superior (Endpolio.org · My Rotary · idioma), la cabecera blanca, la paleta, las tipografías y los fondos son los de la plantilla institucional de los sitios del ecosistema; aquí se elige el acento propio de Club Platform.</p>
+                        <Campo label="Correo de contacto" hint="A este correo llega el aviso de cada solicitud del formulario. No se muestra en el sitio."><input type="email" className={campo} value={s.contact.email} disabled={ro} onChange={e => set('contact.email', e.target.value)} placeholder="contacto@…" /></Campo>
                     </div>
-                    <p className="text-[11px] text-gray-500">La barra superior (Endpolio.org · My Rotary · idioma), la cabecera blanca, la paleta, las tipografías y los fondos son los de la plantilla institucional de los sitios del ecosistema; aquí se elige el acento propio de Club Platform.</p>
-                    <Campo label="Correo de contacto" hint="A este correo llega el aviso de cada solicitud del formulario. No se muestra en el sitio."><input type="email" className={campo} value={s.contact.email} disabled={ro} onChange={e => set('contact.email', e.target.value)} placeholder="contacto@…" /></Campo>
-                </div>
-            </Tarjeta>
+                </Tarjeta>
+                <HeaderCard site={site} set={set} ro={ro} />
+            </div>
             <div className="space-y-5">
                 <Tarjeta title="Menú">
-                    <p className="text-[11px] text-gray-500 mb-3">Enlaces a contenedores de la portada. Las páginas con «Mostrar en el menú» se agregan solas.</p>
+                    <p className="text-[11px] text-gray-500 mb-3">Qué enlaces van en el menú y en qué orden (flechas). Las páginas con «Mostrar en el menú» se agregan solas al final. Un enlace a un contenedor apagado o sin contenido publicable no se muestra en público.</p>
                     <LinkList items={s.nav.links} onChange={v => set('nav.links', v)} site={site} ro={ro} addLabel="Agregar enlace al menú" />
-                    <div className="mt-4"><ButtonEditor label="Botón destacado del menú" value={s.nav.cta} onChange={b => set('nav.cta', b)} page={null} pages={site.pages} disabled={ro} /></div>
-                    <div className="mt-4"><Toggle checked={s.nav.showLogin} onChange={v => set('nav.showLogin', v)} label="Mostrar «Iniciar sesión» en la cabecera (lleva a app.clubplatform.org)" /></div>
                 </Tarjeta>
                 <Tarjeta title="Pie de página">
                     <div className="space-y-4">

@@ -287,6 +287,21 @@ export const shapePage = (raw, { home = false } = {}) => {
 /** Acentos de la identidad de Club Platform (lista cerrada, no un selector libre). */
 export const ACCENTS = [{ id: 'gold', label: 'Dorado', hex: '#E29C00' }, { id: 'sky', label: 'Celeste', hex: '#38bdf8' }, { id: 'white', label: 'Blanco', hex: '#ffffff' }];
 
+/**
+ * Estilos de los botones de la cabecera (v4.1366). `solid` es el azul de los
+ * sitios institucionales (`CTA_SOLID`), `soft` el celeste (`CTA_SOFT`), `accent`
+ * el color de acento del sitio y `outline` el contorno de «Iniciar sesión».
+ */
+export const HEADER_BUTTON_STYLES = [
+    { id: 'solid', label: 'Azul institucional' },
+    { id: 'soft', label: 'Celeste' },
+    { id: 'accent', label: 'Color de acento' },
+    { id: 'outline', label: 'Contorno (blanco)' },
+];
+const HEADER_STYLE_IDS = HEADER_BUTTON_STYLES.map(x => x.id);
+/** Tamaño del logotipo, en % del tamaño base de la cabecera institucional. */
+export const LOGO_SIZE = { min: 60, max: 200, step: 10, default: 100 };
+
 /** Un enlace de menú o de pie sirve si tiene texto y un destino real (un `javascript:` queda sin destino). */
 const usableLink = (l) => Boolean(l.label) && l.action.type !== 'none' && (l.action.type !== 'external' || Boolean(l.action.target));
 
@@ -298,13 +313,20 @@ const shapeSettings = (raw) => {
         tagline: str(s.tagline, 140),
         language: oneOf(s.language, ['es', 'en', 'pt'], 'es'),
         logoUrl: normalizeLink(s.logoUrl) || '',
+        logoSize: clampInt(s.logoSize, LOGO_SIZE.min, LOGO_SIZE.max, LOGO_SIZE.default),
         accent: oneOf(s.accent, ACCENTS.map(a => a.id), 'gold'),
         header: oneOf(s.header, ['dark', 'light'], 'dark'),
         nav: {
             // Enlaces a contenedores de la portada; las páginas con «Mostrar en el menú» se suman solas.
             links: items(nav.links, 8, x => ({ id: idOr(x.id, 'nav'), label: str(x.label, 30), action: shapeButton({ label: 'x', action: x.action }).action })).filter(usableLink),
             cta: shapeButton(nav.cta, { label: 'Solicitar información', variant: 'gold', action: { type: 'contact', target: '' } }),
+            // Los dos botones de la cabecera (v4.1366): mostrar, estilo, texto y orden.
+            showCta: bool(nav.showCta, true),
+            ctaStyle: oneOf(nav.ctaStyle, HEADER_STYLE_IDS, 'solid'),
             showLogin: bool(nav.showLogin, true),
+            loginLabel: str(nav.loginLabel, 30) || 'Iniciar sesión',
+            loginStyle: oneOf(nav.loginStyle, HEADER_STYLE_IDS, 'outline'),
+            buttonsOrder: oneOf(nav.buttonsOrder, ['cta-first', 'login-first'], 'cta-first'),
         },
         footer: {
             text: multi(footer.text, 400),
@@ -635,8 +657,10 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
         page: { id: page.id, slug: page.slug, title: page.title, isHome: page.id === home.id },
         blocks,
         chrome: {
-            name: s.name, tagline: s.tagline, logoUrl: s.logoUrl, accent: s.accent, header: s.header, language: s.language, home: `${base}/` || '/',
-            nav, cta: resolveButton(s.nav.cta, ctx), showLogin: s.nav.showLogin, loginHref: `https://${ADMIN_HOST}/`,
+            name: s.name, tagline: s.tagline, logoUrl: s.logoUrl, logoSize: s.logoSize, accent: s.accent, header: s.header, language: s.language, home: `${base}/` || '/',
+            nav, cta: s.nav.showCta ? resolveButton(s.nav.cta, ctx) : null, ctaStyle: s.nav.ctaStyle,
+            showLogin: s.nav.showLogin, loginLabel: s.nav.loginLabel, loginStyle: s.nav.loginStyle, loginHref: `https://${ADMIN_HOST}/`,
+            buttonsOrder: s.nav.buttonsOrder,
             footer: { text: s.footer.text, note: s.footer.note, links: s.footer.links.map(l => ({ id: l.id, ...resolveButton({ label: l.label, action: l.action }, ctx) })).filter(l => l.href) },
         },
         seo: seoFor(site, page),
@@ -768,7 +792,7 @@ export const PLATFORM_FACTS = [
 
 export default {
     SITE_SCHEMA_VERSION, PLATFORM_SITE_ID, PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, DEFAULT_PUBLIC_HOST,
-    BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
+    BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

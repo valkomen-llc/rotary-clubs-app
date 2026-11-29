@@ -40,6 +40,14 @@ export const BUTTON_ACTIONS: Labeled[] = [
     { id: 'external', label: 'Enlace externo' },
     { id: 'none', label: 'Sin acción (oculto)' },
 ];
+/** Estilos de los botones de la cabecera. Espejo de `HEADER_BUTTON_STYLES` del servidor. */
+export const HEADER_BUTTON_STYLES: Labeled[] = [
+    { id: 'solid', label: 'Azul institucional' },
+    { id: 'soft', label: 'Celeste' },
+    { id: 'accent', label: 'Color de acento' },
+    { id: 'outline', label: 'Contorno (blanco)' },
+];
+export const LOGO_SIZE = { min: 60, max: 200, step: 10, default: 100 };
 export const ACCENTS: (Labeled & { hex: string })[] = [{ id: 'gold', label: 'Dorado', hex: '#E29C00' }, { id: 'sky', label: 'Celeste', hex: '#38bdf8' }, { id: 'white', label: 'Blanco', hex: '#ffffff' }];
 
 export interface BlockTypeSpec { id: string; label: string; single: boolean; source: string | null; help: string }
@@ -70,8 +78,8 @@ export interface PageSeo { title: string; description: string; image: string; no
 export interface SitePage { id: string; slug: string; title: string; navLabel: string; showInNav: boolean; enabled: boolean; seo: PageSeo; blocks: SiteBlock[] }
 export interface NavLink { id: string; label: string; action: ButtonAction }
 export interface SiteSettings {
-    name: string; tagline: string; language: string; logoUrl: string; accent: string; header: 'dark' | 'light';
-    nav: { links: NavLink[]; cta: SiteButton; showLogin: boolean };
+    name: string; tagline: string; language: string; logoUrl: string; logoSize: number; accent: string; header: 'dark' | 'light';
+    nav: { links: NavLink[]; cta: SiteButton; showCta: boolean; ctaStyle: string; showLogin: boolean; loginLabel: string; loginStyle: string; buttonsOrder: 'cta-first' | 'login-first' };
     footer: { text: string; note: string; links: NavLink[] };
     contact: { email: string };
     seo: { title: string; description: string; image: string; organization: boolean };
@@ -82,8 +90,9 @@ export interface ResolvedButton { label: string; icon?: string; variant?: string
 export interface ResolvedImage { url: string; alt: string; focalX: number; focalY: number; placeholder: boolean }
 export interface ResolvedBlock { id: string; type: string; name: string; style: BlockStyle; data: any; ready: boolean; notes: string[] }
 export interface ResolvedChrome {
-    name: string; tagline: string; logoUrl: string; accent: string; header: 'dark' | 'light'; language: string; home: string;
-    nav: ResolvedButton[]; cta: ResolvedButton | null; showLogin: boolean; loginHref: string;
+    name: string; tagline: string; logoUrl: string; logoSize: number; accent: string; header: 'dark' | 'light'; language: string; home: string;
+    nav: ResolvedButton[]; cta: ResolvedButton | null; ctaStyle: string;
+    showLogin: boolean; loginLabel: string; loginStyle: string; loginHref: string; buttonsOrder: 'cta-first' | 'login-first';
     footer: { text: string; note: string; links: ResolvedButton[] };
 }
 export interface ResolvedPage {

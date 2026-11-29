@@ -93,6 +93,18 @@ Por eso:
   porque lee el menú, el logotipo y los botones de un CLUB. `test:platform-site`
   compara las clases contra `Navbar.tsx`: si cambian allá, la prueba avisa. El
   ajuste `settings.header` quedó sin uso (se conserva en el esquema).
+- **La cabecera se configura, con lista cerrada (v4.1366).** «Diseño» →
+  «Cabecera»: `settings.logoSize` (60–200 %, `LOGO_SIZE`; 100 % = 60 px de alto
+  como el `Navbar`), y en `settings.nav`: `showCta`, `ctaStyle`, `showLogin`,
+  `loginLabel` (30), `loginStyle` y `buttonsOrder` (`cta-first` |
+  `login-first`). Los estilos son `HEADER_BUTTON_STYLES` (solid = `CTA_SOLID`,
+  soft = `CTA_SOFT`, accent = color de acento, outline = la piel de «Iniciar
+  sesión»): nunca clases ni colores libres. El orden del menú es el del arreglo
+  `nav.links` (flechas en el editor). La vista previa del editor usa el MISMO
+  `SiteHeaderBar` del público. El editor avisa (`linkHiddenReason`, espejo
+  liviano de `blockReadiness`) del enlace que no saldrá en público; quien manda
+  sigue siendo el servidor. El destino de «Iniciar sesión» no se configura:
+  siempre `https://app.clubplatform.org/`.
 - **«Comprobar» revisa la raíz Y www (v4.1364).** Vercel redirige una
   variante a la otra cuando una es la principal (el 2026-11-28,
   `clubplatform.org` → 308 → `www.clubplatform.org`). Una comprobación que
@@ -134,7 +146,7 @@ menú sólo se pinta al administrador central.
 1. Panel central → «Sitio web de Club Platform» → **Crear sitio institucional**.
 2. «Páginas y contenido»: editar contenedores, verificar capacidades, elegir
    sitios del ecosistema. **Guardar borrador**.
-3. «Diseño» (correo de contacto, menú, pie) y «SEO» (título, descripción,
+3. «Diseño» (correo de contacto, cabecera —logotipo y botones—, orden del menú, pie) y «SEO» (título, descripción,
    imagen para compartir).
 4. «Vista previa» en escritorio, tableta y móvil.
 5. Enviar a revisión → aprobar → **Publicar cambios**.
@@ -165,7 +177,7 @@ hay que cambiarlo a `76.76.21.21`, en el proveedor del dominio.
 
 ## Cómo se probó
 
-- `npm run test:platform-site`: 183 comprobaciones puras; con
+- `npm run test:platform-site`: 202 comprobaciones puras; con
   `TEST_DATABASE_URL`, 47 más contra Postgres.
 - `npm run test:platform-site:e2e` (base local + `dist/`): 75 comprobaciones —
   matriz de permisos por HTTP con tokens reales, borrador que no se filtra,
