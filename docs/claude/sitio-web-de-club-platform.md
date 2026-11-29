@@ -129,6 +129,14 @@ Por eso:
   `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
   interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
   `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
+- **La portada usa el fondo de «Somos gente de acción» (v4.1370).** El
+  `hero` nace con `background: 'geo'` (`SITE_ACTION_BG`, la MISMA constante que
+  `ActionSection` de los sitios de distritos y clubes). Esquema 1 → 2: al sanear,
+  un hero de un sitio en esquema 1 que conservaba `navy` (el valor de fábrica
+  anterior) pasa a `geo`, en borrador y publicado, sin republicar; en el esquema 2
+  cualquier fondo elegido se respeta. Un cambio de valor de fábrica que deba
+  llegar a sitios ya creados se hace así: sube `SITE_SCHEMA_VERSION` y migra
+  sólo lo que sigue en el valor viejo.
 - **La plantilla del dominio público es PERSISTENTE (v4.1369).** En App.tsx,
   `/`, `/agendar-capacitacion`, `/mi-capacitacion/:token` y `*` cuelgan de la
   ruta de diseño `PlatformHostLayout` (transparente en otros dominios, sin
