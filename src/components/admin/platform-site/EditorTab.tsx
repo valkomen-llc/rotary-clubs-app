@@ -221,7 +221,7 @@ const BlockFields = ({ block, set, page, pages, ro }: { block: SiteBlock; set: (
                         <option value="selected">Sólo los sitios que elijo</option>
                     </select>
                 </Campo>
-                <p className="text-[11px] text-gray-500 -mt-2">Sólo aparecen sitios activos, con dominio propio conectado y con logotipo cargado. Un sitio nuevo entra solo en modo automático. Con cinco logotipos o más, la franja se desplaza; con menos, quedan quietos y centrados.</p>
+                <p className="text-[11px] text-gray-500 -mt-2">Sólo aparecen sitios activos, con dominio propio conectado y con logotipo cargado. Un sitio nuevo entra solo en modo automático. Van en UNA línea que avanza como carrusel; cada logotipo se recorta de su margen y se muestra a la misma altura, para que la rueda de Rotary sea igual en todos.</p>
                 {c.mode === 'selected' ? <Campo label="Sitios de la franja"><SitesPicker value={c.siteIds || []} onChange={v => set('content.siteIds', v)} disabled={ro} /></Campo> : null}
                 <div className="grid sm:grid-cols-2 gap-3">
                     <Campo label="Velocidad"><select className={campo} value={c.speed || 'normal'} disabled={ro} onChange={e => set('content.speed', e.target.value)}><option value="slow">Lenta</option><option value="normal">Normal</option><option value="fast">Rápida</option></select></Campo>

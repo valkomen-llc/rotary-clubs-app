@@ -326,42 +326,44 @@ const SitesBlock = ({ block }: { block: ResolvedBlock }) => {
 };
 
 /**
- * Franja de logos (v4.1371): los sitios que ya usan Club Platform, desplazándose
- * de derecha a izquierda sin fin. Se detiene al pasar el puntero o con el foco,
- * y con «Reducir movimiento» queda quieta. Con pocos logos no se mueve: un
- * carrusel de dos se ve vacío.
+ * Franja de logos (v4.1371; v4.1372): los sitios que ya usan Club Platform en
+ * UNA sola línea que avanza sin fin, como un carrusel. Todos los logotipos a la
+ * MISMA altura y recortados de su margen en el servidor (`/public/logo/:id`),
+ * para que la rueda de Rotary salga igual en todos: nunca se encogen por tener
+ * un nombre largo (manejo de marca de Rotary). Se detiene con el puntero o el
+ * foco del teclado.
  */
 const LOGO_SPEED: Record<string, number> = { slow: 6, normal: 4, fast: 2.5 };
-const LOGO_MARQUEE_MIN = 5;
+/** Con pocos sitios la tira se repite hasta llenar la línea: un carrusel no puede quedar con huecos. */
+const LOGO_MIN_PER_LAP = 10;
+const hashStr = (v: string) => { let h = 0; for (let i = 0; i < v.length; i++) h = (h * 31 + v.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+export const logoSrc = (s: { id: string; logo: string }) => (/^https:\/\//i.test(s.logo) ? `${API}/platform-site/public/logo/${encodeURIComponent(s.id)}?v=${hashStr(s.logo)}` : s.logo);
 const LogosBlock = ({ block }: { block: ResolvedBlock }) => {
     const d = block.data; const sites: any[] = d.sites || [];
     const dark = isDarkBackground(block.style.background);
-    const moves = sites.length >= LOGO_MARQUEE_MIN && !reducedMotion();
-    const segundos = Math.max(20, sites.length * (LOGO_SPEED[d.speed] || 4));
+    const vueltas = Math.max(1, Math.ceil(LOGO_MIN_PER_LAP / Math.max(1, sites.length)));
+    const tramo = Array.from({ length: vueltas }, () => sites).flat();
+    const segundos = Math.max(20, tramo.length * (LOGO_SPEED[d.speed] || 4));
     const logo = (s: any, i: number, copia: boolean) => {
-        const img = <img src={s.logo} alt={copia ? '' : s.name} className={`h-12 md:h-14 w-auto max-w-[180px] object-contain transition ${d.grayscale ? 'grayscale opacity-70 hover:grayscale-0 hover:opacity-100' : ''}`} loading="lazy" decoding="async" />;
+        const img = <img src={logoSrc(s)} onError={e => { const el = e.currentTarget; if (el.src !== s.logo) el.src = s.logo; }} alt={copia ? '' : s.name} className={`h-14 md:h-16 w-auto max-w-none object-contain transition ${d.grayscale ? 'grayscale opacity-70 hover:grayscale-0 hover:opacity-100' : ''}`} loading="lazy" decoding="async" />;
         return (
-            <li key={`${copia ? 'c' : 'o'}-${s.id}-${i}`} className="shrink-0 flex items-center justify-center px-6 md:px-9" aria-hidden={copia || undefined}>
+            <li key={`${copia ? 'c' : 'o'}-${s.id}-${i}`} className="shrink-0 flex items-center justify-center px-8 md:px-12" aria-hidden={copia || undefined}>
                 {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" tabIndex={copia ? -1 : undefined} title={s.name} className="block rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold">{img}</a> : <span title={s.name}>{img}</span>}
             </li>
         );
     };
     return (
         <section id={block.id} data-block="logos" className={`relative overflow-hidden scroll-mt-20 ${block.style.background === 'geo' ? '' : BACKGROUND_CLASS[block.style.background]?.section || 'bg-white'} border-b border-gray-100`} style={block.style.background === 'geo' ? (SITE_ACTION_BG as CSSProperties) : undefined} aria-labelledby={d.title ? `${block.id}-titulo` : undefined} aria-label={d.title ? undefined : 'Sitios que usan Club Platform'}>
-            <div className={`${CONTAINER} py-10 md:py-12`}>
-                {d.title ? <h2 id={`${block.id}-titulo`} className={`text-center text-xs sm:text-sm font-bold tracking-[0.16em] uppercase mb-7 ${dark ? 'text-sky-200' : 'text-gray-500'}`}>{d.title}</h2> : null}
-                {moves ? (
-                    <div className="cp-logos relative overflow-hidden" style={{ maskImage: 'linear-gradient(to right, transparent, #000 8%, #000 92%, transparent)', WebkitMaskImage: 'linear-gradient(to right, transparent, #000 8%, #000 92%, transparent)' }}>
-                        <style>{`@keyframes cp-logos-mover{from{transform:translateX(0)}to{transform:translateX(-50%)}}.cp-logos-pista{animation:cp-logos-mover var(--cp-logos-dur) linear infinite}.cp-logos:hover .cp-logos-pista,.cp-logos:focus-within .cp-logos-pista{animation-play-state:paused}@media (prefers-reduced-motion: reduce){.cp-logos-pista{animation:none}}`}</style>
-                        <ul className="cp-logos-pista flex w-max items-center" style={{ ['--cp-logos-dur' as any]: `${segundos}s` }}>
-                            {sites.map((s, i) => logo(s, i, false))}
-                            {sites.map((s, i) => logo(s, i, true))}
-                        </ul>
-                    </div>
-                ) : (
-                    <ul className="flex flex-wrap items-center justify-center gap-y-6">{sites.map((s, i) => logo(s, i, false))}</ul>
-                )}
-                {d.moreLabel && d.moreHref ? <p className="text-center mt-7"><a href={d.moreHref} className={`text-sm font-semibold inline-flex items-center gap-1 ${dark ? 'text-white' : 'text-rotary-blue'} hover:underline`}>{d.moreLabel} <ArrowRight className="w-4 h-4" aria-hidden /></a></p> : null}
+            <div className="py-10 md:py-12">
+                {d.title ? <h2 id={`${block.id}-titulo`} className={`${CONTAINER} text-center text-xs sm:text-sm font-bold tracking-[0.16em] uppercase mb-8 ${dark ? 'text-sky-200' : 'text-gray-500'}`}>{d.title}</h2> : null}
+                <div className="cp-logos relative overflow-hidden" style={{ maskImage: 'linear-gradient(to right, transparent, #000 6%, #000 94%, transparent)', WebkitMaskImage: 'linear-gradient(to right, transparent, #000 6%, #000 94%, transparent)' }}>
+                    <style>{`@keyframes cp-logos-mover{from{transform:translateX(0)}to{transform:translateX(-50%)}}.cp-logos-pista{animation:cp-logos-mover var(--cp-logos-dur) linear infinite;will-change:transform}.cp-logos:hover .cp-logos-pista,.cp-logos:focus-within .cp-logos-pista{animation-play-state:paused}`}</style>
+                    <ul className="cp-logos-pista flex w-max flex-nowrap items-center" style={{ ['--cp-logos-dur' as any]: `${segundos}s` }}>
+                        {tramo.map((s, i) => logo(s, i, i >= sites.length))}
+                        {tramo.map((s, i) => logo(s, i, true))}
+                    </ul>
+                </div>
+                {d.moreLabel && d.moreHref ? <p className={`${CONTAINER} text-center mt-8`}><a href={d.moreHref} className={`text-sm font-semibold inline-flex items-center gap-1 ${dark ? 'text-white' : 'text-rotary-blue'} hover:underline`}>{d.moreLabel} <ArrowRight className="w-4 h-4" aria-hidden /></a></p> : null}
             </div>
         </section>
     );

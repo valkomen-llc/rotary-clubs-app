@@ -10,6 +10,7 @@ router.get('/public/sitemap.xml', ctrl.publicSitemap);
 router.get('/public/robots.txt', ctrl.publicRobots);
 router.post('/public/lead', ctrl.publicLead);
 router.post('/public/visit', ctrl.publicVisit);
+router.get('/public/logo/:id', ctrl.publicLogo);
 router.get('/public', ctrl.publicPage);
 
 // ── Panel ────────────────────────────────────────────────────────────

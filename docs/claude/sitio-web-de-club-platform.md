@@ -129,6 +129,17 @@ Por eso:
   `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
   interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
   `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
+- **La franja va en UNA línea y las ruedas de Rotary salen iguales (v4.1372).**
+  Pedido explícito, por manejo de la marca de Rotary: nunca varias filas, nunca
+  una rueda más grande que otra, nunca un nombre largo encogido. Por eso: la
+  tira SIEMPRE se mueve (no se detiene con «Reducir movimiento», que dejaba
+  una cuadrícula; se pausa con el puntero o el foco) y se repite hasta
+  `LOGO_MIN_PER_LAP` elementos por vuelta; todos los logotipos a la misma
+  altura (`h-14 md:h-16`) sin `max-width`; y cada logotipo pasa por
+  `GET /public/logo/:id`, que lo descarga (sólo el logotipo GUARDADO de un sitio
+  activo, sólo https de host público —`logoHostAllowed`—, 8 s, 8 MB), recorta
+  su margen con `sharp().trim()` y lo entrega a 160 px de alto con caché de CDN.
+  Si falla, el navegador vuelve al original.
 - **Franja de logos (v4.1371).** Contenedor `logos` (uno por página). Modo
   `auto` (de fábrica): TODOS los sitios de `ecosystemSites()` —`Club` activo
   con dominio propio que no es `*.clubplatform.org` ni `*.vercel.app`— que
