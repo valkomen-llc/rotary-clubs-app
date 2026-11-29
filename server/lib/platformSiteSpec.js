@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 2;
+export const SITE_SCHEMA_VERSION = 3;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -171,6 +171,7 @@ export const BLOCK_TYPES = {
     architecture: { id: 'architecture', label: 'Tecnología y arquitectura', single: true, source: null, help: 'Diagrama: el sistema central conectado con sus servicios.' },
     benefits: { id: 'benefits', label: 'Beneficios', single: false, source: null, help: 'Lista de beneficios concretos con ícono.' },
     sites: { id: 'sites', label: 'Sitios del ecosistema', single: true, source: 'sites', help: 'Sitios reales y publicados que tú eliges. Sólo nombre, logotipo y enlace público.' },
+    logos: { id: 'logos', label: 'Franja de logos', single: true, source: 'sites', help: 'Los logotipos de los sitios que ya funcionan con Club Platform, desplazándose en una franja. Automático: todos los sitios activos con su dominio conectado.' },
     feature: { id: 'feature', label: 'Texto e imagen', single: false, source: null, help: 'Dos columnas: texto y botón a un lado, imagen al otro.' },
     text: { id: 'text', label: 'Texto', single: false, source: null, help: 'Título y párrafos. Para páginas como condiciones o privacidad.' },
     faq: { id: 'faq', label: 'Preguntas frecuentes', single: false, source: null, help: 'Preguntas y respuestas desplegables.' },
@@ -187,6 +188,7 @@ const STYLE_DEFAULTS = {
     architecture: { background: 'geo', align: 'center', imageSide: 'right' },
     benefits: { background: 'white', align: 'center', imageSide: 'right' },
     sites: { background: 'light', align: 'center', imageSide: 'right' },
+    logos: { background: 'white', align: 'center', imageSide: 'right' },
     feature: { background: 'white', align: 'left', imageSide: 'right' },
     text: { background: 'white', align: 'left', imageSide: 'right' },
     faq: { background: 'gray', align: 'center', imageSide: 'right' },
@@ -246,6 +248,16 @@ const CONTENT_SHAPERS = {
         title: str(c.title, 120), description: multi(c.description, 500),
         siteIds: arr(c.siteIds).map(x => str(x, 80)).filter(Boolean).slice(0, 24),
         showLogo: bool(c.showLogo, true), showLink: bool(c.showLink, true),
+    }),
+    // v4.1371: `auto` = todos los sitios activos con dominio conectado y logotipo; `selected` = los elegidos.
+    logos: (c) => ({
+        title: str(c.title, 120),
+        mode: oneOf(c.mode, ['auto', 'selected'], 'auto'),
+        siteIds: arr(c.siteIds).map(x => str(x, 80)).filter(Boolean).slice(0, 60),
+        speed: oneOf(c.speed, ['slow', 'normal', 'fast'], 'normal'),
+        link: bool(c.link, true),
+        grayscale: bool(c.grayscale, false),
+        moreLabel: str(c.moreLabel, 40),
     }),
     feature: (c) => ({ title: str(c.title, 120), description: multi(c.description, 1200), image: shapeImage(c.image), button: shapeButton(c.button) }),
     text: (c) => ({ title: str(c.title, 120), body: multi(c.body, 8000) }),
@@ -387,6 +399,14 @@ export const shapeSite = (raw) => {
     if ((Number(s.schemaVersion) || 1) < 2) {
         for (const p of pages) for (const b of p.blocks) if (b.type === 'hero' && b.style.background === 'navy') b.style = { ...b.style, background: 'geo' };
     }
+    // Esquema 2 → 3 (v4.1371): la franja de logos entra justo debajo de la portada,
+    // una sola vez. Si luego se oculta, se mueve o se borra, se respeta.
+    if ((Number(s.schemaVersion) || 1) < 3 && Array.isArray(s.pages) && s.pages.length && pages[0] && !pages.some(p => p.blocks.some(b => b.type === 'logos'))) {
+        const home = pages[0]; const at = home.blocks.findIndex(b => b.type === 'hero');
+        const logos = shapeBlock({ id: 'logos', type: 'logos', name: 'Franja de logos', content: { title: 'Clubes, distritos y organizaciones que ya usan Club Platform', mode: 'auto', moreLabel: 'Ver todos los sitios' } });
+        while (home.blocks.some(b => b.id === logos.id)) logos.id = `${logos.id}-x`;
+        home.blocks.splice(at >= 0 ? at + 1 : 0, 0, logos);
+    }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings: shapeSettings(s.settings), pages };
 };
 
@@ -485,6 +505,7 @@ export const defaultSite = () => shapeSite({
                 buttons: [btn('Conocer la plataforma', 'section', 'que-es', 'gold'), btn('Solicitar información', 'contact', '', 'secondary')],
                 visual: 'product',
             } },
+            { id: 'logos', type: 'logos', name: 'Franja de logos', content: { title: 'Clubes, distritos y organizaciones que ya usan Club Platform', mode: 'auto', moreLabel: 'Ver todos los sitios' } },
             { id: 'que-es', type: 'about', name: 'Qué es Club Platform', content: {
                 title: 'Qué es Club Platform',
                 description: 'Club Platform es una plataforma tecnológica pensada para el ecosistema Rotary. Desde un sistema central se crean y administran los sitios web de clubes, distritos, eventos y programas, y cada equipo gestiona sus contenidos y consulta su información desde un mismo panel.',
@@ -619,6 +640,12 @@ export const resolveButton = (b, { page, site, base = '', shown = (x) => x.enabl
  * resolución porque un botón o un enlace del menú que apunta a un contenedor
  * que NO se va a pintar tampoco debe pintarse: sería un ancla a ninguna parte.
  */
+/** Los sitios de la franja: activos, con dominio conectado y CON logotipo (sin logotipo no hay nada que mostrar). */
+export const logosFor = (c, sitesById) => {
+    const all = c.mode === 'selected' ? c.siteIds.map(id => sitesById.get(id)).filter(Boolean) : [...sitesById.values()];
+    return all.filter(x => x.logo && /^(https?:\/\/|\/[^/])/i.test(x.logo));
+};
+
 export const blockReadiness = (b, sitesById = new Map()) => {
     const c = b.content; const notes = []; let ready = true;
     if (b.type === 'hero') ready = Boolean(c.title);
@@ -633,6 +660,10 @@ export const blockReadiness = (b, sitesById = new Map()) => {
     else if (b.type === 'steps') ready = c.steps.some(x => x.title);
     else if (b.type === 'architecture') ready = c.nodes.some(x => x.label);
     else if (b.type === 'benefits') ready = c.items.some(x => x.title);
+    else if (b.type === 'logos') {
+        ready = logosFor(c, sitesById).length > 0;
+        if (!ready) notes.push(c.mode === 'auto' ? 'Todavía no hay sitios activos con dominio conectado y logotipo: la franja no se mostrará en público.' : 'Ninguno de los sitios elegidos está activo con logotipo: la franja no se mostrará en público.');
+    }
     else if (b.type === 'sites') {
         ready = c.siteIds.some(id => sitesById.has(id));
         if (!ready) notes.push('Sin sitios elegidos (o ya no están publicados): el contenedor no se mostrará en público.');
@@ -674,6 +705,7 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
         else if (b.type === 'steps') data = { ...c, steps: c.steps.filter(x => x.title) };
         else if (b.type === 'architecture') data = { ...c, nodes: c.nodes.filter(x => x.label) };
         else if (b.type === 'benefits') data = { ...c, items: c.items.filter(i => i.title) };
+        else if (b.type === 'logos') data = { title: c.title, speed: c.speed, grayscale: c.grayscale, moreLabel: c.moreLabel, moreHref: c.moreLabel ? (page.blocks.find(x => x.type === 'sites' && shown(x)) ? `#${page.blocks.find(x => x.type === 'sites' && shown(x)).id}` : '') : '', sites: logosFor(c, sitesById).map(x => ({ id: x.id, name: x.name, logo: x.logo, url: c.link ? (x.url || '') : '' })) };
         else if (b.type === 'sites') data = { title: c.title, description: c.description, sites: c.siteIds.map(id => sitesById.get(id)).filter(Boolean).map(x => ({ id: x.id, name: x.name, logo: c.showLogo ? (x.logo || '') : '', url: c.showLink ? (x.url || '') : '', kind: x.kind || '' })) };
         else if (b.type === 'feature') data = { ...c, image: img(c.image, preview), button: rb(c.button) };
         else if (b.type === 'faq') data = { ...c, items: c.items.filter(i => i.question && i.answer) };
@@ -832,6 +864,6 @@ export default {
     SITE_SCHEMA_VERSION, PLATFORM_SITE_ID, PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, DEFAULT_PUBLIC_HOST,
     BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
-    PLATFORM_TOOLS, toolForUrl,
+    PLATFORM_TOOLS, toolForUrl, logosFor,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

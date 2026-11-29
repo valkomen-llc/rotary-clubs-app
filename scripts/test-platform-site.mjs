@@ -34,7 +34,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 // ── 1. El sitio inicial ──────────────────────────────────────────────
 const site = S.defaultSite();
 ok(site.pages.length === 1 && site.pages[0].slug === '', 'nace con la portada en «/»');
-eq(site.pages[0].blocks.map(b => b.type), ['hero', 'about', 'solutions', 'steps', 'architecture', 'benefits', 'sites', 'faq', 'contact'], 'las nueve secciones del encargo, en orden');
+eq(site.pages[0].blocks.map(b => b.type), ['hero', 'logos', 'about', 'solutions', 'steps', 'architecture', 'benefits', 'sites', 'faq', 'contact'], 'las nueve secciones del encargo, en orden, con la franja de logos bajo la portada (v4.1371)');
 ok(site.settings.name === 'Club Platform for Rotary' && site.settings.language === 'es', 'nombre e idioma inicial');
 ok(S.validateSite(site).ok, 'el sitio inicial es un borrador válido');
 ok(S.publishChecklist(site).ok, 'y no tiene bloqueos para publicar');
@@ -42,17 +42,49 @@ ok(site.pages[0].blocks.find(b => b.type === 'solutions').content.items.every(i 
 ok(S.publishChecklist(site).warnings.some(w => /sin verificar/.test(w)), 'y el resumen lo avisa');
 ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempotente');
 
+// ── 1aa. Franja de logos (v4.1371) ──────────────────────────────────
+{
+    const fuentes = [
+        { id: 'c1', name: 'Club Uno', logo: 'https://s3/uno.png', url: 'https://uno.org' },
+        { id: 'c2', name: 'Club Dos', logo: '', url: 'https://dos.org' },
+        { id: 'c3', name: 'Distrito Tres', logo: '/uploads/tres.png', url: 'https://tres.org' },
+        { id: 'c4', name: 'Raro', logo: 'javascript:alert(1)', url: 'https://raro.org' },
+    ];
+    const base = S.defaultSite();
+    const auto = S.resolvePage(base, '', { sites: fuentes }).blocks.find(b => b.type === 'logos');
+    eq(auto.data.sites.map(x => x.id), ['c1', 'c3'], 'franja: automática = todos los sitios activos con dominio Y logotipo (sin logo o con uno inválido, no)');
+    ok(auto.data.sites.every(x => Object.keys(x).sort().join() === 'id,logo,name,url'), 'franja: sólo datos públicos (nombre, logotipo, enlace)');
+    ok(!S.resolvePage(base, '', { sites: [fuentes[1]] }).blocks.some(b => b.type === 'logos'), 'franja: sin ningún logotipo no se pinta en público');
+    const sel = structuredClone(base); const lb = sel.pages[0].blocks.find(b => b.type === 'logos'); lb.content.mode = 'selected'; lb.content.siteIds = ['c3', 'c2']; lb.content.link = false;
+    const rs = S.resolvePage(S.shapeSite(sel), '', { sites: fuentes }).blocks.find(b => b.type === 'logos');
+    ok(rs.data.sites.length === 1 && rs.data.sites[0].id === 'c3' && rs.data.sites[0].url === '', 'franja: «sólo los que elijo» respeta la lista y el enlace apagado');
+    const v2 = structuredClone(base); v2.schemaVersion = 2; v2.pages[0].blocks = v2.pages[0].blocks.filter(b => b.type !== 'logos');
+    const m = S.shapeSite(v2);
+    ok(m.schemaVersion === 3 && m.pages[0].blocks[1].type === 'logos' && m.pages[0].blocks[0].type === 'hero', 'franja: un sitio del esquema 2 la recibe UNA vez, justo bajo la portada');
+    ok(JSON.stringify(S.shapeSite(m)) === JSON.stringify(m), 'franja: la migración es idempotente');
+    const quitada = structuredClone(m); quitada.pages[0].blocks = quitada.pages[0].blocks.filter(b => b.type !== 'logos');
+    ok(!S.shapeSite(quitada).pages[0].blocks.some(b => b.type === 'logos'), 'franja: en el esquema 3, quitarla se respeta (no vuelve sola)');
+    ok(S.shapeSite(S.shapeSite(v2)).pages[0].blocks.filter(b => b.type === 'logos').length === 1, 'franja: nunca dos');
+    ok(S.newBlock('logos').content.mode === 'auto' && S.BLOCK_TYPES.logos.single, 'franja: nace automática y hay una por página');
+    const vista = read('src/components/platform-site/PlatformSiteView.tsx');
+    ok(vista.includes('@keyframes cp-logos-mover') && vista.includes('animation-play-state:paused') && vista.includes('prefers-reduced-motion: reduce') && /LOGO_MARQUEE_MIN = 5/.test(vista), 'franja: se desplaza sin fin, se detiene con el puntero o el foco, quieta con «Reducir movimiento» y con menos de 5');
+    ok(/aria-hidden=\{copia \|\| undefined\}/.test(vista) && /tabIndex=\{copia \? -1 : undefined\}/.test(vista), 'franja: la copia que da continuidad no la leen ni la recorren los lectores de pantalla y el teclado');
+    const ctl = read('server/controllers/platformSiteController.js');
+    ok(/b\.type === 'logos' && b\.content\.mode === 'auto'\)\) return \{ sites: await S\.ecosystemSites\(\) \}/.test(ctl), 'franja: en automático lee todos los sitios activos con dominio conectado');
+    ok(/SITE_SCHEMA_VERSION = 3;/.test(read('src/lib/platformSiteSpec.ts')) && read('src/lib/platformSiteSpec.ts').includes("logos: { id: 'logos'"), 'franja: el espejo TS la conoce');
+}
+
 // ── 1a. Fondo de la portada (v4.1370) ───────────────────────────────
 {
     ok(S.defaultSite().pages[0].blocks[0].style.background === 'geo', 'portada: nace con el fondo de «Somos gente de acción»');
     const viejo = JSON.parse(JSON.stringify(S.defaultSite())); viejo.schemaVersion = 1; viejo.pages[0].blocks[0].style.background = 'navy';
     const m = S.shapeSite(viejo);
-    ok(m.schemaVersion === 2 && m.pages[0].blocks[0].style.background === 'geo', 'portada: un sitio del esquema 1 con el azul marino de fábrica pasa a la textura');
+    ok(m.schemaVersion >= 2 && m.pages[0].blocks[0].style.background === 'geo', 'portada: un sitio del esquema 1 con el azul marino de fábrica pasa a la textura');
     const otro = JSON.parse(JSON.stringify(viejo)); otro.pages[0].blocks[0].style.background = 'white';
     ok(S.shapeSite(otro).pages[0].blocks[0].style.background === 'white', 'portada: otro fondo elegido a mano no se toca');
     const elegido = JSON.parse(JSON.stringify(m)); elegido.pages[0].blocks[0].style.background = 'navy';
     ok(S.shapeSite(elegido).pages[0].blocks[0].style.background === 'navy', 'portada: en el esquema 2, volver a elegir azul marino se respeta');
-    ok(/SITE_SCHEMA_VERSION = 2;/.test(read('src/lib/platformSiteSpec.ts')), 'portada: el espejo TS va en el esquema 2');
+    ok(/SITE_SCHEMA_VERSION = [23];/.test(read('src/lib/platformSiteSpec.ts')), 'portada: el espejo TS va en el esquema 2 o posterior');
     const sc = read('src/lib/siteChrome.ts'); const act = read('src/sections/ActionSection.tsx');
     ok(sc.includes("backgroundImage: \"url('/geo-darkblue.png')\"") && act.includes(': SITE_ACTION_BG}'), 'portada: la textura es la MISMA constante de «Somos gente de acción»');
 }
@@ -76,7 +108,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
 }
 
 // ── 2. Saneado ───────────────────────────────────────────────────────
-const sucio = S.shapeSite({ settings: { name: '<script>alert(1)</script>', logoUrl: 'javascript:alert(1)', accent: 'rojo', header: 'x', contact: { email: 'no-es-correo' } }, pages: [
+const sucio = S.shapeSite({ schemaVersion: S.SITE_SCHEMA_VERSION, settings: { name: '<script>alert(1)</script>', logoUrl: 'javascript:alert(1)', accent: 'rojo', header: 'x', contact: { email: 'no-es-correo' } }, pages: [
     { title: 'Inicio', blocks: [{ type: 'hero', content: { title: 'T', buttons: [{ label: 'Malo', action: { type: 'external', target: 'javascript:alert(1)' } }, { label: 'Otro', action: { type: 'inventada', target: 'x' } }] }, style: { background: 'rosa', spacing: 'gigante', animation: 'explota' } }, { type: 'no-existe', content: {} }] },
     { title: 'Admin', slug: 'admin', blocks: [{ type: 'text', content: { title: 'x' } }] },
     { title: 'Admin dos', slug: 'admin', blocks: [{ type: 'text', content: { title: 'x' } }] },

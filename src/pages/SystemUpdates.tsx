@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1370.0 | 2026-11-29 (Sitio web de Club Platform: la portada con el fondo de «Somos gente de acción»)
+// UI V4.1371.0 | 2026-11-29 (Sitio web de Club Platform: franja de logos de los sitios que ya usan la plataforma)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1371.0',
+        title: 'Sitio web de Club Platform: franja con los logos de quienes ya usan la plataforma 🏛️',
+        description: 'Justo debajo de la portada del sitio institucional aparece una franja con los logotipos de los clubes, distritos y organizaciones que ya funcionan con Club Platform, desplazándose de forma continua. Se arma sola: muestra todos los sitios activos que tienen su dominio propio conectado y logotipo cargado, así que cada sitio nuevo entra sin tocar nada. Se detiene al pasar el puntero, cada logo abre su sitio, y con pocos logos (menos de cinco) quedan quietos y centrados. Desde «Páginas y contenido» se puede cambiar el título, la velocidad, elegir a mano qué sitios salen, ponerlos en gris o mover u ocultar la franja.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'logos', 'portada'],
+        type: 'feature',
+        impact: 'Media: prueba social en la portada del sitio institucional.',
+        changes: [
+            { type: 'added', text: 'Contenedor «Franja de logos»: automático (sitios activos con dominio conectado y logotipo) o con los sitios elegidos.' },
+            { type: 'added', text: 'Desplazamiento continuo que se detiene con el puntero o el teclado; quieto con «Reducir movimiento».' },
+            { type: 'added', text: 'Se coloca sola bajo la portada del sitio existente, una única vez, con enlace «Ver todos los sitios».' },
+        ],
+    },
     {
         version: '4.1370.0',
         title: 'Sitio web de Club Platform: la portada con el fondo de «Somos gente de acción» 🎨',

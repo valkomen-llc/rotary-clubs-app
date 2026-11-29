@@ -21,7 +21,7 @@ import {
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1370.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1371.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -71,7 +71,10 @@ export const verifyPreview = (token, now = Date.now()) => {
 // ════════════════════════════════════════════════════════════════════
 
 const sourcesFor = async (config) => {
-    const ids = [...new Set(config.pages.flatMap(p => p.blocks.filter(b => b.type === 'sites' && b.enabled).flatMap(b => b.content.siteIds)))];
+    const blocks = config.pages.flatMap(p => p.blocks.filter(b => b.enabled));
+    // v4.1371: la franja automática necesita TODOS los sitios activos con dominio conectado.
+    if (blocks.some(b => b.type === 'logos' && b.content.mode === 'auto')) return { sites: await S.ecosystemSites() };
+    const ids = [...new Set(blocks.filter(b => b.type === 'sites' || b.type === 'logos').flatMap(b => b.content.siteIds))];
     return { sites: await S.ecosystemSites(ids) };
 };
 
