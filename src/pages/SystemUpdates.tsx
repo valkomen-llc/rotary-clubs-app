@@ -34,13 +34,28 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1365.0 | 2026-11-28 (Sitio web de Club Platform: el dominio avisa de los AAAA y del certificado pendiente)
+// UI V4.1366.0 | 2026-11-29 (Sitio web de Club Platform: cabecera configurable — menú, logotipo y botones)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1366.0',
+        title: 'Sitio web de Club Platform: la cabecera se configura — menú, logotipo y botones 🧭',
+        description: 'En «Diseño» del sitio institucional ahora se decide cómo se ve la cabecera: qué enlaces lleva el menú y en qué orden, el tamaño del logotipo, y los botones «Solicitar información» e «Iniciar sesión»: si se muestran, su texto, su estilo y cuál va primero. Una vista previa en vivo muestra el resultado mientras se ajusta, y el menú avisa de los enlaces que no saldrán en público porque su contenedor está apagado o sin contenido (por ejemplo, «Soluciones» sin capacidades verificadas).',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'cabecera', 'menú', 'diseño'],
+        type: 'feature',
+        impact: 'Media: la cabecera del sitio institucional se ajusta desde el panel, sin desarrollo.',
+        changes: [
+            { type: 'added', text: 'Orden del menú con flechas, y aviso por enlace cuando no se mostrará en público.' },
+            { type: 'added', text: 'Tamaño del logotipo de 60 % a 200 % (100 % = el de los sitios institucionales).' },
+            { type: 'added', text: 'Botón destacado e «Iniciar sesión»: mostrar u ocultar, texto, estilo (azul, celeste, acento, contorno) y orden.' },
+            { type: 'added', text: 'Vista previa en vivo de la cabecera en la pestaña «Diseño».' },
+        ],
+    },
     {
         version: '4.1365.0',
         title: 'Sitio web de Club Platform: «Comprobar» detecta el IPv6 que bloquea el certificado 🔐',
