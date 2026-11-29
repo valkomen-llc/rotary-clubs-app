@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1380.0 | 2026-11-29 (Sitio web de Club Platform: «Cómo trabajamos» en dorado en vez de verde)
+// UI V4.1381.0 | 2026-11-29 (Open Sans en todos los textos: «Cómo trabajamos», el sitio de Club Platform y regla del proyecto)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1381.0',
+        title: 'Open Sans en todos los textos: «Cómo trabajamos» y el sitio de Club Platform 🔤',
+        description: 'El sitio de Club Platform —y con él el bloque «Cómo trabajamos»— se mostraba con la fuente del sistema en vez de Open Sans: la clase de estilos que envuelve el sitio apuntaba a la letra del sistema y le ganaba a la tipografía del proyecto. Ahora Open Sans, la tipografía de Rotary, es la familia por defecto de todo texto: sitios, sitio institucional y panel. Queda como regla del proyecto con una comprobación que impide publicar si alguna parte vuelve a usar otra familia. Los editores donde el usuario elige la fuente (diseños, video y correo) conservan esa elección.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'tipografía', 'identidad visual', 'sitio institucional'],
+        type: 'fix',
+        impact: 'Alta: todos los textos en la tipografía de Rotary.',
+        changes: [
+            { type: 'fixed', text: 'El sitio de Club Platform y «Cómo trabajamos» se muestran en Open Sans.' },
+            { type: 'improved', text: 'Open Sans es la familia por defecto de todo el proyecto (font-sans).' },
+            { type: 'added', text: 'Comprobación «check:fonts» antes de cada despliegue.' },
+        ],
+    },
     {
         version: '4.1380.0',
         title: 'Sitio web de Club Platform: «Cómo trabajamos» en dorado, sin verde ✨',

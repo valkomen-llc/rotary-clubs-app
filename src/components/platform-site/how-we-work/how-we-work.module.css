@@ -33,6 +33,10 @@
 /* ── Club Platform: tokens por tono ───────────────────────────────────── */
 
 .section {
+  /* v4.1381: Open Sans en TODO el bloque (regla del proyecto, `check:fonts`). */
+  --site-body-font: 'Open Sans', ui-sans-serif, system-ui, sans-serif;
+  --site-heading-font: 'Open Sans', ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--site-body-font);
   --site-container: 80rem;
   --site-gutter: 1rem;
   --site-section-y: clamp(4.5rem, 8vw, 7rem);

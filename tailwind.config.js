@@ -4,6 +4,12 @@ module.exports = {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // v4.1381 — REGLA: todo texto del proyecto va en Open Sans, la tipografía de
+      // Rotary. `font-sans` caía en la fuente del sistema y le ganaba al `body`
+      // (así salía el sitio de Club Platform). Lo vigila `check:fonts`.
+      fontFamily: {
+        sans: ['"Open Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif', '"Apple Color Emoji"', '"Segoe UI Emoji"'],
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
