@@ -19,6 +19,7 @@ import type { CSSProperties, ReactNode } from 'react';
 
 import { ArrowUpRightIcon } from './icons';
 import { type ProcessMotion, type ProcessVisual } from './motion';
+import { PROCESS_IDENTITY_TONES } from '../../../lib/platformSiteSpec';
 import { ProcessVisualPanel } from './visuals';
 import styles from './how-we-work.module.css';
 
@@ -28,7 +29,7 @@ export interface HowWeWorkData {
     eyebrow: string;
     title: string;
     description: string;
-    tone: 'night' | 'black' | 'light';
+    tone: 'light' | 'concrete' | 'geo' | 'night' | 'black';
     /** El color del acento ya resuelto para el tono (`#rrggbb`). */
     accentHex: string;
     tablet: 'two' | 'one';
@@ -87,7 +88,7 @@ export const HowWeWorkBlock = ({ id, data, spacing, animation, renderCta }: {
     const style = { '--process-accent': data.accentHex } as CSSProperties;
     return (
         <section className={styles['section']} id={id} data-block="process" aria-labelledby={titleId} style={style}
-            data-tone={data.tone} data-spacing={spacing} data-enter={animation === 'none' ? 'none' : undefined}>
+            data-tone={data.tone} data-identity={PROCESS_IDENTITY_TONES.includes(data.tone) ? '' : undefined} data-spacing={spacing} data-enter={animation === 'none' ? 'none' : undefined}>
             <div className={styles['container']}>
                 {head === 'statement' ? (
                     <StatementHead eyebrow={eyebrow} headline={title} lede={description} titleId={titleId} />

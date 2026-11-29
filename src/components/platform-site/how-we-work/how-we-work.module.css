@@ -14,6 +14,12 @@
  *    las de la sección (las dos hojas tenían `.eyebrow` y `.accent`).
  * 3. El espaciado vertical sale del «Espaciado» del contenedor (`data-spacing`)
  *    y la animación de entrada se apaga con «Sin animación» (`data-enter`).
+ * 5. IDENTIDAD DE CLUB PLATFORM (v4.1379, `data-identity`): con los tonos
+ *    blanco, gris con textura y azul con textura, el bloque toma el sistema del
+ *    sitio institucional —Open Sans, titulares ligeros como los H2 del sitio,
+ *    números como «Cómo funciona», títulos en negrita, tarjetas como las de
+ *    «Soluciones», azul Rotary y el punto dorado—. El motor de animación es el
+ *    mismo; sólo cambian colores, tipografía, superficies y espaciado.
  * 4. En tableta, el panel elige 2 × 2 (como el original) o una columna
  *    (`.stepsTwo` sólo cuando es 2 × 2; ver «Layout» al final).
  */
@@ -53,17 +59,6 @@
   --site-surface: #000;
   --site-text: #fff;
   --site-muted: #8a8a8a;
-}
-
-/* Claro: el mismo dibujo sobre blanco, con los grises del sitio. */
-.section[data-tone='light'] {
-  --site-surface: #fff;
-  --site-line: #e5e7eb;
-  --site-line-strong: #d1d5db;
-  --site-text: #1f2937;
-  --site-muted: #4b5563;
-  --vk-success: #16a34a;
-  color-scheme: light;
 }
 
 .section[data-spacing='compact'] {
@@ -1838,5 +1833,220 @@
       animation-timeline: view();
       animation-range: entry 0% entry 60%;
     }
+  }
+}
+
+
+/* ══ Identidad de Club Platform (v4.1379) ═══════════════════════════════
+ * Los tonos `light`, `concrete` y `geo` llevan `data-identity`. Mismos dibujos,
+ * mismo movimiento; la piel es la del sitio institucional:
+ *   - fondos: blanco, el gris con textura de las cifras (`bg-rotary-concrete`)
+ *     y el azul con textura de «Somos gente de acción» (`SITE_ACTION_BG`);
+ *   - tarjetas de los dibujos como las de «Soluciones»: gris muy claro con
+ *     borde gris-100 (blancas sobre el gris), translúcidas sobre el azul;
+ *   - tipografía de los H2 del sitio (ligera, 30–36 px), números de 36 px como
+ *     «Cómo funciona», títulos de etapa en negrita;
+ *   - azul Rotary en lo seleccionado y el punto dorado de Rotary (#F7A81B).
+ */
+.section[data-identity] {
+  --site-section-y: 4rem;
+  --cp-card: #f9fafb;
+  --cp-card-line: #e5e7eb;
+  --cp-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  --cp-dot: #f7a81b;
+}
+
+.section[data-tone='light'] {
+  --site-surface: #fff;
+  --site-line: #e5e7eb;
+  --site-line-strong: #d1d5db;
+  --site-text: #1f2937;
+  --site-muted: #4b5563;
+  --vk-success: #16a34a;
+  color-scheme: light;
+}
+
+.section[data-tone='concrete'] {
+  --site-surface: #f3f4f6;
+  --site-line: #dfe3e8;
+  --site-line-strong: #cfd5dc;
+  --site-text: #1f2937;
+  --site-muted: #4b5563;
+  --vk-success: #16a34a;
+  --cp-card: #fff;
+  --cp-card-line: #e5e7eb;
+  color-scheme: light;
+  background-image: url('/concrete_seamless.jpg');
+  background-repeat: repeat;
+}
+
+/* El azul con textura de «Somos gente de acción» (`SITE_ACTION_BG` en `siteChrome.ts`). */
+.section[data-tone='geo'] {
+  --site-surface: #0c3c7c;
+  --site-line: rgb(255 255 255 / 0.16);
+  --site-line-strong: rgb(255 255 255 / 0.26);
+  --site-text: #fff;
+  --site-muted: rgb(255 255 255 / 0.82);
+  --vk-success: #86e05a;
+  --cp-card: rgb(255 255 255 / 0.08);
+  --cp-card-line: rgb(255 255 255 / 0.18);
+  --cp-shadow: none;
+  color-scheme: dark;
+  background-color: #0c3c7c;
+  background-image: url('/geo-darkblue.png');
+  background-position: 50% 0;
+  background-repeat: repeat;
+  background-size: 71px 85px;
+}
+
+/* El espaciado del sitio (PAD de `PlatformSiteView`: py-16/20, py-10/12, py-20/28). */
+@media (min-width: 768px) {
+  .section[data-identity] {
+    --site-section-y: 5rem;
+  }
+}
+
+.section[data-identity][data-spacing='compact'] {
+  --site-section-y: 3rem;
+}
+
+.section[data-identity][data-spacing='wide'] {
+  --site-section-y: 7rem;
+}
+
+.section[data-identity] {
+  padding-block: var(--site-section-y);
+}
+
+/* Cabecera: el antetítulo como el de la portada, el titular como los H2 del sitio. */
+.section[data-identity] .shEyebrow,
+.section[data-identity] .eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--process-light);
+}
+
+.section[data-tone='geo'] .shEyebrow,
+.section[data-tone='geo'] .eyebrow {
+  color: #bae6fd;
+}
+
+.section[data-identity] .shEyebrow::before,
+.section[data-identity] .eyebrow::before {
+  background: var(--cp-dot);
+}
+
+.section[data-identity] .shStatement {
+  font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+  font-weight: 300;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.section[data-identity] .headline {
+  font-size: clamp(1.875rem, 3vw, 2.25rem);
+  font-weight: 300;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.section[data-identity] .lede {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+/* Las etapas: número como «Cómo funciona», título en negrita, texto del sitio. */
+.section[data-identity] .number {
+  font-size: 2.25rem;
+  font-weight: 300;
+  letter-spacing: 0;
+}
+
+.section[data-identity] .stepTitle {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.section[data-identity] .stepText {
+  margin-top: 0.6rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+/* Las superficies de los dibujos: las tarjetas del sitio. */
+.section[data-identity] .sheet,
+.section[data-identity] .domain,
+.section[data-identity] .member {
+  border-color: var(--cp-card-line);
+  background-color: var(--cp-card);
+  box-shadow: var(--cp-shadow);
+}
+
+.section[data-identity] .sheet {
+  border-radius: 1rem;
+}
+
+.section[data-identity] .branch {
+  border-color: var(--cp-card-line);
+  background-color: var(--cp-card);
+}
+
+/* Las tarjetas de 02 ya mezclan el azul según `--hl`: sólo cambia la base. */
+.section[data-identity] .conveyor .branch {
+  border-color: color-mix(in srgb, var(--process-light) calc(var(--hl, 0) * 75%), var(--cp-card-line));
+  background: color-mix(in srgb, var(--process-light) calc(var(--hl, 0) * 12%), var(--cp-card));
+  box-shadow: var(--cp-shadow);
+}
+
+.section[data-identity] .teamCore .member[data-state='work'] {
+  border-color: color-mix(in srgb, var(--process-light) 70%, transparent);
+  background: color-mix(in srgb, var(--process-light) 11%, var(--cp-card));
+}
+
+.section[data-identity] .chipBody {
+  fill: var(--cp-card);
+}
+
+.section[data-tone='geo'] .chipBody {
+  fill: #0e468f;
+}
+
+.section[data-identity] .cta {
+  font-weight: 700;
+  color: var(--process-light);
+}
+
+.section[data-tone='geo'] .cta {
+  color: #fff;
+}
+
+@media (min-width: 1024px) {
+  .section[data-identity] .stepTitle {
+    min-height: 2.7em;
+  }
+}
+
+/* Las cuatro áreas de 03: nombres más largos que los de Valkomerce («Comunicación»), enteros. */
+.section[data-identity] .teamCore .member {
+  gap: 0.4rem;
+  padding: 0 0.45rem;
+  font-size: 0.78rem;
+}
+
+.section[data-identity] .teamCore {
+  grid-template-columns: 48% 48%;
+}
+
+/* Columna estrecha: el nombre del área entero antes que su ícono. */
+@container (max-width: 16.5rem) {
+  .section[data-identity] .teamCore .member {
+    justify-content: center;
+  }
+
+  .section[data-identity] .teamCore .member > svg {
+    display: none;
   }
 }

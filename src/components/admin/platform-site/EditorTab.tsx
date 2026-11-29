@@ -261,11 +261,11 @@ const ProcessFields = ({ c, set, ro, boton }: { c: any; set: (path: string, v: a
         <div className="space-y-4">
             <div className="grid sm:grid-cols-2 gap-3">
                 <Campo label="Cabecera"><select className={campo} value={c.head || 'statement'} disabled={ro} onChange={e => set('content.head', e.target.value)}><option value="statement">Enunciado: etiqueta a la izquierda, titular grande a la derecha</option><option value="title">Título con la descripción al lado</option></select></Campo>
-                <Campo label="Tono del fondo"><select className={campo} value={c.tone || 'night'} disabled={ro} onChange={e => set('content.tone', e.target.value)}>{PROCESS_TONES.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></Campo>
+                <Campo label="Tono del fondo"><select className={campo} value={c.tone || 'light'} disabled={ro} onChange={e => set('content.tone', e.target.value)}>{PROCESS_TONES.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></Campo>
                 <Campo label="Color de acento" hint="Números, selección, pulsos y etiquetas. Se ajusta solo al tono para que se lea.">
                     <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-full border border-gray-200 shrink-0" style={{ background: processAccentHex(c.accent || 'sky', c.tone || 'night') }} aria-hidden />
-                        <select className={campo} value={c.accent || 'sky'} disabled={ro} onChange={e => set('content.accent', e.target.value)}>{PROCESS_ACCENTS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+                        <span className="w-6 h-6 rounded-full border border-gray-200 shrink-0" style={{ background: processAccentHex(c.accent || 'azure', c.tone || 'light') }} aria-hidden />
+                        <select className={campo} value={c.accent || 'azure'} disabled={ro} onChange={e => set('content.accent', e.target.value)}>{PROCESS_ACCENTS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
                     </div>
                 </Campo>
                 <Campo label="En tableta" hint="En escritorio siempre van las cuatro etapas en una fila; en el móvil, una debajo de otra."><select className={campo} value={c.tablet || 'two'} disabled={ro} onChange={e => set('content.tablet', e.target.value)}><option value="two">Dos por dos (como el original)</option><option value="one">Una columna</option></select></Campo>

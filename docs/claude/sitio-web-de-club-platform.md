@@ -161,6 +161,19 @@ Por eso:
   original: un arnés local (fuera del repositorio) monta los archivos de
   Valkomerce sin modificar junto al clon; muestreados cada 250 ms durante 12 s,
   los cuatro dibujos dan el MISMO cuadro en los dos.
+- **«Cómo trabajamos» con la identidad de Club Platform (v4.1379).** Tonos
+  `light` (blanco institucional, por defecto), `concrete` (gris con textura,
+  `/concrete_seamless.jpg`) y `geo` (azul con textura, el de `SITE_ACTION_BG`)
+  llevan `data-identity`: la hoja aplica la piel del sitio —titular como los H2
+  (ligero, 28–36 px), números de 36 px como «Cómo funciona», títulos de etapa en
+  negrita de 18 px, tarjetas gris-50 con borde gris-100 (blancas sobre el gris,
+  translúcidas sobre el azul), punto dorado #F7A81B y el padding de `PAD`—. El
+  acento por defecto es «Azul Rotary» (#17458f sobre claro). `night` y `black`
+  conservan la dirección oscura del original. Esquema 5 → 6: el bloque que
+  conservaba el tono y acento de fábrica de v4.1378 (noche + celeste) pasa a
+  blanco + azul Rotary UNA vez; uno elegido a mano se respeta. Con la identidad,
+  los nombres de las áreas de 03 son algo más pequeños y, en columnas estrechas,
+  sin ícono, para que «Comunicación» se lea entero.
 - **Submenús en el menú principal (v4.1376).** `nav.links[].children` (un
   nivel, `NAV_CHILDREN_MAX` = 16), cada hijo con su acción de la misma lista
   cerrada. Un padre con hijos puede quedar en «Sin acción»: se guarda si tiene
@@ -321,7 +334,7 @@ hay que cambiarlo a `76.76.21.21`, en el proveedor del dominio.
 
 ## Cómo se probó
 
-- `npm run test:platform-site`: 334 comprobaciones puras (v4.1378); con
+- `npm run test:platform-site`: 339 comprobaciones puras (v4.1379); con
   `TEST_DATABASE_URL`, 47 más contra Postgres.
 - `npm run test:platform-site:e2e` (base local + `dist/`): 119 comprobaciones (v4.1378) —
   matriz de permisos por HTTP con tokens reales, borrador que no se filtra,
