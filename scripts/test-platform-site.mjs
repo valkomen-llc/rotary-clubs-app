@@ -133,6 +133,11 @@ ok(renderPlatformHead(base, { config: dos, host: 'clubplatform.org', path: '/ocu
     ok(read('src/lib/platformSiteSpec.ts').includes("id: 'training'"), 'agenda: el espejo TS ofrece la acción');
     const app = read('src/App.tsx');
     ok(/path="\/agendar-capacitacion" element=\{<PlatformToolPage/.test(app) && /path="\/mi-capacitacion\/:token" element=\{<PlatformToolPage/.test(app), 'agenda y gestión de la cita: dentro de la plantilla del sitio');
+    ok(/<Route element=\{<PlatformHostLayout \/>\}>[\s\S]*?path="\/"[\s\S]*?path="\/agendar-capacitacion"[\s\S]*?path="\/mi-capacitacion\/:token"[\s\S]*?path="\*"[\s\S]*?<\/Route>/.test(app), 'v4.1369: portada, agenda, cita y páginas del sitio comparten la plantilla persistente');
+    ok(/if \(hash\.startsWith\('#\/'\)\)/.test(app), 'v4.1369: el redirector de enlaces antiguos sólo toca `#/ruta`, no un ancla como `/#que-es`');
+    const shellSrc = read('src/components/platform-site/PlatformShellLayout.tsx');
+    ok(shellSrc.includes('<PlatformSiteShell chrome={chrome}>') && /<Suspense fallback=\{<ContentLoading \/>\}><Outlet \/><\/Suspense>/.test(shellSrc), 'v4.1369: lo que carga va DENTRO de <main>, con la cabecera montada');
+    ok(/if \(!isMainPlatform\) return <Outlet \/>;/.test(read('src/components/platform-site/PlatformHostLayout.tsx')), 'v4.1369: en otros dominios la ruta de diseño es transparente');
     const tool = read('src/pages/PlatformToolPage.tsx');
     ok(tool.includes('window.location.replace(`https://${j.host}${location.pathname}${location.search}') && tool.includes("cache: 'no-store'"), 'app.clubplatform.org lleva la agenda al dominio principal, con sus parámetros');
 }

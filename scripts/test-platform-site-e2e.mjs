@@ -234,6 +234,25 @@ try {
             await ctx.close();
         }
 
+        // v4.1369: el botón de la cabecera lleva a la agenda SIN desmontar la plantilla.
+        { const cur = (await call('/admin', { t: T.admin })).json;
+            const d = structuredClone(cur.draft); d.settings.nav.showCta = true; d.settings.nav.cta = { label: 'Agendar capacitación', icon: '', variant: 'primary', action: { type: 'training', target: '' } };
+            ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } })).status === 200, 'plantilla persistente: botón «Agendar capacitación» publicado');
+            resetLiveSiteCache();
+            const { ctx, page } = await open({ width: 1440, height: 900 });
+            await page.goto(`${PUB}/`, { waitUntil: 'networkidle' });
+            await page.waitForSelector('[data-block="hero"] h1');
+            await page.evaluate(() => { window.__hdr = document.querySelector('header'); window.__top = document.querySelector('.bg-rotary-topbar'); window.__foot = document.querySelector('footer'); window.__blank = 0; new MutationObserver(() => { if (!document.querySelector('header')) window.__blank++; }).observe(document.body, { childList: true, subtree: true }); });
+            await page.click('header a:has-text("Agendar capacitación")');
+            await page.waitForSelector('h1:has-text("Agenda de Capacitaciones y Soporte")');
+            ok(page.url() === `${PUB}/agendar-capacitacion`, 'plantilla persistente: el botón navega dentro del sitio, sin recargar');
+            ok(await page.evaluate(() => window.__hdr === document.querySelector('header') && window.__top === document.querySelector('.bg-rotary-topbar') && window.__foot === document.querySelector('footer') && window.__blank === 0), 'plantilla persistente: barra, cabecera y pie son los MISMOS nodos y nunca desaparecieron');
+            await page.click('header nav[aria-label="Principal"] a >> nth=0');
+            await page.waitForSelector('[data-block="hero"] h1');
+            ok(page.url() === `${PUB}/#que-es` && await page.evaluate(() => window.__hdr === document.querySelector('header') && window.__blank === 0), 'plantilla persistente: el menú vuelve a la portada sin desmontar la cabecera');
+            ok(errors.length === 0, 'plantilla persistente: sin errores de JavaScript');
+            await ctx.close(); }
+
         // v4.1368: la agenda de capacitación, dentro de la plantilla del sitio institucional.
         { const { ctx, page } = await open({ width: 1440, height: 900 }, SHOTS ? 2 : 1);
             await page.goto(`${PUB}/agendar-capacitacion`, { waitUntil: 'networkidle' });

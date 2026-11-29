@@ -129,6 +129,22 @@ Por eso:
   `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
   interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
   `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
+- **La plantilla del dominio público es PERSISTENTE (v4.1369).** En App.tsx,
+  `/`, `/agendar-capacitacion`, `/mi-capacitacion/:token` y `*` cuelgan de la
+  ruta de diseño `PlatformHostLayout` (transparente en otros dominios, sin
+  descargar nada). En el dominio del sitio en vivo, `PlatformShellLayout` monta
+  UNA vez barra, cabecera y pie, y sólo cambia `<main>`: lo que carga se ve
+  dentro de él (`ContentLoading`), nunca a pantalla completa. Las páginas
+  pintan sólo `PlatformSiteBlocks` y comunican su `chrome` (`setPageChrome`);
+  fuera de la portada, las anclas de la portada se vuelven `/#ancla`
+  (`chromeForPath`). Lo público pedido se recuerda en la pestaña
+  (`fetchPublic`/`cachedPublic`, `platformHost.ts`). Antes cada página montaba
+  su plantilla y un cargador de pantalla completa: la página quedaba en blanco.
+  Una ruta nueva del sitio que deba compartir la plantilla va DENTRO de esa
+  ruta de diseño. La prueba e2e fija que barra, cabecera y pie sean los mismos
+  nodos tras navegar.
+- **`HashRedirector` sólo toca `#/ruta` (v4.1369).** Convertía cualquier ancla
+  en ruta: `/#que-es` → `/que-es` → «Página no encontrada».
 - **«Comprobar» revisa la raíz Y www (v4.1364).** Vercel redirige una
   variante a la otra cuando una es la principal (el 2026-11-28,
   `clubplatform.org` → 308 → `www.clubplatform.org`). Una comprobación que
