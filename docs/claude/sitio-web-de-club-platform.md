@@ -129,6 +129,16 @@ Por eso:
   `(app.|www.)clubplatform.org/agendar-capacitacion` se resuelve como enlace
   interno (`toolForUrl`) sin republicar. Agregar otra herramienta = una fila en
   `PLATFORM_TOOLS` + su ruta con `PlatformToolPage`.
+- **La franja se configura y ya no deja sitios por fuera (v4.1373).**
+  `secondsPerLogo` (2–15, de fábrica 6) y `height` (28–96 px, de fábrica 44) en
+  `LOGO_STRIP`; `excludeIds` = los que se ocultan en modo automático. El
+  editor (`LogoSitesManager`) lista TODOS los sitios con
+  `GET /admin/sources/logo-candidates` (`logoCandidates`): «En la franja»,
+  «Ocultos» y «Faltan» con el motivo (`sin_logo`, `sin_dominio`,
+  `en_construccion`, `inactivo`). **«Activo» es lo de `normalizeSiteStatus`**:
+  todo lo que no sea en construcción ni inactivo (`published`, `production` o
+  vacío incluidos). `ecosystemSites` filtraba `status = 'active'` y dejaba
+  fuera sitios públicos; lo mismo afectaba a «Sitios del ecosistema».
 - **La franja va en UNA línea y las ruedas de Rotary salen iguales (v4.1372).**
   Pedido explícito, por manejo de la marca de Rotary: nunca varias filas, nunca
   una rueda más grande que otra, nunca un nombre largo encogido. Por eso: la

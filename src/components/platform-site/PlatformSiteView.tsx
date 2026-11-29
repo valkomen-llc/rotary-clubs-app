@@ -343,11 +343,14 @@ const LogosBlock = ({ block }: { block: ResolvedBlock }) => {
     const dark = isDarkBackground(block.style.background);
     const vueltas = Math.max(1, Math.ceil(LOGO_MIN_PER_LAP / Math.max(1, sites.length)));
     const tramo = Array.from({ length: vueltas }, () => sites).flat();
-    const segundos = Math.max(20, tramo.length * (LOGO_SPEED[d.speed] || 4));
+    // v4.1373: segundos por logotipo y alto, configurables (de fábrica 6 s y 44 px).
+    const porLogo = Number(d.secondsPerLogo) || LOGO_SPEED[d.speed] || 6;
+    const alto = Number(d.height) || 44;
+    const segundos = Math.max(10, tramo.length * porLogo);
     const logo = (s: any, i: number, copia: boolean) => {
-        const img = <img src={logoSrc(s)} onError={e => { const el = e.currentTarget; if (el.src !== s.logo) el.src = s.logo; }} alt={copia ? '' : s.name} className={`h-14 md:h-16 w-auto max-w-none object-contain transition ${d.grayscale ? 'grayscale opacity-70 hover:grayscale-0 hover:opacity-100' : ''}`} loading="lazy" decoding="async" />;
+        const img = <img src={logoSrc(s)} onError={e => { const el = e.currentTarget; if (el.src !== s.logo) el.src = s.logo; }} alt={copia ? '' : s.name} style={{ height: alto }} className={`w-auto max-w-none object-contain transition ${d.grayscale ? 'grayscale opacity-70 hover:grayscale-0 hover:opacity-100' : ''}`} loading="lazy" decoding="async" />;
         return (
-            <li key={`${copia ? 'c' : 'o'}-${s.id}-${i}`} className="shrink-0 flex items-center justify-center px-8 md:px-12" aria-hidden={copia || undefined}>
+            <li key={`${copia ? 'c' : 'o'}-${s.id}-${i}`} className="shrink-0 flex items-center justify-center" style={{ paddingInline: Math.round(alto * 0.6) }} aria-hidden={copia || undefined}>
                 {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" tabIndex={copia ? -1 : undefined} title={s.name} className="block rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold">{img}</a> : <span title={s.name}>{img}</span>}
             </li>
         );

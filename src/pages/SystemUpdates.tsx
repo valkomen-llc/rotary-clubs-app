@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1372.0 | 2026-11-29 (Sitio web de Club Platform: la franja de logos en una sola línea, con las ruedas de Rotary del mismo tamaño)
+// UI V4.1373.0 | 2026-11-29 (Sitio web de Club Platform: velocidad, tamaño y qué logos van en la franja; aparecen los sitios que faltaban)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1373.0',
+        title: 'Sitio web de Club Platform: la franja de logos se configura — velocidad, tamaño y qué sitios salen 🎛️',
+        description: 'En «Páginas y contenido» → «Franja de logos» ahora se ajusta la velocidad (segundos que tarda en pasar cada logotipo, de 2 a 15) y el tamaño (alto de 28 a 96 px, igual para todos). De fábrica pasa a 6 segundos por logotipo y 44 px, más lenta y más pequeña. Un gestor con tres pestañas muestra qué logotipos están en la franja, cuáles se ocultaron a mano y cuáles faltan, con el motivo: sin logotipo, sin dominio propio, en construcción o inactivo. Además, aparecen sitios que faltaban: la franja sólo tomaba los de estado exactamente «active» y dejaba fuera a los publicados con otros valores que la plataforma también considera activos.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'logos'],
+        type: 'feature',
+        impact: 'Media: control fino de la franja de logos y más sitios visibles.',
+        changes: [
+            { type: 'added', text: 'Velocidad (segundos por logotipo) y tamaño (alto en px) configurables, con valores de fábrica más lentos y pequeños.' },
+            { type: 'added', text: 'Gestor de la franja: «En la franja», «Ocultos» y «Faltan» con el motivo de cada uno.' },
+            { type: 'fixed', text: 'Los sitios publicados con estado distinto de «active» (published, production o vacío) ya salen en la franja.' },
+        ],
+    },
     {
         version: '4.1372.0',
         title: 'Sitio web de Club Platform: la franja de logos en una sola línea y con las ruedas del mismo tamaño 🎡',

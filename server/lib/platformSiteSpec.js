@@ -255,6 +255,10 @@ const CONTENT_SHAPERS = {
         mode: oneOf(c.mode, ['auto', 'selected'], 'auto'),
         siteIds: arr(c.siteIds).map(x => str(x, 80)).filter(Boolean).slice(0, 60),
         speed: oneOf(c.speed, ['slow', 'normal', 'fast'], 'normal'),
+        // v4.1373: velocidad y tamaño finos, y los sitios que NO salen en modo automático.
+        secondsPerLogo: clampInt(c.secondsPerLogo, LOGO_STRIP.seconds.min, LOGO_STRIP.seconds.max, LOGO_STRIP.seconds.default),
+        height: clampInt(c.height, LOGO_STRIP.height.min, LOGO_STRIP.height.max, LOGO_STRIP.height.default),
+        excludeIds: arr(c.excludeIds).map(x => str(x, 80)).filter(Boolean).slice(0, 500),
         link: bool(c.link, true),
         grayscale: bool(c.grayscale, false),
         moreLabel: str(c.moreLabel, 40),
@@ -335,6 +339,8 @@ export const HEADER_BUTTON_STYLES = [
 const HEADER_STYLE_IDS = HEADER_BUTTON_STYLES.map(x => x.id);
 /** Tamaño del logotipo, en % del tamaño base de la cabecera institucional. */
 export const LOGO_SIZE = { min: 60, max: 200, step: 10, default: 100 };
+/** Franja de logos (v4.1373): segundos que tarda en pasar cada logotipo y alto en píxeles. */
+export const LOGO_STRIP = { seconds: { min: 2, max: 15, default: 6 }, height: { min: 28, max: 96, default: 44 } };
 
 /** Un enlace de menú o de pie sirve si tiene texto y un destino real (un `javascript:` queda sin destino). */
 const usableLink = (l) => Boolean(l.label) && l.action.type !== 'none' && (l.action.type !== 'external' || Boolean(l.action.target));
@@ -642,7 +648,8 @@ export const resolveButton = (b, { page, site, base = '', shown = (x) => x.enabl
  */
 /** Los sitios de la franja: activos, con dominio conectado y CON logotipo (sin logotipo no hay nada que mostrar). */
 export const logosFor = (c, sitesById) => {
-    const all = c.mode === 'selected' ? c.siteIds.map(id => sitesById.get(id)).filter(Boolean) : [...sitesById.values()];
+    const fuera = new Set(c.excludeIds || []);
+    const all = c.mode === 'selected' ? c.siteIds.map(id => sitesById.get(id)).filter(Boolean) : [...sitesById.values()].filter(x => !fuera.has(x.id));
     return all.filter(x => x.logo && /^(https?:\/\/|\/[^/])/i.test(x.logo));
 };
 
@@ -705,7 +712,7 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
         else if (b.type === 'steps') data = { ...c, steps: c.steps.filter(x => x.title) };
         else if (b.type === 'architecture') data = { ...c, nodes: c.nodes.filter(x => x.label) };
         else if (b.type === 'benefits') data = { ...c, items: c.items.filter(i => i.title) };
-        else if (b.type === 'logos') data = { title: c.title, speed: c.speed, grayscale: c.grayscale, moreLabel: c.moreLabel, moreHref: c.moreLabel ? (page.blocks.find(x => x.type === 'sites' && shown(x)) ? `#${page.blocks.find(x => x.type === 'sites' && shown(x)).id}` : '') : '', sites: logosFor(c, sitesById).map(x => ({ id: x.id, name: x.name, logo: x.logo, url: c.link ? (x.url || '') : '' })) };
+        else if (b.type === 'logos') data = { title: c.title, speed: c.speed, secondsPerLogo: c.secondsPerLogo, height: c.height, grayscale: c.grayscale, moreLabel: c.moreLabel, moreHref: c.moreLabel ? (page.blocks.find(x => x.type === 'sites' && shown(x)) ? `#${page.blocks.find(x => x.type === 'sites' && shown(x)).id}` : '') : '', sites: logosFor(c, sitesById).map(x => ({ id: x.id, name: x.name, logo: x.logo, url: c.link ? (x.url || '') : '' })) };
         else if (b.type === 'sites') data = { title: c.title, description: c.description, sites: c.siteIds.map(id => sitesById.get(id)).filter(Boolean).map(x => ({ id: x.id, name: x.name, logo: c.showLogo ? (x.logo || '') : '', url: c.showLink ? (x.url || '') : '', kind: x.kind || '' })) };
         else if (b.type === 'feature') data = { ...c, image: img(c.image, preview), button: rb(c.button) };
         else if (b.type === 'faq') data = { ...c, items: c.items.filter(i => i.question && i.answer) };
@@ -862,7 +869,7 @@ export const PLATFORM_FACTS = [
 
 export default {
     SITE_SCHEMA_VERSION, PLATFORM_SITE_ID, PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, DEFAULT_PUBLIC_HOST,
-    BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
+    BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, LOGO_STRIP, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
     PLATFORM_TOOLS, toolForUrl, logosFor,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
