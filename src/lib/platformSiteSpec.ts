@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 4;
+export const SITE_SCHEMA_VERSION = 5;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
@@ -74,8 +74,68 @@ export const BLOCK_TYPES: Record<string, BlockTypeSpec> = {
     text: { id: 'text', label: 'Texto', single: false, source: null, help: 'Título y párrafos. Para páginas como condiciones o privacidad.' },
     faq: { id: 'faq', label: 'Preguntas frecuentes', single: false, source: null, help: 'Preguntas y respuestas desplegables.' },
     contact: { id: 'contact', label: 'Llamado final y contacto', single: true, source: 'leads', help: 'Texto de cierre y el formulario real de solicitud de información.' },
+    process: { id: 'process', label: 'Cómo trabajamos (animado)', single: true, source: null, help: 'Cuatro etapas numeradas, cada una con su animación: diagnóstico, ecosistema, conexión y medición. El bloque «Cómo trabajamos» de Valkomerce, con los conceptos de Club Platform.' },
 };
 export const BLOCK_TYPE_IDS = Object.keys(BLOCK_TYPES);
+
+// ─── «Cómo trabajamos» (v4.1378). Espejo de lo mismo en el servidor. ───
+export const PROCESS_VISUALS = ['diagnosis', 'infrastructure', 'team', 'improvement'] as const;
+export type ProcessVisual = (typeof PROCESS_VISUALS)[number];
+export interface ProcessMotion {
+    readonly enabled: boolean;
+    /** %: el ritmo de todo, movimientos y pausas. 200 es el doble de rápido. */
+    readonly speed: number;
+    /** %: cuánto se queda cada elemento seleccionado (01) o trabajando (03). */
+    readonly pause: number;
+    /** %: la pausa en el último elemento antes de volver a empezar (01). */
+    readonly finalPause: number;
+    /** %: cuánto se atenúan las filas lejos de la seleccionada. 0 las deja iguales. */
+    readonly depth: number;
+    /** Las filas que se ven a la vez (01, 02 y 04). */
+    readonly rows: number;
+    /** Con «Reducir movimiento» en el dispositivo: más lento, o quieto. */
+    readonly reducedMotion: 'gentle' | 'still';
+}
+export const PROCESS_MOTION_LIMITS = { speed: [25, 300], pause: [25, 300], finalPause: [0, 300], depth: [0, 200], rows: [2, 4] } as const;
+export const DEFAULT_PROCESS_MOTION: ProcessMotion = { enabled: true, speed: 100, pause: 100, finalPause: 100, depth: 100, rows: 3, reducedMotion: 'gentle' };
+export const PROCESS_TONES: Labeled[] = [
+    { id: 'night', label: 'Noche institucional (azul muy oscuro)' },
+    { id: 'black', label: 'Negro (como el original)' },
+    { id: 'light', label: 'Claro (fondo blanco)' },
+];
+export const PROCESS_ACCENTS: (Labeled & { dark: string; light: string })[] = [
+    { id: 'sky', label: 'Celeste Rotary', dark: '#4fb8f0', light: '#0067c8' },
+    { id: 'azure', label: 'Azul institucional', dark: '#6f9bff', light: '#17458f' },
+    { id: 'gold', label: 'Dorado Rotary', dark: '#f7a81b', light: '#a86b00' },
+];
+/** El color del acento para un tono: claro sobre fondo oscuro, oscuro sobre blanco. */
+export const processAccentHex = (accent: string, tone: string) => {
+    const a = PROCESS_ACCENTS.find(x => x.id === accent) || PROCESS_ACCENTS[0];
+    return tone === 'light' ? a.light : a.dark;
+};
+export const PROCESS_VISUAL_LABELS: Readonly<Record<ProcessVisual, readonly string[]>> = {
+    diagnosis: ['Plan definido', 'Tu organización', 'Estructura institucional', 'Clubes y distritos', 'Gestión de membresía', 'Comités y proyectos', 'Comunicación actual', 'Presencia digital', 'Herramientas en uso', 'Necesidades y retos', 'Objetivos y prioridades', 'Conociendo tu organización'],
+    infrastructure: ['tuclubrotario.org', 'Sitio web institucional', 'Portal administrativo', 'Gestión de socios', 'Seguridad y accesos', 'Correo y notificaciones', 'Almacenamiento en la nube', 'Infraestructura en la nube', 'Pagos e inscripciones', 'Copias de seguridad'],
+    team: ['Gestión', 'Comunicación', 'Proyectos', 'Eventos', 'Socios', 'Administración', 'Informes', 'Noticias', 'Redes sociales', 'Correo', 'Formulación', 'Seguimiento', 'Aportes', 'Inscripciones', 'Agenda', 'Pagos'],
+    improvement: ['Datos del ecosistema', 'Indicadores', 'Actividad institucional', 'Comunicación y alcance', 'Proyectos y actividades', 'Participación de socios', 'Tendencias y hallazgos', 'Reportes', 'Oportunidades de mejora', 'Próximas acciones', 'Revisar indicadores'],
+};
+/** Qué representa cada palabra de un dibujo, por lugar: lo que el editor muestra al lado de cada campo. */
+export const PROCESS_VISUAL_SLOTS: Readonly<Record<ProcessVisual, readonly string[]>> = {
+    diagnosis: ['Encabezado al terminar', ...Array.from({ length: 10 }, (_, i) => `Aspecto ${i + 1}`), 'Encabezado mientras se recorre'],
+    infrastructure: ['Dominio (ilustrativo)', ...Array.from({ length: 9 }, (_, i) => `Servicio ${i + 1}`)],
+    team: ['Área arriba a la izquierda', 'Área arriba a la derecha', 'Área abajo a la izquierda', 'Área abajo a la derecha', ...['1', '2', '3', '4'].flatMap(a => [1, 2, 3].map(n => `Actividad ${n} del área ${a}`))],
+    improvement: [...Array.from({ length: 10 }, (_, i) => `Indicador ${i + 1}`), 'Etiqueta inferior'],
+};
+export const PROCESS_VISUAL_NAMES: Record<ProcessVisual, string> = {
+    diagnosis: '01 · Diagnóstico (lista que se recorre)',
+    infrastructure: '02 · Ecosistema (dominio y servicios en banda)',
+    team: '03 · Conexión (núcleo y cuatro áreas)',
+    improvement: '04 · Medición (indicadores en banda)',
+};
+/** Las palabras de un dibujo: las propias del paso por lugar, o las de fábrica. */
+export const visualLabels = (defaults: readonly string[], own: readonly string[] | undefined): readonly string[] => defaults.map((word, i) => own?.[i]?.trim() || word);
+/** Una cifra, un porcentaje o un monto: lo que la palabra de un dibujo no puede llevar. */
+export const isFigureLabel = (label: string): boolean => /[\d%$€£]/.test(label);
 
 export const ROLE_LABELS: Record<string, string> = { admin: 'Administrador central', editor: 'Editor del sitio institucional', reviewer: 'Revisor' };
 export const REVIEW_LABELS: Record<string, string> = { draft: 'Borrador', in_review: 'En revisión', changes_requested: 'Con cambios solicitados', approved: 'Aprobado para publicar' };

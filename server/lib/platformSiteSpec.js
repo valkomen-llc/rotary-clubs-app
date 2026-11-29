@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 4;
+export const SITE_SCHEMA_VERSION = 5;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -185,6 +185,7 @@ export const BLOCK_TYPES = {
     text: { id: 'text', label: 'Texto', single: false, source: null, help: 'Título y párrafos. Para páginas como condiciones o privacidad.' },
     faq: { id: 'faq', label: 'Preguntas frecuentes', single: false, source: null, help: 'Preguntas y respuestas desplegables.' },
     contact: { id: 'contact', label: 'Llamado final y contacto', single: true, source: 'leads', help: 'Texto de cierre y el formulario real de solicitud de información.' },
+    process: { id: 'process', label: 'Cómo trabajamos (animado)', single: true, source: null, help: 'Cuatro etapas numeradas, cada una con su animación: diagnóstico, ecosistema, conexión y medición. El bloque «Cómo trabajamos» de Valkomerce, con los conceptos de Club Platform.' },
 };
 export const BLOCK_TYPE_IDS = Object.keys(BLOCK_TYPES);
 
@@ -202,6 +203,8 @@ const STYLE_DEFAULTS = {
     text: { background: 'white', align: 'left', imageSide: 'right' },
     faq: { background: 'gray', align: 'center', imageSide: 'right' },
     contact: { background: 'blue', align: 'left', imageSide: 'right' },
+    // v4.1378: el fondo de «Cómo trabajamos» lo pone su TONO (content.tone), no este estilo.
+    process: { background: 'navy', align: 'left', imageSide: 'right' },
 };
 
 const shapeStyle = (type, raw) => {
@@ -216,6 +219,72 @@ const shapeStyle = (type, raw) => {
 };
 
 const items = (v, max, fn) => arr(v).slice(0, max).map(x => fn(obj(x)));
+
+// ─── «Cómo trabajamos» (v4.1378): el bloque animado clonado de Valkomerce ───
+
+/** Los cuatro dibujos, en el orden del proceso (Valkomerce: `PROCESS_VISUALS`). */
+export const PROCESS_VISUALS = ['diagnosis', 'infrastructure', 'team', 'improvement'];
+/** Límites del movimiento, en % del ritmo recomendado. LOS MISMOS de Valkomerce. */
+export const PROCESS_MOTION_LIMITS = { speed: [25, 300], pause: [25, 300], finalPause: [0, 300], depth: [0, 200], rows: [2, 4] };
+export const DEFAULT_PROCESS_MOTION = { enabled: true, speed: 100, pause: 100, finalPause: 100, depth: 100, rows: 3, reducedMotion: 'gentle' };
+/** El fondo del bloque: la dirección artística del original es oscura; «claro» la lleva al blanco del sitio. */
+export const PROCESS_TONES = [
+    { id: 'night', label: 'Noche institucional (azul muy oscuro)' },
+    { id: 'black', label: 'Negro (como el original)' },
+    { id: 'light', label: 'Claro (fondo blanco)' },
+];
+/** El acento, de la identidad de Rotary; un tono por fondo para que se lea igual en los dos. */
+export const PROCESS_ACCENTS = [
+    { id: 'sky', label: 'Celeste Rotary', dark: '#4fb8f0', light: '#0067c8' },
+    { id: 'azure', label: 'Azul institucional', dark: '#6f9bff', light: '#17458f' },
+    { id: 'gold', label: 'Dorado Rotary', dark: '#f7a81b', light: '#a86b00' },
+];
+/**
+ * Las palabras de cada dibujo, en orden (Valkomerce: `PROCESS_VISUAL_LABELS`),
+ * con los conceptos de Club Platform. Un paso puede cambiar cualquiera por
+ * lugar; vacía, vale la de aquí. Sólo capacidades que la plataforma tiene hoy.
+ */
+export const PROCESS_VISUAL_LABELS = {
+    // 01: el encabezado con el plan definido, diez aspectos de la organización y el encabezado mientras se recorren.
+    diagnosis: ['Plan definido', 'Tu organización', 'Estructura institucional', 'Clubes y distritos', 'Gestión de membresía', 'Comités y proyectos', 'Comunicación actual', 'Presencia digital', 'Herramientas en uso', 'Necesidades y retos', 'Objetivos y prioridades', 'Conociendo tu organización'],
+    // 02: un dominio ILUSTRATIVO (no es de ninguna organización) y nueve servicios del ecosistema.
+    infrastructure: ['tuclubrotario.org', 'Sitio web institucional', 'Portal administrativo', 'Gestión de socios', 'Seguridad y accesos', 'Correo y notificaciones', 'Almacenamiento en la nube', 'Infraestructura en la nube', 'Pagos e inscripciones', 'Copias de seguridad'],
+    // 03: cuatro áreas alrededor del núcleo y tres actividades de cada una, en el mismo orden.
+    team: ['Gestión', 'Comunicación', 'Proyectos', 'Eventos', 'Socios', 'Administración', 'Informes', 'Noticias', 'Redes sociales', 'Correo', 'Formulación', 'Seguimiento', 'Aportes', 'Inscripciones', 'Agenda', 'Pagos'],
+    // 04: diez indicadores en la banda y la etiqueta debajo.
+    improvement: ['Datos del ecosistema', 'Indicadores', 'Actividad institucional', 'Comunicación y alcance', 'Proyectos y actividades', 'Participación de socios', 'Tendencias y hallazgos', 'Reportes', 'Oportunidades de mejora', 'Próximas acciones', 'Revisar indicadores'],
+};
+/** Una cifra, un porcentaje o un monto: lo que la palabra de un dibujo NO puede llevar (Valkomerce: `isFigureLabel`). */
+export const isFigureLabel = (label) => /[\d%$€£]/.test(label);
+
+const shapeProcessMotion = (raw) => {
+    const m = obj(raw); const L = PROCESS_MOTION_LIMITS; const d = DEFAULT_PROCESS_MOTION;
+    return {
+        enabled: bool(m.enabled, d.enabled),
+        speed: clampInt(m.speed, L.speed[0], L.speed[1], d.speed),
+        pause: clampInt(m.pause, L.pause[0], L.pause[1], d.pause),
+        finalPause: clampInt(m.finalPause, L.finalPause[0], L.finalPause[1], d.finalPause),
+        depth: clampInt(m.depth, L.depth[0], L.depth[1], d.depth),
+        rows: clampInt(m.rows, L.rows[0], L.rows[1], d.rows),
+        reducedMotion: oneOf(m.reducedMotion, ['gentle', 'still'], d.reducedMotion),
+    };
+};
+
+/** Los textos de fábrica del bloque: la propuesta del encargo, validada contra lo que la plataforma hace hoy. */
+export const DEFAULT_PROCESS_CONTENT = {
+    head: 'statement',
+    eyebrow: 'Cómo trabajamos',
+    title: 'Conectamos tecnología, gestión institucional e inteligencia artificial para fortalecer el funcionamiento de los clubes y distritos rotarios.',
+    description: '',
+    tone: 'night', accent: 'sky', tablet: 'two',
+    items: [
+        { id: 'proc-entendemos', visual: 'diagnosis', title: 'Entendemos tu organización', text: 'Conocemos la estructura, las necesidades y los objetivos de tu club o distrito para definir una estrategia de transformación digital adaptada a su realidad.' },
+        { id: 'proc-construimos', visual: 'infrastructure', title: 'Construimos tu ecosistema digital', text: 'Implementamos una infraestructura tecnológica que integra la presencia digital, la administración institucional y las herramientas necesarias para conectar a tu organización.' },
+        { id: 'proc-conectamos', visual: 'team', title: 'Conectamos tu organización', text: 'Integramos herramientas, procesos y capacidades de inteligencia artificial para facilitar la gestión, la comunicación y la colaboración institucional.' },
+        { id: 'proc-medimos', visual: 'improvement', title: 'Medimos y evolucionamos', text: 'Analizamos la actividad institucional, identificamos oportunidades de mejora y acompañamos la evolución digital de tu organización.' },
+    ],
+    button: { label: '', icon: '', variant: 'primary', action: { type: 'none', target: '' } },
+};
 
 const CONTENT_SHAPERS = {
     hero: (c) => ({
@@ -280,6 +349,28 @@ const CONTENT_SHAPERS = {
     faq: (c) => ({
         title: str(c.title, 120), description: multi(c.description, 500),
         items: items(c.items, 20, x => ({ id: idOr(x.id, 'faq'), question: str(x.question, 200), answer: multi(x.answer, 1200) })),
+    }),
+    // v4.1378: «Cómo trabajamos». Hasta cuatro pasos; el dibujo de cada uno, por lugar si no trae el suyo.
+    process: (c) => ({
+        head: oneOf(c.head, ['statement', 'title'], 'statement'),
+        eyebrow: str(c.eyebrow, 60),
+        title: str(c.title, 240),
+        description: multi(c.description, 400),
+        tone: oneOf(c.tone, PROCESS_TONES.map(x => x.id), 'night'),
+        accent: oneOf(c.accent, PROCESS_ACCENTS.map(x => x.id), 'sky'),
+        tablet: oneOf(c.tablet, ['two', 'one'], 'two'),
+        motion: shapeProcessMotion(c.motion),
+        items: arr(c.items).slice(0, 4).map((raw, i) => {
+            const x = obj(raw);
+            const visual = oneOf(x.visual, PROCESS_VISUALS, PROCESS_VISUALS[i % PROCESS_VISUALS.length]);
+            const max = PROCESS_VISUAL_LABELS[visual].length;
+            return {
+                id: idOr(x.id, 'proc'), title: str(x.title, 80), text: multi(x.text, 320), visual,
+                // Por lugar; una palabra con cifras no entra (el dibujo no muestra resultados).
+                labels: arr(x.labels).slice(0, max).map(w => { const v = str(w, 40); return isFigureLabel(v) ? '' : v; }),
+            };
+        }),
+        button: shapeButton(c.button),
     }),
     contact: (c) => ({
         title: str(c.title, 120), description: multi(c.description, 600),
@@ -438,6 +529,16 @@ export const shapeSite = (raw) => {
     // formulario, autorización) son los que usa la página de contacto.
     if ((Number(s.schemaVersion) || 1) < 4 && pages[0]) {
         for (const b of pages[0].blocks) if (b.type === 'contact') b.enabled = false;
+    }
+    // Esquema 4 → 5 (v4.1378): «Cómo trabajamos» entra en la portada OCULTO, una
+    // sola vez, después de «Cómo funciona» (o de «Qué es»). Lo publicado no cambia
+    // hasta que alguien lo muestra, lo revisa en la vista previa y publica.
+    if ((Number(s.schemaVersion) || 1) < 5 && Array.isArray(s.pages) && s.pages.length && pages[0] && !pages.some(p => p.blocks.some(b => b.type === 'process'))) {
+        const home = pages[0];
+        const after = ['steps', 'about', 'logos', 'hero'].map(t => home.blocks.findIndex(b => b.type === t)).find(i => i >= 0);
+        const proc = shapeBlock({ id: 'como-trabajamos', type: 'process', name: 'Cómo trabajamos', enabled: false, content: DEFAULT_PROCESS_CONTENT });
+        while (home.blocks.some(b => b.id === proc.id)) proc.id = `${proc.id}-x`;
+        if (home.blocks.length < 30) home.blocks.splice(after !== undefined ? after + 1 : home.blocks.length, 0, proc);
     }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings: shapeSettings(s.settings), pages };
 };
@@ -625,6 +726,7 @@ export const newBlock = (type, rand = Math.random) => {
         faq: { items: [{ question: 'Nueva pregunta', answer: '' }] },
         architecture: { hub: { label: 'Club Platform', caption: 'Sistema central' }, nodes: [{ icon: 'globe', label: 'Sitios institucionales' }] },
     };
+    if (type === 'process') return shapeBlock({ id: makeId(type, rand), type, name: 'Cómo trabajamos', enabled: true, content: DEFAULT_PROCESS_CONTENT });
     return shapeBlock({ id: makeId(type, rand), type, name: BLOCK_TYPES[type].label, enabled: true, content: { title: BLOCK_TYPES[type].label, ...(seeds[type] || {}) } });
 };
 
@@ -729,6 +831,11 @@ export const blockReadiness = (b, sitesById = new Map(), forcedById = new Map())
         if (c.items.some(i => i.question && !i.answer)) notes.push('Hay preguntas sin respuesta: no se muestran.');
     }
     else if (b.type === 'contact') ready = Boolean(c.title || c.formEnabled);
+    else if (b.type === 'process') {
+        ready = c.items.some(x => x.title);
+        if (!ready) notes.push('Ningún paso tiene título: el contenedor no se mostrará en público.');
+        if (!c.motion.enabled) notes.push('Las animaciones están desactivadas: los dibujos se ven quietos.');
+    }
     return { ready, notes };
 };
 
@@ -766,6 +873,7 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
         else if (b.type === 'feature') data = { ...c, image: img(c.image, preview), button: rb(c.button) };
         else if (b.type === 'faq') data = { ...c, items: c.items.filter(i => i.question && i.answer) };
         else if (b.type === 'contact') data = { ...c, button: rb(c.button) };
+        else if (b.type === 'process') data = { ...c, items: c.items.filter(x => x.title), button: rb(c.button) };
         // Los avisos son para quien edita: al público no le llega ninguno.
         blocks.push({ id: b.id, type: b.type, name: b.name, style: b.style, data, ready, notes: preview ? notes : [] });
     }
@@ -927,5 +1035,6 @@ export default {
     BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, LOGO_STRIP, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
     PLATFORM_TOOLS, toolForUrl, logosFor, NAV_CHILDREN_MAX, contactContent, contactFaq,
+    PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, isFigureLabel,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

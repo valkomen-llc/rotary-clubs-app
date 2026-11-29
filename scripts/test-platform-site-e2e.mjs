@@ -170,6 +170,17 @@ try {
         ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: null, baseVersion: sp.json.draftVersion } })).json.publishedVersion === sp.json.publishedVersion, 'sin cambios no crea una versión vacía');
     }
     {
+        // v4.1378: «Cómo trabajamos» llega OCULTO; mostrarlo, ajustarlo y publicarlo persiste.
+        const cur = (await call('/admin', { t: T.admin })).json;
+        const pb = cur.draft.pages[0].blocks.find(b => b.type === 'process');
+        ok(pb && pb.enabled === false && !(await call('/public?path=/')).json.page.blocks.some(b => b.type === 'process'), 'cómo trabajamos: el borrador lo trae oculto y lo público no lo muestra');
+        const d = structuredClone(cur.draft); const x = d.pages[0].blocks.find(b => b.type === 'process');
+        x.enabled = true; x.content.eyebrow = 'Así trabajamos'; x.content.motion.speed = 150; x.content.accent = 'gold'; x.content.items[2].labels = ['Socios y juntas'];
+        const sp = await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } });
+        const pub = (await call('/public?path=/')).json.page.blocks.find(b => b.type === 'process');
+        ok(sp.status === 200 && pub && pub.data.eyebrow === 'Así trabajamos' && pub.data.motion.speed === 150 && pub.data.accent === 'gold' && pub.data.items.length === 4 && pub.data.items[2].labels[0] === 'Socios y juntas', 'cómo trabajamos: mostrado y publicado, con su velocidad, acento y palabras (persisten)');
+    }
+    {
         // v4.1373: el editor de la franja sabe qué sitios salen y por qué faltan los demás.
         const cand = (await call('/admin/sources/logo-candidates', { t: T.admin })).json.sites;
         const por = Object.fromEntries(cand.map(x => [x.id, x]));
@@ -211,9 +222,9 @@ try {
     ok((await call('/public?path=/')).json.page.blocks[0].data.title === 'Publicación con error', 'una segunda publicación llega al público');
     ok((await call('/admin/rollback', { method: 'POST', t: T.admin, body: { version: 1 } })).status === 400, 'revertir exige motivo');
     const rb = await call('/admin/rollback', { method: 'POST', t: T.admin, body: { version: 1, note: 'Error en el título' } });
-    ok(rb.json.publishedVersion === 6 && (await call('/public?path=/')).json.page.blocks[0].data.title === 'Título de la editora', 'REVERSIÓN: el público vuelve a la versión 1');
+    ok(rb.json.publishedVersion === 7 && (await call('/public?path=/')).json.page.blocks[0].data.title === 'Título de la editora', 'REVERSIÓN: el público vuelve a la versión 1');
     const vers = (await call('/admin/versions', { t: T.rev })).json.versions;
-    ok(vers.length === 6 && vers[0].restoredFrom === 1, 'el historial conserva las seis versiones (tres de «Guardar y publicar»)');
+    ok(vers.length === 7 && vers[0].restoredFrom === 1, 'el historial conserva las siete versiones (cuatro de «Guardar y publicar», una de «Cómo trabajamos», v4.1378)');
     const ms = (await call('/admin/members', { t: T.admin })).json.members;
     await call(`/admin/members/${ms.find(x => x.role === 'editor').id}`, { method: 'DELETE', t: T.admin });
     ok((await call('/admin', { t: T.ed })).status === 403, 'retirar el acceso surte efecto en el acto, con el mismo token');
@@ -238,6 +249,9 @@ try {
         const PUB = `http://clubplatform.org:${PORT}`; const APP = `http://app.clubplatform.org:${PORT}`;
 
         // Sitio público, en vivo.
+        // v4.1378: tras la reversión, «Cómo trabajamos» se vuelve a mostrar para verlo en los tres anchos.
+        { const cur = (await call('/admin', { t: T.admin })).json; const d = structuredClone(cur.draft); const x = d.pages[0].blocks.find(b => b.type === 'process'); x.enabled = true; x.content.items[2].labels = ['Socios y juntas'];
+            ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } })).status === 200, 'cómo trabajamos: se publica de nuevo tras la reversión'); resetLiveSiteCache(); }
         for (const [name, vp] of [['escritorio', { width: 1440, height: 900 }], ['tableta', { width: 820, height: 1100 }], ['movil', { width: 390, height: 844 }]]) {
             const { ctx, page } = await open(vp, SHOTS ? 2 : 1);
             await page.goto(`${PUB}/`, { waitUntil: 'networkidle' });
@@ -260,6 +274,17 @@ try {
                 ok((await page.title()).includes('Club Platform') && (await page.locator('link[rel="canonical"]').getAttribute('href')) === 'https://clubplatform.org/', 'título y canónica del sitio');
                 ok(await page.locator('[data-block="solutions"] li').count() === 1 && await page.locator('[data-block="sites"] a[href="https://rotaryejemplo.org"]').count() === 1, 'una capacidad verificada y el sitio elegido');
                 ok(await page.locator('img:not([alt])').count() === 0, 'ninguna imagen sin alt');
+                // v4.1378: las cuatro animaciones de «Cómo trabajamos» corren en el sitio real.
+                await page.locator('[data-block="process"] ol').scrollIntoViewIfNeeded(); await page.waitForTimeout(1500);
+                const est = () => page.locator('[data-block="process"] [data-visual]').evaluateAll(vs => vs.map(v => [v.getAttribute('data-visual'), v.firstElementChild.getAttribute('data-motion'), v.firstElementChild.hasAttribute('data-running'), v.firstElementChild.getAttribute('data-selected')]));
+                const e1 = await est();
+                ok(e1.length === 4 && e1.every(([, m, r]) => m === 'full' && r) && e1.map(x => x[0]).join() === 'diagnosis,infrastructure,team,improvement', `cómo trabajamos: las cuatro animaciones corren (${e1.map(x => x[0] + ':' + x[1]).join(', ')})`);
+                await page.waitForTimeout(2500);
+                ok((await est())[0][3] !== e1[0][3], 'cómo trabajamos: la lista de 01 avanza sola');
+                ok((await page.locator('[data-block="process"] [data-visual="team"]').textContent()).includes('Socios y juntas'), 'cómo trabajamos: las palabras propias llegan al dibujo');
+                await page.locator('[data-block="process"] [data-visual="diagnosis"]').hover(); const h1s = (await est())[0][2];
+                ok(h1s === false, 'cómo trabajamos: con el puntero encima, el dibujo se detiene');
+                if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-como-trabajamos.png`, fullPage: false });
                 const raw = await (await fetch(`http://127.0.0.1:${PORT}/`, { headers: { 'X-Forwarded-Host': 'clubplatform.org' } })).text();
                 ok(raw.includes('<link rel="canonical" href="https://clubplatform.org/">') && raw.includes('application/ld+json') && raw.includes('og:title'), 'SIN JavaScript: el head ya viene resuelto del servidor');
                 // v4.1374: el formulario ya no está en la portada: vive en /contacto.
@@ -370,6 +395,10 @@ try {
             if (SHOTS) await page.screenshot({ path: `${SHOTS}/panel-editor.png`, fullPage: true });
             await page.click('button:has-text("Guardar borrador")'); await page.waitForSelector('text=borrador con cambios sin publicar');
             ok((await call('/admin', { t: T.admin })).json.draft.pages[0].blocks[0].content.title === 'Editado desde el panel', 'guardar desde el panel escribe el borrador');
+            // v4.1378: el editor de «Cómo trabajamos» con sus controles.
+            await page.click('ol button:has-text("Cómo trabajamos")'); await page.waitForSelector('text=Animaciones activas');
+            ok(await page.locator('input[placeholder="Título de la etapa"]').count() === 4 && await page.locator('text=/Velocidad: [0-9]+%/').count() === 1 && await page.locator('text=Tono del fondo').count() === 1, 'cómo trabajamos: el editor muestra etapas, movimiento y tono, con lo guardado');
+            if (SHOTS) await page.screenshot({ path: `${SHOTS}/panel-como-trabajamos.png`, fullPage: true });
             ok((await call('/admin', { t: T.admin })).json.hasPublished && (await db.query(`SELECT published->'pages'->0->'blocks'->0->'content'->>'title' t FROM "PlatformSite"`)).rows[0].t === 'Título de la editora', 'y lo publicado no cambió');
             await page.click('[role="tab"]:has-text("Vista previa")');
             const frame = page.frameLocator('iframe[title^="Vista previa"]');

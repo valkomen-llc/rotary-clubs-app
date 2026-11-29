@@ -138,6 +138,29 @@ Por eso:
   al guardar (`icon: ''` fijo): ahora lo conserva. El desplegable lista SÓLO
   los hijos: el padre ya no se repite como primera opción aunque tenga destino
   propio (pedido explícito).
+- **«Cómo trabajamos», clonado de Valkomerce (v4.1378).** Contenedor `process`
+  (uno por página). El MOTOR es una COPIA del bloque de Valkomerce
+  (`apps/dashboard/app/_components/sections/process-*`, `statement-head*` e
+  `icons.tsx`, rama `claude/kind-mendel-nx4k7o`, commit `b9ebb24`) en
+  `src/components/platform-site/how-we-work/`: líneas de tiempo puras
+  (`diagnosis-timeline`, `conveyor`, `team-flow`, `team-timeline`), reloj y
+  banda (`motion-clock`, `conveyor-motion`), los cuatro dibujos y la hoja CSS.
+  Sólo cambian importaciones, íconos por lugar y los tokens de color (por
+  `data-tone`: `night` por defecto, `black` = los de la portada de Valkomerce,
+  `light`). Tres dependencias de Valkomerce no existen aquí y se sustituyen en
+  `motion-clock.ts`: `useReducedMotion` (reescrita igual), `usePreviewMotion`
+  (siempre `false`: la vista previa es la página real) y `useMovingBackground`
+  (la pausa del pie, que Club Platform no tiene). NO se comparte código con
+  Valkomerce: si allá se corrige, se copia a mano. Diferencia deliberada: el
+  movimiento es UNO por contenedor (en Valkomerce, por paso). Las palabras de
+  fábrica (`PROCESS_VISUAL_LABELS`) son de Club Platform y nombran sólo lo que
+  la plataforma hace hoy; el dominio del paso 02 (`tuclubrotario.org`) es
+  ilustrativo; una palabra con cifras no se guarda (`isFigureLabel`, regla del
+  original). Esquema 4 → 5: entra en la portada OCULTO tras «Cómo funciona»,
+  una vez; publicar es decisión de quien administra. Comparación con el
+  original: un arnés local (fuera del repositorio) monta los archivos de
+  Valkomerce sin modificar junto al clon; muestreados cada 250 ms durante 12 s,
+  los cuatro dibujos dan el MISMO cuadro en los dos.
 - **Submenús en el menú principal (v4.1376).** `nav.links[].children` (un
   nivel, `NAV_CHILDREN_MAX` = 16), cada hijo con su acción de la misma lista
   cerrada. Un padre con hijos puede quedar en «Sin acción»: se guarda si tiene
@@ -298,9 +321,9 @@ hay que cambiarlo a `76.76.21.21`, en el proveedor del dominio.
 
 ## Cómo se probó
 
-- `npm run test:platform-site`: 202 comprobaciones puras; con
+- `npm run test:platform-site`: 334 comprobaciones puras (v4.1378); con
   `TEST_DATABASE_URL`, 47 más contra Postgres.
-- `npm run test:platform-site:e2e` (base local + `dist/`): 75 comprobaciones —
+- `npm run test:platform-site:e2e` (base local + `dist/`): 119 comprobaciones (v4.1378) —
   matriz de permisos por HTTP con tokens reales, borrador que no se filtra,
   vista previa, activación, formulario, reversión, y Chromium sobre el build:
   sitio público a 1440/820/390 px sin desborde, head resuelto sin JavaScript,

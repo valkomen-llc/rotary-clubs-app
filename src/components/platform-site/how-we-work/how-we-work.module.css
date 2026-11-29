@@ -1,0 +1,1842 @@
+/*
+ * «Cómo trabajamos» de Club Platform (v4.1378.0).
+ *
+ * COPIA de Valkomerce: `process-scene.module.css` y `statement-head.module.css`
+ * (`apps/dashboard/app/_components/sections/`, rama `claude/kind-mendel-nx4k7o`).
+ * Las reglas, los tiempos, las curvas, los radios y las medidas son los
+ * originales. Lo que cambia para Club Platform:
+ *
+ * 1. Los tokens `--site-*`, `--vk-blue-400` y `--vk-success`, que en Valkomerce
+ *    pone su hoja global, se definen aquí, en la sección, según el TONO elegido
+ *    en el panel (`data-tone`: noche institucional, negro o claro) y el ACENTO
+ *    (`--process-accent`, en línea desde el componente).
+ * 2. Las clases de `statement-head` llevan el prefijo `sh` para no chocar con
+ *    las de la sección (las dos hojas tenían `.eyebrow` y `.accent`).
+ * 3. El espaciado vertical sale del «Espaciado» del contenedor (`data-spacing`)
+ *    y la animación de entrada se apaga con «Sin animación» (`data-enter`).
+ * 4. En tableta, el panel elige 2 × 2 (como el original) o una columna
+ *    (`.stepsTwo` sólo cuando es 2 × 2; ver «Layout» al final).
+ */
+
+/* ── Club Platform: tokens por tono ───────────────────────────────────── */
+
+.section {
+  --site-container: 80rem;
+  --site-gutter: 1rem;
+  --site-section-y: clamp(4.5rem, 8vw, 7rem);
+  --site-heading-weight: 300;
+  --site-surface: #060b16;
+  --site-line: rgb(255 255 255 / 0.08);
+  --site-line-strong: rgb(255 255 255 / 0.14);
+  --site-text: #f7f8fa;
+  --site-muted: #9aa4b5;
+  --site-accent: #4fb8f0;
+  --vk-blue-400: #4fb8f0;
+  --vk-success: #7bd93f;
+  color-scheme: dark;
+}
+
+@media (min-width: 640px) {
+  .section {
+    --site-gutter: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .section {
+    --site-gutter: 2rem;
+  }
+}
+
+/* Negro: los tokens de la portada de Valkomerce (`surfaces.css`, `palette.css`). */
+.section[data-tone='black'] {
+  --site-surface: #000;
+  --site-text: #fff;
+  --site-muted: #8a8a8a;
+}
+
+/* Claro: el mismo dibujo sobre blanco, con los grises del sitio. */
+.section[data-tone='light'] {
+  --site-surface: #fff;
+  --site-line: #e5e7eb;
+  --site-line-strong: #d1d5db;
+  --site-text: #1f2937;
+  --site-muted: #4b5563;
+  --vk-success: #16a34a;
+  color-scheme: light;
+}
+
+.section[data-spacing='compact'] {
+  --site-section-y: clamp(3rem, 5vw, 4.5rem);
+}
+
+.section[data-spacing='wide'] {
+  --site-section-y: clamp(6rem, 11vw, 9.5rem);
+}
+
+.section {
+  --process-light: var(--process-accent, var(--vk-blue-400));
+  /*
+   * The green of a finished task (amendment 10): the infrastructure section's
+   * «✓ Activo», the success token. Used in small marks only, always with a check
+   * or another sign beside it, never as a ground.
+   */
+  --process-done: var(--vk-success);
+  /* The statement head's blue (statement-head.module.css). */
+  --head-accent: var(--process-accent, var(--site-accent));
+  --head-dot: var(--process-light);
+  position: relative;
+  padding-block: var(--site-section-y) calc(var(--site-section-y) * 0.7);
+  background-color: var(--site-surface);
+  border-bottom: 1px solid var(--site-line);
+}
+
+.container {
+  max-width: var(--site-container);
+  margin-inline: auto;
+  padding-inline: var(--site-gutter);
+  box-sizing: border-box;
+}
+
+/* ── Title on the left, description on the right ──────────────────────── */
+
+.top {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+  font-family: var(--site-body-font, inherit);
+  font-size: var(--site-type-eyebrow, 0.75rem);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--site-muted);
+}
+
+.eyebrow::before {
+  content: '';
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--process-light);
+}
+
+.headline {
+  margin: 0;
+  font-family: var(--site-heading-font, inherit);
+  font-size: var(--site-type-title, clamp(2.1rem, 4.4vw, 3.75rem));
+  font-weight: var(--site-heading-weight);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  color: var(--site-text);
+}
+
+/* The second sentence: the blue, on a line of its own. */
+.accent {
+  display: block;
+  color: var(--process-accent, var(--site-accent));
+}
+
+.lede {
+  max-width: 32rem;
+  margin: 0;
+  font-family: var(--site-body-font, inherit);
+  font-size: var(--site-type-lede, 1.15rem);
+  line-height: 1.55;
+  color: var(--site-muted);
+}
+
+/* ── The statement head (statement-head.module.css, con prefijo `sh`) ── */
+
+.shHead {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.shEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-family: var(--site-body-font, inherit);
+  font-size: var(--site-type-eyebrow, 0.75rem);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--site-muted);
+}
+
+.shEyebrow::before {
+  content: '';
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--head-dot, var(--vk-blue-400));
+}
+
+.shBody {
+  min-width: 0;
+}
+
+/*
+ * The paragraph. Its size is the block's own «título» when the block sets one
+ * (ADR-0039 amendment 1) and never the page's title size: a size chosen for
+ * titles is too large for a paragraph of several lines.
+ */
+.shStatement {
+  font-family: var(--site-heading-font, inherit);
+  font-size: var(--section-type-title, clamp(1.6rem, 2.9vw, 2.75rem));
+  font-weight: var(--site-heading-weight);
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+  text-wrap: pretty;
+}
+
+.shLead,
+.shRest {
+  display: inline;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.shLead {
+  color: var(--site-text);
+}
+
+.shRest {
+  color: var(--site-muted);
+}
+
+.shAccent {
+  color: var(--head-accent, var(--site-accent));
+}
+
+/* Desktop: the text above the title keeps the left; the paragraph takes the
+   rest, every line on the same margin. */
+@media (min-width: 1024px) {
+  .shHead {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+    gap: 3rem;
+    align-items: start;
+  }
+
+  .shEyebrow {
+    padding-top: 0.9rem;
+  }
+}
+
+/* ── The steps ────────────────────────────────────────────────────────── */
+
+.steps {
+  display: grid;
+  margin: clamp(2.5rem, 5vw, 4rem) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-block: 2.25rem;
+}
+
+.step + .step {
+  border-top: 1px solid var(--site-line);
+}
+
+.number {
+  font-family: var(--site-heading-font, inherit);
+  font-size: 1.6rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--process-light);
+}
+
+.stepTitle {
+  margin: 0;
+  font-family: var(--site-heading-font, inherit);
+  font-size: var(--site-type-card-title, 1.6rem);
+  font-weight: var(--site-heading-weight);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--site-text);
+  text-wrap: balance;
+}
+
+.stepText {
+  max-width: 26rem;
+  margin: 0.9rem 0 0;
+  font-family: var(--site-body-font, inherit);
+  font-size: var(--site-type-body, 1.05rem);
+  line-height: 1.55;
+  color: var(--site-muted);
+}
+
+/* ── The drawings ─────────────────────────────────────────────────────── */
+
+/* One height for all four, so the titles under them start on one line. */
+.visual {
+  display: grid;
+  place-items: center start;
+  height: 15.5rem;
+  margin-block: 1rem 1.25rem;
+  font-family: var(--site-body-font, inherit);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  color: var(--site-text);
+  /* They stand for the process and do nothing: no pointer, no hand. */
+  cursor: default;
+}
+
+.visual svg {
+  flex: none;
+}
+
+.grow,
+.clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grow {
+  flex: 1;
+}
+
+/* A grey bar where a value would be. */
+.bar {
+  flex: none;
+  width: 30%;
+  max-width: 5.5rem;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--site-text) 22%, transparent);
+}
+
+/* A label, not a control: outlined in the blue, nothing to press. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--process-light) 75%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--process-light) 12%, transparent);
+  color: var(--process-light);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tagWide {
+  min-height: 2.4rem;
+  margin: 0.85rem 0 0.2rem;
+  border-radius: 0.55rem;
+}
+
+/* 01 and 04: a sheet of rows. */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 19rem;
+  padding: 0.5rem 0.85rem 0.7rem;
+  border: 1px solid var(--site-line-strong, var(--site-line));
+  border-radius: 0.8rem;
+  background: color-mix(in srgb, var(--site-text) 3%, transparent);
+  box-sizing: border-box;
+}
+
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.6rem;
+  margin: 0 -0.85rem 0.5rem;
+  padding: 0 0.85rem 0.45rem;
+  border-bottom: 1px solid var(--site-line);
+}
+
+.check,
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+}
+
+.check {
+  margin-inline: -0.35rem;
+  padding-inline: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
+}
+
+.checkOn {
+  border-color: color-mix(in srgb, var(--process-light) 75%, transparent);
+  background: color-mix(in srgb, var(--process-light) 12%, transparent);
+}
+
+.checkOn svg {
+  color: var(--process-light);
+}
+
+.line + .line {
+  border-top: 1px solid var(--site-line);
+}
+
+/*
+ * 01 (amendment 3): the list read one category at a time. The window shows
+ * three rows and clips the rest; the rows move with a transform, so nothing
+ * here scrolls or takes the wheel. Every move is eased, none overshoots. The
+ * times and the rows are the step's own (amendment 4), set on the sheet; the
+ * values here are the recommended ones, for the server's first frame.
+ */
+.diagnosis {
+  --row: 2.75rem;
+  --scroll-time: 650ms;
+  --select-time: 240ms;
+  --fade-time: 400ms;
+  container-type: inline-size;
+}
+
+/* The two headers share one place, so the tag keeps the wider one's width. */
+.heads {
+  display: inline-grid;
+}
+
+.heads > span {
+  grid-area: 1 / 1;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+
+.heads > span[data-on] {
+  opacity: 1;
+}
+
+.window {
+  position: relative;
+  display: block;
+  height: calc(var(--row) * var(--rows, 3));
+  margin-inline: -0.35rem;
+  overflow: hidden;
+}
+
+/*
+ * The one selection (amendment 5): a marker in the window, behind the rows.
+ * It slides from row to row while the window holds, and stays where it is
+ * while the rows move under it, so two selected rows never cross on screen.
+ */
+.marker {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--row);
+  border: 1px solid color-mix(in srgb, var(--process-light) 75%, transparent);
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--process-light) 12%, transparent);
+  box-sizing: border-box;
+  transform: translateY(calc(var(--mark, 0) * var(--row)));
+  transition:
+    transform var(--select-time) cubic-bezier(0.45, 0, 0.25, 1),
+    opacity var(--fade-time) ease;
+}
+
+.rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--top, 0) * var(--row) * -1));
+  transition:
+    transform var(--scroll-time) cubic-bezier(0.45, 0, 0.25, 1),
+    opacity var(--fade-time) ease;
+}
+
+/* The rows carry no ground of their own here: the marker is the selection. */
+.diagnosis .check,
+.diagnosis .checkOn {
+  flex: none;
+  height: var(--row);
+  min-height: 0;
+  margin-inline: 0;
+  border-color: transparent;
+  background: none;
+  box-sizing: border-box;
+  /* Depth (amendment 4): the rows away from the selection step back a little. */
+  opacity: var(--row-opacity, 1);
+  transition: opacity var(--select-time) ease;
+}
+
+.diagnosis .check svg,
+.note > span {
+  transition:
+    color var(--select-time) ease,
+    background-color var(--select-time) ease;
+}
+
+/*
+ * A category read and recorded (amendment 10): its check turns green and its
+ * box fills a little, so the change reads without the colour too. The one
+ * being read keeps the blue.
+ */
+.diagnosis .check svg rect,
+.diagnosis .check svg path {
+  transition:
+    fill 450ms ease,
+    stroke-width 450ms ease;
+}
+
+.diagnosis .check[data-done] svg {
+  color: var(--process-done);
+  transition: color 450ms ease;
+}
+
+.diagnosis .check[data-done] svg rect {
+  fill: color-mix(in srgb, var(--process-done) 16%, transparent);
+}
+
+.diagnosis .check[data-done] svg path {
+  stroke-width: 2.1;
+}
+
+/* The end of a cycle: the rows and the marker fade out, then come back at the top unseen. */
+.diagnosis[data-phase='out'] .rows,
+.diagnosis[data-phase='out'] .marker {
+  opacity: 0;
+}
+
+.diagnosis[data-phase='in'] .rows,
+.diagnosis[data-phase='in'] .marker {
+  transition: opacity var(--fade-time) ease;
+}
+
+.diagnosis[data-phase='in'] .check,
+.diagnosis[data-phase='in'] .check svg,
+.diagnosis[data-phase='in'] .check svg rect,
+.diagnosis[data-phase='in'] .check svg path,
+.diagnosis[data-phase='in'] .note > span {
+  transition: none;
+}
+
+/* Two short lines of the same length on every row: a sketch of a note, not a measure. */
+.note {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 2.5rem;
+}
+
+.note > span {
+  height: 0.22rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--site-text) 18%, transparent);
+}
+
+.note > span + span {
+  width: 60%;
+}
+
+.checkOn .note > span {
+  background: color-mix(in srgb, var(--process-light) 50%, transparent);
+}
+
+/* A narrow sheet gives the categories its whole width, so they read in full. */
+@container (max-width: 16.5rem) {
+  .note {
+    display: none;
+  }
+
+  .diagnosis .check {
+    gap: 0.6rem;
+    padding-inline: 0.6rem;
+  }
+}
+
+/* The narrowest columns of four: the header's tag tightens to keep its words whole. */
+@container (max-width: 12rem) {
+  .diagnosis .tag {
+    padding-inline: 0.5rem;
+    font-size: 0.75rem;
+  }
+}
+
+/* 02: a domain, and what hangs from it. */
+.tree {
+  --trunk: 1.5rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  width: 100%;
+  max-width: 19rem;
+  padding-left: var(--trunk);
+  box-sizing: border-box;
+}
+
+.tree::before {
+  content: '';
+  position: absolute;
+  top: 1.2rem;
+  bottom: 1.25rem;
+  left: 0;
+  width: 1px;
+  background: var(--site-line-strong, var(--site-line));
+}
+
+.domain,
+.branch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--site-line-strong, var(--site-line));
+  background: color-mix(in srgb, var(--site-text) 3%, transparent);
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.domain {
+  align-self: flex-start;
+  min-height: 2.4rem;
+  margin: 0 0 0.75rem var(--trunk);
+  border-radius: 999px;
+}
+
+.branch {
+  border-radius: 0.65rem;
+}
+
+.domain::before,
+.branch::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: var(--trunk);
+  height: 1px;
+  background: var(--site-line-strong, var(--site-line));
+}
+
+.domain::before {
+  width: calc(var(--trunk) * 2);
+}
+
+/*
+ * 02 as a continuous belt (amendment 6): the domain stays; the services move
+ * up through a window of about three rows at one constant speed. A row and
+ * the gap after it are one unit (`--pitch`), the same everywhere, so the
+ * belt's cycle is exact. Each row takes as much of the blue as `--hl` says
+ * (0–1, written by the belt), so the selection passes from one row to the
+ * next while they move. Only the window's edges fade, slightly, never to
+ * nothing; there is no other fade and no pause.
+ */
+.conveyor {
+  --pitch: 3.05rem;
+  --row-h: 2.5rem;
+  container-type: inline-size;
+}
+
+/* The trunk runs the whole height: the belt carries the services along it. */
+.conveyor::before {
+  bottom: 0;
+}
+
+.belt {
+  display: block;
+  height: calc(var(--rows, 3) * var(--pitch) - (var(--pitch) - var(--row-h)));
+  margin-left: calc(var(--trunk) * -1);
+  padding-left: var(--trunk);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, black calc(var(--edge, 0.6) * 100%), transparent),
+    black 1.1rem,
+    black calc(100% - 1.1rem),
+    color-mix(in srgb, black calc(var(--edge, 0.6) * 100%), transparent)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, black calc(var(--edge, 0.6) * 100%), transparent),
+    black 1.1rem,
+    black calc(100% - 1.1rem),
+    color-mix(in srgb, black calc(var(--edge, 0.6) * 100%), transparent)
+  );
+}
+
+.beltRows {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--pitch) - var(--row-h));
+  transform: translateY(calc(var(--p, 0) * var(--pitch) * -1));
+  will-change: transform;
+}
+
+.conveyor .branch {
+  flex: none;
+  height: var(--row-h);
+  min-height: 0;
+  white-space: normal;
+  border-color: color-mix(
+    in srgb,
+    var(--process-light) calc(var(--hl, 0) * 75%),
+    var(--site-line-strong, var(--site-line))
+  );
+  background: color-mix(
+    in srgb,
+    var(--process-light) calc(var(--hl, 0) * 12%),
+    color-mix(in srgb, var(--site-text) 3%, transparent)
+  );
+}
+
+.conveyor .branch::before {
+  background: color-mix(
+    in srgb,
+    var(--process-light) calc(var(--hl, 0) * 100%),
+    var(--site-line-strong, var(--site-line))
+  );
+}
+
+.conveyor .icon,
+.conveyor .inbox {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  color: color-mix(in srgb, var(--process-light) calc(var(--hl, 0) * 100%), var(--site-text));
+}
+
+/* «Correos corporativos» carries its inbox: a new message lights as it crosses the middle. */
+.conveyor .inbox::after {
+  content: '';
+  position: absolute;
+  top: -0.12rem;
+  right: -0.18rem;
+  width: 0.36rem;
+  height: 0.36rem;
+  border-radius: 999px;
+  background: var(--process-light);
+  box-shadow: 0 0 0 0.12rem var(--site-surface);
+  opacity: var(--hl, 0);
+}
+
+/*
+ * A service configured (amendment 10): once it hands the blue on, a small
+ * green check comes in beside it, and a short run of green goes along its
+ * connection towards the domain — both set by the belt's position (`--done`,
+ * `--trace`, `--trace-light`), so they keep its pace and add no pause.
+ */
+.conveyor .ok {
+  display: inline-flex;
+  flex: none;
+  color: var(--process-done);
+  opacity: var(--done, 0);
+  transform: scale(calc(0.6 + var(--done, 0) * 0.4));
+}
+
+.conveyor .branch::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.5px);
+  right: 100%;
+  width: var(--trunk);
+  height: 1.5px;
+  background: linear-gradient(
+      to left,
+      transparent,
+      color-mix(in srgb, var(--process-done) calc(var(--trace-light, 0) * 100%), transparent),
+      transparent
+    )
+    no-repeat;
+  background-size: 70% 100%;
+  background-position-x: calc((1 - var(--trace, 0)) * 100%);
+  filter: drop-shadow(
+    0 0 2px color-mix(in srgb, var(--process-done) calc(var(--trace-light, 0) * 60%), transparent)
+  );
+  pointer-events: none;
+}
+
+/* A long name wraps to a second line rather than being cut. */
+.conveyor .grow {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+.conveyor .bar {
+  width: 2.5rem;
+  background: color-mix(
+    in srgb,
+    var(--process-light) calc(var(--hl, 0) * 55%),
+    color-mix(in srgb, var(--site-text) 22%, transparent)
+  );
+}
+
+/* A narrow column gives the names the whole row. */
+@container (max-width: 15rem) {
+  .conveyor .bar {
+    display: none;
+  }
+}
+
+/*
+ * 04 on the same belt (amendment 9): ten categories carried up through a
+ * window of about three rows, the one in the middle taking the blue (`--hl`).
+ * A row is one unit (`--pitch`) with its rule above it, the same between any
+ * two rows and between the last and the first. Each row ends in a small
+ * drawing of what that category looks at; the review under the list stays
+ * where it is and brightens slightly with `--review`.
+ */
+.improve {
+  --pitch: 2.75rem;
+  container-type: inline-size;
+}
+
+.ledger {
+  display: block;
+  height: calc(var(--rows, 3) * var(--pitch));
+  margin-inline: -0.45rem;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, black calc(var(--edge, 0.6) * 100%), transparent),
+    black 1rem,
+    black calc(100% - 1rem),
+    color-mix(in srgb, black calc(var(--edge, 0.6) * 100%), transparent)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, black calc(var(--edge, 0.6) * 100%), transparent),
+    black 1rem,
+    black calc(100% - 1rem),
+    color-mix(in srgb, black calc(var(--edge, 0.6) * 100%), transparent)
+  );
+}
+
+.ledgerRows {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--p, 0) * var(--pitch) * -1));
+  will-change: transform;
+}
+
+.entry {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.75rem;
+  height: var(--pitch);
+  padding-inline: 0.45rem;
+  border-radius: 0.5rem;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--process-light) calc(var(--hl, 0) * 10%), transparent);
+  color: color-mix(in srgb, var(--process-light) calc(var(--hl, 0) * 45%), var(--site-text));
+}
+
+/* The rule between two rows, inside the sheet's margin, fading where the row is lit. */
+.entry::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0.45rem;
+  left: 0.45rem;
+  border-top: 1px solid var(--site-line);
+  opacity: calc(1 - var(--hl, 0));
+}
+
+.entry > svg:first-child {
+  color: color-mix(in srgb, var(--process-light) calc(var(--hl, 0) * 100%), var(--site-text));
+}
+
+/* A long name wraps to a second line rather than being cut. */
+.entry .grow {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+/* The small drawing: a sketch, never a measure. */
+.mini {
+  flex: none;
+  width: 3.25rem;
+  height: 1.3rem;
+  overflow: visible;
+  color: color-mix(
+    in srgb,
+    var(--process-light) calc(var(--hl, 0) * 100%),
+    color-mix(in srgb, var(--site-text) 62%, transparent)
+  );
+}
+
+.mini * {
+  transform-box: fill-box;
+  animation-duration: var(--mini, 3600ms);
+  animation-iteration-count: infinite;
+  animation-fill-mode: backwards;
+  animation-timing-function: ease-in-out;
+}
+
+.miniFaint,
+.miniStop,
+.miniPage,
+.miniFind {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.miniFaint {
+  opacity: 0.3;
+}
+
+.miniStop {
+  opacity: 0.55;
+}
+
+.miniPage {
+  opacity: 0.6;
+}
+
+.miniFind {
+  transform-origin: center;
+}
+
+.miniMark,
+.miniMove,
+.miniTravel,
+.miniChosen {
+  fill: currentColor;
+}
+
+.miniMove {
+  opacity: 0.9;
+}
+
+.miniTravel {
+  translate: calc(var(--dx, 0px) * 0.5) 0;
+}
+
+.miniChosen {
+  transform-origin: center;
+}
+
+.miniGrow,
+.miniWrite {
+  fill: currentColor;
+  opacity: 0.85;
+  transform-origin: left center;
+}
+
+.miniGrow {
+  scale: var(--to, 1) 1;
+}
+
+.miniRise {
+  fill: currentColor;
+  transform-origin: center bottom;
+}
+
+.miniAlt {
+  opacity: 0.45;
+}
+
+.miniStage {
+  fill: currentColor;
+  fill-opacity: 0.25;
+  stroke: currentColor;
+  stroke-width: 0.9;
+}
+
+.miniGroup {
+  fill: currentColor;
+  opacity: var(--o, 1);
+}
+
+.miniDraw,
+.miniPick {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+
+.miniTick {
+  fill: currentColor;
+  fill-opacity: var(--rest, 1);
+  stroke: currentColor;
+  stroke-width: 0.9;
+}
+
+/*
+ * An event (amendment 10): a report completed, a finding marked, an action
+ * confirmed. Green, each with a shape of its own — a check, a ring, a filled
+ * box — so it reads without the colour; brighter on the row in the middle.
+ * The charts themselves stay neutral and blue: the green marks an event, not
+ * a result going up.
+ */
+.miniOk {
+  color: color-mix(in srgb, var(--process-done) calc(60% + var(--hl, 0) * 40%), transparent);
+}
+
+.miniConfirm {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+
+.miniItem {
+  fill: currentColor;
+  opacity: 0.55;
+}
+
+/* They play only while the drawing moves, each at its own beat; standing still they are resolved. */
+.improve[data-motion='full'] .mini *,
+.improve[data-motion='gentle'] .mini * {
+  animation-delay: calc(var(--d, 0) * var(--mini, 3600ms));
+}
+
+.improve[data-motion='full'] .miniMove,
+.improve[data-motion='gentle'] .miniMove {
+  animation-name: miniConverge;
+}
+
+.improve[data-motion='full'] .miniGrow,
+.improve[data-motion='gentle'] .miniGrow {
+  animation-name: miniAdjust;
+  animation-direction: alternate;
+}
+
+.improve[data-motion='full'] .miniTravel,
+.improve[data-motion='gentle'] .miniTravel {
+  animation-name: miniTravel;
+  animation-timing-function: linear;
+}
+
+.improve[data-motion='full'] .miniRise,
+.improve[data-motion='gentle'] .miniRise {
+  animation-name: miniRise;
+}
+
+.improve[data-motion='full'] .miniStage,
+.improve[data-motion='gentle'] .miniStage {
+  animation-name: miniStage;
+}
+
+.improve[data-motion='full'] .miniGroup,
+.improve[data-motion='gentle'] .miniGroup {
+  animation-name: miniGroup;
+}
+
+.improve[data-motion='full'] .miniDraw,
+.improve[data-motion='gentle'] .miniDraw {
+  animation-name: miniDraw;
+}
+
+.improve[data-motion='full'] .miniFind,
+.improve[data-motion='gentle'] .miniFind {
+  animation-name: miniFind;
+}
+
+.improve[data-motion='full'] .miniWrite,
+.improve[data-motion='gentle'] .miniWrite {
+  animation-name: miniWrite;
+}
+
+.improve[data-motion='full'] .miniPick,
+.improve[data-motion='gentle'] .miniPick {
+  animation-name: miniDraw;
+}
+
+.improve[data-motion='full'] .miniChosen,
+.improve[data-motion='gentle'] .miniChosen {
+  animation-name: miniChosen;
+}
+
+.improve[data-motion='full'] .miniConfirm,
+.improve[data-motion='gentle'] .miniConfirm {
+  animation-name: miniConfirm;
+}
+
+.improve[data-motion='full'] .miniTick,
+.improve[data-motion='gentle'] .miniTick {
+  animation-name: miniTick;
+}
+
+.improve[data-motion='full'] .miniItem,
+.improve[data-motion='gentle'] .miniItem {
+  animation-name: miniItem;
+}
+
+/* Held (off screen, under the pointer, on the footer's pause): every drawing holds too. */
+.improve:not([data-running]) .mini * {
+  animation-play-state: paused;
+}
+
+@keyframes miniConverge {
+  0% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  70% {
+    translate: var(--dx) var(--dy);
+    opacity: 0.9;
+  }
+  82%,
+  100% {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+  }
+}
+
+@keyframes miniAdjust {
+  from {
+    scale: var(--from, 0.5) 1;
+  }
+  to {
+    scale: var(--to, 1) 1;
+  }
+}
+
+@keyframes miniTravel {
+  0% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  10%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    translate: var(--dx) 0;
+    opacity: 0;
+  }
+}
+
+@keyframes miniRise {
+  0% {
+    scale: 1 0;
+  }
+  30%,
+  80% {
+    scale: 1 1;
+  }
+  100% {
+    scale: 1 0;
+  }
+}
+
+@keyframes miniStage {
+  0%,
+  45%,
+  100% {
+    fill-opacity: 0.25;
+  }
+  12%,
+  32% {
+    fill-opacity: 1;
+  }
+}
+
+@keyframes miniGroup {
+  0%,
+  60%,
+  100% {
+    opacity: var(--o, 1);
+  }
+  25% {
+    opacity: calc(var(--o, 1) + 0.4);
+  }
+}
+
+@keyframes miniDraw {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  55%,
+  90% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes miniFind {
+  0%,
+  50% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  62% {
+    opacity: 1;
+    scale: 1.15;
+  }
+  72%,
+  90% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+@keyframes miniWrite {
+  0% {
+    scale: 0 1;
+    opacity: 0.85;
+  }
+  25%,
+  85% {
+    scale: 1 1;
+    opacity: 0.85;
+  }
+  100% {
+    scale: 1 1;
+    opacity: 0;
+  }
+}
+
+/* The report's check: drawn once its lines are written, held, and gone before they clear. */
+@keyframes miniConfirm {
+  0%,
+  45% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  60%,
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes miniChosen {
+  0%,
+  40% {
+    opacity: 0.3;
+    scale: 0.7;
+  }
+  55% {
+    opacity: 1;
+    scale: 1.15;
+  }
+  65%,
+  90% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0.3;
+    scale: 0.7;
+  }
+}
+
+@keyframes miniTick {
+  0% {
+    fill-opacity: 0;
+  }
+  14%,
+  86% {
+    fill-opacity: 1;
+  }
+  100% {
+    fill-opacity: 0;
+  }
+}
+
+@keyframes miniItem {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  14%,
+  86% {
+    opacity: 0.85;
+  }
+}
+
+/* The review: a label, never a control; a little brighter while deciding and what comes next pass. */
+.review {
+  border-color: color-mix(
+    in srgb,
+    var(--process-light) calc(75% + var(--review, 0) * 25%),
+    transparent
+  );
+  background: color-mix(
+    in srgb,
+    var(--process-light) calc(12% + var(--review, 0) * 6%),
+    transparent
+  );
+  box-shadow: 0 0 calc(var(--review, 0) * 0.75rem)
+    color-mix(in srgb, var(--process-light) calc(var(--review, 0) * 30%), transparent);
+}
+
+.review > svg {
+  filter: drop-shadow(0 0 calc(var(--review, 0) * 3px) var(--process-light));
+}
+
+/* A narrower column: simpler drawings, the names whole. */
+@container (max-width: 17.5rem) {
+  .improve .minor {
+    display: none;
+  }
+
+  .mini {
+    width: 2.5rem;
+  }
+}
+
+/* The narrowest: the names take the whole row. */
+@container (max-width: 13.5rem) {
+  .mini {
+    display: none;
+  }
+}
+
+/* 03: one team, four kinds of work around it. */
+.team {
+  --hub: 5.75rem;
+  --lead: 1.15rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: 46% 46%;
+  justify-content: space-between;
+  row-gap: calc(var(--hub) + var(--lead) * 2);
+  width: 100%;
+  max-width: 19rem;
+}
+
+.member {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  /* A long word of its own is cut with an ellipsis, never wider than its column. */
+  min-width: 0;
+  min-height: 2.4rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--site-line-strong, var(--site-line));
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--site-text) 3%, transparent);
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+/* An elbow from each member to the middle; it ends under the hub. */
+.member::after {
+  content: '';
+  position: absolute;
+  width: 58%;
+  height: calc(var(--lead) + 1.6rem);
+  border: 0 solid var(--site-line-strong, var(--site-line));
+}
+
+.member:nth-child(1)::after,
+.member:nth-child(2)::after {
+  top: 100%;
+  border-bottom-width: 1px;
+}
+
+.member:nth-child(3)::after,
+.member:nth-child(4)::after {
+  bottom: 100%;
+  border-top-width: 1px;
+}
+
+.member:nth-child(odd)::after {
+  left: 50%;
+  border-left-width: 1px;
+}
+
+.member:nth-child(even)::after {
+  right: 50%;
+  border-right-width: 1px;
+}
+
+.member:nth-child(1)::after {
+  border-bottom-left-radius: 0.6rem;
+}
+
+.member:nth-child(2)::after {
+  border-bottom-right-radius: 0.6rem;
+}
+
+.member:nth-child(3)::after {
+  border-top-left-radius: 0.6rem;
+}
+
+.member:nth-child(4)::after {
+  border-top-right-radius: 0.6rem;
+}
+
+/*
+ * 03 in motion (amendment 7): four specialities around a processor. The
+ * nodes keep their places and their size; each gains a line for the activity
+ * it is doing. The core is a chip drawn in SVG with a brain in its circuits
+ * and a soft halo that breathes. Lines run from each node to its terminal;
+ * along them a short light travels out to a speciality and back. Colours ease
+ * in about 300 ms; nothing turns, bounces or moves.
+ */
+.teamCore {
+  --lead: 1.05rem;
+  container-type: inline-size;
+}
+
+.teamCore .member {
+  justify-content: flex-start;
+  gap: 0.45rem;
+  min-height: 2.9rem;
+  padding: 0 0.55rem;
+  transition:
+    border-color 300ms ease,
+    background-color 300ms ease;
+}
+
+.teamCore .member > svg {
+  flex: none;
+  transition: color 300ms ease;
+}
+
+.memberText {
+  display: grid;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+/* The activity line: three words in one place, one shown at a time. */
+.activities {
+  display: grid;
+  min-width: 0;
+  font-size: 0.6875rem;
+  line-height: 1.15;
+  color: var(--site-muted);
+}
+
+.activities > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.activities > span[data-on] {
+  opacity: 1;
+}
+
+/* A speciality at work: the blue, discreet; its icon works; its activity in the blue. */
+.teamCore .member[data-state='work'] {
+  border-color: color-mix(in srgb, var(--process-light) 70%, transparent);
+  background: color-mix(in srgb, var(--process-light) 11%, transparent);
+}
+
+.teamCore .member[data-state='work'] > svg,
+.teamCore .member[data-state='work'] .activities {
+  color: var(--process-light);
+}
+
+@keyframes team-work {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  25%,
+  75% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.teamCore[data-motion='full'] .member[data-state='work'] > svg {
+  animation: team-work var(--work, 1750ms) ease-in-out;
+}
+
+/* Measured lines replace the elbows drawn in CSS. */
+.teamCore[data-wired] .member::after {
+  display: none;
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wire {
+  fill: none;
+  stroke: var(--site-line-strong, var(--site-line));
+  stroke-width: 1;
+}
+
+/*
+ * The flow along the lines (amendment 8): pulses of the blue travelling the
+ * whole of each line, curves included — a faint tail, a brighter body and a
+ * bright head, with a soft glow (an SVG filter whose region covers the whole
+ * drawing, so it is never cut). The line of a speciality at work is a little
+ * brighter; the others keep flowing, quieter.
+ */
+.flow {
+  opacity: 0.55;
+  transition: opacity 300ms ease;
+}
+
+.flow[data-hot] {
+  opacity: 1;
+}
+
+.flowTail,
+.flowBody,
+.flowHead {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.flowTail {
+  stroke: color-mix(in srgb, var(--process-light) 35%, transparent);
+  stroke-width: 1.4;
+}
+
+.flowBody {
+  stroke: color-mix(in srgb, var(--process-light) 70%, transparent);
+  stroke-width: 1.8;
+}
+
+.flowHead {
+  stroke: color-mix(in srgb, var(--process-light) 70%, var(--site-text));
+  stroke-width: 2.2;
+}
+
+/*
+ * The work coming back (amendment 10): a train returning from a speciality to
+ * the processor is green — a task done — while the trains going out stay blue,
+ * instructions being processed. A line carries one way at a time, so the
+ * colours never mix on it, and its trains enter and leave unseen.
+ */
+.flow[data-dir='in'] .flowTail {
+  stroke: color-mix(in srgb, var(--process-done) 30%, transparent);
+}
+
+.flow[data-dir='in'] .flowBody {
+  stroke: color-mix(in srgb, var(--process-done) 60%, transparent);
+}
+
+.flow[data-dir='in'] .flowHead {
+  stroke: color-mix(in srgb, var(--process-done) 75%, var(--site-text));
+}
+
+/* The processor, where the circle was: the same place and size. */
+.core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: var(--hub);
+  height: var(--hub);
+  transform: translate(-50%, -50%);
+}
+
+.halo {
+  position: absolute;
+  inset: -22%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--process-light) calc(var(--halo, 1) * 32%), transparent),
+    transparent
+  );
+  opacity: 0.75;
+  transition: opacity 300ms ease;
+}
+
+@keyframes team-breathe {
+  from {
+    opacity: 0.55;
+  }
+
+  to {
+    opacity: 0.95;
+  }
+}
+
+.teamCore[data-motion='full'] .halo {
+  animation: team-breathe 5s ease-in-out infinite alternate;
+}
+
+/* The core hands a task out: it lights a little brighter, briefly. */
+.teamCore[data-emit] .halo {
+  opacity: 1;
+}
+
+.chip {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chipBody {
+  fill: color-mix(in srgb, var(--site-text) 6%, var(--site-surface));
+  stroke: color-mix(in srgb, var(--process-light) 40%, var(--site-line-strong, var(--site-line)));
+  stroke-width: 1;
+  transition: stroke 300ms ease;
+}
+
+.teamCore[data-emit] .chipBody {
+  stroke: var(--process-light);
+}
+
+.chipBevel {
+  fill: none;
+  stroke: color-mix(in srgb, var(--site-text) 10%, transparent);
+  stroke-width: 0.6;
+}
+
+.chipGrid {
+  fill: none;
+  stroke: color-mix(in srgb, var(--site-text) 7%, transparent);
+  stroke-width: 0.4;
+}
+
+.chipTraces {
+  fill: none;
+  stroke: color-mix(in srgb, var(--process-light) 45%, transparent);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chipTraces circle {
+  fill: color-mix(in srgb, var(--process-light) 75%, transparent);
+  stroke: none;
+}
+
+.chipPins {
+  fill: color-mix(in srgb, var(--site-text) 30%, transparent);
+}
+
+.brain {
+  fill: none;
+  stroke: var(--process-light);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Held (off screen, under the pointer, on the footer's pause): every light holds too. */
+.teamCore:not([data-running]) .halo,
+.teamCore:not([data-running]) .member > svg {
+  animation-play-state: paused;
+}
+
+/* A narrow drawing keeps the names whole and lets the activity line go. */
+@container (max-width: 17rem) {
+  .activities {
+    display: none;
+  }
+}
+
+/* The narrowest columns of four: the names a little smaller, without their icons, still whole. */
+@container (max-width: 13rem) {
+  .teamCore .member {
+    padding: 0 0.4rem;
+    justify-content: center;
+    font-size: 0.75rem;
+  }
+
+  .teamCore .member > svg {
+    display: none;
+  }
+}
+
+/* ── The close: a rule, and the one thing the section asks ────────────── */
+
+.close {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--site-line);
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding-block: 0.4rem;
+  font-family: var(--site-body-font, inherit);
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: var(--site-text);
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+
+.cta svg {
+  transition: transform 160ms ease;
+}
+
+.cta:hover {
+  color: var(--process-light);
+}
+
+.cta:hover svg {
+  transform: translate(2px, -2px);
+}
+
+.cta:focus-visible {
+  outline: 2px solid var(--process-light);
+  outline-offset: 6px;
+  border-radius: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Layout ───────────────────────────────────────────────────────────── */
+
+/* Tablets: two by two, in the order of the process.
+   Club Platform: sólo con «Tableta: 2 × 2» (`.stepsTwo`), el valor de fábrica. */
+@media (min-width: 640px) {
+  .stepsTwo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stepsTwo .step {
+    padding-inline: 2rem;
+  }
+
+  .stepsTwo .step:nth-child(odd) {
+    padding-left: 0;
+  }
+
+  .stepsTwo .step:nth-child(even) {
+    padding-right: 0;
+    border-left: 1px solid var(--site-line);
+  }
+
+  .stepsTwo .step:nth-child(2) {
+    border-top: 0;
+  }
+}
+
+/* Desktop: the title beside its description, and the four steps in one row. */
+@media (min-width: 1024px) {
+  .top {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+    gap: 4rem;
+    align-items: end;
+  }
+
+  .lede {
+    padding-bottom: 0.6rem;
+  }
+
+  .steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 2.5rem;
+  }
+
+  .steps .step,
+  .steps .step:nth-child(odd),
+  .steps .step:nth-child(even) {
+    padding: 0.5rem 1.75rem 1rem;
+    border-top: 0;
+  }
+
+  .steps .step + .step {
+    border-left: 1px solid var(--site-line);
+  }
+
+  .steps .step:first-child {
+    padding-left: 0;
+  }
+
+  .steps .step:last-child {
+    padding-right: 0;
+  }
+
+  /* Two lines kept for every title, so the texts start together. */
+  .stepTitle {
+    min-height: 2.4em;
+  }
+}
+
+/* ── Motion: each step rises into place as it enters, once, quietly ───── */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .section:not([data-enter='none']) .step {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
