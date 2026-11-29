@@ -88,7 +88,12 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     const d = S.defaultSite();
     const proc = d.pages[0].blocks.find(b => b.type === 'process');
     ok(proc && proc.enabled === false && proc.id === 'como-trabajamos', 'cómo trabajamos: entra OCULTO en la portada (lo publicado no cambia hasta mostrarlo y publicar)');
-    ok(S.BLOCK_TYPES.process.single && S.SITE_SCHEMA_VERSION === 5, 'cómo trabajamos: uno por página, esquema 5');
+    ok(S.BLOCK_TYPES.process.single && S.SITE_SCHEMA_VERSION >= 6, 'cómo trabajamos: uno por página, esquema 6 o posterior');
+    ok(proc.content.tone === 'light' && proc.content.accent === 'azure' && S.PROCESS_IDENTITY_TONES.join() === 'light,concrete,geo', 'cómo trabajamos (v4.1379): nace con la identidad de Club Platform (blanco institucional, azul Rotary)');
+    { const v5 = structuredClone(d); v5.schemaVersion = 5; const b5 = v5.pages[0].blocks.find(b => b.type === 'process'); b5.content.tone = 'night'; b5.content.accent = 'sky';
+      const m6 = S.shapeSite(v5).pages[0].blocks.find(b => b.type === 'process').content; ok(m6.tone === 'light' && m6.accent === 'azure', 'cómo trabajamos (v4.1379): el de fábrica de v4.1378 (noche + celeste) pasa a la identidad UNA vez');
+      b5.content.accent = 'gold'; ok(S.shapeSite(v5).pages[0].blocks.find(b => b.type === 'process').content.tone === 'night', 'cómo trabajamos (v4.1379): un tono elegido a mano se respeta');
+      const v6 = structuredClone(S.shapeSite(v5)); v6.pages[0].blocks.find(b => b.type === 'process').content.accent = 'sky'; ok(S.shapeSite(v6).pages[0].blocks.find(b => b.type === 'process').content.tone === 'night', 'cómo trabajamos (v4.1379): en el esquema 6, volver a noche + celeste se respeta'); }
     eq(proc.content.items.map(i => i.visual), ['diagnosis', 'infrastructure', 'team', 'improvement'], 'cómo trabajamos: las cuatro animaciones del original, en orden');
     eq(proc.content.items.map(i => i.title), ['Entendemos tu organización', 'Construimos tu ecosistema digital', 'Conectamos tu organización', 'Medimos y evolucionamos'], 'cómo trabajamos: los títulos del encargo');
     eq(proc.content.motion, { enabled: true, speed: 100, pause: 100, finalPause: 100, depth: 100, rows: 3, reducedMotion: 'gentle' }, 'cómo trabajamos: el movimiento recomendado es el de Valkomerce');
@@ -101,7 +106,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(!S.shapeSite(borrado).pages[0].blocks.some(b => b.type === 'process'), 'cómo trabajamos: en el esquema 5, quitarlo se respeta');
     // Saneado: listas cerradas, límites, cuatro pasos, palabras sin cifras.
     const b = S.shapeBlock({ type: 'process', content: { tone: 'rojo', accent: 'x', tablet: 'z', head: 'h', motion: { speed: 9999, depth: -5, rows: 9, reducedMotion: 'no', enabled: 'si' }, items: [1, 2, 3, 4, 5].map(n => ({ title: `Paso ${n}`, visual: n === 1 ? 'team' : 'nada', labels: ['Ventas 2025', '30 %', 'Socios', ...Array(30).fill('x')] })) } }).content;
-    ok(b.tone === 'night' && b.accent === 'sky' && b.tablet === 'two' && b.head === 'statement', 'cómo trabajamos: tono, acento, tableta y cabecera de lista cerrada');
+    ok(b.tone === 'light' && b.accent === 'azure' && b.tablet === 'two' && b.head === 'statement', 'cómo trabajamos: tono, acento, tableta y cabecera de lista cerrada');
     ok(b.motion.speed === 300 && b.motion.depth === 0 && b.motion.rows === 4 && b.motion.reducedMotion === 'gentle' && b.motion.enabled === true, 'cómo trabajamos: el movimiento se acota a los límites');
     ok(b.items.length === 4 && b.items[0].visual === 'team' && b.items[1].visual === 'infrastructure', 'cómo trabajamos: máximo cuatro pasos; sin dibujo válido, el de su lugar');
     ok(b.items[0].labels[0] === '' && b.items[0].labels[1] === '' && b.items[0].labels[2] === 'Socios' && b.items[0].labels.length === S.PROCESS_VISUAL_LABELS.team.length, 'cómo trabajamos: una palabra con cifras no se guarda y no hay más palabras que lugares');
@@ -109,7 +114,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(!S.resolvePage(d, '', {}).blocks.some(x => x.type === 'process'), 'cómo trabajamos: oculto, no se pinta en público');
     const visible = structuredClone(d); const vp = visible.pages[0].blocks.find(x => x.type === 'process'); vp.enabled = true; vp.content.button = { label: 'Agendar capacitación', icon: '', variant: 'primary', action: { type: 'training', target: '' } };
     const rp = S.resolvePage(S.shapeSite(visible), '', {}).blocks.find(x => x.type === 'process');
-    ok(rp && rp.data.items.length === 4 && rp.data.button?.href === '/agendar-capacitacion' && rp.data.tone === 'night', 'cómo trabajamos: mostrado, llega con sus cuatro pasos y su enlace de cierre');
+    ok(rp && rp.data.items.length === 4 && rp.data.button?.href === '/agendar-capacitacion' && rp.data.tone === 'light', 'cómo trabajamos: mostrado, llega con sus cuatro pasos y su enlace de cierre');
     const sinTitulos = structuredClone(visible); sinTitulos.pages[0].blocks.find(x => x.type === 'process').content.items.forEach(i => { i.title = ''; });
     ok(!S.resolvePage(S.shapeSite(sinTitulos), '', {}).blocks.some(x => x.type === 'process'), 'cómo trabajamos: sin títulos no se publica');
     ok(S.newBlock('process').content.items.length === 4 && S.newBlock('process').enabled, 'cómo trabajamos: agregarlo desde el editor trae los cuatro pasos');
@@ -128,6 +133,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(/emit: 300, travel: 1250, work: 1750, beat: 250/.test(T('team-timeline.ts')) && /travel: 2000,[\s\S]*spacing: 700,[\s\S]*perTrain: 3,[\s\S]*stagger: 0.25/.test(T('team-flow.ts')), 'cómo trabajamos 03: el núcleo y los pulsos del original');
     ok(T('improvement.tsx').includes('const MINI_PER_ROW = 1.2;') && (T('improvement.tsx').match(/\(\) => \(/g) || []).length >= 10, 'cómo trabajamos 04: los diez dibujos pequeños del original');
     ok(T('motion-clock.ts').includes('IntersectionObserver') && T('motion-clock.ts').includes('visibilitychange') && T('motion-clock.ts').includes('pointerenter'), 'cómo trabajamos: se pausa fuera de pantalla, con la pestaña oculta y con el puntero encima');
+    ok(T('how-we-work.module.css').includes(".section[data-tone='geo']") && T('how-we-work.module.css').includes('/geo-darkblue.png') && T('how-we-work.module.css').includes('/concrete_seamless.jpg') && T('HowWeWorkBlock.tsx').includes('data-identity='), 'cómo trabajamos (v4.1379): la piel de Club Platform (blanco, gris y azul con textura del sitio)');
     ok(T('how-we-work.module.css').includes("@keyframes miniConverge") && T('how-we-work.module.css').includes('@keyframes team-breathe') && T('how-we-work.module.css').includes('cubic-bezier(0.45, 0, 0.25, 1)'), 'cómo trabajamos: la hoja original con sus animaciones');
     ok(!/from '@valkomerce|valkomerce\//.test(['diagnosis.tsx', 'infrastructure.tsx', 'team.tsx', 'improvement.tsx', 'visuals.tsx', 'HowWeWorkBlock.tsx', 'motion-clock.ts', 'conveyor-motion.ts'].map(T).join('\n')), 'cómo trabajamos: copia independiente, sin importar nada de Valkomerce');
     ok(read('src/components/admin/platform-site/EditorTab.tsx').includes('const ProcessFields = ') && read('src/components/admin/platform-site/EditorTab.tsx').includes("t === 'process' ? <ProcessFields"), 'cómo trabajamos: el editor tiene sus controles');

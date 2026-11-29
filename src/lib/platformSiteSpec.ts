@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 5;
+export const SITE_SCHEMA_VERSION = 6;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
@@ -99,19 +99,25 @@ export interface ProcessMotion {
 export const PROCESS_MOTION_LIMITS = { speed: [25, 300], pause: [25, 300], finalPause: [0, 300], depth: [0, 200], rows: [2, 4] } as const;
 export const DEFAULT_PROCESS_MOTION: ProcessMotion = { enabled: true, speed: 100, pause: 100, finalPause: 100, depth: 100, rows: 3, reducedMotion: 'gentle' };
 export const PROCESS_TONES: Labeled[] = [
-    { id: 'night', label: 'Noche institucional (azul muy oscuro)' },
-    { id: 'black', label: 'Negro (como el original)' },
-    { id: 'light', label: 'Claro (fondo blanco)' },
+    { id: 'light', label: 'Blanco institucional (Club Platform)' },
+    { id: 'concrete', label: 'Gris con textura (Club Platform)' },
+    { id: 'geo', label: 'Azul institucional con textura (Club Platform)' },
+    { id: 'night', label: 'Noche (dirección oscura del original)' },
+    { id: 'black', label: 'Negro (exactamente como Valkomerce)' },
 ];
+/** Los tonos que se pintan con la identidad visual de Club Platform (v4.1379). */
+export const PROCESS_IDENTITY_TONES = ['light', 'concrete', 'geo'];
+/** Sobre blanco o gris, el acento oscuro; sobre azul o negro, el claro. */
+export const isLightProcessTone = (tone: string) => tone === 'light' || tone === 'concrete';
 export const PROCESS_ACCENTS: (Labeled & { dark: string; light: string })[] = [
+    { id: 'azure', label: 'Azul Rotary', dark: '#8fb4ff', light: '#17458f' },
     { id: 'sky', label: 'Celeste Rotary', dark: '#4fb8f0', light: '#0067c8' },
-    { id: 'azure', label: 'Azul institucional', dark: '#6f9bff', light: '#17458f' },
     { id: 'gold', label: 'Dorado Rotary', dark: '#f7a81b', light: '#a86b00' },
 ];
 /** El color del acento para un tono: claro sobre fondo oscuro, oscuro sobre blanco. */
 export const processAccentHex = (accent: string, tone: string) => {
     const a = PROCESS_ACCENTS.find(x => x.id === accent) || PROCESS_ACCENTS[0];
-    return tone === 'light' ? a.light : a.dark;
+    return isLightProcessTone(tone) ? a.light : a.dark;
 };
 export const PROCESS_VISUAL_LABELS: Readonly<Record<ProcessVisual, readonly string[]>> = {
     diagnosis: ['Plan definido', 'Tu organización', 'Estructura institucional', 'Clubes y distritos', 'Gestión de membresía', 'Comités y proyectos', 'Comunicación actual', 'Presencia digital', 'Herramientas en uso', 'Necesidades y retos', 'Objetivos y prioridades', 'Conociendo tu organización'],

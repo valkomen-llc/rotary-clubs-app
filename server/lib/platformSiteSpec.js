@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 5;
+export const SITE_SCHEMA_VERSION = 6;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -229,14 +229,19 @@ export const PROCESS_MOTION_LIMITS = { speed: [25, 300], pause: [25, 300], final
 export const DEFAULT_PROCESS_MOTION = { enabled: true, speed: 100, pause: 100, finalPause: 100, depth: 100, rows: 3, reducedMotion: 'gentle' };
 /** El fondo del bloque: la dirección artística del original es oscura; «claro» la lleva al blanco del sitio. */
 export const PROCESS_TONES = [
-    { id: 'night', label: 'Noche institucional (azul muy oscuro)' },
-    { id: 'black', label: 'Negro (como el original)' },
-    { id: 'light', label: 'Claro (fondo blanco)' },
+    // v4.1379: los tres primeros llevan la identidad del sitio (tipografía, tarjetas, azul y dorado de Rotary).
+    { id: 'light', label: 'Blanco institucional (Club Platform)' },
+    { id: 'concrete', label: 'Gris con textura (Club Platform)' },
+    { id: 'geo', label: 'Azul institucional con textura (Club Platform)' },
+    { id: 'night', label: 'Noche (dirección oscura del original)' },
+    { id: 'black', label: 'Negro (exactamente como Valkomerce)' },
 ];
+/** Los tonos que se pintan con la identidad visual de Club Platform. */
+export const PROCESS_IDENTITY_TONES = ['light', 'concrete', 'geo'];
 /** El acento, de la identidad de Rotary; un tono por fondo para que se lea igual en los dos. */
 export const PROCESS_ACCENTS = [
+    { id: 'azure', label: 'Azul Rotary', dark: '#8fb4ff', light: '#17458f' },
     { id: 'sky', label: 'Celeste Rotary', dark: '#4fb8f0', light: '#0067c8' },
-    { id: 'azure', label: 'Azul institucional', dark: '#6f9bff', light: '#17458f' },
     { id: 'gold', label: 'Dorado Rotary', dark: '#f7a81b', light: '#a86b00' },
 ];
 /**
@@ -276,7 +281,7 @@ export const DEFAULT_PROCESS_CONTENT = {
     eyebrow: 'Cómo trabajamos',
     title: 'Conectamos tecnología, gestión institucional e inteligencia artificial para fortalecer el funcionamiento de los clubes y distritos rotarios.',
     description: '',
-    tone: 'night', accent: 'sky', tablet: 'two',
+    tone: 'light', accent: 'azure', tablet: 'two',
     items: [
         { id: 'proc-entendemos', visual: 'diagnosis', title: 'Entendemos tu organización', text: 'Conocemos la estructura, las necesidades y los objetivos de tu club o distrito para definir una estrategia de transformación digital adaptada a su realidad.' },
         { id: 'proc-construimos', visual: 'infrastructure', title: 'Construimos tu ecosistema digital', text: 'Implementamos una infraestructura tecnológica que integra la presencia digital, la administración institucional y las herramientas necesarias para conectar a tu organización.' },
@@ -356,8 +361,8 @@ const CONTENT_SHAPERS = {
         eyebrow: str(c.eyebrow, 60),
         title: str(c.title, 240),
         description: multi(c.description, 400),
-        tone: oneOf(c.tone, PROCESS_TONES.map(x => x.id), 'night'),
-        accent: oneOf(c.accent, PROCESS_ACCENTS.map(x => x.id), 'sky'),
+        tone: oneOf(c.tone, PROCESS_TONES.map(x => x.id), 'light'),
+        accent: oneOf(c.accent, PROCESS_ACCENTS.map(x => x.id), 'azure'),
         tablet: oneOf(c.tablet, ['two', 'one'], 'two'),
         motion: shapeProcessMotion(c.motion),
         items: arr(c.items).slice(0, 4).map((raw, i) => {
@@ -539,6 +544,12 @@ export const shapeSite = (raw) => {
         const proc = shapeBlock({ id: 'como-trabajamos', type: 'process', name: 'Cómo trabajamos', enabled: false, content: DEFAULT_PROCESS_CONTENT });
         while (home.blocks.some(b => b.id === proc.id)) proc.id = `${proc.id}-x`;
         if (home.blocks.length < 30) home.blocks.splice(after !== undefined ? after + 1 : home.blocks.length, 0, proc);
+    }
+    // Esquema 5 → 6 (v4.1379): «Cómo trabajamos» con la identidad de Club Platform.
+    // Sólo cambia el que conserva el tono y el acento de fábrica de v4.1378
+    // (noche + celeste); uno ya elegido a mano se respeta.
+    if ((Number(s.schemaVersion) || 1) < 6) {
+        for (const p of pages) for (const b of p.blocks) if (b.type === 'process' && b.content.tone === 'night' && b.content.accent === 'sky') b.content = { ...b.content, tone: 'light', accent: 'azure' };
     }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings: shapeSettings(s.settings), pages };
 };
@@ -1035,6 +1046,6 @@ export default {
     BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, LOGO_STRIP, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
     PLATFORM_TOOLS, toolForUrl, logosFor, NAV_CHILDREN_MAX, contactContent, contactFaq,
-    PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, isFigureLabel,
+    PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_IDENTITY_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, isFigureLabel,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

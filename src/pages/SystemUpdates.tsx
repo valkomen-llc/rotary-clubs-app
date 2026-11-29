@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1378.0 | 2026-11-29 (Sitio web de Club Platform: «Cómo trabajamos» animado, clonado de Valkomerce)
+// UI V4.1379.0 | 2026-11-29 (Sitio web de Club Platform: «Cómo trabajamos» con la identidad visual de Club Platform)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1379.0',
+        title: 'Sitio web de Club Platform: «Cómo trabajamos» con la identidad visual de Club Platform 🎨',
+        description: 'El bloque animado «Cómo trabajamos» deja la dirección oscura de Valkomerce y toma la identidad del sitio institucional: fondo blanco, gris con textura o azul institucional con textura (el de «Somos gente de acción»), azul Rotary en lo seleccionado, el punto dorado de Rotary, titulares ligeros como los del resto del sitio, números como «Cómo funciona», títulos de etapa en negrita y tarjetas como las de «Soluciones». Las cuatro animaciones siguen siendo las mismas. Los tonos oscuros del original quedan como opción en el editor.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'identidad visual', 'cómo trabajamos'],
+        type: 'improvement',
+        impact: 'Media: la sección se integra visualmente con el resto del sitio de Club Platform.',
+        changes: [
+            { type: 'improved', text: 'Tonos de Club Platform: blanco institucional (por defecto), gris con textura y azul institucional con textura.' },
+            { type: 'improved', text: 'Tipografía, tarjetas, colores y espaciado del sitio institucional; azul Rotary como acento por defecto.' },
+            { type: 'fixed', text: 'Los nombres de las cuatro áreas de la etapa 03 se leen enteros.' },
+        ],
+    },
     {
         version: '4.1378.0',
         title: 'Sitio web de Club Platform: «Cómo trabajamos», el bloque animado de Valkomerce ✨',
