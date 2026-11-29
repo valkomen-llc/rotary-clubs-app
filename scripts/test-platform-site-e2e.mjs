@@ -118,7 +118,7 @@ try {
     await call('/admin/draft', { method: 'PUT', t: T.ed, body: { site: draft, baseVersion: 3 } });
 
     ok((await call('/admin/publish', { method: 'POST', t: T.ed, body: { baseVersion: 4 } })).status === 403, 'la editora NO publica');
-    ok((await call('/admin/publish', { method: 'POST', t: T.admin, body: { baseVersion: 4 } })).json.code === 'REVIEW_REQUIRED', 'ni el central publica sin revisión (es obligatoria)');
+    ok((await call('/admin/save-publish', { method: 'PUT', t: T.ed, body: { site: draft, baseVersion: 4 } })).status === 403, 'la editora tampoco usa «Guardar y publicar»');
     ok((await call('/admin/review/decide', { method: 'POST', t: T.ed, body: { decision: 'approved', baseVersion: 4 } })).status === 403, 'la editora no se aprueba a sí misma');
     ok((await call('/admin/review/submit', { method: 'POST', t: T.ed, body: { baseVersion: 4 } })).json.review.status === 'in_review', 'envía a revisión');
     ok((await call('/admin/review/decide', { method: 'POST', t: T.rev, body: { decision: 'changes_requested', baseVersion: 4 } })).status === 400, 'pedir cambios exige decir cuáles');
@@ -144,6 +144,17 @@ try {
     const sitesBlock = home.json.page.blocks.find(b => b.type === 'sites');
     ok(sitesBlock.data.sites.length === 1 && JSON.stringify(Object.keys(sitesBlock.data.sites[0]).sort()) === '["id","kind","logo","name","url"]', 'del club mostrado sólo salen datos públicos');
     ok(!JSON.stringify(home.json).match(/draftVersion|updatedBy|reviewNote|editora@|central@/), 'la respuesta pública no lleva datos del panel');
+    {
+        // v4.1367: el administrador central guarda y publica en UN paso, sin revisión, y lo público se ve al instante.
+        const cur = (await call('/admin', { t: T.admin })).json;
+        const d = structuredClone(cur.draft); d.settings.logoSize = 150; d.settings.nav.buttonsOrder = 'login-first'; d.settings.nav.loginLabel = 'Entrar';
+        const sp = await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } });
+        ok(sp.status === 200 && sp.json.publishedVersion === cur.publishedVersion + 1 && !sp.json.unpublishedChanges, '«Guardar y publicar»: el central publica en un paso, sin revisión');
+        const h2 = await call('/public?path=/');
+        ok(h2.json.page.chrome.logoSize === 150 && h2.json.page.chrome.buttonsOrder === 'login-first' && h2.json.page.chrome.loginLabel === 'Entrar', 'y lo público ya muestra el cambio');
+        ok(/no-cache/.test(h2.headers.get('cache-control') || '') && !/s-maxage/.test(h2.headers.get('cache-control') || ''), 'lo público no queda en la caché del CDN');
+        ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: null, baseVersion: sp.json.draftVersion } })).json.publishedVersion === sp.json.publishedVersion, 'sin cambios no crea una versión vacía');
+    }
     ok((await call('/public?path=/no-existe')).json.notFound === true, 'una página que no existe: 404 con su motivo');
     ok(/<loc>https:\/\/clubplatform\.org\/<\/loc>/.test((await call('/public/sitemap.xml')).text) && /Sitemap:/.test((await call('/public/robots.txt')).text), 'en vivo: sitemap y robots abiertos');
 
@@ -166,9 +177,9 @@ try {
     ok((await call('/public?path=/')).json.page.blocks[0].data.title === 'Publicación con error', 'una segunda publicación llega al público');
     ok((await call('/admin/rollback', { method: 'POST', t: T.admin, body: { version: 1 } })).status === 400, 'revertir exige motivo');
     const rb = await call('/admin/rollback', { method: 'POST', t: T.admin, body: { version: 1, note: 'Error en el título' } });
-    ok(rb.json.publishedVersion === 3 && (await call('/public?path=/')).json.page.blocks[0].data.title === 'Título de la editora', 'REVERSIÓN: el público vuelve a la versión 1');
+    ok(rb.json.publishedVersion === 4 && (await call('/public?path=/')).json.page.blocks[0].data.title === 'Título de la editora', 'REVERSIÓN: el público vuelve a la versión 1');
     const vers = (await call('/admin/versions', { t: T.rev })).json.versions;
-    ok(vers.length === 3 && vers[0].restoredFrom === 1, 'el historial conserva las tres versiones');
+    ok(vers.length === 4 && vers[0].restoredFrom === 1, 'el historial conserva las cuatro versiones (una de «Guardar y publicar»)');
     const ms = (await call('/admin/members', { t: T.admin })).json.members;
     await call(`/admin/members/${ms.find(x => x.role === 'editor').id}`, { method: 'DELETE', t: T.admin });
     ok((await call('/admin', { t: T.ed })).status === 403, 'retirar el acceso surte efecto en el acto, con el mismo token');

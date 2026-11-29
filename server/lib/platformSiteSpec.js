@@ -774,9 +774,11 @@ export const REVIEW_STATES = {
  */
 export const canPublishNow = ({ role, requireReview, reviewStatus, reviewedVersion, draftVersion }) => {
     if (!can(role, 'publish')) return { ok: false, reason: 'Sólo un administrador central puede publicar el sitio institucional.' };
-    if (!requireReview) return { ok: true };
-    if (reviewStatus === 'approved' && Number(reviewedVersion) === Number(draftVersion)) return { ok: true };
-    return { ok: false, reason: 'La revisión es obligatoria: este borrador todavía no fue aprobado (o cambió después de aprobarse).' };
+    // v4.1367: el administrador central publica DIRECTO. La revisión es el
+    // camino de los editores (enviar a revisión → un revisor aprueba); pedirle
+    // al mismo administrador que se apruebe a sí mismo era sólo trámite.
+    void requireReview; void reviewStatus; void reviewedVersion; void draftVersion;
+    return { ok: true };
 };
 
 /** Hechos validados de la plataforma: el ÚNICO contexto que recibe el asistente de redacción. */
