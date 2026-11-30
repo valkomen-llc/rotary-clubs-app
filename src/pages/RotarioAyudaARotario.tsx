@@ -13,9 +13,9 @@
 // como validados.
 // ════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    BedDouble, CalendarDays, Check, Clock, Copy, Download, Eye, FileText,
+    BedDouble, CalendarDays, Check, Clock, Copy, Download, FileText,
     HeartHandshake, HeartPulse, Landmark, Link2, Megaphone, MessageCircle,
     ClipboardList, Share2, Store, Ticket, Users, Wallet,
 } from 'lucide-react';
@@ -43,14 +43,10 @@ const GEO_BLUE: React.CSSProperties = {
     backgroundSize: '71px 85px',
 };
 
-const NAV = [
-    { id: 'inicio', label: 'Inicio' },
-    { id: 'sobre-la-campana', label: 'Nuestra causa' },
-    { id: 'como-participar', label: 'Cómo participar' },
-    { id: 'reconocimiento', label: 'Reconocimiento' },
-    { id: 'informacion-para-clubes', label: 'Información para clubes' },
-    { id: 'preguntas-frecuentes', label: 'Preguntas frecuentes' },
-];
+// Los bloques a los que se puede llegar con un ancla (`…#como-participar`).
+// v4.1389: la página ya no pinta un menú propio ni la franja de vista previa
+// sobre la portada; las anclas siguen sirviendo para enlazar un bloque.
+const ANCHORS = ['sobre-la-campana', 'como-participar', 'reconocimiento', 'informacion-para-clubes', 'preguntas-frecuentes'];
 
 const PROPOSITO_ICONS = [Store, HeartPulse, Users];
 const ROLES_ICONS = [Megaphone, ClipboardList, Wallet];
@@ -222,11 +218,9 @@ const RotarioAyudaARotario = () => {
     const dias = daysUntilDeadline(content.fechas.limite, now);
     const contador = abierta ? countdownLabel(dias) : '';
 
-    // Cuánto ocupa la barra del sitio, para pegar el menú de la página debajo y
-    // que un ancla no quede tapada. Se MIDE: la barra cambia de alto con el
+    // Cuánto ocupa la barra del sitio, para que un ancla no quede tapada. Se MIDE: la barra cambia de alto con el
     // aviso de vencimiento y con el ancho.
     const [siteNavHeight, setSiteNavHeight] = useState(0);
-    const subnavRef = useRef<HTMLElement | null>(null);
     useEffect(() => {
         const nav = document.querySelector('nav.sticky') as HTMLElement | null;
         if (!nav) return;
@@ -240,7 +234,7 @@ const RotarioAyudaARotario = () => {
         window.addEventListener('resize', measure);
         return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
     }, [visible]);
-    const anchorOffset = siteNavHeight + 56;
+    const anchorOffset = siteNavHeight + 16;
 
     const goTo = useCallback((id: string, origin?: string) => {
         if (origin) trackSolidarity('solidarity_campaign_cta_click', { cta: origin, target: id });
@@ -261,36 +255,12 @@ const RotarioAyudaARotario = () => {
     useEffect(() => {
         if (!ready) return;
         const id = window.location.hash.replace(/^#/, '');
-        if (id && NAV.some(n => n.id === id)) {
+        if (id && ANCHORS.includes(id)) {
             requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
         } else {
             window.scrollTo(0, 0);
         }
     }, [ready]);
-
-    // Qué bloque se está leyendo, para resaltarlo en el menú de la página.
-    const [active, setActive] = useState('inicio');
-    useEffect(() => {
-        if (!ready || typeof IntersectionObserver === 'undefined') return;
-        const els = NAV.map(n => document.getElementById(n.id)).filter(Boolean) as HTMLElement[];
-        const io = new IntersectionObserver((entries) => {
-            const hit = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-            if (hit) setActive(hit.target.id);
-        }, { rootMargin: `-${anchorOffset + 8}px 0px -55% 0px`, threshold: 0 });
-        els.forEach(el => io.observe(el));
-        return () => io.disconnect();
-    }, [ready, anchorOffset]);
-
-    // El resaltado del menú se mantiene a la vista en el móvil, donde el menú
-    // se desplaza por dentro (la PÁGINA nunca se desplaza a lo ancho).
-    useEffect(() => {
-        const bar = subnavRef.current;
-        const el = bar?.querySelector(`[data-nav="${active}"]`) as HTMLElement | null;
-        if (!bar || !el) return;
-        const list = el.parentElement?.parentElement as HTMLElement | null;
-        if (!list) return;
-        list.scrollTo({ left: el.offsetLeft - 16, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-    }, [active]);
 
     // Analítica: la visita, y una sola vez la llegada a «Cómo participar».
     useEffect(() => {
@@ -359,37 +329,6 @@ const RotarioAyudaARotario = () => {
     return (
         <div className="min-h-screen bg-gray-50 flex flex-col font-sans overflow-x-clip">
             <Navbar />
-
-            {!publicada && (
-                <div role="status" className="bg-amber-100 px-4 py-2.5 text-center text-sm font-semibold text-amber-900">
-                    <Eye className="mr-2 inline h-4 w-4" aria-hidden="true" />
-                    Vista previa: esta página está en borrador. El público no la ve hasta que se publique desde el panel.
-                </div>
-            )}
-
-            {/* Menú de la página */}
-            <nav
-                ref={subnavRef}
-                aria-label="Secciones de la campaña"
-                className="sticky z-40 border-b border-gray-200 bg-white/95 backdrop-blur"
-                style={{ top: siteNavHeight }}
-            >
-                <ul className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 scrollbar-hide sm:px-6 lg:px-8">
-                    {NAV.map(n => (
-                        <li key={n.id} className="shrink-0">
-                            <a
-                                href={`#${n.id}`}
-                                data-nav={n.id}
-                                aria-current={active === n.id ? 'true' : undefined}
-                                onClick={(e) => { e.preventDefault(); goTo(n.id); }}
-                                className={`block whitespace-nowrap border-b-[3px] px-3 py-3.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:bg-blue-50 ${active === n.id ? 'border-[#F7A81B] text-rotary-blue' : 'border-transparent text-gray-600 hover:text-rotary-blue'}`}
-                            >
-                                {n.label}
-                            </a>
-                        </li>
-                    ))}
-                </ul>
-            </nav>
 
             <main className="flex-1">
 

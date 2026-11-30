@@ -61,8 +61,11 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   `solidarity_campaign_*` con los `utm_*` de la visita. En borrador no se
   cuenta la visita. Ninguno es un aporte confirmado: no marcarlos como
   conversión de aporte.
-- **El menú de la página** se pega bajo la barra del sitio MIDIENDO su alto
-  (cambia con el aviso de vencimiento); las anclas usan `scrollMarginTop`.
+- **Sin menú propio ni franja de vista previa sobre la portada** (v4.1389, a
+  pedido del cliente): la página empieza en la portada. Las anclas siguen
+  vivas (`ANCHORS`) y usan `scrollMarginTop` MIDIENDO el alto de la barra del
+  sitio, que cambia con el aviso de vencimiento. No reintroducir el menú
+  interno sin que lo pidan.
 
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
