@@ -786,7 +786,7 @@ export const ROLE_PRESETS = [
         // «Usuarios y permisos», que queda auditada.
         key: 'digital_secretary',
         label: 'Secretaría Digital — Control de Aportes',
-        description: 'Supervisión documental y financiera de los aportes: consulta la Bóveda de Fondos, identifica a los aportantes, verifica estados de Stripe y traslados, descarga comprobantes y exporta informes. Administra además el Directorio de Clubes y su Catálogo Maestro, los Eventos, las Analíticas, el Estudio de Contenido y Rotary en Acción del sitio. No solicita retiros, no registra desembolsos ni modifica estados financieros.',
+        description: 'Supervisión documental y financiera de los aportes: consulta la Bóveda de Fondos, identifica a los aportantes, verifica estados de Stripe y traslados, descarga comprobantes y exporta informes. Administra además el Directorio de Clubes y su Catálogo Maestro, los Eventos, las Analíticas, el Estudio de Contenido, Rotary en Acción y los Contactos & Leads del sitio. No solicita retiros, no registra desembolsos ni modifica estados financieros.',
         scope: 'site',
         protected: true,
         permissions: [
@@ -844,6 +844,14 @@ export const ROLE_PRESETS = [
             'rotary_en_accion.manage',
             'contribution_campaigns.view',
             'contribution_campaigns.edit',
+            // v4.1401 — CONTACTOS & LEADS, pedido del Distrito 4281: ve los
+            // mensajes que llegan por los formularios del sitio (Contacto,
+            // «Rotario ayuda a Rotario»), cambia su estado y notas y exporta.
+            // SIN `contacts.delete` (son datos personales de terceros: borrar
+            // queda para quien administra el sitio) ni `contacts.create`.
+            'contacts.view',
+            'contacts.edit',
+            'contacts.export',
         ],
         // Su trabajo es la Bóveda: el resumen del panel no le dice nada.
         landing: '/admin/boveda',

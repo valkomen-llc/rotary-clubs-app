@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1400.0 | 2026-11-30 (Rotario ayuda a Rotario: enlace siempre visible en el pie y «Publicar ahora» en el panel)
+// UI V4.1401.0 | 2026-11-30 (Secretaría Digital: Contactos & Leads)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1401.0',
+        title: 'Secretaría Digital: acceso a «Contactos & Leads»',
+        description: 'El rol «Secretaría Digital — Control de Aportes» suma el módulo «Contactos & Leads»: ve los mensajes que llegan por los formularios del sitio (Contacto y «Rotario ayuda a Rotario»), cambia su estado, agrega notas y exporta. No puede borrar contactos ni crearlos a mano: son datos personales de terceros y borrarlos sigue siendo de quien administra el sitio.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'usuarios y permisos', 'contactos', 'secretaría'],
+        type: 'improvement',
+        impact: 'Media: la Secretaría Distrital atiende los mensajes del sitio.',
+        changes: [
+            { type: 'added', text: 'contacts.view, contacts.edit y contacts.export en el rol Secretaría Digital, sin contacts.delete ni contacts.create.' },
+        ],
+    },
     {
         version: '4.1400.0',
         title: 'Rotario ayuda a Rotario: enlace siempre visible en el pie y «Publicar ahora» en el panel',
