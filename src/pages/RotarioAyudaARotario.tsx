@@ -446,17 +446,18 @@ const RotarioAyudaARotario = () => {
                             </div>
                         </div>
                         <div className="lg:pt-10">
-                            {causa.imagen && (
-                                <img
-                                    src={causa.imagen} alt={causa.imagenAlt || ''}
-                                    loading="lazy" decoding="async"
-                                    className="mb-8 aspect-[4/3] w-full rounded-2xl object-cover"
-                                />
-                            )}
                             {causa.frase && (
                                 <blockquote className="border-l-4 border-[#F7A81B] bg-white py-6 pl-6 pr-6">
                                     <p className="text-2xl font-light leading-snug text-rotary-blue">{causa.frase}</p>
                                 </blockquote>
+                            )}
+                            {/* v4.1395 — La fotografía va DEBAJO de la frase destacada. */}
+                            {causa.imagen && (
+                                <img
+                                    src={causa.imagen} alt={causa.imagenAlt || ''}
+                                    loading="lazy" decoding="async"
+                                    className={`${causa.frase ? 'mt-8' : ''} aspect-[4/3] w-full rounded-2xl object-cover`}
+                                />
                             )}
                         </div>
                     </div>

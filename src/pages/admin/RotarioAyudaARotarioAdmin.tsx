@@ -104,7 +104,7 @@ const GROUPS: GroupDef[] = [
             { key: 'titulo', label: 'Título' },
             { key: 'parrafos', label: 'Contenido', type: 'textarea', rows: 8, help: 'Una línea en blanco separa los párrafos.' },
             { key: 'frase', label: 'Frase destacada' },
-            { key: 'imagen', label: 'Fotografía', type: 'image' },
+            { key: 'imagen', label: 'Fotografía (debajo de la frase destacada)', type: 'image', help: 'Se muestra a la derecha, debajo de «Cada aporte es una manera de decirles…». Formato horizontal (4:3); se recorta para llenar el espacio.' },
             { key: 'imagenAlt', label: 'Descripción de la fotografía (texto alternativo)' },
         ],
     },

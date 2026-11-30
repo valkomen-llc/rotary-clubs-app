@@ -116,6 +116,9 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   (suena desde el inicio). No es posible que suene «solo» al llegar desde un
   enlace: es una restricción del navegador, no del sitio.
 
+- **La foto de «Nuestra causa» va DEBAJO de la frase destacada (v4.1395, a
+  pedido del cliente).** Mismo campo `causa.imagen`; sólo cambia el orden.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú

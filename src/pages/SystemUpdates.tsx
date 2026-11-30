@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1394.0 | 2026-11-30 (Rotario ayuda a Rotario: el video de la portada con sonido)
+// UI V4.1395.0 | 2026-11-30 (Rotario ayuda a Rotario: la foto de «Nuestra causa» debajo de la frase)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1395.0',
+        title: 'Rotario ayuda a Rotario: la fotografía de «Nuestra causa» debajo de la frase',
+        description: 'En «Nuestra causa», la fotografía ahora se muestra debajo de la frase destacada «Cada aporte es una manera de decirles a nuestros compañeros que no están solos.», en la columna derecha. Se carga desde el panel en «Rotario ayuda a Rotario» → 03 · Sobre la campaña → «Fotografía (debajo de la frase destacada)».',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'diseño'],
+        type: 'improvement',
+        impact: 'Baja: la columna derecha de «Nuestra causa» suma la imagen bajo la frase.',
+        changes: [
+            { type: 'changed', text: 'La fotografía de «Nuestra causa» pasa de estar encima de la frase destacada a estar debajo.' },
+        ],
+    },
     {
         version: '4.1394.0',
         title: 'Rotario ayuda a Rotario: el video de la portada con sonido 🔊',
