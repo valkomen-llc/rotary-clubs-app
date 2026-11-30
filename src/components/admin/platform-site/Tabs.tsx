@@ -9,8 +9,9 @@ import { toast } from 'sonner';
 import { api, fecha, setPath, type Payload } from './api';
 import { ButtonEditor } from './EditorTab';
 import { Tarjeta, Campo, campo, btnPrimario, btnSecundario, btnPeligro, Toggle, ImageField, Cargando } from '../programas/ui';
-import { ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, NAV_CHILDREN_MAX, PREVIEW_BASE, ROLE_LABELS, type ResolvedChrome, type Site, type SiteBlock } from '../../../lib/platformSiteSpec';
-import { SiteHeaderBar } from '../../platform-site/PlatformSiteView';
+import { ACCENTS, FOOTER_DEFAULTS, FOOTER_LIMITS, FOOTER_SOCIAL, FOOTER_STYLES, HEADER_BUTTON_STYLES, LOGO_SIZE, NAV_CHILDREN_MAX, PREVIEW_BASE, ROLE_LABELS, type ResolvedChrome, type ResolvedFooter, type Site, type SiteBlock } from '../../../lib/platformSiteSpec';
+import { InstitutionalFooter, SiteHeaderBar } from '../../platform-site/PlatformSiteView';
+import { SOCIAL_NETWORKS } from '../../platform-site/SocialIcons';
 
 const area = `${campo} min-h-[80px]`;
 const uid = (p: string) => `${p}-${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0')}`;
@@ -221,6 +222,190 @@ const HeaderCard = ({ site, set, ro }: { site: Site; set: (path: string, v: any)
     );
 };
 
+// ── Pie de página (v4.1386) ───────────────────────────────────────────
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const isExternal = (a: any) => a?.type === 'external';
+
+/** El pie tal como quedará con el borrador: los destinos internos se pintan como anclas. */
+const previewFooterChrome = (site: Site): ResolvedChrome => {
+    const f = site.settings.footer; const base = previewChrome(site);
+    const legal = (label: string, a: any) => (a && a.type && a.type !== 'none' && (a.target || ['contact', 'login'].includes(a.type)) ? { label, kind: 'anchor' as const, href: '#' } : null);
+    const footer: ResolvedFooter = {
+        ...f,
+        links: (f.links || []).filter(l => l.enabled !== false && l.label && !linkHiddenReason(l, site)).map(l => ({ id: l.id, label: l.label, kind: isExternal(l.action) ? 'external' as const : 'anchor' as const, href: '#', newTab: l.newTab, externalIcon: l.externalIcon })),
+        social: (f.social || []).filter(x => x.enabled && x.url).map(x => ({ id: x.id, url: '#' })),
+        privacy: legal('Política de Privacidad', f.privacy), terms: legal('Condiciones de uso', f.terms),
+    };
+    return { ...base, footer };
+};
+
+const Rango = ({ label, k, value, onChange, ro }: { label: string; k: keyof typeof FOOTER_LIMITS; value: number; onChange: (n: number) => void; ro: boolean }) => (
+    <Campo label={`${label}: ${value} px`}>
+        <input type="range" className="w-full accent-[#17458f]" min={FOOTER_LIMITS[k][0]} max={FOOTER_LIMITS[k][1]} step={k === 'maxWidth' ? 20 : 2} value={value} disabled={ro} onChange={e => onChange(Number(e.target.value))} />
+    </Campo>
+);
+
+const ColorField = ({ label, value, fallback, onChange, ro }: { label: string; value: string; fallback: string; onChange: (v: string) => void; ro: boolean }) => {
+    const ok = HEX.test(value || '');
+    return (
+        <Campo label={label} hint={`De fábrica ${fallback}.`}>
+            <div className="flex items-center gap-2">
+                <input type="color" className="h-10 w-12 rounded-lg border border-gray-200 bg-white p-1" value={ok ? value : fallback} disabled={ro} onChange={e => onChange(e.target.value.toUpperCase())} aria-label={`${label}: selector`} />
+                <input className={`${campo} font-mono`} maxLength={7} value={value} disabled={ro} onChange={e => onChange(e.target.value)} aria-label={`${label}: hexadecimal`} />
+                {!ro && value.toUpperCase() !== fallback ? <button type="button" className="p-2 text-gray-400 hover:text-rotary-blue" onClick={() => onChange(fallback)} aria-label={`${label}: volver al de fábrica`}><Undo2 className="w-4 h-4" /></button> : null}
+            </div>
+            {!ok ? <p className="mt-1 text-[11px] text-amber-700">Escribe un color como #0C3C7C; mientras tanto se usa el de fábrica.</p> : null}
+        </Campo>
+    );
+};
+
+/** Los enlaces del pie: los del menú más «visible», «pestaña nueva» e «ícono externo». */
+const FooterLinks = ({ items, onChange, site, ro }: { items: any[]; onChange: (v: any[]) => void; site: Site; ro: boolean }) => {
+    const patch = (i: number, p: any) => onChange(items.map((x, j) => (j === i ? { ...x, ...p } : x)));
+    const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= items.length) return; const n = [...items]; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+    return (
+        <div className="space-y-3">
+            {items.map((l, i) => {
+                const why = l.enabled === false ? 'Desactivado: no se muestra.' : linkHiddenReason(l, site);
+                return (
+                    <div key={l.id || i} className="flex items-start gap-2">
+                        {!ro ? (
+                            <div className="flex flex-col mt-3">
+                                <button type="button" className="p-1 text-gray-400 hover:text-rotary-blue disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Subir «${l.label}»`}><ArrowUp className="w-4 h-4" /></button>
+                                <button type="button" className="p-1 text-gray-400 hover:text-rotary-blue disabled:opacity-30" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label={`Bajar «${l.label}»`}><ArrowDown className="w-4 h-4" /></button>
+                            </div>
+                        ) : null}
+                        <div className="flex-1 space-y-2">
+                            <ButtonEditor label={`Enlace ${i + 1}`} value={{ label: l.label, icon: '', variant: 'primary', action: l.action }} onChange={b => {
+                                const wasExt = isExternal(l.action); const nowExt = isExternal(b.action);
+                                patch(i, { label: b.label, action: b.action, ...(wasExt !== nowExt ? { newTab: nowExt, externalIcon: nowExt } : {}) });
+                            }} page={null} pages={site.pages} disabled={ro} />
+                            <div className="flex flex-wrap gap-x-5 gap-y-2 px-1">
+                                <Toggle checked={l.enabled !== false} onChange={v => patch(i, { enabled: v })} label="Visible" />
+                                <Toggle checked={!!l.newTab} onChange={v => patch(i, { newTab: v })} label="Abrir en pestaña nueva" />
+                                <Toggle checked={!!l.externalIcon} onChange={v => patch(i, { externalIcon: v })} label="Ícono de enlace externo" />
+                            </div>
+                            {why ? <p className="text-[11px] text-amber-700 flex items-center gap-1"><AlertTriangle className="w-3 h-3 shrink-0" /> {why}</p> : null}
+                        </div>
+                        {!ro ? <button type="button" className="p-2 text-gray-400 hover:text-rose-600 mt-3" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label="Quitar enlace"><Trash2 className="w-4 h-4" /></button> : null}
+                    </div>
+                );
+            })}
+            {!ro && items.length < 8 ? <button type="button" className={btnSecundario} onClick={() => onChange([...items, { id: uid('foot'), label: 'Nuevo enlace', action: { type: 'page', target: '' }, enabled: true, newTab: false, externalIcon: false }])}>Agregar enlace al pie</button> : null}
+        </div>
+    );
+};
+
+/** Las redes del pie: sólo se muestran las que tienen dirección https y están activas. */
+const FooterSocial = ({ items, onChange, ro }: { items: { id: string; url: string; enabled: boolean }[]; onChange: (v: any[]) => void; ro: boolean }) => {
+    const list = FOOTER_SOCIAL.map(id => items.find(x => x.id === id)).filter(Boolean).length === FOOTER_SOCIAL.length ? items : [...items, ...FOOTER_SOCIAL.filter(id => !items.some(x => x.id === id)).map(id => ({ id, url: '', enabled: false }))];
+    const patch = (i: number, p: any) => onChange(list.map((x, j) => (j === i ? { ...x, ...p } : x)));
+    const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= list.length) return; const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+    return (
+        <div className="space-y-2">
+            {list.map((x, i) => {
+                const name = SOCIAL_NETWORKS.find(n => n.id === x.id)?.label || x.id;
+                const bad = x.url && !/^https:\/\/[^\s]+\.[^\s]+/i.test(x.url);
+                return (
+                    <div key={x.id} className="flex items-center gap-2">
+                        {!ro ? (
+                            <div className="flex flex-col">
+                                <button type="button" className="p-0.5 text-gray-400 hover:text-rotary-blue disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Subir ${name}`}><ArrowUp className="w-3.5 h-3.5" /></button>
+                                <button type="button" className="p-0.5 text-gray-400 hover:text-rotary-blue disabled:opacity-30" disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label={`Bajar ${name}`}><ArrowDown className="w-3.5 h-3.5" /></button>
+                            </div>
+                        ) : null}
+                        <span className="w-24 text-sm font-semibold text-gray-700 shrink-0">{name}</span>
+                        <div className="flex-1">
+                            <input className={campo} type="url" placeholder="https://… (el perfil de Club Platform)" value={x.url} disabled={ro} onChange={e => patch(i, { url: e.target.value.trim(), enabled: e.target.value.trim() ? x.enabled || !x.url : false })} aria-label={`${name}: dirección`} />
+                            {bad ? <p className="mt-1 text-[11px] text-amber-700">Debe empezar por https://; así no se muestra.</p> : null}
+                        </div>
+                        <Toggle checked={x.enabled && !!x.url} onChange={v => patch(i, { enabled: v })} label="Visible" />
+                    </div>
+                );
+            })}
+            <p className="text-[11px] text-gray-500">Sin dirección, la red no aparece. No se usan los perfiles de Rotary International: sólo los de Club Platform.</p>
+        </div>
+    );
+};
+
+const FooterCard = ({ site, set, ro }: { site: Site; set: (path: string, v: any) => void; ro: boolean }) => {
+    const f = site.settings.footer; const D = FOOTER_DEFAULTS;
+    const style = f.style || 'myrotary';
+    const c = f.colors || { bg: D.bg, utilityBg: D.utilityBg, text: D.text };
+    const L = f.layout || { maxWidth: D.maxWidth, padY: D.padY, padX: D.padX, gap: D.gap, iconSize: D.iconSize };
+    const legalBtn = (label: string, a: any) => ({ label, icon: '', variant: 'primary' as const, action: a || { type: 'none', target: '' } });
+    return (
+        <Tarjeta title="Pie de página">
+            <div className="space-y-4">
+                <Campo label="Diseño del pie"><select className={campo} value={style} disabled={ro} onChange={e => set('footer.style', e.target.value)}>{FOOTER_STYLES.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></Campo>
+                {style !== 'classic' ? (
+                    <>
+                        <ScaledPreview width={1280}><InstitutionalFooter chrome={previewFooterChrome(site)} /></ScaledPreview>
+                        <p className="text-[11px] text-gray-500 -mt-2">Vista previa en vivo (escritorio). En tableta y móvil el menú baja en una columna bajo el logotipo; revísalo en «Vista previa».</p>
+
+                        <fieldset className="rounded-xl border border-gray-100 p-3 space-y-3">
+                            <legend className="text-xs font-semibold text-gray-700 px-1">Logotipo</legend>
+                            <ImageField label="Logotipo para fondo oscuro (opcional)" value={f.logoUrl || ''} onChange={v => set('footer.logoUrl', v)} hint="Versión blanca o clara, en https. Sin logotipo se muestra el nombre del sitio en texto blanco." />
+                            <Rango label="Alto del logotipo" k="logoHeight" value={f.logoHeight || D.logoHeight} onChange={n => set('footer.logoHeight', n)} ro={ro} />
+                            <Campo label="Texto complementario (opcional)" hint="Va a la derecha del logotipo, tras una línea vertical, como «Para socios» en My Rotary."><input className={campo} maxLength={40} value={f.label || ''} disabled={ro} onChange={e => set('footer.label', e.target.value)} /></Campo>
+                        </fieldset>
+
+                        <fieldset className="rounded-xl border border-gray-100 p-3 space-y-3">
+                            <legend className="text-xs font-semibold text-gray-700 px-1">Colores</legend>
+                            <div className="grid sm:grid-cols-3 gap-3">
+                                <ColorField label="Banda principal" value={c.bg} fallback={D.bg} onChange={v => set('footer.colors.bg', v)} ro={ro} />
+                                <ColorField label="Franja del copyright" value={c.utilityBg} fallback={D.utilityBg} onChange={v => set('footer.colors.utilityBg', v)} ro={ro} />
+                                <ColorField label="Texto" value={c.text} fallback={D.text} onChange={v => set('footer.colors.text', v)} ro={ro} />
+                            </div>
+                        </fieldset>
+                    </>
+                ) : (
+                    <Campo label="Texto"><textarea className={area} value={f.text} disabled={ro} onChange={e => set('footer.text', e.target.value)} /></Campo>
+                )}
+
+                <fieldset className="rounded-xl border border-gray-100 p-3 space-y-3">
+                    <legend className="text-xs font-semibold text-gray-700 px-1">Menú del pie</legend>
+                    <p className="text-[11px] text-gray-500">Independiente del menú principal: no se llena solo con los contenedores de la portada.</p>
+                    <FooterLinks items={f.links} onChange={v => set('footer.links', v)} site={site} ro={ro} />
+                </fieldset>
+
+                {style !== 'classic' ? (
+                    <>
+                        <fieldset className="rounded-xl border border-gray-100 p-3 space-y-3">
+                            <legend className="text-xs font-semibold text-gray-700 px-1">Redes sociales</legend>
+                            <FooterSocial items={f.social || []} onChange={v => set('footer.social', v)} ro={ro} />
+                        </fieldset>
+
+                        <fieldset className="rounded-xl border border-gray-100 p-3 space-y-3">
+                            <legend className="text-xs font-semibold text-gray-700 px-1">Copyright y enlaces legales</legend>
+                            <Campo label="Titular" hint="La entidad legal que firma el sitio."><input className={campo} maxLength={80} value={f.holder || ''} disabled={ro} onChange={e => set('footer.holder', e.target.value)} placeholder="Club Platform" /></Campo>
+                            <Campo label="Texto del copyright (opcional)" hint="Usa {año} y {titular}; el año cambia solo. Vacío: «©{año} {titular}. Todos los derechos reservados.»"><input className={campo} maxLength={200} value={f.copyright || ''} disabled={ro} onChange={e => set('footer.copyright', e.target.value)} /></Campo>
+                            <Campo label="Nota legal (opcional)" hint="Línea pequeña bajo el copyright."><input className={campo} value={f.note} disabled={ro} onChange={e => set('footer.note', e.target.value)} /></Campo>
+                            <ButtonEditor label="Política de Privacidad (sin destino no se muestra)" value={legalBtn('Política de Privacidad', f.privacy)} onChange={b => set('footer.privacy', b.action)} page={null} pages={site.pages} disabled={ro} />
+                            <ButtonEditor label="Condiciones de uso (sin destino no se muestra)" value={legalBtn('Condiciones de uso', f.terms)} onChange={b => set('footer.terms', b.action)} page={null} pages={site.pages} disabled={ro} />
+                        </fieldset>
+
+                        <fieldset className="rounded-xl border border-gray-100 p-3 space-y-1">
+                            <legend className="text-xs font-semibold text-gray-700 px-1">Medidas</legend>
+                            <div className="grid sm:grid-cols-2 gap-x-4">
+                                <Rango label="Ancho máximo del contenido" k="maxWidth" value={L.maxWidth} onChange={n => set('footer.layout.maxWidth', n)} ro={ro} />
+                                <Rango label="Margen vertical" k="padY" value={L.padY} onChange={n => set('footer.layout.padY', n)} ro={ro} />
+                                <Rango label="Margen lateral (escritorio)" k="padX" value={L.padX} onChange={n => set('footer.layout.padX', n)} ro={ro} />
+                                <Rango label="Separación entre enlaces" k="gap" value={L.gap} onChange={n => set('footer.layout.gap', n)} ro={ro} />
+                                <Rango label="Tamaño de los íconos" k="iconSize" value={L.iconSize} onChange={n => set('footer.layout.iconSize', n)} ro={ro} />
+                            </div>
+                            {!ro ? <button type="button" className={btnSecundario} onClick={() => set('footer.layout', { maxWidth: D.maxWidth, padY: D.padY, padX: D.padX, gap: D.gap, iconSize: D.iconSize })}><RotateCcw className="w-4 h-4" /> Medidas de fábrica (My Rotary)</button> : null}
+                        </fieldset>
+                    </>
+                ) : (
+                    <Campo label="Nota legal"><input className={campo} value={f.note} disabled={ro} onChange={e => set('footer.note', e.target.value)} /></Campo>
+                )}
+            </div>
+        </Tarjeta>
+    );
+};
+
 export const DesignTab = ({ site, update, ro }: { site: Site; update: (fn: (s: Site) => Site) => void; ro: boolean }) => {
     const s = site.settings;
     const set = (path: string, v: any) => update(x => ({ ...x, settings: setPath(x.settings, path, v) }));
@@ -247,13 +432,7 @@ export const DesignTab = ({ site, update, ro }: { site: Site; update: (fn: (s: S
                     <p className="text-[11px] text-gray-500 mb-3">Qué enlaces van en el menú y en qué orden (flechas). Cada enlace puede tener un submenú desplegable (por ejemplo «Soluciones» → para distritos, clubes, Rotaract…). Las páginas con «Mostrar en el menú» se agregan solas al final. Un enlace a un contenedor apagado o sin contenido publicable no se muestra en público.</p>
                     <LinkList items={s.nav.links} onChange={v => set('nav.links', v)} site={site} ro={ro} addLabel="Agregar enlace al menú" withChildren />
                 </Tarjeta>
-                <Tarjeta title="Pie de página">
-                    <div className="space-y-4">
-                        <Campo label="Texto"><textarea className={area} value={s.footer.text} disabled={ro} onChange={e => set('footer.text', e.target.value)} /></Campo>
-                        <Campo label="Nota legal"><input className={campo} value={s.footer.note} disabled={ro} onChange={e => set('footer.note', e.target.value)} /></Campo>
-                        <LinkList items={s.footer.links} onChange={v => set('footer.links', v)} site={site} ro={ro} addLabel="Agregar enlace al pie" />
-                    </div>
-                </Tarjeta>
+                <FooterCard site={site} set={set} ro={ro} />
             </div>
         </div>
     );

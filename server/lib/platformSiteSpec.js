@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 8;
+export const SITE_SCHEMA_VERSION = 9;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -543,6 +543,25 @@ export const LOGO_SIZE = { min: 60, max: 200, step: 10, default: 100 };
 /** Franja de logos (v4.1373): segundos que tarda en pasar cada logotipo y alto en píxeles. */
 export const LOGO_STRIP = { seconds: { min: 2, max: 15, default: 6 }, height: { min: 28, max: 96, default: 44 } };
 
+/**
+ * El pie institucional (v4.1386): el patrón del pie de My Rotary
+ * (my.rotary.org, `rwc-footer-v2`), con los valores LEÍDOS de su hoja de estilos:
+ * banda #0C3C7C (rgb 12,60,124 —el mismo azul de «Somos gente de acción»—),
+ * franja de copyright #323C44 (rgb 50,60,68), texto blanco, contenido de 1200 px
+ * con 40 px a los lados y arriba, enlaces de 14 px en negrita separados 32 px e
+ * íconos de 24 px. Sólo el sitio institucional lo usa: es `PlatformSite`, no una
+ * plantilla de los sitios de clubes y distritos.
+ */
+export const FOOTER_STYLES = [
+    { id: 'myrotary', label: 'Institucional (patrón de My Rotary)' },
+    { id: 'classic', label: 'Anterior (texto, enlaces y nota)' },
+];
+export const FOOTER_SOCIAL = ['x', 'youtube', 'facebook', 'instagram', 'linkedin'];
+export const FOOTER_DEFAULTS = { bg: '#0C3C7C', utilityBg: '#323C44', text: '#FFFFFF', maxWidth: 1200, padY: 40, padX: 40, gap: 32, iconSize: 24, logoHeight: 36 };
+export const FOOTER_LIMITS = { maxWidth: [960, 1600], padY: [16, 96], padX: [16, 80], gap: [12, 64], iconSize: [16, 32], logoHeight: [20, 72] };
+const hexOr = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v || '').trim()) ? String(v).trim().toUpperCase() : d);
+const httpsOr = (v) => { const u = normalizeLink(v); return u && /^https:\/\//i.test(u) ? u : ''; };
+
 /** Un enlace de menú o de pie sirve si tiene texto y un destino real (un `javascript:` queda sin destino). */
 export const NAV_CHILDREN_MAX = 16;
 const usableLink = (l) => Boolean(l.label) && l.action.type !== 'none' && (l.action.type !== 'external' || Boolean(l.action.target));
@@ -577,11 +596,41 @@ const shapeSettings = (raw) => {
             loginStyle: oneOf(nav.loginStyle, HEADER_STYLE_IDS, 'outline'),
             buttonsOrder: oneOf(nav.buttonsOrder, ['cta-first', 'login-first'], 'cta-first'),
         },
-        footer: {
-            text: multi(footer.text, 400),
-            note: str(footer.note, 200),
-            links: items(footer.links, 8, x => ({ id: idOr(x.id, 'foot'), label: str(x.label, 40), action: shapeButton({ label: 'x', action: x.action }).action })).filter(usableLink),
-        },
+        footer: (() => {
+            const F = FOOTER_DEFAULTS; const L = FOOTER_LIMITS; const lay = obj(footer.layout); const col = obj(footer.colors);
+            // Redes: en el orden guardado, cada una una sola vez; las que falten, al final y vacías.
+            const seen = new Set(); const social = [];
+            for (const x of arr(footer.social).map(obj)) if (FOOTER_SOCIAL.includes(x.id) && !seen.has(x.id)) { seen.add(x.id); social.push({ id: x.id, url: httpsOr(x.url), enabled: bool(x.enabled, true) }); }
+            for (const id of FOOTER_SOCIAL) if (!seen.has(id)) social.push({ id, url: '', enabled: true });
+            return {
+                // v4.1386: «myrotary» es el de fábrica; «classic» conserva el pie anterior.
+                style: oneOf(footer.style, FOOTER_STYLES.map(x => x.id), 'myrotary'),
+                text: multi(footer.text, 400),
+                note: str(footer.note, 200),
+                // El menú del pie es PROPIO: no sale del menú principal ni de los contenedores de la portada.
+                links: items(footer.links, 8, x => {
+                    const action = shapeButton({ label: 'x', action: x.action }).action; const ext = action.type === 'external';
+                    return { id: idOr(x.id, 'foot'), label: str(x.label, 40), action, enabled: bool(x.enabled, true), newTab: bool(x.newTab, ext), externalIcon: bool(x.externalIcon, ext) };
+                }).filter(usableLink),
+                logoUrl: httpsOr(footer.logoUrl),
+                logoHeight: clampInt(footer.logoHeight, L.logoHeight[0], L.logoHeight[1], F.logoHeight),
+                label: str(footer.label, 40),
+                social,
+                holder: str(footer.holder, 80) || 'Club Platform',
+                // Texto propio del copyright; «{año}» y «{titular}» se reemplazan al pintar. Vacío: el de fábrica.
+                copyright: str(footer.copyright, 160),
+                privacy: shapeButton({ label: 'x', action: obj(footer.privacy) }).action,
+                terms: shapeButton({ label: 'x', action: obj(footer.terms) }).action,
+                colors: { bg: hexOr(col.bg, F.bg), utilityBg: hexOr(col.utilityBg, F.utilityBg), text: hexOr(col.text, F.text) },
+                layout: {
+                    maxWidth: clampInt(lay.maxWidth, L.maxWidth[0], L.maxWidth[1], F.maxWidth),
+                    padY: clampInt(lay.padY, L.padY[0], L.padY[1], F.padY),
+                    padX: clampInt(lay.padX, L.padX[0], L.padX[1], F.padX),
+                    gap: clampInt(lay.gap, L.gap[0], L.gap[1], F.gap),
+                    iconSize: clampInt(lay.iconSize, L.iconSize[0], L.iconSize[1], F.iconSize),
+                },
+            };
+        })(),
         contact: { email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : '' },
         seo: {
             title: str(seo.title, 70), description: str(seo.description, 170), image: normalizeLink(seo.image) || '',
@@ -589,6 +638,13 @@ const shapeSettings = (raw) => {
         },
     };
 };
+
+/** El menú de fábrica del pie (v4.1386): contacto, la portada y Rotary.org. */
+export const DEFAULT_FOOTER_LINKS = [
+    { id: 'foot-contacto', label: 'Comunícate con nosotros', action: { type: 'contact', target: '' }, enabled: true, newTab: false, externalIcon: false },
+    { id: 'foot-inicio', label: 'Club Platform', action: { type: 'page', target: '' }, enabled: true, newTab: false, externalIcon: false },
+    { id: 'foot-rotary', label: 'Rotary.org', action: { type: 'external', target: 'https://www.rotary.org/es' }, enabled: true, newTab: true, externalIcon: true },
+];
 
 export const shapeSite = (raw) => {
     const s = obj(raw);
@@ -672,8 +728,15 @@ export const shapeSite = (raw) => {
     if ((Number(s.schemaVersion) || 1) < 8) {
         for (const p of pages) for (const b of p.blocks) if (b.type === 'about' && b.content.visualType === 'cards') b.content = { ...b.content, visualType: 'video' };
     }
-    return { schemaVersion: SITE_SCHEMA_VERSION, settings: shapeSettings(s.settings), pages };
+    const settings = shapeSettings(s.settings);
+    // Esquema 8 → 9 (v4.1386): el pie institucional estrena su menú propio si no tenía
+    // enlaces. Sólo destinos que EXISTEN (nada de «Centro de ayuda» sin página).
+    if ((Number(s.schemaVersion) || 1) < 9 && !settings.footer.links.length) {
+        settings.footer.links = DEFAULT_FOOTER_LINKS.map(l => ({ ...l, action: { ...l.action } }));
+    }
+    return { schemaVersion: SITE_SCHEMA_VERSION, settings, pages };
 };
+
 
 /** ¿Se puede guardar como borrador? Errores por página y contenedor. */
 export const validateSite = (site) => {
@@ -1042,7 +1105,21 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
             nav, cta: s.nav.showCta ? resolveButton(s.nav.cta, ctx) : null, ctaStyle: s.nav.ctaStyle,
             showLogin: s.nav.showLogin, loginLabel: s.nav.loginLabel, loginStyle: s.nav.loginStyle, loginHref: `https://${ADMIN_HOST}/`,
             buttonsOrder: s.nav.buttonsOrder,
-            footer: { text: s.footer.text, note: s.footer.note, links: s.footer.links.map(l => ({ id: l.id, ...resolveButton({ label: l.label, action: l.action }, ctx) })).filter(l => l.href) },
+            footer: (() => {
+                const f = s.footer;
+                const legal = (label, action) => { const r = resolveButton({ label, action }, ctx); return r?.href ? r : null; };
+                return {
+                    style: f.style, text: f.text, note: f.note,
+                    // Sólo los enlaces activos y con destino real: nunca un enlace roto.
+                    links: f.links.filter(l => l.enabled !== false).map(l => ({ id: l.id, ...resolveButton({ label: l.label, action: l.action }, ctx), newTab: l.newTab, externalIcon: l.externalIcon })).filter(l => l.href),
+                    logoUrl: f.logoUrl, logoHeight: f.logoHeight, label: f.label,
+                    // Sólo las redes con un perfil configurado: nunca las de Rotary International por defecto.
+                    social: f.social.filter(x => x.enabled && x.url).map(x => ({ id: x.id, url: x.url })),
+                    holder: f.holder, copyright: f.copyright,
+                    privacy: legal('Política de Privacidad', f.privacy), terms: legal('Condiciones de uso', f.terms),
+                    colors: f.colors, layout: f.layout,
+                };
+            })(),
         },
         seo: seoFor(site, page),
     };
@@ -1181,5 +1258,6 @@ export default {
     PLATFORM_TOOLS, toolForUrl, logosFor, NAV_CHILDREN_MAX, contactContent, contactFaq,
     PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_IDENTITY_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, PROCESS_CONTENT_V1378, isFigureLabel,
     ABOUT_VISUAL_TYPES, VIDEO_ASPECTS, VIDEO_MODES, videoKind,
+    FOOTER_STYLES, FOOTER_SOCIAL, FOOTER_DEFAULTS, FOOTER_LIMITS, DEFAULT_FOOTER_LINKS,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };
