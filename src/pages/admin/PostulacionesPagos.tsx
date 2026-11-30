@@ -17,7 +17,7 @@ import {
     Loader2, Mail, MessageSquarePlus, RefreshCw, Search,
     TrendingUp, Wallet, X, ShieldCheck, Paperclip, Settings, FileSignature, Lock, Unlock, FileDown,
     Archive, ArchiveRestore, CheckSquare, Square, Trash2, TagIcon, Banknote, ArrowRight, History, Users, Clapperboard,
-    Layers, PlusCircle, Info, ArrowRightLeft, Pencil, PenLine, Maximize2, Minimize2, FolderOpen,
+    Layers, PlusCircle, Info, ArrowRightLeft, Pencil, PenLine, Maximize2, Minimize2, FolderOpen, QrCode,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -86,6 +86,11 @@ import { FormCell, FileCell, PitchCell, OverallCell, MobileDocSummary } from '..
 // v4.1356 — Traducción verificada por Cadre: insignia, columna «Traducción EN»,
 // indicadores, asignación de Cadres, recordatorios y fecha límite.
 import TranslationBadge from '../../components/admin/feria/traduccion/TranslationBadge';
+// v4.1405 — Códigos QR de los proyectos: botón «QR» de la fila, modal y menú del lote.
+import ProjectQrButton from '../../components/admin/feria/qr/ProjectQrButton';
+import ProjectQrModal from '../../components/admin/feria/qr/ProjectQrModal';
+import QrBulkMenu from '../../components/admin/feria/qr/QrBulkMenu';
+import type { PublicLinkCompact } from '../../lib/projectPublic';
 import TranslationCell, { TranslationSummaryInline, canOfferVerify } from '../../components/admin/feria/traduccion/TranslationCell';
 import VerifyTranslationsDialog from '../../components/admin/feria/traduccion/VerifyTranslationsDialog';
 import TranslationTrackingStrip from '../../components/admin/feria/traduccion/TranslationTrackingStrip';
@@ -233,6 +238,8 @@ interface Submission {
     exchange?: ExchangeCompact | null;
     // v4.1356 — El seguimiento de la traducción inglesa (verificación por Cadre).
     translation?: TranslationTracking | null;
+    // v4.1405 — El código QR permanente y el estado de la ficha pública.
+    publicLink?: PublicLinkCompact | null;
 }
 interface TimelineEvent {
     id: string; type: string; title: string; detail: string | null;
@@ -525,6 +532,8 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
     const [loading, setLoading] = useState(true);
     const [tableLoading, setTableLoading] = useState(false);
     const [detailId, setDetailId] = useState<string | null>(null);
+    // v4.1405 — El proyecto cuyo «Código QR del proyecto» está abierto.
+    const [qrId, setQrId] = useState<string | null>(null);
     // v4.1324 — Con qué pestaña se abre el expediente (desde el menú «⋯»).
     // (v4.1356: el estado de traducción de cada fila llega con el listado.)
     const [detailOpen, setDetailOpen] = useState<OpenRequest | null>(null);
@@ -1565,6 +1574,10 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                                     {selectMode ? 'Salir de selección' : 'Seleccionar'}
                                 </button>
                             )}
+                            {/* v4.1405 — Códigos QR del lote: ZIP, fichas imprimibles, enlaces y analítica. */}
+                            {currentEventId() && committeeView && (
+                                <QrBulkMenu eventId={currentEventId()} selectedIds={selectMode ? selected.map(r => r.id) : []} onPickProject={(id) => setQrId(id)} />
+                            )}
                         </div>
 
                         {/* ── v4.1253 — Participación y recaudo ──────────────
@@ -2014,7 +2027,7 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                                             )}
                                             <div className="min-w-0 flex-1">
                                                 <p className="font-mono text-[11px] font-bold text-slate-500">{s.publicRef}</p>
-                                                <p className="font-semibold text-slate-900">{s.projectName}<TranslationBadge t={s.translation} project={s.projectName} onOpen={committeeView ? () => { setDetailOpen({ pane: 'traduccion' }); setDetailId(s.id); } : undefined} /></p>
+                                                <p className="font-semibold text-slate-900">{s.projectName}<TranslationBadge t={s.translation} project={s.projectName} onOpen={committeeView ? () => { setDetailOpen({ pane: 'traduccion' }); setDetailId(s.id); } : undefined} />{committeeView && <ProjectQrButton link={s.publicLink} project={s.projectName} onOpen={() => setQrId(s.id)} />}</p>
                                                 <p className="text-xs text-slate-500">{s.clubName} · {s.district}</p>
                                                 <p className="text-xs text-slate-500">{s.responsable}</p>
                                                 <div className="mt-1 flex flex-wrap gap-1"><Badge color={wf.color}>{wf.label}</Badge><Badge color={pay.color}>{pay.label}</Badge></div>
@@ -2117,7 +2130,7 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                                                 </td>
                                                 <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">{fmtDate(s.createdAt)}</td>
                                                 <td className="px-3 py-3">
-                                                    <p className="font-semibold text-slate-900">{s.projectName}<TranslationBadge t={s.translation} project={s.projectName} onOpen={committeeView ? () => { setDetailOpen({ pane: 'traduccion' }); setDetailId(s.id); } : undefined} /></p>
+                                                    <p className="font-semibold text-slate-900">{s.projectName}<TranslationBadge t={s.translation} project={s.projectName} onOpen={committeeView ? () => { setDetailOpen({ pane: 'traduccion' }); setDetailId(s.id); } : undefined} />{committeeView && <ProjectQrButton link={s.publicLink} project={s.projectName} onOpen={() => setQrId(s.id)} />}</p>
                                                     {/* v4.1299 — Posición dentro de la inscripción del club. */}
                                                     {(s.registrationProjects || 1) > 1 || (s.projectIndex || 1) > 1 ? (
                                                         <span className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${(s.projectIndex || 1) > 1 ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}`}>
@@ -2182,7 +2195,7 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                                                             <Eye size={13} /> Ver
                                                         </button>
                                                         <ExpedienteAccionesMenu submissionId={s.id} label={s.projectName || s.publicRef} eventId={currentEventId()} access={access || {}}
-                                                            onOpen={req => { setDetailOpen(req); setDetailId(s.id); }} />
+                                                            onOpen={req => { setDetailOpen(req); setDetailId(s.id); }} onQr={() => setQrId(s.id)} />
                                                     </div>
                                                     )}
                                                 </td>
@@ -2430,6 +2443,11 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                 )}
             </div>
 
+            {/* v4.1405 — «Código QR del proyecto». */}
+            {qrId && (
+                <ProjectQrModal submissionId={qrId} eventId={currentEventId()} onClose={() => setQrId(null)} onChanged={() => loadRows(pagination?.page || 1)} />
+            )}
+
             {showLote && selected.length > 0 && (
                 <ExpedientesLote rows={selected.map(r => ({ id: r.id, publicRef: r.publicRef, projectName: r.projectName }))} eventId={currentEventId()}
                     access={access || {}} onClose={() => setShowLote(false)}
@@ -2498,6 +2516,7 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
             {detailId && (
                 <SubmissionDetail
                     key={`${detailId}-${detailOpen?.pane || 'datos'}`}
+                    onQr={(sid: string) => setQrId(sid)}
                     id={detailId}
                     openRequest={detailOpen}
                     access={access}
@@ -2613,7 +2632,7 @@ const PostCloseNotice = ({ s, canReview, onGo, onReviewed }: { s: Submission; ca
 // ════════════════════════════════════════════════════════════════════
 // Ficha detallada
 // ════════════════════════════════════════════════════════════════════
-const SubmissionDetail = ({ id, access, catalog, tags, onClose: closeRaw, onChanged, openRequest }: any) => {
+const SubmissionDetail = ({ id, access, catalog, tags, onClose: closeRaw, onChanged, openRequest, onQr }: any) => {
     const [data, setData] = useState<{ submission: Submission; events: TimelineEvent[]; files: FairFile[]; stripeEvents: any[]; registrationSummary?: {
         id: string | null; modality: string; count: number; origin: string; originLabel: string; secondProjectCreatedAt: string | null; currency: string;
         lines: { submissionId: string; projectIndex: number; projectName: string; label: string; amount: number; paid: boolean; owes: boolean }[];
@@ -2916,6 +2935,10 @@ const SubmissionDetail = ({ id, access, catalog, tags, onClose: closeRaw, onChan
 
                             <div className="mt-3 flex flex-wrap gap-2">
                                 <button onClick={exportFicha} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><FileText size={13} /> Ficha en PDF</button>
+                                {/* v4.1405 — El código QR permanente del proyecto y su ficha pública. */}
+                                {onQr && access.view !== false && (
+                                    <button onClick={() => onQr(s.id)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><QrCode size={13} /> Código QR del proyecto</button>
+                                )}
                                 <button onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/postular-proyecto?submission=${s.id}`); toast.success('Enlace copiado'); }}
                                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><ExternalLink size={13} /> Copiar enlace</button>
                                 {access.managePayments && (

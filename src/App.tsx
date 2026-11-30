@@ -144,6 +144,8 @@ const AniversarioIA = lazyWithRetry(() => import('./pages/AniversarioIA'), 'Aniv
 const AportarContenido = lazyWithRetry(() => import('./pages/AportarContenido'), 'AportarContenido');
 const FeriaProyectos = lazyWithRetry(() => import('./pages/FeriaProyectos'), 'FeriaProyectos');
 const MiProyecto = lazyWithRetry(() => import('./pages/MiProyecto'), 'MiProyecto');
+// v4.1405 — La ficha pública que abre el código QR de cada proyecto de la Feria.
+const ProyectoFeriaPublico = lazyWithRetry(() => import('./pages/ProyectoFeriaPublico'), 'ProyectoFeriaPublico');
 const MiInscripcion = lazyWithRetry(() => import('./pages/MiInscripcion'), 'MiInscripcion');
 const RegistroFeria = lazyWithRetry(() => import('./pages/RegistroFeria'), 'RegistroFeria');
 const RegistroEvento = lazyWithRetry(() => import('./pages/RegistroEvento'), 'RegistroEvento');
@@ -857,6 +859,9 @@ function App() {
                 <Route path="/postular-proyecto" element={<FeriaProyectos />} />
                 {/* v4.608 — Panel del club: formulación del proyecto tras el pago. */}
                 <Route path="/mi-proyecto" element={<MiProyecto />} />
+                {/* v4.1405 — Código QR permanente de cada proyecto de la Feria: /p/FP-XXXXXX.
+                    Una sola ficha para todos los idiomas; sólo lo publicado por el comité. */}
+                <Route path="/p/:code" element={<ProyectoFeriaPublico />} />
                 {/* Panel del Asistente al Evento (v4.655): consulta su propia
                     inscripción. Identidad y permisos propios, ver
                     server/controllers/eventAttendeeController.js */}

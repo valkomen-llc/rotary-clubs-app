@@ -4,7 +4,7 @@
 // comprobar cada acción. Se dibuja en una capa fija para que el desplazamiento
 // horizontal de la tabla no lo recorte.
 import { useEffect, useRef, useState } from 'react';
-import { Eye, FileDown, History, Languages, Loader2, MoreHorizontal, Pencil } from 'lucide-react';
+import { Eye, FileDown, History, Languages, Loader2, MoreHorizontal, Pencil, QrCode } from 'lucide-react';
 import { toast } from 'sonner';
 import { makeDossierPdf } from './ExpedienteFichas';
 
@@ -13,8 +13,10 @@ export interface OpenRequest { pane: ExpedientePane; edit?: boolean; autoTransla
 
 interface Access { edit?: boolean; translate?: boolean; export?: boolean }
 
-const ExpedienteAccionesMenu = ({ submissionId, label, eventId, access, onOpen }: {
+const ExpedienteAccionesMenu = ({ submissionId, label, eventId, access, onOpen, onQr }: {
     submissionId: string; label: string; eventId: string; access: Access; onOpen: (req: OpenRequest) => void;
+    /** v4.1405 — Abre «Código QR del proyecto». */
+    onQr?: () => void;
 }) => {
     const [open, setOpen] = useState(false);
     const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -23,7 +25,7 @@ const ExpedienteAccionesMenu = ({ submissionId, label, eventId, access, onOpen }
 
     const place = () => {
         const r = btn.current?.getBoundingClientRect();
-        if (r) setPos({ top: Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 330)), left: Math.max(8, Math.min(r.right - 232, window.innerWidth - 240)) });
+        if (r) setPos({ top: Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 370)), left: Math.max(8, Math.min(r.right - 232, window.innerWidth - 240)) });
     };
     // Al desplazar, el menú ACOMPAÑA al botón (cerrarlo hacía que el propio
     // desplazamiento que provoca un clic lo cerrara en el acto).
@@ -71,6 +73,7 @@ const ExpedienteAccionesMenu = ({ submissionId, label, eventId, access, onOpen }
                             </>
                         )}
                         <div className="my-1 border-t border-slate-100" />
+                        {onQr && <button role="menuitem" className={item} onClick={() => { setOpen(false); onQr(); }}><QrCode size={14} /> Código QR del proyecto</button>}
                         <button role="menuitem" className={item} onClick={() => go({ pane: 'historial' })}><History size={14} /> Ver historial</button>
                     </div>
                 </>

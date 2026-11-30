@@ -42,6 +42,25 @@ interface UpdateItem {
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
     {
+        version: '4.1405.0',
+        title: 'Feria de Proyectos: código QR permanente y ficha pública bilingüe de cada proyecto',
+        description: 'Cada proyecto de la Feria tiene ahora un código QR único y permanente (rotaryprojectfaircolombia.org/p/FP-XXXXXX) que lleva a su ficha pública. El código no cambia aunque se edite el nombre, la descripción, el presupuesto o se apruebe la traducción, y no depende de servicios externos. En «Proyectos postulados» aparece un botón «QR» junto al nombre del proyecto (al lado de la insignia EN), también en el menú «⋯» y en la cabecera del expediente: abre «Código QR del proyecto» con la vista del código, el enlace público, descargas en PNG de alta resolución y SVG vectorial, ficha imprimible institucional (PDF A4, Carta o A3 y PNG), copiar, ver y compartir. La ficha pública muestra sólo lo que el comité PUBLICA —una fotografía de lo autorizado: lo que el club cambie después no sale hasta que se vuelva a publicar— y se publica únicamente cuando el proyecto está Aprobado. El inglés aparece sólo cuando un Cadre verificó la traducción, campo por campo y sin regenerar el código; mientras tanto se ve el español con un aviso discreto. El idioma sigue el pedido, el ya elegido en la plataforma, el del navegador o el español, y se puede cambiar sin salir del proyecto. Nunca se publican datos personales, pagos, observaciones del comité ni documentos privados. El botón «Códigos QR» de la barra descarga en ZIP los códigos de los seleccionados o de toda la Feria (una carpeta por club), genera las fichas imprimibles en un solo PDF y exporta el listado de enlaces públicos. La analítica separa los escaneos del QR de las visitas por correo, WhatsApp, redes o navegación, por idioma, país y dispositivo, con conversiones (contacto, clic en contribuir, compartir), sin contar vistas previas del panel ni robots y sin guardar la IP.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'códigos qr', 'traducción', 'analítica'],
+        type: 'feature',
+        impact: 'Alta: cada proyecto se vuelve un activo compartible, multilingüe y medible para la Feria de Valledupar 2027 y las siguientes.',
+        changes: [
+            { type: 'added', text: 'Código QR permanente por proyecto (la referencia FP-XXXXXX), único en toda la plataforma y nunca reutilizado.' },
+            { type: 'added', text: 'Botón «QR» junto al nombre del proyecto, en el menú «⋯» y en el expediente, sin columna nueva.' },
+            { type: 'added', text: 'Modal «Código QR del proyecto»: PNG, SVG, ficha imprimible PDF/PNG, copiar, ver, compartir, publicación y analítica.' },
+            { type: 'added', text: 'Ficha pública /p/FP-XXXXXX optimizada para el teléfono, con selector ES/EN y formulario de contacto que llega a Contactos & Leads.' },
+            { type: 'added', text: 'Publicación explícita con versiones: publicar, publicar cambios, retirar con motivo; archivo histórico para proyectos archivados.' },
+            { type: 'added', text: 'Inglés sólo con la traducción verificada por Cadres; nada de borradores de IA ni del traductor automático del sitio.' },
+            { type: 'added', text: '«Códigos QR» en la barra: ZIP por edición y club, fichas imprimibles en lote, CSV de enlaces y analítica consolidada de la Feria.' },
+            { type: 'added', text: 'Analítica por proyecto y por edición: escaneos, vistas, únicos, idioma, país, dispositivo, origen y conversiones.' },
+        ],
+    },
+    {
         version: '4.1404.0',
         title: 'Creador de Reels: de 3 a 6 fotos, formato del video, reglas de edición y revisión antes de animar',
         description: 'El «Reel estándar» del Estudio de Contenido deja de estar limitado a tres fotografías: ahora se arma con 3, 4, 5 o 6, y la duración se calcula según las escenas, las transiciones y lo que entrega el motor (ya no queda fija en 15 segundos). Se elige el formato del video —vertical 9:16 u horizontal 16:9— y la vista previa toma esa forma. Una nueva sección «Reglas de edición con IA» decide cómo se tratan las fotos antes de animarlas: adaptarlas al formato completando el lienzo sin recortar, limpiar los logotipos superpuestos (los que se añadieron encima en edición; los de camisetas, pendones o uniformes se conservan, y las marcas de autoría de terceros sólo se quitan con autorización), optimizar la calidad y dejar que la IA ordene las escenas; la identidad de las personas se preserva siempre. Hay un campo de instrucciones propias para la IA. Antes de gastar los créditos de video, el Reel se detiene para comparar cada foto original con su versión procesada: se aprueba, se rehace con otras instrucciones, se reemplaza o se usa la original, y sólo después empieza la animación. El panel de créditos muestra fotos, adaptaciones, escenas, duración, formato, créditos y costo estimado, y una foto ya procesada con la misma configuración se reutiliza sin volver a pagar. El progreso se ve en ocho etapas, cada una con su estado.',

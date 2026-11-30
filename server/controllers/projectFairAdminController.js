@@ -39,6 +39,8 @@ import {
     resolveCadreQuery, TRANSLATION_CSV_HEADERS, translationCsvValues,
 } from '../lib/translationTracking.js';
 import { loadTranslationCompact, checkTranslationValidity } from '../lib/translationTrackingStore.js';
+// v4.1405 — Códigos QR de los proyectos (botón «QR» de cada fila).
+import { loadPublicLinksCompact } from '../lib/projectPublicStore.js';
 import { loadTracking } from '../lib/projectDocumentTrackingStore.js';
 import {
     BULK_MAX, BULK_CAPABILITY, planBulk, describeBulkPlan,
@@ -1686,6 +1688,8 @@ export const listSubmissions = withAccess(async (req, res, { cfg, access }) => {
         });
     }
 
+    // v4.1405 — El código QR y el estado público de cada fila (botón «QR»).
+    const publicLinks = access.view ? await loadPublicLinksCompact(pageRows) : new Map();
     const tagsBySubmission = await loadTagsFor(pageRows.map(r => r.id));
     const sizes = await registrationSizesFor(pageRows);
     res.json({
@@ -1694,7 +1698,7 @@ export const listSubmissions = withAccess(async (req, res, { cfg, access }) => {
             return {
                 ...mapRow({ ...r, tags: tagsBySubmission[r.id] || [], registrationProjects: sizes[r.registrationId] ?? 1 }, access),
                 documents: t ? compactTracking(t) : null,
-                ...(access.view ? { translation: translation?.get(r.id) || null } : {}),
+                ...(access.view ? { translation: translation?.get(r.id) || null, publicLink: publicLinks.get(r.id) || null } : {}),
                 ...(access.exchangeView ? { exchange: compactExchange(exchange?.byId.get(String(r.id))) } : {}),
             };
         }),

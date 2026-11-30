@@ -98,14 +98,14 @@ const assemble = (row, cfg, records) => {
     return { forms, dossier };
 };
 
-const loadDossier = async (row, q = db, { lock = false } = {}) => {
+export const loadDossier = async (row, q = db, { lock = false } = {}) => {
     const cfg = await configFor(row.eventId);
     const records = {};
     for (const f of resolveForms(cfg)) records[f.key] = await readFormRecord(q, row.id, f.key, { lock }).catch(() => null);
     return { cfg, ...assemble(row, cfg, records) };
 };
 
-const loadGlossary = async (lang = 'en') => {
+export const loadGlossary = async (lang = 'en') => {
     const { rows } = await db.query('SELECT * FROM "ProjectDossierGlossary" WHERE lang = $1 AND active = TRUE ORDER BY lower(source)', [lang]);
     return { saved: rows, merged: D.mergeGlossary(rows) };
 };
@@ -769,7 +769,7 @@ export const getDocument = withSchema(async (req, res, { access }) => {
 const LOGO_MAX_BYTES = 1_500_000;
 const LOGO_TYPES = /^image\/(png|jpe?g|webp|svg\+xml|gif)$/i;
 
-const fairLogoOf = async (eventId) => {
+export const fairLogoOf = async (eventId) => {
     try {
         const { rows } = await db.query(`
             SELECT c.logo FROM "CalendarEvent" e JOIN "Club" c ON c.id = e."clubId"

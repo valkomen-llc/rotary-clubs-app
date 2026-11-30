@@ -196,6 +196,10 @@
 // Y la de la Dirección IA (v4.1329): AgentDirectorPlan — cada objetivo que se
 // le dio al Director, el plan que propuso, quién lo aprobó, su ejecución paso a
 // paso y el entregable: es la trazabilidad de lo que se decidió.
+// Y las cinco de los Códigos QR de los proyectos de la Feria (v4.1405):
+// ProjectFairPublicLink (el código IMPRESO en cada QR: perderlo deja sin destino
+// los pendones ya impresos), ProjectFairPublicVersion, ProjectFairPublicEvent,
+// ProjectFairPublicVisitor y ProjectFairPublicAudit.
 // Y la del Centro de Equipos de IA (v4.1331): AgentTeamMember — a qué otros
 // equipos se asocia cada agente del catálogo, sin copiarlo.
 // Y las cinco de EXCHANGE, traslados y conciliación de la Feria (v4.1335):
