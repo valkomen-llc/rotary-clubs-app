@@ -194,10 +194,10 @@ const GROUPS: GroupDef[] = [
             { key: 'titulo', label: 'Título' },
             { key: 'descripcion', label: 'Descripción', type: 'textarea', rows: 3 },
             { key: 'frase', label: 'Frase destacada' },
-            { key: 'ctaPrincipal', label: 'Botón principal' },
+            { key: 'ctaPrincipal', label: 'Botón principal (abre el formulario de contacto)', help: 'Abre una ventana con el formulario; cada mensaje llega a «Contactos & Leads» con el origen «Rotario ayuda a Rotario».' },
             { key: 'ctaSecundario', label: 'Botón de compartir' },
             { key: 'lema', label: 'Lema' },
-            { key: 'firma', label: 'Cierre institucional', type: 'textarea', rows: 3, help: 'Una línea por renglón.' },
+            { key: 'firma', label: 'Cierre institucional', type: 'textarea', rows: 2, help: 'Cada salto de línea es un renglón aparte; escríbelo en una sola línea para que salga en un renglón.' },
         ],
     },
     {

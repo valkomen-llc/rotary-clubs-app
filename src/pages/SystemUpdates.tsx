@@ -34,13 +34,28 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1395.0 | 2026-11-30 (Rotario ayuda a Rotario: la foto de «Nuestra causa» debajo de la frase)
+// UI V4.1396.0 | 2026-11-30 (Rotario ayuda a Rotario: formulario de contacto que llega a Contactos & Leads)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1396.0',
+        title: 'Rotario ayuda a Rotario: formulario de contacto que llega a «Contactos & Leads» ✉️',
+        description: 'En el cierre de la página de la campaña, el botón principal ahora dice «Escríbenos para más información» y abre un formulario en una ventana emergente: nombre, correo, celular/WhatsApp, club, relación con Rotary, motivo de la consulta, mensaje y la autorización de tratamiento de datos (Ley 1581 de 2012). Cada mensaje queda en el panel, en «Contactos & Leads», junto a los del formulario de Contacto del sitio del Distrito, con el origen «Rotario ayuda a Rotario»; la persona recibe el acuse por correo y los administradores el aviso, como con el formulario de Contacto. Además, el cierre institucional queda en un solo renglón: «Gobernación 2026–2027 del Distrito 4281 de Rotary International, genera un impacto duradero.»',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'leads', 'contacto'],
+        type: 'feature',
+        impact: 'Media: las consultas de la campaña quedan centralizadas con los demás contactos del sitio.',
+        changes: [
+            { type: 'added', text: 'Formulario de contacto emergente con validación, campo contra bots y autorización de datos.' },
+            { type: 'added', text: 'Los envíos entran a «Contactos & Leads» con el origen «Rotario ayuda a Rotario», el motivo, el club, el rol y los utm de la visita.' },
+            { type: 'changed', text: 'El botón principal del cierre pasa de «Súmate a la campaña» a «Escríbenos para más información».' },
+            { type: 'changed', text: 'El cierre institucional en una sola línea.' },
+        ],
+    },
     {
         version: '4.1395.0',
         title: 'Rotario ayuda a Rotario: la fotografía de «Nuestra causa» debajo de la frase',

@@ -119,6 +119,25 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
 - **La foto de «Nuestra causa» va DEBAJO de la frase destacada (v4.1395, a
   pedido del cliente).** Mismo campo `causa.imagen`; sólo cambia el orden.
 
+- **Formulario de contacto (v4.1396, a pedido del cliente).** El botón
+  principal del CIERRE (`cierre.ctaPrincipal`, de fábrica «Escríbenos para más
+  información») abre `SolidarityContactDialog`
+  (`src/components/solidarity/`), sobre el `Dialog` de `ui`. Envía a
+  `POST /api/leads/submit` —el MISMO endpoint del formulario de Contacto— con
+  el `clubId` del sitio y `source = 'rotario_ayuda_rotario'` (etiqueta en
+  `Leads.tsx`); el motivo, el club y el rol van en `message` (para que el aviso
+  por correo los muestre) y en `metadata` junto a los utm y la autorización de
+  datos con fecha. Sin tablas ni endpoints nuevos. Campo trampa oculto contra
+  bots. NO es un formulario de aporte: el recaudo sigue siendo del tesorero.
+  El botón de la PORTADA sigue llevando a «¿Cómo puedes ayudar?».
+- **Textos de fábrica que cambian (`LEGACY_DEFAULTS`).** Si lo guardado es
+  EXACTAMENTE el texto de fábrica anterior, al leer se toma el nuevo; lo
+  escrito a mano se respeta. Así cambió el botón del cierre y la firma, que
+  ahora es UNA línea («Gobernación 2026–2027 del Distrito 4281 de Rotary
+  International, genera un impacto duradero.») y lleva `data-no-translate`:
+  el traductor del sitio convertía «Create Lasting Impact» en «Crea un impacto
+  duradero» y quedaba la frase repetida.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú
