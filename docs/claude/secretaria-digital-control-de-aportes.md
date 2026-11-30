@@ -178,6 +178,14 @@ decidiendo `requireSubmissionInboxAccess` (D4281 entra por su club). Como
 efecto, la entrada «Campañas de Contribución» también aparece en su menú.
 Sigue SIN `finance.manage`.
 
+**v4.1401 — Contactos & Leads, por pedido.** El preset suma `contacts.view`,
+`contacts.edit` (estado y notas de cada mensaje) y `contacts.export`, **sin
+`contacts.delete`** (datos personales de terceros) ni `contacts.create`. Abre la
+entrada «Contactos & Leads» y la ruta `/admin/leads`; las rutas de `/api/leads`
+acotan por el `clubId` de la sesión. La cuenta de Imagen Pública NO usa este
+preset: su acceso se da desde «Usuarios y permisos» (rol personalizado o módulo
+«Contactos & Leads»), sin tocar código.
+
 **Pendientes conocidos:** el listado de `/financial/donations` trae hasta 200
 aportes por consulta (suficiente hoy; paginar si un sitio lo supera); el club y
 el distrito del aportante no existen como dato en `Donation` (se ven cuando el

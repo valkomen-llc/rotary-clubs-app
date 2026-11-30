@@ -1377,7 +1377,7 @@ export const ROLE_PRESETS: RolePreset[] = [
         // decide el servidor (regla de v4.1093).
         "key": "digital_secretary",
         "label": "Secretaría Digital — Control de Aportes",
-        "description": "Supervisión documental y financiera de los aportes: consulta la Bóveda de Fondos, identifica a los aportantes, verifica estados de Stripe y traslados, descarga comprobantes y exporta informes. Administra además el Directorio de Clubes y su Catálogo Maestro, los Eventos, las Analíticas, el Estudio de Contenido y Rotary en Acción del sitio. No solicita retiros, no registra desembolsos ni modifica estados financieros.",
+        "description": "Supervisión documental y financiera de los aportes: consulta la Bóveda de Fondos, identifica a los aportantes, verifica estados de Stripe y traslados, descarga comprobantes y exporta informes. Administra además el Directorio de Clubes y su Catálogo Maestro, los Eventos, las Analíticas, el Estudio de Contenido, Rotary en Acción y los Contactos & Leads del sitio. No solicita retiros, no registra desembolsos ni modifica estados financieros.",
         "scope": "site",
         "protected": true,
         "permissions": [
@@ -1406,7 +1406,11 @@ export const ROLE_PRESETS: RolePreset[] = [
             "rotary_en_accion.export",
             "rotary_en_accion.manage",
             "contribution_campaigns.view",
-            "contribution_campaigns.edit"
+            "contribution_campaigns.edit",
+            // v4.1401 — Contactos & Leads sin borrar ni crear (ver el servidor).
+            "contacts.view",
+            "contacts.edit",
+            "contacts.export"
         ]
     },
     {
