@@ -22,6 +22,8 @@ import {
 import Navbar from '../sections/Navbar';
 import Footer from '../sections/Footer';
 import RutaNoEncontrada from './RutaNoEncontrada';
+import { InstitutionalVideoPlayer } from '../components/platform-site/InstitutionalVideo';
+import { resolveEventVideo } from '../lib/eventVideo';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../components/ui/accordion';
 import { useClub } from '../contexts/ClubContext';
 import { useAuth } from '../hooks/useAuth';
@@ -186,6 +188,20 @@ function BankCard({ banco, aclaracion }: { banco: { entidad: string; tipo: strin
     );
 }
 
+/** La configuración del reproductor a partir de los campos de la portada. */
+function heroVideoOf(h: { video: string; videoPortada: string; videoTitulo: string; videoModo: string }) {
+    const url = String(h.video || '').trim();
+    if (!url || !resolveEventVideo({ url })) return null;
+    return {
+        url,
+        mode: (h.videoModo === 'reproductor' ? 'player' : 'ambient') as 'ambient' | 'player',
+        poster: h.videoPortada ? { url: h.videoPortada, alt: '' } : null,
+        title: h.videoTitulo || 'Rotario ayuda a Rotario',
+        aspect: '16:9',
+        controls: true, autoplay: false, loop: true, startMuted: false, fullscreen: true, captionsUrl: '',
+    };
+}
+
 // ── La página ────────────────────────────────────────────────────────────────
 
 const RotarioAyudaARotario = () => {
@@ -316,6 +332,12 @@ const RotarioAyudaARotario = () => {
     // En otro sitio la dirección no existe; en borrador, sólo la ve el panel.
     if (!visible) return <RutaNoEncontrada />;
 
+    // v4.1390 — El video de la portada, con el MISMO reproductor y marco que el
+    // video institucional de Club Platform. Un enlace que no se puede resolver
+    // no se pinta: nunca un reproductor roto en la portada.
+    const heroVideo = heroVideoOf(content.hero);
+    // Con video, la portada va centrada: la foto lateral no se muestra (sigue guardada).
+    const conFoto = !!content.hero.imagen && !heroVideo;
     const { hero, datos, causa, proposito, participar, reconocimiento, fechas, clubes, banco, faq, documentos, cierre, estado } = content;
     const shareUrl = `${window.location.origin}${SOLIDARITY_PATH}`;
     const docs = (documentos.items || []).filter(d => d && d.titulo && /^https?:\/\//i.test(d.url || ''));
@@ -334,18 +356,23 @@ const RotarioAyudaARotario = () => {
 
                 {/* 01 · Hero */}
                 <section id="inicio" style={{ ...GEO_BLUE, ...section }}>
-                    <div className={`mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 md:py-20 lg:px-8 ${hero.imagen ? 'lg:grid-cols-2' : ''}`}>
-                        <div className={hero.imagen ? '' : 'mx-auto max-w-3xl text-center'}>
+                    <div className={`mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 md:py-20 lg:px-8 ${conFoto ? 'lg:grid-cols-2' : ''}`}>
+                        <div className={conFoto ? '' : `mx-auto text-center ${heroVideo ? 'max-w-4xl' : 'max-w-3xl'}`}>
                             {hero.logo && (
                                 <img
                                     src={hero.logo} alt="Rotario ayuda a Rotario"
-                                    className={`mb-8 h-20 w-auto max-w-[260px] object-contain md:h-24 ${hero.imagen ? '' : 'mx-auto'}`}
+                                    className={`mb-8 h-20 w-auto max-w-[260px] object-contain md:h-24 ${conFoto ? '' : 'mx-auto'}`}
                                 />
                             )}
                             <Etiqueta light>{hero.etiqueta}</Etiqueta>
                             <h1 className="text-4xl leading-tight text-white md:text-5xl">{hero.titulo}</h1>
+                            {heroVideo && (
+                                <div className="mx-auto mt-10 max-w-3xl text-left">
+                                    <InstitutionalVideoPlayer video={heroVideo} accentHex="#F7A81B" address="rotary4281.org" />
+                                </div>
+                            )}
                             <p className="mt-6 text-lg font-light leading-relaxed text-white/90">{hero.descripcion}</p>
-                            <div className={`mt-9 flex flex-col gap-4 sm:flex-row ${hero.imagen ? '' : 'sm:justify-center'}`}>
+                            <div className={`mt-9 flex flex-col gap-4 sm:flex-row ${conFoto ? '' : 'sm:justify-center'}`}>
                                 {abierta ? (
                                     <a href="#como-participar" onClick={(e) => { e.preventDefault(); goTo('como-participar', 'hero_primary'); }} className={BTN_GOLD}>
                                         {hero.ctaPrincipal}
@@ -360,7 +387,7 @@ const RotarioAyudaARotario = () => {
                                 </a>
                             </div>
                         </div>
-                        {hero.imagen && (
+                        {conFoto && (
                             <img
                                 src={hero.imagen} alt={hero.imagenAlt || ''}
                                 fetchPriority="high" decoding="async"

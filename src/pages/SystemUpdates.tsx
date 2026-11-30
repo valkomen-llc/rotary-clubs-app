@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1389.0 | 2026-11-30 (Rotario ayuda a Rotario: portada sin franja de vista previa ni menú interno)
+// UI V4.1390.0 | 2026-11-30 (Rotario ayuda a Rotario: video bajo el título de la portada)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1390.0',
+        title: 'Rotario ayuda a Rotario: video en la portada 🎬',
+        description: 'La portada de la campaña puede mostrar un video justo debajo del título «Hoy, quienes siempre ayudan, necesitan de nosotros.», con el mismo marco y el mismo comportamiento que el video institucional de Club Platform: siempre andando, en bucle y sin sonido, con un botón para activar el sonido al pasar el cursor. Se carga desde el panel, en «Rotario ayuda a Rotario» → Portada → «Video bajo el título»: subiendo el archivo, eligiéndolo de la Biblioteca o pegando un enlace de YouTube o Vimeo. También puede mostrarse como reproductor con botón «Reproducir».',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'video', 'portada'],
+        type: 'feature',
+        impact: 'Media: la portada de la campaña suma el mensaje en video.',
+        changes: [
+            { type: 'added', text: 'Video bajo el título de la portada con el reproductor y el marco del video institucional de Club Platform; la barra del marco dice rotary4281.org.' },
+            { type: 'added', text: 'Campos en el panel: video (subir, Biblioteca o enlace), modo ambiente o reproductor, portada y título accesible; aviso si el enlace no es compatible.' },
+            { type: 'improved', text: 'El marco del video acepta otra dirección en su barra; en el sitio de Club Platform no cambia nada.' },
+        ],
+    },
     {
         version: '4.1389.0',
         title: 'Rotario ayuda a Rotario: la portada queda limpia 🧹',
