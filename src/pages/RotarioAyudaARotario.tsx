@@ -211,7 +211,9 @@ function heroVideoOf(h: { video: string; videoPortada: string; videoTitulo: stri
     if (!url || !resolveEventVideo({ url })) return null;
     return {
         url,
-        mode: (h.videoModo === 'reproductor' ? 'player' : 'ambient') as 'ambient' | 'player',
+        // v4.1399 — Siempre arranca solo: «reproductor» ya no muestra el botón de Play,
+        // sino los controles al pasar el cursor (`withControls`).
+        mode: 'ambient' as 'ambient' | 'player',
         poster: h.videoPortada ? { url: h.videoPortada, alt: '' } : null,
         title: h.videoTitulo || 'Rotario ayuda a Rotario',
         aspect: '16:9',
@@ -404,7 +406,7 @@ const RotarioAyudaARotario = () => {
                                 // video se acota por la ALTURA de la ventana, descontando lo que hay
                                 // sobre la portada (medido) y el texto de la portada (HERO_TEXT_RESERVE).
                                 <div className="mx-auto mt-6 text-left" style={{ width: '100%', maxWidth: heroVideoMaxWidth(heroTop || siteNavHeight) }}>
-                                    <InstitutionalVideoPlayer video={heroVideo} accentHex="#F7A81B" address="rotary4281.org" withSound={content.hero.videoSonido !== 'silencio'} />
+                                    <InstitutionalVideoPlayer video={heroVideo} accentHex="#F7A81B" address="rotary4281.org" withSound={content.hero.videoSonido !== 'silencio'} withControls={content.hero.videoModo === 'reproductor'} />
                                 </div>
                             )}
                             <p className={`${heroVideo ? 'mt-5' : 'mt-6'} text-lg font-light leading-relaxed text-white/90`}>{hero.descripcion}</p>

@@ -85,8 +85,8 @@ const GROUPS: GroupDef[] = [
             { key: 'ctaSecundarioUrl', label: 'Enlace del botón secundario (PDF u otra página)', type: 'file', help: 'Sube el PDF o pega un enlace https: el botón lo abrirá en una pestaña nueva. Vacío, el botón baja a «Nuestra causa».' },
             { key: 'video', label: 'Video bajo el título', type: 'video', help: 'Sube el video, elígelo de la Biblioteca o pega un enlace de YouTube o Vimeo. Se muestra con el mismo marco que el video institucional de Club Platform. Con video, la portada va centrada y la fotografía lateral no se muestra.' },
             { key: 'videoModo', label: 'Cómo se reproduce el video', type: 'select', options: [
-                { value: 'ambiente', label: 'Ambiente: siempre andando, sin sonido y sin controles (botón de sonido al pasar el cursor)' },
-                { value: 'reproductor', label: 'Reproductor: portada con botón «Reproducir» y controles' },
+                { value: 'reproductor', label: 'Reproductor: arranca solo y muestra los controles (pausa, línea de tiempo, volumen) al pasar el cursor' },
+                { value: 'ambiente', label: 'Ambiente: arranca solo, en bucle y sin controles (sólo el botón de sonido)' },
             ] },
             { key: 'videoSonido', label: 'Sonido del video', type: 'select', help: 'Los navegadores no permiten que un video suene solo antes de que la persona toque la página: si llega desde un enlace, el video arranca en silencio y el sonido se enciende con su primer toque, clic o tecla. El botón de sonido queda siempre visible abajo a la derecha.', options: [
                 { value: 'activado', label: 'Activado: con sonido y botón para silenciarlo' },

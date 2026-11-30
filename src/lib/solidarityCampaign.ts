@@ -120,7 +120,7 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         video: '',
         videoPortada: '',
         videoTitulo: '',
-        videoModo: 'ambiente',
+        videoModo: 'reproductor',
         videoSonido: 'activado',
     },
     datos: {
