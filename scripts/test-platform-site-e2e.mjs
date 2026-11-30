@@ -299,12 +299,19 @@ try {
                 const marco = async (sel) => page.locator(sel).first().evaluate(el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { w: Math.round(r.width), radius: cs.borderTopLeftRadius, shadow: cs.boxShadow !== 'none' }; });
                 const mHero = await marco('[data-block="hero"] .rounded-2xl.shadow-2xl'); const mVideo = await marco('[data-block="about"] .rounded-2xl.shadow-2xl');
                 ok(Math.abs(mHero.w - mVideo.w) <= 4 && mHero.radius === mVideo.radius && mVideo.shadow, `qué es: el marco del video es el del Hero (ancho ${mVideo.w} frente a ${mHero.w} px, radio ${mVideo.radius})`);
+                // v4.1385: modo AMBIENTE de fábrica — siempre andando, en bucle, sin sonido, sin línea de tiempo.
                 const media = about.locator('[data-video-state]');
-                ok(Math.abs(await media.evaluate(el => el.getBoundingClientRect().width / el.getBoundingClientRect().height) - 16 / 9) < 0.02 && await about.locator('iframe').count() === 0, 'qué es: 16:9 en reposo y SIN reproductor cargado antes de pulsar');
-                if (SHOTS) await about.screenshot({ path: `${SHOTS}/publico-que-es-video.png` });
-                await about.getByRole('button', { name: 'Reproducir: Qué es Club Platform' }).click();
+                ok(Math.abs(await media.evaluate(el => el.getBoundingClientRect().width / el.getBoundingClientRect().height) - 16 / 9) < 0.02 && await media.getAttribute('data-video-mode') === 'ambient', 'qué es: 16:9 y en modo ambiente');
                 const src = await about.locator('iframe').getAttribute('src');
-                ok(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/.test(src || '') && src.includes('mute=1') && src.includes('controls=1') && src.includes('fs=1') && await about.locator('[data-video-state="playing"]').count() === 1, 'qué es: al pulsar, se reproduce dentro del mismo contenedor (sin cookies, sin sonido inicial)');
+                ok(await media.getAttribute('data-video-state') === 'playing' && /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/.test(src || '') && ['autoplay=1', 'mute=1', 'loop=1', 'playlist=dQw4w9WgXcQ', 'controls=0', 'fs=0'].every(x => src.includes(x)), 'qué es: el video ya está en reproducción, en bucle y sin sonido, sin controles ni duración');
+                ok(await about.getByRole('button', { name: /Reproducir/ }).count() === 0 && await about.locator('iframe').evaluate(f => getComputedStyle(f).pointerEvents) === 'none', 'qué es: sin botón «Reproducir» y el reproductor no muestra su barra al pasar el cursor');
+                const sonido = about.getByRole('button', { name: 'Activar el sonido del video' });
+                ok(await sonido.evaluate(b => getComputedStyle(b).opacity) === '0', 'qué es: el botón de sonido está oculto hasta pasar el cursor');
+                await media.hover(); await page.waitForTimeout(400);
+                ok(await sonido.evaluate(b => getComputedStyle(b).opacity) === '1', 'qué es: al pasar el cursor aparece SÓLO el botón de sonido');
+                if (SHOTS) await about.screenshot({ path: `${SHOTS}/publico-que-es-video.png` });
+                await sonido.click();
+                ok(await about.getByRole('button', { name: 'Silenciar el video' }).getAttribute('aria-pressed') === 'true', 'qué es: el sonido se activa y se vuelve a silenciar con el mismo botón');
                 const raw = await (await fetch(`http://127.0.0.1:${PORT}/`, { headers: { 'X-Forwarded-Host': 'clubplatform.org' } })).text();
                 ok(raw.includes('<link rel="canonical" href="https://clubplatform.org/">') && raw.includes('application/ld+json') && raw.includes('og:title'), 'SIN JavaScript: el head ya viene resuelto del servidor');
                 // v4.1374: el formulario ya no está en la portada: vive en /contacto.

@@ -155,9 +155,13 @@ export const ABOUT_VISUAL_TYPES: Labeled[] = [
     { id: 'image', label: 'Imagen institucional' },
     { id: 'video', label: 'Video institucional' },
 ];
+export const VIDEO_MODES: Labeled[] = [
+    { id: 'ambient', label: 'Ambiente: siempre en reproducción, en bucle y sin sonido' },
+    { id: 'player', label: 'Reproductor: portada y botón «Reproducir»' },
+];
 export const VIDEO_ASPECTS: Labeled[] = [{ id: '16:9', label: 'Panorámico 16:9' }, { id: '4:3', label: 'Clásico 4:3' }, { id: '1:1', label: 'Cuadrado 1:1' }];
 export interface InstitutionalVideo {
-    url: string; poster: { url: string; alt: string; focalX?: number; focalY?: number } | null; title: string; aspect: string;
+    url: string; mode?: 'ambient' | 'player'; poster: { url: string; alt: string; focalX?: number; focalY?: number } | null; title: string; aspect: string;
     controls: boolean; autoplay: boolean; loop: boolean; startMuted: boolean; fullscreen: boolean; captionsUrl: string;
 }
 

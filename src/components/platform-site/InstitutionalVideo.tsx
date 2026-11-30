@@ -18,7 +18,7 @@
  * Todos los componentes van FUERA del principal (regla del repositorio).
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Play, Video as VideoIcon } from 'lucide-react';
+import { Play, Video as VideoIcon, Volume2, VolumeX } from 'lucide-react';
 import { resolveEventVideo } from '../../lib/eventVideo';
 import type { InstitutionalVideo as VideoConfig } from '../../lib/platformSiteSpec';
 
@@ -47,6 +47,89 @@ export const embedUrlFor = (provider: string, videoId: string, o: { muted: boole
         return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1&mute=${b(o.muted)}&controls=${b(o.controls)}&fs=${b(o.fullscreen)}${o.loop ? `&loop=1&playlist=${encodeURIComponent(videoId)}` : ''}`;
     }
     return `https://player.vimeo.com/video/${encodeURIComponent(videoId)}?autoplay=1&muted=${b(o.muted)}&loop=${b(o.loop)}&controls=${b(o.controls)}&title=0&byline=0&portrait=0&dnt=1`;
+};
+
+/**
+ * La dirección del reproductor en modo AMBIENTE (v4.1385): automático, sin
+ * sonido, en bucle y sin controles; con la API activada para que el botón de
+ * sonido de la plataforma lo encienda y lo apague. Pura.
+ */
+export const ambientEmbedUrlFor = (provider: string, videoId: string) => {
+    const id = encodeURIComponent(videoId);
+    if (provider === 'youtube') return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&disablekb=1&fs=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&enablejsapi=1`;
+    return `https://player.vimeo.com/video/${id}?autoplay=1&muted=1&loop=1&controls=0&autopause=0&title=0&byline=0&portrait=0&dnt=1`;
+};
+
+/** Una orden al reproductor de YouTube o Vimeo por `postMessage` (silenciar, pausar…). */
+const tellPlayer = (frame: HTMLIFrameElement | null, provider: string, cmd: 'mute' | 'unmute' | 'play' | 'pause') => {
+    const w = frame?.contentWindow; if (!w) return;
+    if (provider === 'youtube') {
+        const func = { mute: 'mute', unmute: 'unMute', play: 'playVideo', pause: 'pauseVideo' }[cmd];
+        w.postMessage(JSON.stringify({ event: 'command', func, args: [] }), 'https://www.youtube-nocookie.com');
+        if (cmd === 'unmute') w.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), 'https://www.youtube-nocookie.com');
+    } else {
+        const msg = cmd === 'mute' ? { method: 'setVolume', value: 0 } : cmd === 'unmute' ? { method: 'setVolume', value: 1 } : { method: cmd };
+        w.postMessage(JSON.stringify(msg), 'https://player.vimeo.com');
+    }
+};
+
+/**
+ * Modo AMBIENTE (v4.1385): el video siempre está andando, como un momento de la
+ * vida real. Sin sonido, en bucle y sin línea de tiempo ni duración —nunca se
+ * muestran los controles del reproductor—. Al pasar el cursor (o con el foco del
+ * teclado) aparece SÓLO el botón de sonido; en pantallas táctiles, que no tienen
+ * cursor, el botón queda visible. Se monta al acercarse a la pantalla y se pausa
+ * fuera de ella (no gasta datos ni batería donde nadie lo ve).
+ */
+const AmbientVideo = ({ video, provider, videoId, directUrl, poster, title }: { video: VideoConfig; provider: string; videoId: string; directUrl: string; poster: string; title: string }) => {
+    const box = useRef<HTMLDivElement>(null);
+    const vid = useRef<HTMLVideoElement>(null);
+    const frame = useRef<HTMLIFrameElement>(null);
+    const [mounted, setMounted] = useState(false);
+    const [muted, setMuted] = useState(true);
+    const [failed, setFailed] = useState(false);
+
+    // Se monta cerca de la pantalla y se pausa al salir de ella; vuelve a andar al volver.
+    useEffect(() => {
+        const node = box.current; if (!node) return;
+        if (typeof IntersectionObserver === 'undefined') { setMounted(true); return; }
+        const io = new IntersectionObserver(([e]) => {
+            if (e.isIntersecting) setMounted(true);
+            if (vid.current) { if (e.isIntersecting) vid.current.play().catch(() => undefined); else vid.current.pause(); }
+            if (frame.current) tellPlayer(frame.current, provider, e.isIntersecting ? 'play' : 'pause');
+        }, { rootMargin: '200px 0px' });
+        io.observe(node);
+        return () => io.disconnect();
+    }, [provider]);
+
+    // El sonido: sólo si la persona lo pide.
+    useEffect(() => {
+        if (vid.current) { vid.current.muted = muted; if (!muted) vid.current.play().catch(() => undefined); }
+        if (frame.current) tellPlayer(frame.current, provider, muted ? 'mute' : 'unmute');
+    }, [muted, provider]);
+
+    return (
+        <div ref={box} className={`group relative ${ASPECT[video.aspect] || ASPECT['16:9']} bg-rotary-navy overflow-hidden`} data-video-provider={provider} data-video-state={mounted ? 'playing' : 'idle'} data-video-mode="ambient">
+            {poster && !mounted ? <img src={poster} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" /> : null}
+            {mounted && !failed ? (provider === 'direct' ? (
+                <video ref={vid} className="absolute inset-0 w-full h-full object-cover" src={directUrl} poster={poster || undefined}
+                    autoPlay muted loop playsInline preload="metadata" disablePictureInPicture aria-label={title} onError={() => setFailed(true)}>
+                    {video.captionsUrl ? <track kind="captions" src={video.captionsUrl} srcLang="es" label="Español" /> : null}
+                </video>
+            ) : (
+                // Sin eventos del puntero: el reproductor no muestra su barra, su título ni su duración.
+                <iframe ref={frame} className="absolute inset-0 w-full h-full border-0 pointer-events-none scale-[1.01]" src={ambientEmbedUrlFor(provider, videoId)} title={title}
+                    allow="autoplay; encrypted-media" tabIndex={-1} onLoad={() => tellPlayer(frame.current, provider, muted ? 'mute' : 'unmute')} />
+            )) : null}
+            {failed ? <div className="absolute inset-0 flex items-center justify-center text-white/80 text-sm p-6 text-center" role="alert">No se pudo cargar el video.</div> : null}
+            {!failed ? (
+                <button type="button" onClick={() => setMuted(m => !m)} aria-pressed={!muted} aria-label={muted ? 'Activar el sonido del video' : 'Silenciar el video'}
+                    className="absolute bottom-3 right-3 z-10 w-10 h-10 rounded-full bg-black/55 text-white backdrop-blur-sm flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 motion-safe:transition-opacity motion-safe:duration-200 hover:bg-black/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold">
+                    {muted ? <VolumeX className="w-5 h-5" aria-hidden="true" /> : <Volume2 className="w-5 h-5" aria-hidden="true" />}
+                </button>
+            ) : null}
+        </div>
+    );
 };
 
 /** El botón de reproducción: un círculo blanco con el triángulo azul, discreto, con teclado. */
@@ -91,6 +174,15 @@ export const InstitutionalVideoPlayer = ({ video, accentHex, preview = false }: 
         return '';
     })();
     const posterAlt = video.poster?.alt || '';
+
+    // v4.1385: el modo de fábrica es «ambiente».
+    if ((video.mode || 'ambient') === 'ambient') {
+        return (
+            <BrowserFrame accentHex={accentHex}>
+                <AmbientVideo video={video} provider={resolved.provider} videoId={resolved.videoId || ''} directUrl={resolved.directUrl || ''} poster={poster} title={title} />
+            </BrowserFrame>
+        );
+    }
 
     return (
         <BrowserFrame accentHex={accentHex}>
