@@ -2063,3 +2063,77 @@
     display: none;
   }
 }
+
+/* ══ v4.1383: el recorrido del club ══════════════════════════════════════ */
+
+/* 01: la ficha alimenta una memoria que la IA consulta; un destello discreto junto al encabezado. */
+.headRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.aiMark {
+  color: var(--cp-dot, var(--process-light));
+  opacity: 0.9;
+}
+
+.diagnosis[data-motion='full'] .aiMark,
+.diagnosis[data-motion='gentle'] .aiMark {
+  animation: ai-glint 3.2s ease-in-out infinite;
+}
+
+.diagnosis:not([data-running]) .aiMark {
+  animation-play-state: paused;
+}
+
+@keyframes ai-glint {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+/* 03, variante «support»: el proyecto del club en el centro, donde estaba el procesador. */
+.projectCore {
+  width: calc(var(--hub) + 0.9rem);
+  height: var(--hub);
+}
+
+.projectCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--process-light) 55%, var(--site-line-strong, var(--site-line)));
+  border-radius: 0.85rem;
+  background: var(--cp-card, var(--site-surface));
+  box-shadow: var(--cp-shadow, none);
+  box-sizing: border-box;
+  color: var(--process-light);
+  text-align: center;
+  transition: border-color 300ms ease;
+}
+
+.teamCore[data-emit] .projectCard {
+  border-color: var(--process-light);
+}
+
+.projectLabel {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--site-text);
+}

@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 6;
+export const SITE_SCHEMA_VERSION = 7;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -223,7 +223,9 @@ const items = (v, max, fn) => arr(v).slice(0, max).map(x => fn(obj(x)));
 // ─── «Cómo trabajamos» (v4.1378): el bloque animado clonado de Valkomerce ───
 
 /** Los cuatro dibujos, en el orden del proceso (Valkomerce: `PROCESS_VISUALS`). */
-export const PROCESS_VISUALS = ['diagnosis', 'infrastructure', 'team', 'improvement'];
+export const PROCESS_VISUALS = ['diagnosis', 'infrastructure', 'team', 'improvement', 'support'];
+/** El dibujo de cada lugar cuando un paso no trae el suyo (v4.1383: el 03 es la red de apoyo). */
+const DEFAULT_VISUAL_AT = ['diagnosis', 'infrastructure', 'support', 'improvement'];
 /** Límites del movimiento, en % del ritmo recomendado. LOS MISMOS de Valkomerce. */
 export const PROCESS_MOTION_LIMITS = { speed: [25, 300], pause: [25, 300], finalPause: [0, 300], depth: [0, 200], rows: [2, 4] };
 export const DEFAULT_PROCESS_MOTION = { enabled: true, speed: 100, pause: 100, finalPause: 100, depth: 100, rows: 3, reducedMotion: 'gentle' };
@@ -251,13 +253,15 @@ export const PROCESS_ACCENTS = [
  */
 export const PROCESS_VISUAL_LABELS = {
     // 01: el encabezado con el plan definido, diez aspectos de la organización y el encabezado mientras se recorren.
-    diagnosis: ['Plan definido', 'Tu organización', 'Estructura institucional', 'Clubes y distritos', 'Gestión de membresía', 'Comités y proyectos', 'Comunicación actual', 'Presencia digital', 'Herramientas en uso', 'Necesidades y retos', 'Objetivos y prioridades', 'Conociendo tu organización'],
+    diagnosis: ['Memoria institucional', 'Distrito y club', 'Identidad e historia', 'Contactos', 'Socios y directiva', 'Responsables', 'Documentos', 'Trayectoria', 'Proyectos y actividades', 'Eventos y obras', 'Objetivos del período', 'Organizando la memoria'],
     // 02: un dominio ILUSTRATIVO (no es de ninguna organización) y nueve servicios del ecosistema.
-    infrastructure: ['tuclubrotario.org', 'Sitio web institucional', 'Portal administrativo', 'Gestión de socios', 'Seguridad y accesos', 'Correo y notificaciones', 'Almacenamiento en la nube', 'Infraestructura en la nube', 'Pagos e inscripciones', 'Copias de seguridad'],
+    infrastructure: ['tuclubrotario.org', 'Sitio institucional', 'Portal administrativo', 'Accesos por roles', 'Seguridad y permisos', 'Correos del club', 'Archivos en la nube', 'Infraestructura en la nube', 'Aportes en línea', 'Biblioteca de medios'],
     // 03: cuatro áreas alrededor del núcleo y tres actividades de cada una, en el mismo orden.
     team: ['Gestión', 'Comunicación', 'Proyectos', 'Eventos', 'Socios', 'Administración', 'Informes', 'Noticias', 'Redes sociales', 'Correo', 'Formulación', 'Seguimiento', 'Aportes', 'Inscripciones', 'Agenda', 'Pagos'],
+    // v4.1383: el proyecto del club y su red de apoyo: cuatro nodos, tres actividades de cada uno y el rótulo del centro.
+    support: ['Donantes', 'Aliados', 'Voluntarios', 'Aportes', 'Campañas', 'Donaciones', 'Agradecimientos', 'Patrocinios', 'Alianzas', 'Difusión', 'Inscripciones', 'Jornadas', 'Eventos', 'Meta de campaña', 'Aporte en línea', 'Aporte confirmado', 'Proyecto del club'],
     // 04: diez indicadores en la banda y la etiqueta debajo.
-    improvement: ['Datos del ecosistema', 'Indicadores', 'Actividad institucional', 'Comunicación y alcance', 'Proyectos y actividades', 'Participación de socios', 'Tendencias y hallazgos', 'Reportes', 'Oportunidades de mejora', 'Próximas acciones', 'Revisar indicadores'],
+    improvement: ['Datos del club', 'Alcance', 'Participación', 'Aportes', 'Consultas e inscripciones', 'Audiencias', 'Tendencias y hallazgos', 'Reportes', 'Recomendación de IA', 'Próximas acciones', 'Revisión del equipo'],
 };
 /** Una cifra, un porcentaje o un monto: lo que la palabra de un dibujo NO puede llevar (Valkomerce: `isFigureLabel`). */
 export const isFigureLabel = (label) => /[\d%$€£]/.test(label);
@@ -276,12 +280,37 @@ const shapeProcessMotion = (raw) => {
 };
 
 /** Los textos de fábrica del bloque: la propuesta del encargo, validada contra lo que la plataforma hace hoy. */
+/**
+ * Los textos de fábrica (v4.1383): el recorrido de un club —su memoria, su
+ * casa rotaria virtual, la movilización de apoyo y la mejora con IA—. Validados
+ * contra los módulos: no hay portal de socios (el club crea accesos para su
+ * equipo), los correos y el dominio dependen de los servicios habilitados, y un
+ * aporte confirmado no es una meta ni un clic. Ver la documentación del módulo.
+ */
 export const DEFAULT_PROCESS_CONTENT = {
+    head: 'statement',
+    eyebrow: 'Cómo funciona',
+    title: 'Convertimos el conocimiento de tu club en un ecosistema digital para gestionar, comunicar y movilizar apoyo a sus iniciativas, con inteligencia artificial que ayuda a mejorar cada paso.',
+    description: '',
+    tone: 'light', accent: 'azure', tablet: 'two',
+    items: [
+        { id: 'proc-entendemos', visual: 'diagnosis', title: 'Conocemos tu club y organizamos su memoria', text: 'Reunimos la identidad, historia, socios, junta directiva, proyectos, obras y eventos de tu club. Organizamos esta información en una memoria institucional que permite a la inteligencia artificial trabajar con el contexto real de tu organización.' },
+        { id: 'proc-construimos', visual: 'infrastructure', title: 'Activamos tu casa rotaria virtual', text: 'Configuramos tu sitio institucional y las herramientas para gestionar tu club desde un mismo entorno: dominio propio, correos institucionales, accesos para tu equipo, contenidos y almacenamiento en la nube, según los servicios habilitados.' },
+        { id: 'proc-conectamos', visual: 'support', title: 'Conectamos tus proyectos con el mundo', text: 'Publica tus proyectos, obras y eventos desde tu propia página y moviliza a socios, aliados y donantes. Integra campañas de crowdfunding y fundraising para ampliar las oportunidades de financiación colectiva y apoyo internacional.' },
+        { id: 'proc-medimos', visual: 'improvement', title: 'Medimos el impacto y evolucionamos con IA', text: 'Analizamos el alcance de tus contenidos, la participación y los resultados de tus campañas. Con estos datos, la inteligencia artificial ayuda a mejorar mensajes, orientar acciones y fortalecer la gestión del club.' },
+    ],
+    button: { label: '', icon: '', variant: 'primary', action: { type: 'none', target: '' } },
+};
+
+/**
+ * Los textos de fábrica de v4.1378–v4.1382. La migración 6 → 7 cambia un campo
+ * SÓLO si todavía dice exactamente esto: lo que alguien editó se respeta.
+ */
+export const PROCESS_CONTENT_V1378 = {
     head: 'statement',
     eyebrow: 'Cómo trabajamos',
     title: 'Conectamos tecnología, gestión institucional e inteligencia artificial para fortalecer el funcionamiento de los clubes y distritos rotarios.',
     description: '',
-    tone: 'light', accent: 'azure', tablet: 'two',
     items: [
         { id: 'proc-entendemos', visual: 'diagnosis', title: 'Entendemos tu organización', text: 'Conocemos la estructura, las necesidades y los objetivos de tu club o distrito para definir una estrategia de transformación digital adaptada a su realidad.' },
         { id: 'proc-construimos', visual: 'infrastructure', title: 'Construimos tu ecosistema digital', text: 'Implementamos una infraestructura tecnológica que integra la presencia digital, la administración institucional y las herramientas necesarias para conectar a tu organización.' },
@@ -367,7 +396,7 @@ const CONTENT_SHAPERS = {
         motion: shapeProcessMotion(c.motion),
         items: arr(c.items).slice(0, 4).map((raw, i) => {
             const x = obj(raw);
-            const visual = oneOf(x.visual, PROCESS_VISUALS, PROCESS_VISUALS[i % PROCESS_VISUALS.length]);
+            const visual = oneOf(x.visual, PROCESS_VISUALS, DEFAULT_VISUAL_AT[i % DEFAULT_VISUAL_AT.length]);
             const max = PROCESS_VISUAL_LABELS[visual].length;
             return {
                 id: idOr(x.id, 'proc'), title: str(x.title, 80), text: multi(x.text, 320), visual,
@@ -550,6 +579,28 @@ export const shapeSite = (raw) => {
     // (noche + celeste); uno ya elegido a mano se respeta.
     if ((Number(s.schemaVersion) || 1) < 6) {
         for (const p of pages) for (const b of p.blocks) if (b.type === 'process' && b.content.tone === 'night' && b.content.accent === 'sky') b.content = { ...b.content, tone: 'light', accent: 'azure' };
+    }
+    // Esquema 6 → 7 (v4.1383): «Cómo trabajamos» cuenta el recorrido de un club.
+    // Campo por campo, sólo lo que conserva el texto de fábrica de v4.1378; la
+    // etapa 03 de fábrica pasa al dibujo de la red de apoyo. Lo editado se respeta.
+    if ((Number(s.schemaVersion) || 1) < 7) {
+        const O = PROCESS_CONTENT_V1378; const N = DEFAULT_PROCESS_CONTENT;
+        for (const p of pages) for (const b of p.blocks) {
+            if (b.type !== 'process') continue;
+            const c = { ...b.content };
+            for (const k of ['eyebrow', 'title']) if (c[k] === O[k]) c[k] = N[k];
+            c.items = c.items.map((it, i) => {
+                const o = O.items[i]; const n = N.items[i];
+                if (!o || !n) return it;
+                const x = { ...it };
+                const untouchedTitle = x.title === o.title;
+                if (untouchedTitle) x.title = n.title;
+                if (x.text === o.text) x.text = n.text;
+                if (untouchedTitle && x.visual === o.visual && n.visual !== o.visual && !x.labels.some(Boolean)) x.visual = n.visual;
+                return x;
+            });
+            b.content = c;
+        }
     }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings: shapeSettings(s.settings), pages };
 };
@@ -1046,6 +1097,6 @@ export default {
     BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, BLOCK_TYPES, ACCENTS, HEADER_BUTTON_STYLES, LOGO_SIZE, LOGO_STRIP, RESERVED_SLUGS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, PLATFORM_FACTS,
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
     PLATFORM_TOOLS, toolForUrl, logosFor, NAV_CHILDREN_MAX, contactContent, contactFaq,
-    PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_IDENTITY_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, isFigureLabel,
+    PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_IDENTITY_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, PROCESS_CONTENT_V1378, isFigureLabel,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

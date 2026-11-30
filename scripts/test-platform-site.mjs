@@ -94,8 +94,23 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
       const m6 = S.shapeSite(v5).pages[0].blocks.find(b => b.type === 'process').content; ok(m6.tone === 'light' && m6.accent === 'azure', 'cómo trabajamos (v4.1379): el de fábrica de v4.1378 (noche + celeste) pasa a la identidad UNA vez');
       b5.content.accent = 'gold'; ok(S.shapeSite(v5).pages[0].blocks.find(b => b.type === 'process').content.tone === 'night', 'cómo trabajamos (v4.1379): un tono elegido a mano se respeta');
       const v6 = structuredClone(S.shapeSite(v5)); v6.pages[0].blocks.find(b => b.type === 'process').content.accent = 'sky'; ok(S.shapeSite(v6).pages[0].blocks.find(b => b.type === 'process').content.tone === 'night', 'cómo trabajamos (v4.1379): en el esquema 6, volver a noche + celeste se respeta'); }
-    eq(proc.content.items.map(i => i.visual), ['diagnosis', 'infrastructure', 'team', 'improvement'], 'cómo trabajamos: las cuatro animaciones del original, en orden');
-    eq(proc.content.items.map(i => i.title), ['Entendemos tu organización', 'Construimos tu ecosistema digital', 'Conectamos tu organización', 'Medimos y evolucionamos'], 'cómo trabajamos: los títulos del encargo');
+    eq(proc.content.items.map(i => i.visual), ['diagnosis', 'infrastructure', 'support', 'improvement'], 'cómo trabajamos (v4.1383): memoria, casa rotaria, red de apoyo y medición, en orden');
+    eq(proc.content.items.map(i => i.title), ['Conocemos tu club y organizamos su memoria', 'Activamos tu casa rotaria virtual', 'Conectamos tus proyectos con el mundo', 'Medimos el impacto y evolucionamos con IA'], 'cómo trabajamos (v4.1383): los cuatro pasos del recorrido del club');
+    ok(proc.content.eyebrow === 'Cómo funciona' && proc.content.title.startsWith('Convertimos el conocimiento de tu club'), 'cómo trabajamos (v4.1383): el encabezado nuevo');
+    { const lens = proc.content.items.map(i => i.text.length); ok(Math.max(...lens) - Math.min(...lens) <= 40 && Math.max(...lens) <= 260, `cómo trabajamos (v4.1383): descripciones breves y equilibradas (${lens.join(', ')} caracteres)`); }
+    // Afirmaciones que dependen de integraciones: dichas con su condición, sin prometer lo que no existe.
+    { const txt = proc.content.items.map(i => i.text).join(' ') + Object.values(S.PROCESS_VISUAL_LABELS).flat().join(' ');
+      ok(proc.content.items[1].text.includes('según los servicios habilitados') && !/portal de socios|cuentas de socios/i.test(txt), 'cómo trabajamos (v4.1383): correos y dominio con su condición; sin «portal de socios», que no existe');
+      ok(!/garantiza|garantizado|todos los países|entrena/i.test(txt), 'cómo trabajamos (v4.1383): sin garantizar recursos ni hablar de entrenar un modelo');
+      ok(S.PROCESS_VISUAL_LABELS.support.includes('Meta de campaña') && S.PROCESS_VISUAL_LABELS.support.includes('Aporte confirmado') && S.PROCESS_VISUAL_LABELS.improvement.includes('Revisión del equipo'), 'cómo trabajamos (v4.1383): meta ≠ aporte confirmado, y la IA con revisión humana'); }
+    // Migración 6 → 7: sólo lo que conserva el texto de fábrica de v4.1378.
+    { const old = structuredClone(d); old.schemaVersion = 6; const ob = old.pages[0].blocks.find(b => b.type === 'process');
+      ob.content = { ...ob.content, ...S.PROCESS_CONTENT_V1378, tone: 'concrete', accent: 'gold', tablet: 'two', items: S.PROCESS_CONTENT_V1378.items.map(i => ({ ...i, labels: [] })) };
+      ob.content.items[0].title = 'Título del club'; ob.content.items[3].text = 'Texto propio.';
+      const r = S.shapeSite(old).pages[0].blocks.find(b => b.type === 'process').content;
+      ok(r.eyebrow === 'Cómo funciona' && r.items[0].title === 'Título del club' && r.items[0].text.startsWith('Reunimos') && r.items[3].text === 'Texto propio.' && r.items[3].title.startsWith('Medimos el impacto') && r.items[2].visual === 'support' && r.tone === 'concrete' && r.accent === 'gold', 'cómo trabajamos (v4.1383): la migración cambia sólo lo que seguía de fábrica y respeta lo editado');
+      const r2 = S.shapeSite({ ...S.shapeSite(old), pages: S.shapeSite(old).pages.map(p => ({ ...p, blocks: p.blocks.map(b => b.type === 'process' ? { ...b, content: { ...b.content, eyebrow: 'Cómo trabajamos' } } : b) })) }).pages[0].blocks.find(b => b.type === 'process').content;
+      ok(r2.eyebrow === 'Cómo trabajamos', 'cómo trabajamos (v4.1383): en el esquema 7, volver a «Cómo trabajamos» se respeta'); }
     eq(proc.content.motion, { enabled: true, speed: 100, pause: 100, finalPause: 100, depth: 100, rows: 3, reducedMotion: 'gentle' }, 'cómo trabajamos: el movimiento recomendado es el de Valkomerce');
     eq(S.PROCESS_MOTION_LIMITS, { speed: [25, 300], pause: [25, 300], finalPause: [0, 300], depth: [0, 200], rows: [2, 4] }, 'cómo trabajamos: los límites de Valkomerce');
     // La migración: un sitio del esquema 4 lo recibe UNA vez, tras «Cómo funciona», oculto.
@@ -120,7 +135,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(S.newBlock('process').content.items.length === 4 && S.newBlock('process').enabled, 'cómo trabajamos: agregarlo desde el editor trae los cuatro pasos');
     // Ninguna palabra de fábrica es una cifra, y el dominio es ilustrativo.
     ok(Object.values(S.PROCESS_VISUAL_LABELS).flat().every(w => !S.isFigureLabel(w)), 'cómo trabajamos: ninguna palabra de fábrica lleva cifras');
-    eq(Object.fromEntries(Object.entries(S.PROCESS_VISUAL_LABELS).map(([k, v]) => [k, v.length])), { diagnosis: 12, infrastructure: 10, team: 16, improvement: 11 }, 'cómo trabajamos: las mismas cantidades de palabras que el original');
+    eq(Object.fromEntries(Object.entries(S.PROCESS_VISUAL_LABELS).map(([k, v]) => [k, v.length])), { diagnosis: 12, infrastructure: 10, team: 16, improvement: 11, support: 17 }, 'cómo trabajamos: las mismas cantidades de palabras que el original (y la red de apoyo, con su centro)');
     // Espejo y clonación: el navegador conoce lo mismo y el motor es el de Valkomerce.
     const ts = read('src/lib/platformSiteSpec.ts');
     for (const [k, v] of Object.entries(S.PROCESS_VISUAL_LABELS)) ok(v.every(w => ts.includes(`'${w}'`)), `cómo trabajamos: el espejo TS tiene las palabras de «${k}»`);

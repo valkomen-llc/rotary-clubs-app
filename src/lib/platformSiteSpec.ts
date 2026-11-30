@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 6;
+export const SITE_SCHEMA_VERSION = 7;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
@@ -79,7 +79,9 @@ export const BLOCK_TYPES: Record<string, BlockTypeSpec> = {
 export const BLOCK_TYPE_IDS = Object.keys(BLOCK_TYPES);
 
 // ─── «Cómo trabajamos» (v4.1378). Espejo de lo mismo en el servidor. ───
-export const PROCESS_VISUALS = ['diagnosis', 'infrastructure', 'team', 'improvement'] as const;
+export const PROCESS_VISUALS = ['diagnosis', 'infrastructure', 'team', 'improvement', 'support'] as const;
+/** El dibujo de cada lugar para una etapa nueva (v4.1383: el 03 es la red de apoyo). */
+export const DEFAULT_VISUAL_AT: ProcessVisual[] = ['diagnosis', 'infrastructure', 'support', 'improvement'];
 export type ProcessVisual = (typeof PROCESS_VISUALS)[number];
 export interface ProcessMotion {
     readonly enabled: boolean;
@@ -120,10 +122,12 @@ export const processAccentHex = (accent: string, tone: string) => {
     return isLightProcessTone(tone) ? a.light : a.dark;
 };
 export const PROCESS_VISUAL_LABELS: Readonly<Record<ProcessVisual, readonly string[]>> = {
-    diagnosis: ['Plan definido', 'Tu organización', 'Estructura institucional', 'Clubes y distritos', 'Gestión de membresía', 'Comités y proyectos', 'Comunicación actual', 'Presencia digital', 'Herramientas en uso', 'Necesidades y retos', 'Objetivos y prioridades', 'Conociendo tu organización'],
-    infrastructure: ['tuclubrotario.org', 'Sitio web institucional', 'Portal administrativo', 'Gestión de socios', 'Seguridad y accesos', 'Correo y notificaciones', 'Almacenamiento en la nube', 'Infraestructura en la nube', 'Pagos e inscripciones', 'Copias de seguridad'],
+    diagnosis: ['Memoria institucional', 'Distrito y club', 'Identidad e historia', 'Contactos', 'Socios y directiva', 'Responsables', 'Documentos', 'Trayectoria', 'Proyectos y actividades', 'Eventos y obras', 'Objetivos del período', 'Organizando la memoria'],
+    infrastructure: ['tuclubrotario.org', 'Sitio institucional', 'Portal administrativo', 'Accesos por roles', 'Seguridad y permisos', 'Correos del club', 'Archivos en la nube', 'Infraestructura en la nube', 'Aportes en línea', 'Biblioteca de medios'],
     team: ['Gestión', 'Comunicación', 'Proyectos', 'Eventos', 'Socios', 'Administración', 'Informes', 'Noticias', 'Redes sociales', 'Correo', 'Formulación', 'Seguimiento', 'Aportes', 'Inscripciones', 'Agenda', 'Pagos'],
-    improvement: ['Datos del ecosistema', 'Indicadores', 'Actividad institucional', 'Comunicación y alcance', 'Proyectos y actividades', 'Participación de socios', 'Tendencias y hallazgos', 'Reportes', 'Oportunidades de mejora', 'Próximas acciones', 'Revisar indicadores'],
+    // v4.1383: el proyecto del club y su red de apoyo: cuatro nodos, tres actividades de cada uno y el rótulo del centro.
+    support: ['Donantes', 'Aliados', 'Voluntarios', 'Aportes', 'Campañas', 'Donaciones', 'Agradecimientos', 'Patrocinios', 'Alianzas', 'Difusión', 'Inscripciones', 'Jornadas', 'Eventos', 'Meta de campaña', 'Aporte en línea', 'Aporte confirmado', 'Proyecto del club'],
+    improvement: ['Datos del club', 'Alcance', 'Participación', 'Aportes', 'Consultas e inscripciones', 'Audiencias', 'Tendencias y hallazgos', 'Reportes', 'Recomendación de IA', 'Próximas acciones', 'Revisión del equipo'],
 };
 /** Qué representa cada palabra de un dibujo, por lugar: lo que el editor muestra al lado de cada campo. */
 export const PROCESS_VISUAL_SLOTS: Readonly<Record<ProcessVisual, readonly string[]>> = {
@@ -131,12 +135,14 @@ export const PROCESS_VISUAL_SLOTS: Readonly<Record<ProcessVisual, readonly strin
     infrastructure: ['Dominio (ilustrativo)', ...Array.from({ length: 9 }, (_, i) => `Servicio ${i + 1}`)],
     team: ['Área arriba a la izquierda', 'Área arriba a la derecha', 'Área abajo a la izquierda', 'Área abajo a la derecha', ...['1', '2', '3', '4'].flatMap(a => [1, 2, 3].map(n => `Actividad ${n} del área ${a}`))],
     improvement: [...Array.from({ length: 10 }, (_, i) => `Indicador ${i + 1}`), 'Etiqueta inferior'],
+    support: ['Nodo arriba a la izquierda', 'Nodo arriba a la derecha', 'Nodo abajo a la izquierda', 'Nodo abajo a la derecha', ...['1', '2', '3', '4'].flatMap(a => [1, 2, 3].map(n => `Actividad ${n} del nodo ${a}`)), 'Rótulo del centro'],
 };
 export const PROCESS_VISUAL_NAMES: Record<ProcessVisual, string> = {
     diagnosis: '01 · Diagnóstico (lista que se recorre)',
     infrastructure: '02 · Ecosistema (dominio y servicios en banda)',
     team: '03 · Conexión (núcleo y cuatro áreas)',
     improvement: '04 · Medición (indicadores en banda)',
+    support: '03 · Red de apoyo (proyecto del club en el centro)',
 };
 /** Las palabras de un dibujo: las propias del paso por lugar, o las de fábrica. */
 export const visualLabels = (defaults: readonly string[], own: readonly string[] | undefined): readonly string[] => defaults.map((word, i) => own?.[i]?.trim() || word);

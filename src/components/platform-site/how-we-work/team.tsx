@@ -18,7 +18,7 @@ import {
   useState,
 } from 'react';
 
-import { CalendarIcon, FolderIcon, MegaphoneIcon, UsersIcon } from './icons';
+import { CalendarIcon, CreditCardIcon, FolderIcon, GlobeIcon, HeartIcon, MegaphoneIcon, UsersIcon } from './icons';
 import { useStepClock } from './motion-clock';
 import { FLOW, dashFor, flowTiming, layerSpan, pulsesAt } from './team-flow';
 import styles from './how-we-work.module.css';
@@ -36,6 +36,13 @@ import {
 
 /** Club Platform: Gestión (socios), Comunicación, Proyectos y Eventos, por lugar. */
 const ICONS = [UsersIcon, MegaphoneIcon, FolderIcon, CalendarIcon] as const;
+/**
+ * Club Platform (v4.1383), la variante «support»: el MISMO dibujo, pero en el
+ * centro un proyecto del club en vez del procesador, y alrededor su red de
+ * apoyo —Donantes, Aliados, Voluntarios y Aportes—. Los pulsos que salen son la
+ * difusión del proyecto (azul) y los que vuelven, el apoyo recibido (dorado).
+ */
+const SUPPORT_ICONS = [HeartIcon, GlobeIcon, CalendarIcon, CreditCardIcon] as const;
 
 /** A pulse is drawn in three layers over its line: a faint tail, a brighter body, a bright head. */
 const LAYERS = [
@@ -146,11 +153,15 @@ function Chip() {
 export function TeamCore({
   words,
   motion,
+  variant = 'team',
 }: {
-  /** The four specialities, then three activities each. */
+  /** The four specialities, then three activities each (and, for «support», the centre's label). */
   readonly words: readonly string[];
   readonly motion?: ProcessMotion | undefined;
+  /** Club Platform (v4.1383): `support` puts a project card in the centre instead of the chip. */
+  readonly variant?: 'team' | 'support';
 }) {
+  const icons = variant === 'support' ? SUPPORT_ICONS : ICONS;
   const root = useRef<HTMLDivElement>(null);
   const nodes = useRef<(HTMLSpanElement | null)[]>([]);
   const core = useRef<HTMLSpanElement>(null);
@@ -266,13 +277,14 @@ export function TeamCore({
     <div
       ref={root}
       className={`${styles['team']} ${styles['teamCore']}`}
+      data-variant={variant}
       style={pace}
       data-motion={state}
       data-running={running ? '' : undefined}
       data-wired={wires ? '' : undefined}
       data-emit={animated && frame.emit ? '' : undefined}
     >
-      {ICONS.map((Icon, i) => (
+      {icons.map((Icon, i) => (
         <span
           key={i}
           ref={(el) => {
@@ -352,9 +364,16 @@ export function TeamCore({
           ))}
         </svg>
       ) : null}
-      <span ref={core} className={styles['core']}>
+      <span ref={core} className={variant === 'support' ? `${styles['core']} ${styles['projectCore']}` : styles['core']}>
         <span className={styles['halo']} />
-        <Chip />
+        {variant === 'support' ? (
+          <span className={styles['projectCard']}>
+            <FolderIcon size={18} />
+            <span className={styles['projectLabel']}>{words[TEAM_NODES + TEAM_NODES * ACTIVITIES] ?? ''}</span>
+          </span>
+        ) : (
+          <Chip />
+        )}
       </span>
     </div>
   );

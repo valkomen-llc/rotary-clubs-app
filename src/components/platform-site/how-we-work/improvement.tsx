@@ -11,13 +11,13 @@ import { type CSSProperties, type ReactNode, useCallback, useRef } from 'react';
 
 import {
   ActivityIcon,
-  BranchIcon,
   ChartBarsIcon,
   DocumentIcon,
   FolderIcon,
   GaugeIcon,
   ListIcon,
   MergeIcon,
+  SparkleIcon,
   TargetIcon,
   TrendIcon,
   UsersIcon,
@@ -41,7 +41,8 @@ const ICONS = [
   UsersIcon,
   TrendIcon,
   DocumentIcon,
-  BranchIcon,
+  // Club Platform (v4.1383): el lugar 8 es la recomendación de la IA.
+  SparkleIcon,
   ListIcon,
 ] as const;
 

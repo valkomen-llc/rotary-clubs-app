@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import { api, setPath, type Payload } from './api';
 import { Tarjeta, Campo, campo, btnPrimario, btnSecundario, Toggle, ImageField } from '../programas/ui';
 import PlatformIcon from '../../platform-site/PlatformIcon';
-import { ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
+import { ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, DEFAULT_VISUAL_AT, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
 
 const area = `${campo} min-h-[90px]`;
 const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const a = [...list]; [a[i], a[j]] = [a[j], a[i]]; return a; };
@@ -288,7 +288,7 @@ const ProcessFields = ({ c, set, ro, boton }: { c: any; set: (path: string, v: a
 
             <Campo label="Etapas" hint="La numeración (01, 02…) se pone sola según el orden. Hasta cuatro.">
                 <Lista items={c.items || []} max={4} disabled={ro} addLabel="Agregar etapa"
-                    make={() => ({ id: uid('proc'), title: '', text: '', visual: PROCESS_VISUALS[(c.items || []).length % 4], labels: [] })}
+                    make={() => ({ id: uid('proc'), title: '', text: '', visual: DEFAULT_VISUAL_AT[(c.items || []).length % 4], labels: [] })}
                     onChange={v => set('content.items', v)}
                     render={(it, s, i) => (
                         <div className="space-y-2">
