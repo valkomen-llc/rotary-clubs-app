@@ -48,6 +48,10 @@ export interface SolidarityContent {
         etiqueta: string; titulo: string; descripcion: string;
         ctaPrincipal: string; ctaSecundario: string;
         logo: string; imagen: string; imagenAlt: string;
+        /** v4.1390 — Video bajo el título: YouTube, Vimeo o archivo de la Biblioteca. */
+        video: string; videoPortada: string; videoTitulo: string;
+        /** `ambiente`: siempre andando, sin sonido y sin controles (como Club Platform). */
+        videoModo: string;
     };
     datos: { items: Indicador[] };
     causa: {
@@ -108,6 +112,10 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         logo: '',
         imagen: '',
         imagenAlt: '',
+        video: '',
+        videoPortada: '',
+        videoTitulo: '',
+        videoModo: 'ambiente',
     },
     datos: {
         items: [

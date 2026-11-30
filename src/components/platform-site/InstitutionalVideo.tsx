@@ -23,12 +23,14 @@ import { resolveEventVideo } from '../../lib/eventVideo';
 import type { InstitutionalVideo as VideoConfig } from '../../lib/platformSiteSpec';
 
 /** El marco de la composición de la portada, compartido por la portada y el video. */
-export const BrowserFrame = ({ accentHex, children, hidden = false }: { accentHex: string; children: ReactNode; hidden?: boolean }) => (
+// v4.1390: `address` es la dirección que se lee en la barra. De fábrica la de
+// Club Platform; la landing de «Rotario ayuda a Rotario» pone la del Distrito.
+export const BrowserFrame = ({ accentHex, children, hidden = false, address = 'app.clubplatform.org' }: { accentHex: string; children: ReactNode; hidden?: boolean; address?: string }) => (
     <div className="relative">
         <div className="rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 overflow-hidden" aria-hidden={hidden || undefined}>
             <div className="flex items-center gap-1.5 px-4 py-3 bg-gray-50 border-b border-gray-100" aria-hidden="true">
                 <span className="w-2.5 h-2.5 rounded-full bg-gray-300" /><span className="w-2.5 h-2.5 rounded-full bg-gray-300" /><span className="w-2.5 h-2.5 rounded-full bg-gray-300" />
-                <span className="ml-3 h-5 flex-1 max-w-[220px] rounded-md bg-white border border-gray-200 text-[10px] text-gray-400 flex items-center px-2">app.clubplatform.org</span>
+                <span className="ml-3 h-5 flex-1 max-w-[220px] rounded-md bg-white border border-gray-200 text-[10px] text-gray-400 flex items-center px-2">{address}</span>
             </div>
             {children}
         </div>
@@ -145,7 +147,7 @@ const PlayButton = ({ label, onPlay }: { label: string; onPlay: () => void }) =>
     </button>
 );
 
-export const InstitutionalVideoPlayer = ({ video, accentHex, preview = false }: { video: VideoConfig; accentHex: string; preview?: boolean }) => {
+export const InstitutionalVideoPlayer = ({ video, accentHex, preview = false, address }: { video: VideoConfig; accentHex: string; preview?: boolean; address?: string }) => {
     const box = useRef<HTMLDivElement>(null);
     const [playing, setPlaying] = useState(false);
     const [posterError, setPosterError] = useState(false);
@@ -165,9 +167,9 @@ export const InstitutionalVideoPlayer = ({ video, accentHex, preview = false }: 
     }, [autoplay, playing]);
 
     if (!resolved) {
-        return preview ? <BrowserFrame accentHex={accentHex}><div className={`${ASPECT[video.aspect] || ASPECT['16:9']} flex items-center justify-center text-sm text-amber-800 bg-amber-50 p-6 text-center`}>El enlace del video no es compatible. Usa YouTube, Vimeo o un video de la Biblioteca.</div></BrowserFrame> : null;
+        return preview ? <BrowserFrame accentHex={accentHex} address={address}><div className={`${ASPECT[video.aspect] || ASPECT['16:9']} flex items-center justify-center text-sm text-amber-800 bg-amber-50 p-6 text-center`}>El enlace del video no es compatible. Usa YouTube, Vimeo o un video de la Biblioteca.</div></BrowserFrame> : null;
     }
-    const title = video.title || 'Video institucional de Club Platform';
+    const title = video.title || (address ? 'Video institucional' : 'Video institucional de Club Platform');
     const poster = (() => {
         if (video.poster?.url) return video.poster.url;
         if (resolved.provider === 'youtube' && resolved.videoId) return posterError ? `https://img.youtube.com/vi/${resolved.videoId}/hqdefault.jpg` : resolved.thumbnailUrl || '';
@@ -178,14 +180,14 @@ export const InstitutionalVideoPlayer = ({ video, accentHex, preview = false }: 
     // v4.1385: el modo de fábrica es «ambiente».
     if ((video.mode || 'ambient') === 'ambient') {
         return (
-            <BrowserFrame accentHex={accentHex}>
+            <BrowserFrame accentHex={accentHex} address={address}>
                 <AmbientVideo video={video} provider={resolved.provider} videoId={resolved.videoId || ''} directUrl={resolved.directUrl || ''} poster={poster} title={title} />
             </BrowserFrame>
         );
     }
 
     return (
-        <BrowserFrame accentHex={accentHex}>
+        <BrowserFrame accentHex={accentHex} address={address}>
             <div ref={box} className={`relative ${ASPECT[video.aspect] || ASPECT['16:9']} bg-rotary-navy`} data-video-provider={resolved.provider} data-video-state={playing ? 'playing' : 'idle'}>
                 {!playing ? (
                     <>

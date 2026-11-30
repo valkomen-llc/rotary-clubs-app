@@ -67,6 +67,17 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   sitio, que cambia con el aviso de vencimiento. No reintroducir el menú
   interno sin que lo pidan.
 
+- **Video bajo el título (v4.1390).** `hero.video` (YouTube, Vimeo o archivo
+  https de la Biblioteca), `hero.videoModo` (`ambiente` de fábrica /
+  `reproductor`), `hero.videoPortada`, `hero.videoTitulo`. Se pinta con
+  `InstitutionalVideoPlayer` de Club Platform —el MISMO reproductor y marco—,
+  que ahora acepta `address` para la barra del marco (aquí `rotary4281.org`; sin
+  `address` sigue diciendo `app.clubplatform.org`). Un enlace que
+  `resolveEventVideo` no resuelve NO se pinta (el editor avisa). Con video, la
+  portada va centrada y la foto lateral no se muestra (queda guardada).
+  Verificado con un MP4 en Chromium: debajo del H1, reproduciendo, sin sonido,
+  en bucle, sin controles, escritorio y móvil sin desplazamiento horizontal.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú

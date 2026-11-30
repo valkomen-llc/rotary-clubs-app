@@ -21,7 +21,8 @@ import AdminLayout from '../../components/admin/AdminLayout';
 import MediaPicker from '../../components/admin/content-studio/MediaPicker';
 import { useAuth } from '../../hooks/useAuth';
 import { useClub } from '../../contexts/ClubContext';
-import { uploadMediaFiles, IMAGE_ACCEPT } from '../../lib/mediaUpload';
+import { uploadMediaFiles, IMAGE_ACCEPT, VIDEO_ACCEPT } from '../../lib/mediaUpload';
+import { resolveEventVideo } from '../../lib/eventVideo';
 import { leerJson } from '../../lib/leerJson';
 import {
     SOLIDARITY_PAGE, SOLIDARITY_PATH, SECTION_KEYS,
@@ -36,7 +37,8 @@ const authHeaders = (): Record<string, string> => ({
     Authorization: `Bearer ${localStorage.getItem('rotary_token')}`,
 });
 
-type FieldType = 'text' | 'textarea' | 'image' | 'file' | 'date' | 'select' | 'bool';
+type FieldType = 'text' | 'textarea' | 'image' | 'video' | 'file' | 'date' | 'select' | 'bool';
+type PickKind = 'image' | 'video';
 interface FieldDef {
     key: string; label: string; type?: FieldType; help?: string;
     options?: { value: string; label: string }[]; rows?: number;
@@ -80,7 +82,14 @@ const GROUPS: GroupDef[] = [
             { key: 'descripcion', label: 'Descripción', type: 'textarea', rows: 3 },
             { key: 'ctaPrincipal', label: 'Botón principal' },
             { key: 'ctaSecundario', label: 'Botón secundario' },
-            { key: 'imagen', label: 'Fotografía de la portada', type: 'image', help: 'Usar fotografías oficiales de la campaña. Sin foto, la portada se muestra centrada sobre el azul institucional.' },
+            { key: 'video', label: 'Video bajo el título', type: 'video', help: 'Sube el video, elígelo de la Biblioteca o pega un enlace de YouTube o Vimeo. Se muestra con el mismo marco que el video institucional de Club Platform. Con video, la portada va centrada y la fotografía lateral no se muestra.' },
+            { key: 'videoModo', label: 'Cómo se reproduce el video', type: 'select', options: [
+                { value: 'ambiente', label: 'Ambiente: siempre andando, sin sonido y sin controles (botón de sonido al pasar el cursor)' },
+                { value: 'reproductor', label: 'Reproductor: portada con botón «Reproducir» y controles' },
+            ] },
+            { key: 'videoPortada', label: 'Portada del video (opcional)', type: 'image', help: 'Se ve mientras el video carga. En YouTube, sin portada se usa la del propio video.' },
+            { key: 'videoTitulo', label: 'Título accesible del video', help: 'Lo que lee un lector de pantalla. Ej.: «Mensaje del Gobernador sobre la campaña».' },
+            { key: 'imagen', label: 'Fotografía de la portada', type: 'image', help: 'Usar fotografías oficiales de la campaña. Sin foto ni video, la portada se muestra centrada sobre el azul institucional.' },
             { key: 'imagenAlt', label: 'Descripción de la fotografía (texto alternativo)' },
         ],
     },
@@ -214,7 +223,7 @@ interface FieldProps {
     value: any;
     onChange: (value: any) => void;
     clubId: string;
-    onPickImage: (apply: (url: string) => void) => void;
+    onPickImage: (apply: (url: string) => void, kind?: PickKind) => void;
 }
 
 /** Un campo del esquema. Declarado FUERA de la página: dentro perdería el foco en cada letra. */
@@ -259,7 +268,7 @@ function FieldInput({ field, value, onChange, clubId, onPickImage }: FieldProps)
             {(type === 'text' || type === 'date') && (
                 <input type={type} value={value ?? ''} onChange={e => onChange(e.target.value)} className={INPUT} />
             )}
-            {(type === 'image' || type === 'file') && (
+            {(type === 'image' || type === 'video' || type === 'file') && (
                 <span className="mt-1.5 flex flex-wrap items-center gap-2">
                     {type === 'image' && value && (
                         <img src={value} alt="" className="h-12 w-12 rounded-lg border border-gray-200 bg-gray-100 object-contain" />
@@ -270,14 +279,14 @@ function FieldInput({ field, value, onChange, clubId, onPickImage }: FieldProps)
                     />
                     <input
                         ref={fileRef} type="file" className="hidden"
-                        accept={type === 'image' ? IMAGE_ACCEPT : '.pdf,.pptx,.ppt,.docx,.doc,.xlsx,.zip,.png,.jpg,.jpeg'}
+                        accept={type === 'image' ? IMAGE_ACCEPT : type === 'video' ? VIDEO_ACCEPT : '.pdf,.pptx,.ppt,.docx,.doc,.xlsx,.zip,.png,.jpg,.jpeg'}
                         onChange={e => upload(e.target.files)}
                     />
                     <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className={SMALL_BTN}>
                         {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Subir
                     </button>
-                    {type === 'image' && (
-                        <button type="button" onClick={() => onPickImage(onChange)} className={SMALL_BTN}>
+                    {(type === 'image' || type === 'video') && (
+                        <button type="button" onClick={() => onPickImage(onChange, type)} className={SMALL_BTN}>
                             <ImageIcon className="h-3.5 w-3.5" /> Biblioteca
                         </button>
                     )}
@@ -287,6 +296,9 @@ function FieldInput({ field, value, onChange, clubId, onPickImage }: FieldProps)
                         </button>
                     )}
                 </span>
+            )}
+            {type === 'video' && value && !resolveEventVideo({ url: String(value) }) && (
+                <span className="mt-1 block text-xs font-semibold text-amber-700">Este enlace no es compatible: usa YouTube, Vimeo o un video de la Biblioteca. Así no se mostrará en la página.</span>
             )}
             {field.help && <span className="mt-1 block text-xs text-gray-500">{field.help}</span>}
         </label>
@@ -298,7 +310,7 @@ interface ListProps {
     items: any[];
     onChange: (items: any[]) => void;
     clubId: string;
-    onPickImage: (apply: (url: string) => void) => void;
+    onPickImage: (apply: (url: string) => void, kind?: PickKind) => void;
 }
 
 function ListEditor({ list, items, onChange, clubId, onPickImage }: ListProps) {
@@ -357,7 +369,7 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [dirty, setDirty] = useState(false);
-    const [picker, setPicker] = useState<{ apply: (url: string) => void } | null>(null);
+    const [picker, setPicker] = useState<{ apply: (url: string) => void; kind: PickKind } | null>(null);
 
     // ── A qué sitio se escribe: SIEMPRE al del Distrito 4281 ──
     // Si el panel ya está en ese sitio, es el suyo. El administrador de la
@@ -435,7 +447,7 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
         }
     };
 
-    const onPickImage = useCallback((apply: (url: string) => void) => setPicker({ apply }), []);
+    const onPickImage = useCallback((apply: (url: string) => void, kind: PickKind = 'image') => setPicker({ apply, kind }), []);
 
     const publicada = content.estado.publicacion === 'publicada';
     const fase = solidarityPhase(content);
@@ -500,7 +512,7 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
                                 {group.description && <p className="mt-1 text-sm text-gray-500">{group.description}</p>}
                                 <div className="mt-5 grid gap-4 lg:grid-cols-2">
                                     {(group.fields || []).map(f => (
-                                        <div key={f.key} className={f.type === 'textarea' || f.type === 'image' || f.type === 'file' || f.type === 'bool' ? 'lg:col-span-2' : ''}>
+                                        <div key={f.key} className={f.type === 'textarea' || f.type === 'image' || f.type === 'video' || f.type === 'file' || f.type === 'bool' ? 'lg:col-span-2' : ''}>
                                             <FieldInput
                                                 field={f}
                                                 value={(content[group.section] as any)[f.key]}
@@ -538,6 +550,7 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
 
             <MediaPicker
                 isOpen={!!picker}
+                mediaType={picker?.kind || 'image'}
                 onClose={() => setPicker(null)}
                 maxSelection={1}
                 allowUpload
