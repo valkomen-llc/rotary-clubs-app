@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 7;
+export const SITE_SCHEMA_VERSION = 8;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
@@ -63,7 +63,7 @@ export const ACCENTS: (Labeled & { hex: string })[] = [{ id: 'gold', label: 'Dor
 export interface BlockTypeSpec { id: string; label: string; single: boolean; source: string | null; help: string }
 export const BLOCK_TYPES: Record<string, BlockTypeSpec> = {
     hero: { id: 'hero', label: 'Portada', single: true, source: null, help: 'Antetítulo, título, descripción, dos botones y una composición visual del producto o una imagen real.' },
-    about: { id: 'about', label: 'Qué es Club Platform', single: false, source: null, help: 'Texto y un recorrido de tres pasos: plataforma central → sitios → herramientas.' },
+    about: { id: 'about', label: 'Qué es Club Platform', single: false, source: null, help: 'Texto y, a su lado, un video institucional, una imagen o tres tarjetas (plataforma central → sitios → herramientas).' },
     solutions: { id: 'solutions', label: 'Ecosistema de soluciones', single: false, source: null, help: 'Tarjetas de capacidades. Sólo las marcadas como verificadas llegan al público.' },
     steps: { id: 'steps', label: 'Cómo funciona', single: false, source: null, help: 'Pasos numerados del proceso de adopción.' },
     architecture: { id: 'architecture', label: 'Tecnología y arquitectura', single: true, source: null, help: 'Diagrama: el sistema central conectado con sus servicios.' },
@@ -148,6 +148,18 @@ export const PROCESS_VISUAL_NAMES: Record<ProcessVisual, string> = {
 export const visualLabels = (defaults: readonly string[], own: readonly string[] | undefined): readonly string[] => defaults.map((word, i) => own?.[i]?.trim() || word);
 /** Una cifra, un porcentaje o un monto: lo que la palabra de un dibujo no puede llevar. */
 export const isFigureLabel = (label: string): boolean => /[\d%$€£]/.test(label);
+
+// ─── Video institucional de «Qué es» (v4.1384). Espejo del servidor. ───
+export const ABOUT_VISUAL_TYPES: Labeled[] = [
+    { id: 'cards', label: 'Tarjetas informativas' },
+    { id: 'image', label: 'Imagen institucional' },
+    { id: 'video', label: 'Video institucional' },
+];
+export const VIDEO_ASPECTS: Labeled[] = [{ id: '16:9', label: 'Panorámico 16:9' }, { id: '4:3', label: 'Clásico 4:3' }, { id: '1:1', label: 'Cuadrado 1:1' }];
+export interface InstitutionalVideo {
+    url: string; poster: { url: string; alt: string; focalX?: number; focalY?: number } | null; title: string; aspect: string;
+    controls: boolean; autoplay: boolean; loop: boolean; startMuted: boolean; fullscreen: boolean; captionsUrl: string;
+}
 
 export const ROLE_LABELS: Record<string, string> = { admin: 'Administrador central', editor: 'Editor del sitio institucional', reviewer: 'Revisor' };
 export const REVIEW_LABELS: Record<string, string> = { draft: 'Borrador', in_review: 'En revisión', changes_requested: 'Con cambios solicitados', approved: 'Aprobado para publicar' };

@@ -202,6 +202,27 @@ Por eso:
   línea» y «Aporte confirmado»; la IA CONSULTA la memoria (Cerebros), no se
   entrena con ella; nada promete recursos ni pagos en todos los países. Lo
   comprueba `test:platform-site`.
+- **Video institucional en «Qué es» (v4.1384).** `about.content.visualType`
+  (`cards` / `image` / `video`, `ABOUT_VISUAL_TYPES`) y `about.content.video`
+  (url, portada con alt, título accesible, aspecto 16:9/4:3/1:1, controles,
+  automático, bucle, `startMuted`, pantalla completa, subtítulos .vtt). Lo no
+  elegido se CONSERVA (las tres tarjetas y la imagen siguen guardadas). El
+  servidor sólo guarda enlaces de YouTube, Vimeo o un archivo de video por https
+  (`videoKind`); el navegador los resuelve con `resolveEventVideo`
+  (`src/lib/eventVideo.ts`, el de los eventos) y el reproductor es
+  `InstitutionalVideo.tsx`: el MISMO marco que la portada (`BrowserFrame`, que
+  ahora usa también `ProductVisual`), portada diferida, iframe/`<video>` sólo al
+  pulsar (o al entrar en pantalla si es automático: siempre sin sonido y nunca con
+  «Reducir movimiento»), `preload="metadata"`, YouTube sin cookies, error con
+  enlace de respaldo. Sin video, en público se ven las tarjetas (`visual =
+  'cards'`) y en la vista previa un aviso (`video-pending`). El editor
+  (`VideoFields`) sube a la Biblioteca (`uploadMediaFiles`), elige de ella
+  (`MediaPicker mediaType="video"`) o enlaza, con vista previa en vivo del mismo
+  reproductor. Esquema 7 → 8: «Qué es» pasa a «Video institucional» una vez,
+  salvo si mostraba una imagen. **Cómo cargar el video:** Sitio institucional →
+  Páginas y contenido → «Qué es Club Platform» → Tipo de contenido visual: Video
+  institucional → «Subir video» / «Biblioteca de medios» / pegar el enlace →
+  portada y ajustes → Guardar borrador → Vista previa → Publicar.
 - **Open Sans en todo (v4.1381).** El sitio salía en la fuente del sistema: su
   raíz usa `font-sans` y la familia `sans` de Tailwind no estaba definida, así
   que le ganaba al `body` en Open Sans. Ahora `tailwind.config.js` define

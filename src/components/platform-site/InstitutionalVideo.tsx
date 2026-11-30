@@ -1,0 +1,158 @@
+/**
+ * Sitio web de Club Platform — el video institucional (v4.1384.0)
+ *
+ * El contenedor es el MISMO marco de la composición de la portada
+ * (`BrowserFrame`: barra de navegador con app.clubplatform.org, `rounded-2xl`,
+ * `shadow-2xl`, `ring-1 ring-black/5` y el cuadro de acento detrás), para que el
+ * video se sienta una extensión del Hero y no un reproductor ajeno.
+ *
+ * El enlace lo resuelve `resolveEventVideo` (`src/lib/eventVideo.ts`), el mismo
+ * de los eventos: YouTube (sin cookies), Vimeo o un archivo de video servido por
+ * https —la Biblioteca de medios—. Nada se descarga ni se duplica.
+ *
+ * Rendimiento: en reposo sólo se pinta la portada (imagen diferida, el espacio
+ * reservado por la relación de aspecto). El iframe o el `<video>` se montan al
+ * pulsar «Reproducir»; con reproducción automática, cuando el contenedor entra
+ * en pantalla, sin sonido, y nunca si el dispositivo pide «Reducir movimiento».
+ *
+ * Todos los componentes van FUERA del principal (regla del repositorio).
+ */
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Play, Video as VideoIcon } from 'lucide-react';
+import { resolveEventVideo } from '../../lib/eventVideo';
+import type { InstitutionalVideo as VideoConfig } from '../../lib/platformSiteSpec';
+
+/** El marco de la composición de la portada, compartido por la portada y el video. */
+export const BrowserFrame = ({ accentHex, children, hidden = false }: { accentHex: string; children: ReactNode; hidden?: boolean }) => (
+    <div className="relative">
+        <div className="rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 overflow-hidden" aria-hidden={hidden || undefined}>
+            <div className="flex items-center gap-1.5 px-4 py-3 bg-gray-50 border-b border-gray-100" aria-hidden="true">
+                <span className="w-2.5 h-2.5 rounded-full bg-gray-300" /><span className="w-2.5 h-2.5 rounded-full bg-gray-300" /><span className="w-2.5 h-2.5 rounded-full bg-gray-300" />
+                <span className="ml-3 h-5 flex-1 max-w-[220px] rounded-md bg-white border border-gray-200 text-[10px] text-gray-400 flex items-center px-2">app.clubplatform.org</span>
+            </div>
+            {children}
+        </div>
+        <span className="absolute -bottom-3 -left-3 h-16 w-16 rounded-2xl -z-10" style={{ backgroundColor: accentHex }} aria-hidden="true" />
+    </div>
+);
+
+const ASPECT: Record<string, string> = { '16:9': 'aspect-video', '4:3': 'aspect-[4/3]', '1:1': 'aspect-square' };
+
+const prefersReducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+/** La dirección del reproductor de YouTube o Vimeo con los ajustes del panel. Pura. */
+export const embedUrlFor = (provider: string, videoId: string, o: { muted: boolean; loop: boolean; controls: boolean; fullscreen: boolean }) => {
+    const b = (v: boolean) => (v ? '1' : '0');
+    if (provider === 'youtube') {
+        return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1&mute=${b(o.muted)}&controls=${b(o.controls)}&fs=${b(o.fullscreen)}${o.loop ? `&loop=1&playlist=${encodeURIComponent(videoId)}` : ''}`;
+    }
+    return `https://player.vimeo.com/video/${encodeURIComponent(videoId)}?autoplay=1&muted=${b(o.muted)}&loop=${b(o.loop)}&controls=${b(o.controls)}&title=0&byline=0&portrait=0&dnt=1`;
+};
+
+/** El botón de reproducción: un círculo blanco con el triángulo azul, discreto, con teclado. */
+const PlayButton = ({ label, onPlay }: { label: string; onPlay: () => void }) => (
+    <button type="button" onClick={onPlay} aria-label={label}
+        className="group absolute inset-0 z-10 flex items-center justify-center focus:outline-none">
+        <span className="relative flex items-center justify-center">
+            <span className="absolute inset-0 rounded-full bg-white/40 motion-safe:group-hover:scale-125 motion-safe:transition-transform motion-safe:duration-500" aria-hidden="true" />
+            <span className="relative w-16 h-16 md:w-[72px] md:h-[72px] rounded-full bg-white text-rotary-blue shadow-xl ring-1 ring-black/5 flex items-center justify-center motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-105 group-active:scale-95 group-focus-visible:ring-4 group-focus-visible:ring-rotary-gold">
+                <Play className="w-6 h-6 md:w-7 md:h-7 fill-current translate-x-0.5" aria-hidden="true" />
+            </span>
+        </span>
+    </button>
+);
+
+export const InstitutionalVideoPlayer = ({ video, accentHex, preview = false }: { video: VideoConfig; accentHex: string; preview?: boolean }) => {
+    const box = useRef<HTMLDivElement>(null);
+    const [playing, setPlaying] = useState(false);
+    const [posterError, setPosterError] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const resolved = useMemo(() => resolveEventVideo({ url: video.url, coverImage: video.poster?.url || '', title: video.title }), [video.url, video.poster?.url, video.title]);
+    const autoplay = video.autoplay && !prefersReducedMotion();
+    // La reproducción automática de los navegadores sólo funciona sin sonido.
+    const muted = autoplay || video.startMuted;
+
+    // Con reproducción automática, el reproductor se monta cuando el contenedor entra en pantalla.
+    useEffect(() => {
+        if (!autoplay || playing || !box.current) return;
+        if (typeof IntersectionObserver === 'undefined') { setPlaying(true); return; }
+        const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setPlaying(true); io.disconnect(); } }, { threshold: 0.35 });
+        io.observe(box.current);
+        return () => io.disconnect();
+    }, [autoplay, playing]);
+
+    if (!resolved) {
+        return preview ? <BrowserFrame accentHex={accentHex}><div className={`${ASPECT[video.aspect] || ASPECT['16:9']} flex items-center justify-center text-sm text-amber-800 bg-amber-50 p-6 text-center`}>El enlace del video no es compatible. Usa YouTube, Vimeo o un video de la Biblioteca.</div></BrowserFrame> : null;
+    }
+    const title = video.title || 'Video institucional de Club Platform';
+    const poster = (() => {
+        if (video.poster?.url) return video.poster.url;
+        if (resolved.provider === 'youtube' && resolved.videoId) return posterError ? `https://img.youtube.com/vi/${resolved.videoId}/hqdefault.jpg` : resolved.thumbnailUrl || '';
+        return '';
+    })();
+    const posterAlt = video.poster?.alt || '';
+
+    return (
+        <BrowserFrame accentHex={accentHex}>
+            <div ref={box} className={`relative ${ASPECT[video.aspect] || ASPECT['16:9']} bg-rotary-navy`} data-video-provider={resolved.provider} data-video-state={playing ? 'playing' : 'idle'}>
+                {!playing ? (
+                    <>
+                        {poster ? (
+                            <img src={poster} alt={posterAlt} loading="lazy" decoding="async" onError={() => setPosterError(true)} className="absolute inset-0 w-full h-full object-cover" />
+                        ) : (
+                            <div className="absolute inset-0 bg-gradient-to-br from-rotary-navy via-[#0c3c7c] to-rotary-blue" aria-hidden="true">
+                                <VideoIcon className="absolute bottom-4 left-4 w-5 h-5 text-white/50" />
+                            </div>
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent pointer-events-none" aria-hidden="true" />
+                        <PlayButton label={`Reproducir: ${title}`} onPlay={() => { setFailed(false); setPlaying(true); }} />
+                    </>
+                ) : failed ? (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-white/90 text-sm" role="alert">
+                        No se pudo reproducir el video en este navegador.
+                        <a href={resolved.directUrl || resolved.originalUrl} target="_blank" rel="noopener noreferrer" className="underline font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold rounded">Abrir el video</a>
+                    </div>
+                ) : resolved.provider === 'direct' ? (
+                    <video
+                        className="absolute inset-0 w-full h-full object-contain bg-black"
+                        src={resolved.directUrl}
+                        poster={poster || undefined}
+                        controls={video.controls}
+                        autoPlay
+                        muted={muted}
+                        loop={video.loop}
+                        playsInline
+                        preload="metadata"
+                        aria-label={title}
+                        controlsList={video.fullscreen ? undefined : 'nofullscreen'}
+                        onError={() => setFailed(true)}
+                        style={{ colorScheme: 'dark' } as CSSProperties}
+                    >
+                        {video.captionsUrl ? <track kind="captions" src={video.captionsUrl} srcLang="es" label="Español" default /> : null}
+                    </video>
+                ) : (
+                    <iframe
+                        className="absolute inset-0 w-full h-full border-0"
+                        src={embedUrlFor(resolved.provider, resolved.videoId || '', { muted, loop: video.loop, controls: video.controls, fullscreen: video.fullscreen })}
+                        title={title}
+                        allow="autoplay; encrypted-media; picture-in-picture"
+                        allowFullScreen={video.fullscreen}
+                    />
+                )}
+            </div>
+        </BrowserFrame>
+    );
+};
+
+/** En la vista previa, el lugar del video todavía sin configurar: nunca llega al público. */
+export const InstitutionalVideoPending = ({ accentHex }: { accentHex: string }) => (
+    <BrowserFrame accentHex={accentHex}>
+        <div className="aspect-video flex flex-col items-center justify-center gap-2 bg-gray-50 border-t border-dashed border-gray-200 p-6 text-center">
+            <VideoIcon className="w-8 h-8 text-gray-300" aria-hidden="true" />
+            <p className="text-sm font-semibold text-gray-600">Video institucional</p>
+            <p className="text-xs text-gray-500 max-w-xs">Todavía no hay video. En el sitio público se siguen viendo las tarjetas informativas hasta que cargues uno.</p>
+        </div>
+    </BrowserFrame>
+);
+
+export default InstitutionalVideoPlayer;

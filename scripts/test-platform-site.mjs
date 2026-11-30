@@ -83,6 +83,45 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(/const SubLinks = /.test(read('src/components/admin/platform-site/Tabs.tsx')) && /withChildren \/>/.test(read('src/components/admin/platform-site/Tabs.tsx')), 'submenú: se edita en «Diseño → Menú»');
 }
 
+// ── 1ad. «Qué es»: video institucional (v4.1384) ─────────────────────
+{
+    const d = S.defaultSite();
+    const ab = d.pages[0].blocks.find(b => b.type === 'about');
+    ok(ab.content.visualType === 'video' && ab.content.flow.length === 3 && S.SITE_SCHEMA_VERSION >= 8, 'qué es: nace como «Video institucional» y CONSERVA las tres tarjetas');
+    eq(S.ABOUT_VISUAL_TYPES.map(x => x.id), ['cards', 'image', 'video'], 'qué es: tarjetas, imagen o video');
+    const pub = S.resolvePage(d, '', {}).blocks.find(b => b.type === 'about');
+    ok(pub.data.visual === 'cards' && pub.data.flow.length === 3 && pub.data.video === null, 'qué es: sin video cargado, en público se siguen viendo las tarjetas (sin reproductor vacío)');
+    const pre = S.resolvePage(d, '', {}, { preview: true }).blocks.find(b => b.type === 'about');
+    ok(pre.data.visual === 'video-pending' && pre.notes.some(n => n.includes('Video institucional sin video')), 'qué es: en la vista previa, el lugar del video con su aviso');
+    // Seguridad del enlace: sólo YouTube, Vimeo o un archivo de video por https.
+    eq(['https://youtu.be/dQw4w9WgXcQ', 'https://vimeo.com/123456789', 'https://bucket.s3.amazonaws.com/v/a.mp4', 'https://evil.example/x', 'javascript:alert(1)', 'http://x.org/a.mp4'].map(S.videoKind), ['youtube', 'vimeo', 'direct', null, null, null], 'qué es: el servidor sólo acepta YouTube, Vimeo o un video por https');
+    const conVideo = structuredClone(d); const cv = conVideo.pages[0].blocks.find(b => b.type === 'about');
+    cv.content.video = { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', autoplay: true, loop: 'x', aspect: '21:9', captionsUrl: 'javascript:x', poster: { url: 'https://cdn.example/p.jpg', alt: 'Portada' } };
+    const sv = S.shapeSite(conVideo).pages[0].blocks.find(b => b.type === 'about').content.video;
+    ok(sv.url && sv.autoplay === true && sv.loop === false && sv.aspect === '16:9' && sv.captionsUrl === '' && sv.startMuted === true && sv.controls === true && sv.fullscreen === true, 'qué es: ajustes saneados (aspecto de lista cerrada, subtítulos sólo .vtt por https, sin sonido inicial por defecto)');
+    const rv = S.resolvePage(S.shapeSite(conVideo), '', {}).blocks.find(b => b.type === 'about').data;
+    ok(rv.visual === 'video' && rv.video.url && rv.video.poster.alt === 'Portada', 'qué es: con video, el público recibe el video y su portada');
+    const malo = structuredClone(d); malo.pages[0].blocks.find(b => b.type === 'about').content.video = { url: 'https://evil.example/iframe' };
+    ok(S.shapeSite(malo).pages[0].blocks.find(b => b.type === 'about').content.video.url === '', 'qué es: un enlace no compatible se descarta al guardar');
+    // Volver a las tarjetas o a la imagen: lo otro sigue guardado.
+    const tarjetas = structuredClone(S.shapeSite(conVideo)); tarjetas.pages[0].blocks.find(b => b.type === 'about').content.visualType = 'cards';
+    const rt = S.resolvePage(S.shapeSite(tarjetas), '', {}).blocks.find(b => b.type === 'about');
+    ok(rt.data.visual === 'cards' && S.shapeSite(tarjetas).pages[0].blocks.find(b => b.type === 'about').content.video.url, 'qué es: volver a «Tarjetas» las muestra y el video queda guardado');
+    // Migración 7 → 8: el que mostraba una imagen la conserva; el de tarjetas pasa a video.
+    const v7 = structuredClone(d); v7.schemaVersion = 7; const a7 = v7.pages[0].blocks.find(b => b.type === 'about'); delete a7.content.visualType; a7.content.image = { url: 'https://cdn.example/i.jpg', alt: 'Equipo' };
+    ok(S.shapeSite(v7).pages[0].blocks.find(b => b.type === 'about').content.visualType === 'image', 'qué es: un bloque con imagen la conserva en la migración');
+    const v7b = structuredClone(d); v7b.schemaVersion = 7; delete v7b.pages[0].blocks.find(b => b.type === 'about').content.visualType;
+    ok(S.shapeSite(v7b).pages[0].blocks.find(b => b.type === 'about').content.visualType === 'video', 'qué es: un bloque con tarjetas pasa UNA vez a «Video institucional»');
+    const v8 = S.shapeSite(v7b); v8.pages[0].blocks.find(b => b.type === 'about').content.visualType = 'cards';
+    ok(S.shapeSite(v8).pages[0].blocks.find(b => b.type === 'about').content.visualType === 'cards', 'qué es: en el esquema 8, volver a «Tarjetas» se respeta');
+    // El reproductor: el marco del Hero, nada se carga antes de tiempo, accesible.
+    const P = read('src/components/platform-site/InstitutionalVideo.tsx'); const V = read('src/components/platform-site/PlatformSiteView.tsx');
+    ok(V.includes('<BrowserFrame accentHex={accentHex(accent)} hidden>') && P.includes('rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 overflow-hidden'), 'qué es: la portada y el video comparten el MISMO marco (BrowserFrame)');
+    ok(P.includes('preload="metadata"') && P.includes('loading="lazy"') && P.includes('IntersectionObserver') && P.includes('prefersReducedMotion') && P.includes('youtube-nocookie.com'), 'qué es: portada diferida, sólo metadatos, automático al entrar en pantalla y nunca con «Reducir movimiento»; YouTube sin cookies');
+    ok(P.includes('label={`Reproducir: ${title}`}') && P.includes('<track kind="captions"') && P.includes('onError={() => setFailed(true)}'), 'qué es: botón con nombre accesible, subtítulos y manejo de errores');
+    ok(read('src/components/admin/platform-site/EditorTab.tsx').includes('const VideoFields = ') && read('src/components/admin/platform-site/EditorTab.tsx').includes('mediaType="video"'), 'qué es: el editor sube, elige de la Biblioteca o enlaza el video');
+}
+
 // ── 1ac. «Cómo trabajamos», clonado de Valkomerce (v4.1378) ──────────
 {
     const d = S.defaultSite();
