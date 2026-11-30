@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 8;
+export const SITE_SCHEMA_VERSION = 9;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
@@ -165,6 +165,37 @@ export interface InstitutionalVideo {
     controls: boolean; autoplay: boolean; loop: boolean; startMuted: boolean; fullscreen: boolean; captionsUrl: string;
 }
 
+// ─── Pie institucional (v4.1386). Espejo del servidor. ───
+export const FOOTER_STYLES: Labeled[] = [
+    { id: 'myrotary', label: 'Institucional (patrón de My Rotary)' },
+    { id: 'classic', label: 'Anterior (texto, enlaces y nota)' },
+];
+export const FOOTER_SOCIAL = ['x', 'youtube', 'facebook', 'instagram', 'linkedin'] as const;
+export const FOOTER_DEFAULTS = { bg: '#0C3C7C', utilityBg: '#323C44', text: '#FFFFFF', maxWidth: 1200, padY: 40, padX: 40, gap: 32, iconSize: 24, logoHeight: 36 };
+export const FOOTER_LIMITS = { maxWidth: [960, 1600], padY: [16, 96], padX: [16, 80], gap: [12, 64], iconSize: [16, 32], logoHeight: [20, 72] } as const;
+export interface FooterLink { id: string; label: string; action: ButtonAction; enabled?: boolean; newTab?: boolean; externalIcon?: boolean }
+export interface FooterSettings {
+    style?: string; text: string; note: string; links: FooterLink[];
+    logoUrl?: string; logoHeight?: number; label?: string;
+    social?: { id: string; url: string; enabled: boolean }[];
+    holder?: string; copyright?: string; privacy?: ButtonAction; terms?: ButtonAction;
+    colors?: { bg: string; utilityBg: string; text: string };
+    layout?: { maxWidth: number; padY: number; padX: number; gap: number; iconSize: number };
+}
+export interface ResolvedFooter {
+    style?: string; text: string; note: string; links: (ResolvedButton & { newTab?: boolean; externalIcon?: boolean })[];
+    logoUrl?: string; logoHeight?: number; label?: string; social?: { id: string; url: string }[];
+    holder?: string; copyright?: string; privacy?: ResolvedButton | null; terms?: ResolvedButton | null;
+    colors?: { bg: string; utilityBg: string; text: string };
+    layout?: { maxWidth: number; padY: number; padX: number; gap: number; iconSize: number };
+}
+/** El texto del copyright: el propio con {año} y {titular}, o el de fábrica. El año es el del día. */
+export const footerCopyright = (f: { holder?: string; copyright?: string }, year = new Date().getFullYear()) => {
+    const holder = f.holder || 'Club Platform';
+    const tpl = (f.copyright || '').trim();
+    return tpl ? tpl.replace(/\{año\}/g, String(year)).replace(/\{titular\}/g, holder) : `©${year} ${holder}. Todos los derechos reservados.`;
+};
+
 export const ROLE_LABELS: Record<string, string> = { admin: 'Administrador central', editor: 'Editor del sitio institucional', reviewer: 'Revisor' };
 export const REVIEW_LABELS: Record<string, string> = { draft: 'Borrador', in_review: 'En revisión', changes_requested: 'Con cambios solicitados', approved: 'Aprobado para publicar' };
 
@@ -179,7 +210,7 @@ export interface NavLink { id: string; label: string; icon?: string; action: But
 export interface SiteSettings {
     name: string; tagline: string; language: string; logoUrl: string; logoSize: number; accent: string; header: 'dark' | 'light';
     nav: { links: NavLink[]; cta: SiteButton; showCta: boolean; ctaStyle: string; showLogin: boolean; loginLabel: string; loginStyle: string; buttonsOrder: 'cta-first' | 'login-first' };
-    footer: { text: string; note: string; links: NavLink[] };
+    footer: FooterSettings;
     contact: { email: string };
     seo: { title: string; description: string; image: string; organization: boolean };
 }
@@ -194,7 +225,7 @@ export interface ResolvedChrome {
     name: string; tagline: string; logoUrl: string; logoSize: number; accent: string; header: 'dark' | 'light'; language: string; home: string;
     nav: ResolvedButton[]; cta: ResolvedButton | null; ctaStyle: string;
     showLogin: boolean; loginLabel: string; loginStyle: string; loginHref: string; buttonsOrder: 'cta-first' | 'login-first';
-    footer: { text: string; note: string; links: ResolvedButton[] };
+    footer: ResolvedFooter;
 }
 export interface ResolvedPage {
     schemaVersion: number; page: { id: string; slug: string; title: string; isHome: boolean }; blocks: ResolvedBlock[]; chrome: ResolvedChrome;

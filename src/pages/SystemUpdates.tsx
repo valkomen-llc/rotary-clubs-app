@@ -34,13 +34,29 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1385.0 | 2026-11-30 (Sitio web de Club Platform: el video de «Qué es» siempre en reproducción)
+// UI V4.1386.0 | 2026-11-30 (Sitio web de Club Platform: pie institucional con el patrón de My Rotary)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1386.0',
+        title: 'Sitio web de Club Platform: nuevo pie de página institucional 🧭',
+        description: 'El pie del sitio de Club Platform adopta el patrón del pie de My Rotary: una banda azul con el logotipo y las redes a la izquierda y el menú a la derecha, y una franja gris con el copyright y los enlaces legales. Los colores y medidas son los de My Rotary, pero la identidad es de Club Platform: su logotipo, su menú, sus redes (sólo las que se configuren) y su copyright, con el año que cambia solo. Todo se administra desde «Diseño y personalización» con vista previa en vivo: logotipo, colores, enlaces (orden, visibles, pestaña nueva, ícono externo), redes sociales, titular, textos legales y medidas. Los sitios de clubes, distritos y eventos no cambian.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'pie de página', 'diseño'],
+        type: 'feature',
+        impact: 'Media: el cierre del sitio queda alineado con la experiencia de Rotary y administrable.',
+        changes: [
+            { type: 'added', text: 'Pie institucional: banda #0C3C7C y franja #323C44, contenido de 1200 px, menú en fila desde 992 px y en columna en tableta y móvil.' },
+            { type: 'added', text: 'Redes sociales (X, YouTube, Facebook, Instagram, LinkedIn): sólo aparecen las que tienen dirección https.' },
+            { type: 'added', text: 'Copyright con titular propio y año automático; Política de Privacidad y Condiciones de uso sólo se muestran con destino.' },
+            { type: 'added', text: 'Editor del pie en «Diseño y personalización» con vista previa en vivo y medidas de fábrica restaurables.' },
+            { type: 'improved', text: 'El pie anterior sigue disponible como opción «Anterior».' },
+        ],
+    },
     {
         version: '4.1385.0',
         title: 'Sitio web de Club Platform: el video de «Qué es» siempre en reproducción 🎞️',

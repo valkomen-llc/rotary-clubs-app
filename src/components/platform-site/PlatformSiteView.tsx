@@ -31,8 +31,9 @@ import { SITE_ACTION_BG, SITE_FOOTER_BG } from '../../lib/siteChrome';
 import { CTA_SOFT, CTA_SOLID, ctaSkin } from '../../lib/ctaStyles';
 import { leerJson } from '../../lib/leerJson';
 import HowWeWorkBlock from './how-we-work/HowWeWorkBlock';
+import { SOCIAL_NETWORKS, SocialIcon } from './SocialIcons';
 import { BrowserFrame, InstitutionalVideoPending, InstitutionalVideoPlayer } from './InstitutionalVideo';
-import { ACCENTS, BACKGROUND_CLASS, isDarkBackground, processAccentHex, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
+import { ACCENTS, BACKGROUND_CLASS, FOOTER_DEFAULTS, footerCopyright, isDarkBackground, processAccentHex, type ResolvedFooter, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
@@ -644,7 +645,7 @@ const SiteHeader = ({ chrome }: { chrome: ResolvedChrome }) => (
     </>
 );
 
-const SiteFooter = ({ chrome }: { chrome: ResolvedChrome }) => (
+const ClassicFooter = ({ chrome }: { chrome: ResolvedChrome }) => (
     <footer className="text-white/80" style={{ backgroundColor: SITE_FOOTER_BG }}>
         <div className={`${CONTAINER} py-12 grid md:grid-cols-[2fr_1fr] gap-8`}>
             <div>
@@ -664,6 +665,83 @@ const SiteFooter = ({ chrome }: { chrome: ResolvedChrome }) => (
         </div>
     </footer>
 );
+
+
+/**
+ * El pie institucional (v4.1386): el patrón de My Rotary (`rwc-footer-v2`) con los
+ * valores de su hoja de estilos —banda #0C3C7C, franja #323C44, 1200 px de
+ * contenido con 40 px, enlaces de 14 px en negrita separados 32 px, íconos de
+ * 24 px, subrayado de 1 px al pasar el cursor y, desde 992 px, un tercio para el
+ * logotipo y las redes y dos tercios para el menú—. La identidad es la de Club
+ * Platform: su logotipo, su menú, sus redes (sólo las configuradas) y su
+ * copyright. Sólo lo pinta el sitio institucional; los sitios de clubes,
+ * distritos y eventos usan `Footer.tsx`, que no cambia.
+ */
+const FooterLinkItem = ({ l }: { l: ResolvedFooter['links'][number] }) => {
+    const ext = l.kind === 'external';
+    const cls = 'inline-flex items-baseline text-[14px] font-bold leading-[25px] hover:shadow-[inset_0_-1px_currentColor] focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold rounded-sm';
+    const inner = <>{l.label}{l.externalIcon ? <ExternalLink className="w-3.5 h-3.5 ml-2 self-center" aria-hidden="true" /> : null}{l.newTab ? <span className="sr-only"> (se abre en una pestaña nueva)</span> : null}</>;
+    if (ext || l.newTab) return <a className={cls} href={l.href} {...(l.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{inner}</a>;
+    return <SmartLink b={l} className={cls}>{inner}</SmartLink>;
+};
+
+export const InstitutionalFooter = ({ chrome }: { chrome: ResolvedChrome }) => {
+    const f = chrome.footer;
+    const c = f.colors || { bg: FOOTER_DEFAULTS.bg, utilityBg: FOOTER_DEFAULTS.utilityBg, text: FOOTER_DEFAULTS.text };
+    const L = f.layout || { maxWidth: FOOTER_DEFAULTS.maxWidth, padY: FOOTER_DEFAULTS.padY, padX: FOOTER_DEFAULTS.padX, gap: FOOTER_DEFAULTS.gap, iconSize: FOOTER_DEFAULTS.iconSize };
+    const vars = { '--pf-max': `${L.maxWidth}px`, '--pf-padx': `${L.padX}px`, '--pf-pady': `${L.padY}px`, backgroundColor: c.bg, color: c.text } as CSSProperties;
+    const legal = [f.privacy, f.terms].filter(Boolean) as ResolvedButton[];
+    const social = f.social || [];
+    const wrap = 'mx-auto box-content max-w-[var(--pf-max)] px-5 min-[992px]:px-[var(--pf-padx)]';
+    return (
+        <footer data-footer="myrotary" className="w-full font-sans" style={vars}>
+            <div className={`${wrap} py-[var(--pf-pady)] min-[992px]:flex`}>
+                <div className="min-[992px]:w-1/3">
+                    <a href={chrome.home} className="inline-flex items-stretch focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold rounded-sm" aria-label={`${chrome.name}: inicio`}>
+                        {f.logoUrl ? <img src={f.logoUrl} alt="" style={{ height: f.logoHeight || FOOTER_DEFAULTS.logoHeight }} className="w-auto" /> : <span className="text-[22px] font-bold leading-tight self-center" data-no-translate>{chrome.name}</span>}
+                        {f.label ? <span className="flex items-center text-[18px] font-normal before:content-[''] before:block before:w-px before:self-stretch before:bg-current before:mx-3">{f.label}</span> : null}
+                    </a>
+                    {social.length ? (
+                        <ul className="flex items-center mt-9 mb-9 min-[992px]:mb-0" aria-label="Redes sociales">
+                            {social.map(sn => (
+                                <li key={sn.id} className="mr-5 last:mr-0">
+                                    <a href={sn.url} target="_blank" rel="noopener noreferrer" aria-label={`${SOCIAL_NETWORKS.find(n => n.id === sn.id)?.label || sn.id} de ${chrome.name} (se abre en una pestaña nueva)`} className="block opacity-100 hover:opacity-80 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold rounded-sm">
+                                        <SocialIcon id={sn.id} size={L.iconSize} />
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : null}
+                </div>
+                {f.links.length ? (
+                    <nav aria-label="Pie de página" className="min-[992px]:w-2/3">
+                        <ul className="flex flex-col mt-3 min-[992px]:flex-row min-[992px]:justify-end">
+                            {f.links.map((l, i) => <li key={l.id} className="mb-4 min-[992px]:mb-0" style={i < f.links.length - 1 ? { marginRight: L.gap } : undefined}><FooterLinkItem l={l} /></li>)}
+                        </ul>
+                    </nav>
+                ) : null}
+            </div>
+            <div className="w-full" style={{ backgroundColor: c.utilityBg }}>
+                <div className={`${wrap} py-4 flex flex-col min-[992px]:flex-row`}>
+                    <p className="text-[14px] leading-6 mb-4 min-[992px]:mb-0 min-[992px]:w-1/2"><span data-no-translate>{footerCopyright(f)}</span>{f.note ? <span className="block text-[12px] leading-5 opacity-75">{f.note}</span> : null}</p>
+                    {legal.length ? (
+                        <ul className="inline-flex flex-wrap min-[992px]:justify-end min-[992px]:w-1/2 text-[14px] leading-6">
+                            {legal.map((l, i) => (
+                                <li key={l.label} className="flex">
+                                    {i > 0 ? <span className="mx-8" aria-hidden="true">|</span> : null}
+                                    <SmartLink b={l} className="hover:shadow-[inset_0_-1px_currentColor] focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold rounded-sm">{l.label}</SmartLink>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : null}
+                </div>
+            </div>
+        </footer>
+    );
+};
+
+/** El pie del sitio institucional: el patrón de My Rotary (de fábrica) o el anterior. */
+const SiteFooter = ({ chrome }: { chrome: ResolvedChrome }) => (chrome.footer.style === 'classic' ? <ClassicFooter chrome={chrome} /> : <InstitutionalFooter chrome={chrome} />);
 
 const BlockSwitch = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
     switch (block.type) {

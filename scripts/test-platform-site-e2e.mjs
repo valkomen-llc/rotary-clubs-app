@@ -254,6 +254,8 @@ try {
         // v4.1378: tras la reversión, «Cómo trabajamos» se vuelve a mostrar para verlo en los tres anchos.
         { const cur = (await call('/admin', { t: T.admin })).json; const d = structuredClone(cur.draft); const x = d.pages[0].blocks.find(b => b.type === 'process'); x.enabled = true; x.content.items[2].labels = ['Socios y juntas'];
             const ab = d.pages[0].blocks.find(b => b.type === 'about'); ab.content.visualType = 'video'; ab.content.video = { ...ab.content.video, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: 'Qué es Club Platform' };
+            d.settings.footer.links = (await import(`${REPO}/server/lib/platformSiteSpec.js`)).DEFAULT_FOOTER_LINKS;
+            d.settings.footer.social = [{ id: 'linkedin', url: 'https://www.linkedin.com/company/clubplatform', enabled: true }, { id: 'youtube', url: 'https://www.youtube.com/@clubplatform', enabled: true }];
             ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } })).status === 200, 'cómo trabajamos: se publica de nuevo tras la reversión (y «Qué es» con video, v4.1384)'); resetLiveSiteCache(); }
         for (const [name, vp] of [['escritorio', { width: 1440, height: 900 }], ['tableta', { width: 820, height: 1100 }], ['movil', { width: 390, height: 844 }]]) {
             const { ctx, page } = await open(vp, SHOTS ? 2 : 1);
@@ -327,6 +329,18 @@ try {
                 const rawC = await (await fetch(`http://127.0.0.1:${PORT}/contacto`, { headers: { 'X-Forwarded-Host': 'clubplatform.org' } })).text();
                 ok(rawC.includes('<link rel="canonical" href="https://clubplatform.org/contacto">'), 'contacto: SIN JavaScript, head y canónica propios');
                 await page.goto(`${PUB}/`, { waitUntil: 'networkidle' });
+            }
+            // v4.1386: el pie institucional con el patrón de My Rotary.
+            { const pie = page.locator('footer[data-footer="myrotary"]'); await pie.scrollIntoViewIfNeeded();
+                const g = await pie.evaluate(el => { const cs = getComputedStyle(el); const strip = el.lastElementChild; const ul = el.querySelector('nav[aria-label="Pie de página"] ul'); const as = [...el.querySelectorAll('nav[aria-label="Pie de página"] a')]; const box = el.firstElementChild.getBoundingClientRect(); return { bg: cs.backgroundColor, strip: getComputedStyle(strip).backgroundColor, color: cs.color, dir: getComputedStyle(ul).flexDirection, links: as.map(a => a.firstChild.textContent.trim()), size: getComputedStyle(as[0]).fontSize, weight: getComputedStyle(as[0]).fontWeight, ext: as.filter(a => a.target === '_blank').map(a => a.href), icons: el.querySelectorAll('ul[aria-label="Redes sociales"] a').length, copy: strip.textContent, w: Math.round(box.width - parseFloat(getComputedStyle(el.firstElementChild).paddingLeft) - parseFloat(getComputedStyle(el.firstElementChild).paddingRight)), font: cs.fontFamily.split(',')[0].replace(/["']/g, '') }; });
+                ok(g.bg === 'rgb(12, 60, 124)' && g.strip === 'rgb(50, 60, 68)' && g.color === 'rgb(255, 255, 255)', `pie en ${name}: banda #0C3C7C, franja #323C44 y texto blanco (${g.bg} / ${g.strip})`);
+                ok(g.dir === (vp.width >= 992 ? 'row' : 'column'), `pie en ${name}: el menú va en ${vp.width >= 992 ? 'fila a la derecha' : 'columna'} (${g.dir})`);
+                ok(JSON.stringify(g.links) === JSON.stringify(['Comunícate con nosotros', 'Club Platform', 'Rotary.org']) && g.size === '14px' && Number(g.weight) >= 700, `pie en ${name}: los tres enlaces, 14 px en negrita (${g.links.join(' · ')}, ${g.size}, ${g.weight})`);
+                ok(g.ext.length === 1 && g.ext[0].startsWith('https://www.rotary.org/es'), `pie en ${name}: sólo Rotary.org abre pestaña nueva`);
+                ok(g.icons === 2 && g.copy.includes(`©${new Date().getFullYear()} Club Platform`) && !/Rotary International\. Todos/.test(g.copy) && g.font === 'Open Sans', `pie en ${name}: redes configuradas, copyright de Club Platform con el año en curso, Open Sans`);
+                ok(await pie.locator('text=Política de Privacidad').count() === 0 && await noOverflow(page), `pie en ${name}: sin enlaces legales sin destino y sin desborde`);
+                if (name === 'escritorio') ok(g.w === 1200, `pie en escritorio: contenido de 1200 px como My Rotary (${g.w})`);
+                if (SHOTS) await pie.screenshot({ path: `${SHOTS}/publico-pie-${name}.png` });
             }
             if (name === 'movil') { await page.click('button[aria-controls="menu-movil"]'); ok(await page.locator('#menu-movil a').count() >= 3, 'menú móvil accesible'); await page.keyboard.press('Escape'); }
             if (name === 'escritorio') ok(await page.locator('text=Vista previa:').count() === 0, 'el público no ve avisos de edición');
@@ -440,11 +454,20 @@ try {
             for (const dev of ['Tableta', 'Móvil']) { await page.click(`button[aria-pressed]:has-text("${dev}")`); await page.frameLocator('iframe[title^="Vista previa"]').locator('h1').waitFor(); }
             ok((await page.locator('iframe[title^="Vista previa"]').evaluate(el => el.getBoundingClientRect().width)) === 390, 'vista previa en ancho de móvil (390 px)');
             if (SHOTS) await page.screenshot({ path: `${SHOTS}/panel-vista-previa-movil.png`, fullPage: true });
-            for (const [tab, text, shot] of [['Diseño', 'Pie de página', 'panel-diseno'], ['SEO', 'SEO por página', 'panel-seo'], ['Dominio', 'Activación del sitio público', 'panel-dominio'], ['Versiones', 'Versiones publicadas', 'panel-versiones'], ['Solicitudes', 'Solicitudes de información', 'panel-solicitudes'], ['Accesos', 'Accesos al sitio institucional', 'panel-accesos']]) {
+            for (const [tab, text, shot] of [['Diseño', 'Diseño del pie', 'panel-diseno'], ['SEO', 'SEO por página', 'panel-seo'], ['Dominio', 'Activación del sitio público', 'panel-dominio'], ['Versiones', 'Versiones publicadas', 'panel-versiones'], ['Solicitudes', 'Solicitudes de información', 'panel-solicitudes'], ['Accesos', 'Accesos al sitio institucional', 'panel-accesos']]) {
                 await page.click(`[role="tablist"][aria-label="Secciones del módulo"] [role="tab"]:has-text("${tab}")`); await page.waitForSelector(`text=${text}`);
                 await page.waitForLoadState('networkidle');
                 if (SHOTS) await page.screenshot({ path: `${SHOTS}/${shot}.png`, fullPage: true });
             }
+            // v4.1386: el pie se administra desde Diseño, con vista previa en vivo.
+            await page.click('[role="tablist"][aria-label="Secciones del módulo"] [role="tab"]:has-text("Diseño")'); await page.waitForSelector('text=Diseño del pie');
+            const prev = page.locator('footer[data-footer="myrotary"]').first();
+            ok(await prev.evaluate(el => getComputedStyle(el).backgroundColor) === 'rgb(12, 60, 124)' && await page.locator('text=Redes sociales').count() >= 1 && await page.locator('text=Copyright y enlaces legales').count() === 1 && await page.locator('text=Medidas').count() >= 1, 'pie: Diseño muestra la vista previa, redes, copyright y medidas');
+            await page.fill('input[aria-label="Banda principal: hexadecimal"]', '#112233');
+            ok(await prev.evaluate(el => getComputedStyle(el).backgroundColor) === 'rgb(17, 34, 51)', 'pie: cambiar el color se ve al instante en la vista previa');
+            await page.fill('input[aria-label="Facebook: dirección"]', 'https://www.facebook.com/clubplatform');
+            ok(await prev.locator('ul[aria-label="Redes sociales"] a').count() === 3, 'pie: una red con dirección aparece en la vista previa');
+            if (SHOTS) await page.screenshot({ path: `${SHOTS}/panel-pie.png`, fullPage: true });
             ok(true, 'las pestañas Diseño, SEO, Dominio, Versiones, Solicitudes y Accesos cargan');
             await ctx.close(); }
 

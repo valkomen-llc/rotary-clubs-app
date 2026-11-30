@@ -511,6 +511,58 @@ ok(an.includes("id: 'platform-site'") && an.includes('Club Platform — Instituc
 ok(read('src/components/admin/AdminLayout.tsx').includes("path: '/admin/sitio-institucional'"), 'entrada en el menú del panel central');
 ok(!read('server/lib/entityTypes.js').includes("'platform'"), 'NO se agregó un tipo de sitio «platform» a los tenants');
 
+// ── Pie institucional con el patrón de My Rotary (v4.1386) ───────────
+{
+    const d = S.defaultSite(); const f = d.settings.footer;
+    ok(f.style === 'myrotary', 'pie: de fábrica, el patrón de My Rotary');
+    eq(f.colors, { bg: '#0C3C7C', utilityBg: '#323C44', text: '#FFFFFF' }, 'pie: los colores medidos en my.rotary.org');
+    eq(f.layout, { maxWidth: 1200, padY: 40, padX: 40, gap: 32, iconSize: 24 }, 'pie: las medidas de rwc-footer-v2');
+    ok(f.holder === 'Club Platform' && !/rotary international/i.test(f.holder + f.copyright), 'pie: el titular es Club Platform, nunca Rotary International');
+    const r = S.resolvePage(d, '', { sites: [] }).chrome.footer;
+    eq(r.links.map(l => l.label), ['Comunícate con nosotros', 'Club Platform', 'Rotary.org'], 'pie: tres enlaces de fábrica con destino real');
+    const ro = r.links.find(l => l.label === 'Rotary.org');
+    ok(ro.kind === 'external' && ro.href === 'https://www.rotary.org/es' && ro.newTab && ro.externalIcon, 'pie: Rotary.org externo, en pestaña nueva y con su ícono');
+    ok(r.links.find(l => l.label === 'Comunícate con nosotros').href.endsWith('/contacto'), 'pie: «Comunícate con nosotros» va a /contacto');
+    eq(r.social, [], 'pie: sin redes de fábrica (nunca los perfiles de Rotary)');
+    ok(r.privacy === null && r.terms === null, 'pie: sin destino, Privacidad y Condiciones no se muestran (nada de enlaces rotos)');
+
+    const x = structuredClone(d);
+    x.settings.footer.social = [{ id: 'linkedin', url: 'https://www.linkedin.com/company/clubplatform', enabled: true }, { id: 'x', url: 'http://x.com/cp', enabled: true }, { id: 'youtube', url: 'javascript:alert(1)', enabled: true }, { id: 'tiktok', url: 'https://tiktok.com/@a', enabled: true }, { id: 'linkedin', url: 'https://otro', enabled: true }];
+    x.settings.footer.colors = { bg: 'red', utilityBg: '#112233', text: '#fff;background:url(x)' };
+    x.settings.footer.layout = { maxWidth: 99999, padY: -5, padX: 'a', gap: 20, iconSize: 28 };
+    x.settings.footer.links.push({ id: 'oculto', label: 'Oculto', action: { type: 'external', target: 'https://ejemplo.org' }, enabled: false });
+    x.settings.footer.privacy = { type: 'page', target: '' };
+    x.settings.footer.terms = { type: 'external', target: 'https://clubplatform.org/condiciones' };
+    const sx = S.shapeSite(x); const fx = sx.settings.footer;
+    eq(fx.social.map(s => s.id), ['linkedin', 'x', 'youtube', 'facebook', 'instagram'], 'pie: redes de lista cerrada, en el orden elegido, sin repetidas y completadas');
+    eq(fx.social.filter(s => s.url).map(s => s.id), ['linkedin'], 'pie: sólo direcciones https (ni http ni javascript:)');
+    eq(fx.colors, { bg: '#0C3C7C', utilityBg: '#112233', text: '#FFFFFF' }, 'pie: un color inválido vuelve al de fábrica');
+    ok(fx.layout.maxWidth === 1600 && fx.layout.padY === 16 && fx.layout.padX === 40 && fx.layout.gap === 20, 'pie: medidas acotadas a FOOTER_LIMITS');
+    const rx = S.resolvePage(sx, '', { sites: [] }).chrome.footer;
+    ok(!rx.links.some(l => l.label === 'Oculto'), 'pie: un enlace desactivado no se publica');
+    eq(rx.social.map(s => s.id), ['linkedin'], 'pie: en público sólo las redes con dirección');
+    ok(rx.privacy && rx.privacy.label === 'Política de Privacidad' && rx.terms.href === 'https://clubplatform.org/condiciones', 'pie: con destino, los enlaces legales aparecen');
+
+    const old = structuredClone(d); old.schemaVersion = 8; old.settings.footer = { text: 'Hola', note: 'Nota', links: [] };
+    const mo = S.shapeSite(old);
+    ok(mo.schemaVersion === S.SITE_SCHEMA_VERSION && mo.settings.footer.links.length === 3, 'pie: migración 8 → 9 pone los enlaces de fábrica si no había');
+    ok(mo.settings.footer.text === 'Hola' && mo.settings.footer.note === 'Nota', 'pie: y conserva texto y nota');
+    const keep = structuredClone(d); keep.schemaVersion = 8; keep.settings.footer.links = [{ id: 'm', label: 'Mío', action: { type: 'external', target: 'https://ejemplo.org' } }];
+    eq(S.shapeSite(keep).settings.footer.links.map(l => l.label), ['Mío'], 'pie: la migración no pisa enlaces propios');
+    const cl = structuredClone(d); cl.settings.footer.style = 'classic';
+    ok(S.resolvePage(S.shapeSite(cl), '', { sites: [] }).chrome.footer.style === 'classic', 'pie: el anterior sigue disponible');
+    const bogus = structuredClone(d); bogus.settings.footer.style = '<script>';
+    ok(S.shapeSite(bogus).settings.footer.style === 'myrotary', 'pie: estilo de lista cerrada');
+
+    // Aislamiento: sólo el sitio institucional pinta este pie.
+    const view = read('src/components/platform-site/PlatformSiteView.tsx');
+    ok(/data-footer="myrotary"/.test(view) && /chrome\.footer\.style === 'classic'/.test(view), 'pie: lo pinta PlatformSiteView');
+    const club = read('src/sections/Footer.tsx');
+    ok(!/data-footer="myrotary"|InstitutionalFooter|SocialIcons/.test(club), 'pie: el Footer de clubes, distritos y eventos no cambia');
+    const spec = read('src/lib/platformSiteSpec.ts');
+    ok(spec.includes("bg: '#0C3C7C', utilityBg: '#323C44'") && spec.includes('SITE_SCHEMA_VERSION = 9'), 'pie: espejo del navegador con los mismos valores');
+}
+
 console.log(`✓ [test-platform-site] ${n} comprobaciones del criterio.`);
 
 // ════════════════════════════════════════════════════════════════════

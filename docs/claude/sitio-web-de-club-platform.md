@@ -400,6 +400,44 @@ hay que cambiarlo a `76.76.21.21`, en el proveedor del dominio.
    entrada de menú para editores y revisores, e instalación de agentes del
    Command Center sobre este sitio (el asistente usa el enrutador de modelos).
 
+## Pie institucional con el patrón de My Rotary (v4.1386)
+
+El pie del sitio institucional (y SÓLO de él: `SiteFooter` de
+`PlatformSiteView.tsx`; los sitios de clubes, distritos y eventos usan
+`src/sections/Footer.tsx`, que no cambia) reproduce el `rwc-footer-v2` de
+my.rotary.org, medido en su hoja de estilos:
+
+| Elemento | Valor |
+|---|---|
+| Banda principal | `#0C3C7C`, texto blanco, contenido `box-content` de 1200 px con 40 px laterales (20 px bajo 992 px) y 40 px verticales |
+| Desde 992 px | un tercio logotipo + redes, dos tercios menú en fila alineado a la derecha, 32 px entre enlaces |
+| Menú | 14 px negrita, alto de línea 25 px, subrayado de 1 px (`inset 0 -1px`) al pasar el cursor, ícono externo a 8 px |
+| Texto complementario | 18 px, separado por una línea vertical de 1 px con 12 px a cada lado |
+| Redes | íconos de 24 px separados 20 px, 36 px arriba y abajo (0 abajo desde 992 px) |
+| Franja | `#323C44`, 16 px verticales, copyright 14/24 px; enlaces legales con «|» y 32 px |
+
+Lo que es de Club Platform: logotipo (blanco, https), titular del copyright
+(«Club Platform» de fábrica; el texto admite `{año}` y `{titular}`), menú PROPIO
+(no se llena con los contenedores de la portada) y redes PROPIAS. De fábrica:
+«Comunícate con nosotros» → `/contacto`, «Club Platform» → `/` y «Rotary.org»
+externo. Sin redes: no se reutilizan perfiles de Rotary International. Política
+de Privacidad y Condiciones de uso no se muestran hasta tener destino (no
+existen esas páginas). No hay botón de cookies. La nota legal va bajo el
+copyright.
+
+- Datos: `settings.footer` → `style` (`myrotary` | `classic`, el anterior),
+  `links[]` con `enabled`/`newTab`/`externalIcon`, `logoUrl`, `logoHeight`,
+  `label`, `social[]` (lista cerrada `FOOTER_SOCIAL`, sólo https), `holder`,
+  `copyright`, `privacy`/`terms` (acciones), `colors` (hex, con respaldo) y
+  `layout` (acotado a `FOOTER_LIMITS`). Migración de esquema 8 → 9: pone los
+  enlaces de fábrica sólo si el pie no tenía ninguno.
+- Íconos: `src/components/platform-site/SocialIcons.tsx` (Simple Icons, CC0).
+- Panel: «Diseño y personalización» → «Pie de página», con la vista previa en
+  vivo que pinta el MISMO `InstitutionalFooter`.
+- Pruebas: 24 comprobaciones en `test:platform-site` y 22 en el e2e (colores,
+  fila/columna por ancho, 1200 px, copyright con el año, sin desborde, edición
+  con vista previa).
+
 ## Cómo se probó
 
 - `npm run test:platform-site`: 339 comprobaciones puras (v4.1379); con
