@@ -403,3 +403,15 @@ export function trackSolidarity(event: SolidarityEvent, params: Record<string, u
         w.gtag('event', event, { campaign_page: SOLIDARITY_PAGE, ...readUtm(window.location.search), ...params });
     } catch { /* medir nunca rompe la página */ }
 }
+
+// v4.1403: la dirección pública SIEMPRE en el dominio propio del Distrito.
+// Una ruta relativa, abierta desde app.clubplatform.org, llevaba allá.
+export const SOLIDARITY_PUBLIC_DOMAIN = 'www.rotary4281.org';
+
+/** La dirección pública de la página, en el dominio propio del Distrito. */
+export const solidarityPublicUrl = (club?: { domain?: string | null } | null) => {
+    const raw = String(club?.domain || '').trim().toLowerCase()
+        .replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    const host = raw.includes('rotary4281') ? (raw.startsWith('www.') ? raw : `www.${raw}`) : SOLIDARITY_PUBLIC_DOMAIN;
+    return `https://${host}${SOLIDARITY_PATH}`;
+};

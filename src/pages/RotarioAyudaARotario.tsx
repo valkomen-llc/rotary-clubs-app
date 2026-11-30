@@ -33,7 +33,7 @@ import { useSEO } from '../hooks/useSEO';
 import {
     SOLIDARITY_PAGE, SOLIDARITY_PATH, SOLIDARITY_OG_IMAGE,
     mergeSolidarityContent, isSolidarityCampaignSite, solidarityPhase,
-    daysUntilDeadline, countdownLabel, trackSolidarity,
+    daysUntilDeadline, countdownLabel, trackSolidarity, solidarityPublicUrl,
     type Tarjeta,
 } from '../lib/solidarityCampaign';
 
@@ -374,7 +374,7 @@ const RotarioAyudaARotario = () => {
     // Con video, la portada va centrada: la foto lateral no se muestra (sigue guardada).
     const conFoto = !!content.hero.imagen && !heroVideo;
     const { hero, causa, proposito, participar, reconocimiento, fechas, clubes, banco, faq, documentos, cierre, estado } = content;
-    const shareUrl = `${window.location.origin}${SOLIDARITY_PATH}`;
+    const shareUrl = solidarityPublicUrl(club);
     const docs = (documentos.items || []).filter(d => d && d.titulo && /^https?:\/\//i.test(d.url || ''));
     const preguntas = (faq.items || []).filter(q => q && q.pregunta && q.respuesta);
     const hitos = withTitle(fechas.items);

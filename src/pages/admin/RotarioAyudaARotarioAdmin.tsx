@@ -25,7 +25,7 @@ import { uploadMediaFiles, IMAGE_ACCEPT, VIDEO_ACCEPT } from '../../lib/mediaUpl
 import { resolveEventVideo } from '../../lib/eventVideo';
 import { leerJson } from '../../lib/leerJson';
 import {
-    SOLIDARITY_PAGE, SOLIDARITY_PATH, SECTION_KEYS,
+    SOLIDARITY_PAGE, SOLIDARITY_PATH, SECTION_KEYS, solidarityPublicUrl,
     mergeSolidarityContent, isSolidarityCampaignSite, solidarityPhase, daysUntilDeadline,
     type SolidarityContent, type SectionKey,
 } from '../../lib/solidarityCampaign';
@@ -453,7 +453,7 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
     const publicada = content.estado.publicacion === 'publicada';
     const fase = solidarityPhase(content);
     const dias = daysUntilDeadline(content.fechas.limite);
-    const publicUrl = siteHost ? `https://${siteHost.replace(/^https?:\/\//, '').replace(/\/$/, '')}${SOLIDARITY_PATH}` : SOLIDARITY_PATH;
+    const publicUrl = solidarityPublicUrl({ domain: siteHost });
 
     return (
         <AdminLayout>
