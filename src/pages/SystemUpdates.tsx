@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1393.0 | 2026-11-30 (Rotario ayuda a Rotario: la portada con video cabe en la primera pantalla)
+// UI V4.1394.0 | 2026-11-30 (Rotario ayuda a Rotario: el video de la portada con sonido)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1394.0',
+        title: 'Rotario ayuda a Rotario: el video de la portada con sonido 🔊',
+        description: 'El video de la portada de la campaña ahora suena, y el botón de sonido queda siempre visible abajo a la derecha para quien prefiera silenciarlo. Los navegadores no permiten que un video suene solo antes de que la persona toque la página: por eso, quien llega desde un enlace (WhatsApp, correo, redes) ve el video andando en silencio y el sonido se enciende con su primer toque, clic o tecla en cualquier parte de la página. Quien ya venía navegando por el sitio lo escucha desde el inicio. Si alguien silencia el video, no vuelve a sonar solo. Desde el panel se puede volver a dejarlo sin sonido («Sonido del video»). El video institucional de Club Platform no cambia.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'video', 'sonido'],
+        type: 'improvement',
+        impact: 'Media: el mensaje del video se escucha.',
+        changes: [
+            { type: 'added', text: 'Sonido activado de fábrica en el video de la portada, con botón de silenciar siempre visible.' },
+            { type: 'added', text: 'Si el navegador bloquea el audio, el sonido se enciende con la primera interacción de la persona en la página.' },
+            { type: 'added', text: 'Campo «Sonido del video» en el panel (activado / silencio).' },
+        ],
+    },
     {
         version: '4.1393.0',
         title: 'Rotario ayuda a Rotario: la portada con video cabe en la primera pantalla',

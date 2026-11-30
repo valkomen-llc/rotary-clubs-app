@@ -52,6 +52,8 @@ export interface SolidarityContent {
         video: string; videoPortada: string; videoTitulo: string;
         /** `ambiente`: siempre andando, sin sonido y sin controles (como Club Platform). */
         videoModo: string;
+        /** v4.1394 — `activado` (de fábrica): el video suena; `silencio`: arranca sin sonido. */
+        videoSonido: string;
     };
     datos: { items: Indicador[] };
     causa: {
@@ -116,6 +118,7 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         videoPortada: '',
         videoTitulo: '',
         videoModo: 'ambiente',
+        videoSonido: 'activado',
     },
     datos: {
         items: [

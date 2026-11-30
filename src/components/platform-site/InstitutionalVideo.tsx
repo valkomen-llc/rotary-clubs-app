@@ -83,12 +83,36 @@ const tellPlayer = (frame: HTMLIFrameElement | null, provider: string, cmd: 'mut
  * cursor, el botón queda visible. Se monta al acercarse a la pantalla y se pausa
  * fuera de ella (no gasta datos ni batería donde nadie lo ve).
  */
-const AmbientVideo = ({ video, provider, videoId, directUrl, poster, title }: { video: VideoConfig; provider: string; videoId: string; directUrl: string; poster: string; title: string }) => {
+/**
+ * v4.1394 — `withSound`: el video arranca CON sonido (la landing de «Rotario
+ * ayuda a Rotario»). Los navegadores no dejan reproducir audio solo, sin que la
+ * persona haya tocado la página: si todavía no hubo un toque, clic o tecla, el
+ * video arranca en silencio y el sonido se enciende con la PRIMERA interacción
+ * en cualquier parte de la página. Si la persona ya interactuó (llegó navegando
+ * dentro del sitio), suena desde el inicio. Con `withSound` el botón de sonido
+ * queda SIEMPRE visible abajo a la derecha. Sin `withSound`, todo igual que
+ * antes (Club Platform).
+ */
+const hasUserActivation = () => typeof navigator !== 'undefined' && Boolean((navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive);
+
+const AmbientVideo = ({ video, provider, videoId, directUrl, poster, title, withSound = false }: { video: VideoConfig; provider: string; videoId: string; directUrl: string; poster: string; title: string; withSound?: boolean }) => {
     const box = useRef<HTMLDivElement>(null);
     const vid = useRef<HTMLVideoElement>(null);
     const frame = useRef<HTMLIFrameElement>(null);
     const [mounted, setMounted] = useState(false);
-    const [muted, setMuted] = useState(true);
+    const [muted, setMuted] = useState(() => !(withSound && hasUserActivation()));
+    // Si la persona apaga el sonido a mano, la primera interacción ya no lo vuelve a encender.
+    const userChose = useRef(false);
+
+    // Sonido pedido pero bloqueado por el navegador: se enciende con la primera interacción.
+    useEffect(() => {
+        if (!withSound || !muted || userChose.current) return;
+        const enable = () => { if (!userChose.current) setMuted(false); cleanup(); };
+        const events = ['pointerdown', 'keydown', 'touchstart'] as const;
+        const cleanup = () => events.forEach(ev => window.removeEventListener(ev, enable, true));
+        events.forEach(ev => window.addEventListener(ev, enable, { capture: true, once: true }));
+        return cleanup;
+    }, [withSound, muted]);
     const [failed, setFailed] = useState(false);
 
     // Se monta cerca de la pantalla y se pausa al salir de ella; vuelve a andar al volver.
@@ -106,9 +130,13 @@ const AmbientVideo = ({ video, provider, videoId, directUrl, poster, title }: { 
 
     // El sonido: sólo si la persona lo pide.
     useEffect(() => {
-        if (vid.current) { vid.current.muted = muted; if (!muted) vid.current.play().catch(() => undefined); }
+        if (vid.current) {
+            vid.current.muted = muted;
+            // Si el navegador rechaza el sonido, el video sigue andando en silencio.
+            if (!muted) vid.current.play().catch(() => { if (vid.current) { vid.current.muted = true; vid.current.play().catch(() => undefined); setMuted(true); } });
+        }
         if (frame.current) tellPlayer(frame.current, provider, muted ? 'mute' : 'unmute');
-    }, [muted, provider]);
+    }, [muted, provider, mounted]);
 
     return (
         <div ref={box} className={`group relative ${ASPECT[video.aspect] || ASPECT['16:9']} bg-rotary-navy overflow-hidden`} data-video-provider={provider} data-video-state={mounted ? 'playing' : 'idle'} data-video-mode="ambient">
@@ -125,8 +153,8 @@ const AmbientVideo = ({ video, provider, videoId, directUrl, poster, title }: { 
             )) : null}
             {failed ? <div className="absolute inset-0 flex items-center justify-center text-white/80 text-sm p-6 text-center" role="alert">No se pudo cargar el video.</div> : null}
             {!failed ? (
-                <button type="button" onClick={() => setMuted(m => !m)} aria-pressed={!muted} aria-label={muted ? 'Activar el sonido del video' : 'Silenciar el video'}
-                    className="absolute bottom-3 right-3 z-10 w-10 h-10 rounded-full bg-black/55 text-white backdrop-blur-sm flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 motion-safe:transition-opacity motion-safe:duration-200 hover:bg-black/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold">
+                <button type="button" onClick={(e) => { e.stopPropagation(); userChose.current = true; setMuted(m => !m); }} aria-pressed={!muted} aria-label={muted ? 'Activar el sonido del video' : 'Silenciar el video'}
+                    className={`absolute bottom-3 right-3 z-10 w-10 h-10 rounded-full bg-black/55 text-white backdrop-blur-sm flex items-center justify-center shadow-lg ${withSound ? 'opacity-100' : 'opacity-0'} group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 motion-safe:transition-opacity motion-safe:duration-200 hover:bg-black/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold`}>
                     {muted ? <VolumeX className="w-5 h-5" aria-hidden="true" /> : <Volume2 className="w-5 h-5" aria-hidden="true" />}
                 </button>
             ) : null}
@@ -147,7 +175,7 @@ const PlayButton = ({ label, onPlay }: { label: string; onPlay: () => void }) =>
     </button>
 );
 
-export const InstitutionalVideoPlayer = ({ video, accentHex, preview = false, address }: { video: VideoConfig; accentHex: string; preview?: boolean; address?: string }) => {
+export const InstitutionalVideoPlayer = ({ video, accentHex, preview = false, address, withSound = false }: { video: VideoConfig; accentHex: string; preview?: boolean; address?: string; withSound?: boolean }) => {
     const box = useRef<HTMLDivElement>(null);
     const [playing, setPlaying] = useState(false);
     const [posterError, setPosterError] = useState(false);
@@ -181,7 +209,7 @@ export const InstitutionalVideoPlayer = ({ video, accentHex, preview = false, ad
     if ((video.mode || 'ambient') === 'ambient') {
         return (
             <BrowserFrame accentHex={accentHex} address={address}>
-                <AmbientVideo video={video} provider={resolved.provider} videoId={resolved.videoId || ''} directUrl={resolved.directUrl || ''} poster={poster} title={title} />
+                <AmbientVideo video={video} provider={resolved.provider} videoId={resolved.videoId || ''} directUrl={resolved.directUrl || ''} poster={poster} title={title} withSound={withSound} />
             </BrowserFrame>
         );
     }

@@ -102,6 +102,20 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   móvil el video va a todo el ancho y los botones quedan debajo, a propósito.
   Si se agranda el título o la descripción, recalcular la reserva.
 
+- **El video suena (v4.1394, a pedido del cliente).** `hero.videoSonido`:
+  `activado` (de fábrica) / `silencio`. `InstitutionalVideoPlayer` recibe
+  `withSound` y lo pasa a `AmbientVideo`: con sonido, el botón queda SIEMPRE
+  visible (sin `withSound`, Club Platform sigue igual: sólo al pasar el cursor).
+  ⚠️ Los navegadores bloquean el audio automático sin una interacción previa: si
+  `navigator.userActivation.hasBeenActive` es falso, el video arranca en
+  silencio y escucha el PRIMER `pointerdown`/`keydown`/`touchstart` de la
+  página para encender el sonido; si la persona ya pulsó el botón de sonido, no
+  se reactiva solo. Si `play()` con sonido se rechaza, se vuelve al silencio
+  sin detener el video. Verificado en Chromium simulando un visitante sin
+  interacción (arranca en silencio, suena tras un clic) y uno con interacción
+  (suena desde el inicio). No es posible que suene «solo» al llegar desde un
+  enlace: es una restricción del navegador, no del sitio.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú

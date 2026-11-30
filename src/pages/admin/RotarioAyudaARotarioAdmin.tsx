@@ -87,6 +87,10 @@ const GROUPS: GroupDef[] = [
                 { value: 'ambiente', label: 'Ambiente: siempre andando, sin sonido y sin controles (botón de sonido al pasar el cursor)' },
                 { value: 'reproductor', label: 'Reproductor: portada con botón «Reproducir» y controles' },
             ] },
+            { key: 'videoSonido', label: 'Sonido del video', type: 'select', help: 'Los navegadores no permiten que un video suene solo antes de que la persona toque la página: si llega desde un enlace, el video arranca en silencio y el sonido se enciende con su primer toque, clic o tecla. El botón de sonido queda siempre visible abajo a la derecha.', options: [
+                { value: 'activado', label: 'Activado: con sonido y botón para silenciarlo' },
+                { value: 'silencio', label: 'Silencio: sin sonido, botón para activarlo' },
+            ] },
             { key: 'videoPortada', label: 'Portada del video (opcional)', type: 'image', help: 'Se ve mientras el video carga. En YouTube, sin portada se usa la del propio video.' },
             { key: 'videoTitulo', label: 'Título accesible del video', help: 'Lo que lee un lector de pantalla. Ej.: «Mensaje del Gobernador sobre la campaña».' },
             { key: 'imagen', label: 'Fotografía de la portada', type: 'image', help: 'Usar fotografías oficiales de la campaña. Sin foto ni video, la portada se muestra centrada sobre el azul institucional.' },
