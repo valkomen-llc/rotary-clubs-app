@@ -279,7 +279,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(/aria-hidden=\{copia \|\| undefined\}/.test(vista) && /tabIndex=\{copia \? -1 : undefined\}/.test(vista), 'franja: la copia que da continuidad no la leen ni la recorren los lectores de pantalla y el teclado');
     const ctl = read('server/controllers/platformSiteController.js');
     ok(/b\.type === 'logos' && b\.content\.mode === 'auto'\)\) return \{ sites: await S\.ecosystemSites\(\), logoSites \}/.test(ctl), 'franja: en automático lee todos los sitios activos con dominio conectado');
-    ok(/SITE_SCHEMA_VERSION = [3-9];/.test(read('src/lib/platformSiteSpec.ts')) && read('src/lib/platformSiteSpec.ts').includes("logos: { id: 'logos'"), 'franja: el espejo TS la conoce');
+    ok(/SITE_SCHEMA_VERSION = ([3-9]|[1-9]\d+);/.test(read('src/lib/platformSiteSpec.ts')) && read('src/lib/platformSiteSpec.ts').includes("logos: { id: 'logos'"), 'franja: el espejo TS la conoce');
 }
 
 // ── 1a. Fondo de la portada (v4.1370) ───────────────────────────────
@@ -292,7 +292,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(S.shapeSite(otro).pages[0].blocks[0].style.background === 'white', 'portada: otro fondo elegido a mano no se toca');
     const elegido = JSON.parse(JSON.stringify(m)); elegido.pages[0].blocks[0].style.background = 'navy';
     ok(S.shapeSite(elegido).pages[0].blocks[0].style.background === 'navy', 'portada: en el esquema 2, volver a elegir azul marino se respeta');
-    ok(/SITE_SCHEMA_VERSION = [2-9];/.test(read('src/lib/platformSiteSpec.ts')), 'portada: el espejo TS va en el esquema 2 o posterior');
+    ok(/SITE_SCHEMA_VERSION = ([2-9]|[1-9]\d+);/.test(read('src/lib/platformSiteSpec.ts')), 'portada: el espejo TS va en el esquema 2 o posterior');
     const sc = read('src/lib/siteChrome.ts'); const act = read('src/sections/ActionSection.tsx');
     ok(sc.includes("backgroundImage: \"url('/geo-darkblue.png')\"") && act.includes(': SITE_ACTION_BG}'), 'portada: la textura es la MISMA constante de «Somos gente de acción»');
 }
@@ -546,6 +546,17 @@ ok(!read('server/lib/entityTypes.js').includes("'platform'"), 'NO se agregó un 
     const old = structuredClone(d); old.schemaVersion = 8; old.settings.footer = { text: 'Hola', note: 'Nota', links: [] };
     const mo = S.shapeSite(old);
     ok(mo.schemaVersion === S.SITE_SCHEMA_VERSION && mo.settings.footer.links.length === 3, 'pie: migración 8 → 9 pone los enlaces de fábrica si no había');
+    {
+        // v4.1402 — «Qué es» con la textura gris de «Preguntas frecuentes».
+        const fresh = S.defaultSite(); const ab = fresh.pages[0].blocks.find(b => b.type === 'about');
+        ok(ab.style.background === 'gray', 'qué es: nace con el fondo gris con textura');
+        const v9 = structuredClone(fresh); v9.schemaVersion = 9; v9.pages[0].blocks.find(b => b.type === 'about').style.background = 'white';
+        ok(S.shapeSite(v9).pages[0].blocks.find(b => b.type === 'about').style.background === 'gray', 'qué es: migración 9 → 10 pasa el blanco de fábrica a gris');
+        const v9b = structuredClone(fresh); v9b.schemaVersion = 9; v9b.pages[0].blocks.find(b => b.type === 'about').style.background = 'light';
+        ok(S.shapeSite(v9b).pages[0].blocks.find(b => b.type === 'about').style.background === 'light', 'qué es: un fondo elegido a mano se respeta');
+        const v10 = structuredClone(fresh); v10.pages[0].blocks.find(b => b.type === 'about').style.background = 'white';
+        ok(S.shapeSite(v10).pages[0].blocks.find(b => b.type === 'about').style.background === 'white', 'qué es: ya en esquema 10, volver a blanco se respeta');
+    }
     ok(mo.settings.footer.text === 'Hola' && mo.settings.footer.note === 'Nota', 'pie: y conserva texto y nota');
     const keep = structuredClone(d); keep.schemaVersion = 8; keep.settings.footer.links = [{ id: 'm', label: 'Mío', action: { type: 'external', target: 'https://ejemplo.org' } }];
     eq(S.shapeSite(keep).settings.footer.links.map(l => l.label), ['Mío'], 'pie: la migración no pisa enlaces propios');
@@ -560,7 +571,7 @@ ok(!read('server/lib/entityTypes.js').includes("'platform'"), 'NO se agregó un 
     const club = read('src/sections/Footer.tsx');
     ok(!/data-footer="myrotary"|InstitutionalFooter|SocialIcons/.test(club), 'pie: el Footer de clubes, distritos y eventos no cambia');
     const spec = read('src/lib/platformSiteSpec.ts');
-    ok(spec.includes("bg: '#0C3C7C', utilityBg: '#323C44'") && spec.includes('SITE_SCHEMA_VERSION = 9'), 'pie: espejo del navegador con los mismos valores');
+    ok(spec.includes("bg: '#0C3C7C', utilityBg: '#323C44'") && /SITE_SCHEMA_VERSION = (9|[1-9]\d+);/.test(spec), 'pie: espejo del navegador con los mismos valores');
 }
 
 console.log(`✓ [test-platform-site] ${n} comprobaciones del criterio.`);

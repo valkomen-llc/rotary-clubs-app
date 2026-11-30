@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1401.0 | 2026-11-30 (Secretaría Digital: Contactos & Leads)
+// UI V4.1402.0 | 2026-11-30 (Sitio web de Club Platform: «Qué es» con fondo gris con textura)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1402.0',
+        title: 'Sitio web de Club Platform: «Qué es Club Platform» con fondo de textura',
+        description: 'El bloque «Qué es Club Platform» del sitio de Club Platform pasa del fondo blanco al gris con textura que usa «Preguntas frecuentes». El cambio se aplica solo al sitio publicado, sin volver a publicar; si alguien ya había elegido otro fondo para ese bloque, se respeta. Se puede volver a cambiar en el editor del contenedor («Fondo»).',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'diseño'],
+        type: 'improvement',
+        impact: 'Baja: ajuste visual de una sección.',
+        changes: [
+            { type: 'changed', text: '«Qué es Club Platform» con el fondo «Gris con textura» de fábrica; migración única de esquema 9 → 10 que sólo cambia el que seguía en blanco.' },
+        ],
+    },
     {
         version: '4.1401.0',
         title: 'Secretaría Digital: acceso a «Contactos & Leads»',

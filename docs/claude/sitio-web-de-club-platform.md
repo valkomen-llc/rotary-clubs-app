@@ -235,6 +235,12 @@ Por eso:
   se pausa fuera de ella. Pedido explícito: SIEMPRE en reproducción, también con
   «Reducir movimiento» (en «Reproductor» sí se respeta). Verificado con un MP4
   real en Chromium: reproduciendo, sin sonido, en bucle y sin controles.
+- **«Qué es» con la textura gris (v4.1402).** El fondo de fábrica del bloque
+  `about` pasa de `white` a `gray` (`bg-rotary-concrete`, el de «Preguntas
+  frecuentes»). Esquema 9 → 10: sólo el `about` que seguía en `white`; otro
+  fondo elegido a mano se respeta, y ya en esquema 10 volver a blanco también.
+  Como `hydrate` reaplica `shapeSite` al borrador Y a lo publicado, el cambio se
+  ve en el sitio público sin volver a publicar.
 - **Open Sans en todo (v4.1381).** El sitio salía en la fuente del sistema: su
   raíz usa `font-sans` y la familia `sans` de Tailwind no estaba definida, así
   que le ganaba al `body` en Open Sans. Ahora `tailwind.config.js` define
