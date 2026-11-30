@@ -27,8 +27,11 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   `RutaNoEncontrada` y el servidor responde 404. Por eso NO va en
   `STATIC_ROUTES` ni en `SYSTEM_NAV_SECTIONS`, que son de todos los sitios: el
   sitemap la suma en `listSitePages` sólo si está publicada.
-- **Nace en BORRADOR.** Sin publicar, sólo la ve quien tiene sesión en el panel
-  (con una franja de vista previa); el servidor responde 404 + `noindex`.
+- **Nace en BORRADOR.** Sin publicar, el público ve «no existe» y el servidor
+  responde 404 + `noindex`. La vista previa se abre con `?vista-previa=1`
+  (v4.1388): la sesión del panel NO sirve de llave, porque el panel vive en
+  `app.clubplatform.org` y su sesión no existe en el dominio del sitio. El
+  borrador no guarda secretos; protege de indexación y tráfico, no de lectura.
   Publicarla es una decisión de la administración distrital.
 - **Los datos bancarios nacen SIN VALIDAR** (`banco.validado = false`): la
   tarjeta de consignaciones y «Copiar número de cuenta» no se montan hasta
