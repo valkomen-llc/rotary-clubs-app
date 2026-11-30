@@ -34,13 +34,30 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1386.0 | 2026-11-30 (Sitio web de Club Platform: pie institucional con el patrón de My Rotary)
+// UI V4.1387.0 | 2026-11-30 (Rotario ayuda a Rotario: la landing de la campaña solidaria del Distrito 4281)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1387.0',
+        title: 'Rotario ayuda a Rotario: la página de la campaña solidaria del Distrito 4281 🤝',
+        description: 'El sitio de Rotary Distrito 4281 tiene una página nueva, /rotario-ayuda-a-rotario, que reúne toda la campaña solidaria: la causa, el propósito, cómo participar a través del club, el reconocimiento, las fechas con su contador, la información para presidentes, secretarios y tesoreros, las preguntas frecuentes, los documentos oficiales y el llamado final con botón para compartir. Usa el marco del sitio (menú, pie, tipografía y colores) y se administra desde el panel, en «Rotario ayuda a Rotario»: textos, fotos, logotipo, valor del aporte, fechas, datos bancarios, preguntas, documentos, estado y metadatos. Nace en borrador —sólo la ve quien tiene sesión en el panel— y los datos bancarios no se muestran hasta marcarlos como validados. No tiene pagos ni formularios: los aportes se gestionan con el tesorero de cada club. Al pasar la fecha límite, el llamado a participar se reemplaza solo por el agradecimiento.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'landing', 'sitio público'],
+        type: 'feature',
+        impact: 'Alta: es el destino de los correos, WhatsApp y redes de la campaña.',
+        changes: [
+            { type: 'added', text: 'Página pública /rotario-ayuda-a-rotario, exclusiva del sitio del Distrito 4281, con once bloques y menú interno que resalta la sección que se está leyendo.' },
+            { type: 'added', text: 'Editor en el panel («Rotario ayuda a Rotario») sobre el gestor de contenidos y la Biblioteca de siempre.' },
+            { type: 'added', text: 'Borrador y publicación; fases activa, cerrada y finalizada, con cierre automático según la fecha límite (hora de Bogotá).' },
+            { type: 'added', text: 'Datos bancarios con validación previa y botón para copiar el número de cuenta.' },
+            { type: 'added', text: 'Tarjeta al compartir por WhatsApp, Facebook y LinkedIn resuelta en el servidor, y la página en el sitemap cuando está publicada.' },
+            { type: 'added', text: 'Eventos de analítica de la campaña (visita, clics, descargas, compartir, copiar cuenta, preguntas) con el canal de origen (utm).' },
+        ],
+    },
     {
         version: '4.1386.0',
         title: 'Sitio web de Club Platform: nuevo pie de página institucional 🧭',

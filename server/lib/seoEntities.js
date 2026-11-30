@@ -385,6 +385,22 @@ export async function listSitePages(club, { limit = 5000 } = {}) {
     }
     if (!club) return { pages, notes, truncated: false };
 
+    // v4.1387 — «Rotario ayuda a Rotario»: sólo en el sitio del Distrito 4281 y
+    // sólo publicada. No va en `STATIC_ROUTES` porque esa lista es de TODOS los
+    // sitios y esta página es de uno.
+    try {
+        const { solidarityPageFor, SOLIDARITY_PATH } = await import('./solidarityCampaign.js');
+        const solidarity = await solidarityPageFor(club);
+        if (solidarity?.published) {
+            pages.push({
+                path: SOLIDARITY_PATH, kind: 'generic', label: 'Rotario ayuda a Rotario',
+                priority: 0.8, changefreq: 'weekly',
+                lastmod: club?.updatedAt || null,
+                entityType: 'page', entityId: SOLIDARITY_PATH,
+            });
+        }
+    } catch { /* el sitemap no se cae por una página */ }
+
     const perType = Math.max(50, Math.floor((limit - pages.length) / 4));
     const [posts, projects, events, products] = await Promise.all([
         prisma.post.findMany({

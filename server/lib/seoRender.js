@@ -72,7 +72,12 @@ export function buildMetaSet({ page, club, origin, config = {}, overrides = {} }
     // tarjeta de WhatsApp o LinkedIn muestra bastante más que la línea azul del
     // buscador, así que ahí sí cabe el nombre del sitio que en el <title> a
     // veces hay que dejar fuera.
-    const socialTitle = overrides.title || composeTitle({ page, siteName, limit: LIMITS.ogTitle.hardMax });
+    // `overrides.socialTitle` / `socialDescription` (v4.1387): una página puede
+    // declarar un titular distinto para la tarjeta social. Ausentes, todo sigue igual.
+    const socialTitle = overrides.socialTitle || overrides.title || composeTitle({ page, siteName, limit: LIMITS.ogTitle.hardMax });
+    const socialDescription = overrides.socialDescription
+        ? truncateAtWord(overrides.socialDescription, LIMITS.ogDescription.hardMax)
+        : null;
     const description = truncateAtWord(
         overrides.description || page.description || club?.description || '',
         LIMITS.ogDescription.hardMax,
@@ -96,6 +101,7 @@ export function buildMetaSet({ page, club, origin, config = {}, overrides = {} }
     return {
         title,
         socialTitle,
+        socialDescription,
         description,
         canonical,
         robots,
@@ -136,7 +142,7 @@ export function renderMetaTags(meta) {
 
     propTag('og:type', meta.ogType);
     propTag('og:title', meta.socialTitle || meta.title);
-    propTag('og:description', meta.description);
+    propTag('og:description', meta.socialDescription || meta.description);
     propTag('og:url', meta.canonical);
     propTag('og:site_name', meta.siteName);
     propTag('og:locale', meta.locale);
@@ -155,7 +161,7 @@ export function renderMetaTags(meta) {
     // clásico: la tarjeta cae al formato pequeño sin decir por qué.
     nameTag('twitter:card', meta.twitterCard);
     nameTag('twitter:title', meta.socialTitle || meta.title);
-    nameTag('twitter:description', meta.description);
+    nameTag('twitter:description', meta.socialDescription || meta.description);
     if (meta.image) nameTag('twitter:image', meta.image);
     if (meta.twitterSite) nameTag('twitter:site', meta.twitterSite);
 
