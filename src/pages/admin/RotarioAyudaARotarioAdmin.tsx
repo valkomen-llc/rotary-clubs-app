@@ -82,6 +82,7 @@ const GROUPS: GroupDef[] = [
             { key: 'descripcion', label: 'Descripción', type: 'textarea', rows: 3 },
             { key: 'ctaPrincipal', label: 'Botón principal' },
             { key: 'ctaSecundario', label: 'Botón secundario' },
+            { key: 'ctaSecundarioUrl', label: 'Enlace del botón secundario (PDF u otra página)', type: 'file', help: 'Sube el PDF o pega un enlace https: el botón lo abrirá en una pestaña nueva. Vacío, el botón baja a «Nuestra causa».' },
             { key: 'video', label: 'Video bajo el título', type: 'video', help: 'Sube el video, elígelo de la Biblioteca o pega un enlace de YouTube o Vimeo. Se muestra con el mismo marco que el video institucional de Club Platform. Con video, la portada va centrada y la fotografía lateral no se muestra.' },
             { key: 'videoModo', label: 'Cómo se reproduce el video', type: 'select', options: [
                 { value: 'ambiente', label: 'Ambiente: siempre andando, sin sonido y sin controles (botón de sonido al pasar el cursor)' },

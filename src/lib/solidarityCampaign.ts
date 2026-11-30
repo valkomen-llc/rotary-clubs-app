@@ -47,6 +47,8 @@ export interface SolidarityContent {
     hero: {
         etiqueta: string; titulo: string; descripcion: string;
         ctaPrincipal: string; ctaSecundario: string;
+        /** v4.1397 — Si tiene un enlace https (p. ej. un PDF), «Conoce la iniciativa» lo abre en una pestaña nueva. */
+        ctaSecundarioUrl: string;
         logo: string; imagen: string; imagenAlt: string;
         /** v4.1390 — Video bajo el título: YouTube, Vimeo o archivo de la Biblioteca. */
         video: string; videoPortada: string; videoTitulo: string;
@@ -111,6 +113,7 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         descripcion: 'Unamos nuestra fuerza como familia rotaria para apoyar a nuestros compañeros afectados por el terremoto del pasado 10 de agosto, contribuyendo a la recuperación de sus negocios y al mejoramiento de sus condiciones de vida.',
         ctaPrincipal: 'Súmate a la campaña',
         ctaSecundario: 'Conoce la iniciativa',
+        ctaSecundarioUrl: '',
         logo: '',
         imagen: '',
         imagenAlt: '',

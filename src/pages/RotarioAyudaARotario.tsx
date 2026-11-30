@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    BedDouble, CalendarDays, Check, Clock, Copy, Download, FileText,
+    BedDouble, CalendarDays, Check, Clock, Copy, Download, ExternalLink, FileText,
     HeartHandshake, HeartPulse, Landmark, Link2, Mail, Megaphone, MessageCircle,
     ClipboardList, Share2, Store, Ticket, Users, Wallet,
 } from 'lucide-react';
@@ -418,9 +418,19 @@ const RotarioAyudaARotario = () => {
                                         {hayResultado ? 'Conoce el resultado' : 'Gracias por tu solidaridad'}
                                     </a>
                                 )}
-                                <a href="#sobre-la-campana" onClick={(e) => { e.preventDefault(); goTo('sobre-la-campana', 'hero_secondary'); }} className={BTN_GHOST}>
-                                    {hero.ctaSecundario}
-                                </a>
+                                {/^https?:\/\//i.test((hero.ctaSecundarioUrl || '').trim()) ? (
+                                    // v4.1397 — Con enlace (un PDF de la Biblioteca u otro), se abre en una pestaña nueva.
+                                    <a href={hero.ctaSecundarioUrl.trim()} target="_blank" rel="noopener noreferrer"
+                                        onClick={() => trackSolidarity('solidarity_campaign_document_download', { document: 'hero_secondary', url: hero.ctaSecundarioUrl.trim() })}
+                                        className={BTN_GHOST}>
+                                        {hero.ctaSecundario} <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                                        <span className="sr-only"> (se abre en una pestaña nueva)</span>
+                                    </a>
+                                ) : (
+                                    <a href="#sobre-la-campana" onClick={(e) => { e.preventDefault(); goTo('sobre-la-campana', 'hero_secondary'); }} className={BTN_GHOST}>
+                                        {hero.ctaSecundario}
+                                    </a>
+                                )}
                             </div>
                         </div>
                         {conFoto && (
