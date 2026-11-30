@@ -424,8 +424,9 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
         setDirty(true);
     };
 
-    const save = async () => {
+    const save = async (override?: SolidarityContent) => {
         if (!siteId) return;
+        const data = override || content;
         setSaving(true);
         try {
             const res = await fetch(`${API}/admin/sections/batch-upsert`, {
@@ -433,10 +434,11 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
                 headers: authHeaders(),
                 body: JSON.stringify({
                     clubId: siteId,
-                    sections: SECTION_KEYS.map(section => ({ page: SOLIDARITY_PAGE, section, content: content[section] })),
+                    sections: SECTION_KEYS.map(section => ({ page: SOLIDARITY_PAGE, section, content: data[section] })),
                 }),
             });
             if (!res.ok) throw new Error();
+            if (override) setContent(override);
             setDirty(false);
             toast.success('Campaña guardada. Los cambios pueden tardar hasta un minuto en verse al compartir el enlace.');
         } catch {
@@ -469,7 +471,7 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
                             <a href={publicada ? publicUrl : `${publicUrl}?vista-previa=1`} target="_blank" rel="noopener noreferrer" className={SMALL_BTN}>
                                 <ExternalLink className="h-3.5 w-3.5" /> {publicada ? 'Ver página' : 'Vista previa'}
                             </a>
-                            <button type="button" onClick={save} disabled={saving || loading || !dirty}
+                            <button type="button" onClick={() => save()} disabled={saving || loading || !dirty}
                                 className="inline-flex items-center gap-2 rounded-xl bg-rotary-blue px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">
                                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Guardar cambios
                             </button>
@@ -485,6 +487,21 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
 
                 {siteId && loading && (
                     <div className="flex items-center gap-2 p-8 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Cargando la campaña…</div>
+                )}
+
+                {siteId && !loading && !publicada && (
+                    // v4.1400 — La «Fase» (activa / cerrada) NO publica la página: se confundían.
+                    <div role="alert" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-amber-300 bg-amber-50 p-5">
+                        <div className="text-sm text-amber-900">
+                            <p className="text-base font-black">La página está en BORRADOR: el público no la ve.</p>
+                            <p className="mt-1">Quien entra a {publicUrl.replace(/^https?:\/\//, '')} ve «Esta dirección no existe». La «Fase de la campaña» no la publica: lo hace el «Estado de publicación».</p>
+                        </div>
+                        <button type="button" disabled={saving}
+                            onClick={() => save({ ...content, estado: { ...content.estado, publicacion: 'publicada' } })}
+                            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Publicar ahora
+                        </button>
+                    </div>
                 )}
 
                 {siteId && !loading && (
@@ -537,7 +554,7 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
                         ))}
 
                         <div className="flex justify-end">
-                            <button type="button" onClick={save} disabled={saving || !dirty}
+                            <button type="button" onClick={() => save()} disabled={saving || !dirty}
                                 className="inline-flex items-center gap-2 rounded-xl bg-rotary-blue px-6 py-3 text-sm font-bold text-white shadow-lg disabled:opacity-50">
                                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                                 {dirty ? 'Guardar cambios' : 'Sin cambios pendientes'}

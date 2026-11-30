@@ -165,6 +165,14 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   por la persona no se reanuda al volver a la vista (`pausedByPage`). Sin
   `withControls`, Club Platform y el modo «ambiente» siguen igual.
 
+- **El enlace del pie SIEMPRE en el sitio 4281 (v4.1400, a pedido explícito
+  del cliente).** Se retiró la condición de «publicada» de v4.1398: el enlace
+  se agrega en el sitio del Distrito 4281 aunque la página esté en borrador (en
+  ese caso lleva a «Esta dirección no existe»). Para que eso no pase
+  inadvertido, el editor muestra un aviso de BORRADOR con «Publicar ahora»
+  (guarda con `publicacion = 'publicada'`): en producción se vio que la «Fase
+  de la campaña» (activa) se confundía con la publicación.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú
