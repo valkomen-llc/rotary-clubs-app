@@ -34,13 +34,26 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1392.0 | 2026-11-30 (Rotario ayuda a Rotario: sin avisos de vista previa ni bloques vacíos)
+// UI V4.1393.0 | 2026-11-30 (Rotario ayuda a Rotario: la portada con video cabe en la primera pantalla)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1393.0',
+        title: 'Rotario ayuda a Rotario: la portada con video cabe en la primera pantalla',
+        description: 'Se redujo el espacio entre el menú del sitio y la etiqueta de la campaña, y los márgenes entre título, video, descripción y botones. Además, el video se ajusta a la altura de la ventana: así la portada completa —etiqueta, título, video, descripción y los botones «Súmate a la campaña» y «Conoce la iniciativa»— se ve sin desplazarse en computadores y portátiles. En celulares el video ocupa el ancho de la pantalla, como antes.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'diseño', 'portada'],
+        type: 'improvement',
+        impact: 'Media: los botones de la campaña quedan a la vista desde el primer momento.',
+        changes: [
+            { type: 'improved', text: 'Menos espacio sobre la etiqueta y entre los elementos de la portada cuando hay video.' },
+            { type: 'improved', text: 'El video se acota por la altura de la ventana para que los botones entren en la primera pantalla (medido de 1024×768 a 1920×1080).' },
+        ],
+    },
     {
         version: '4.1392.0',
         title: 'Rotario ayuda a Rotario: sin avisos de vista previa ni bloques vacíos',

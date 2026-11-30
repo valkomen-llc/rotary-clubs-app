@@ -188,6 +188,22 @@ function BankCard({ banco, aclaracion }: { banco: { entidad: string; tipo: strin
     );
 }
 
+/**
+ * Lo que ocupa en vertical la portada SIN el video: relleno, etiqueta, título en
+ * dos líneas, márgenes, descripción en dos o tres líneas, botones y un respiro.
+ * Medido en Chromium a 1280–1920 px de ancho (v4.1393).
+ */
+const HERO_TEXT_RESERVE = 385;
+/** Lo que ocupa la barra del navegador simulada del marco del video. */
+const FRAME_BAR = 52;
+
+/** Ancho máximo del video para que la portada entera quepa en la ventana. */
+function heroVideoMaxWidth(heroTop: number): string {
+    const reserve = heroTop + HERO_TEXT_RESERVE + FRAME_BAR;
+    // 16/9 del alto disponible; nunca más de 48rem ni menos de 20rem.
+    return `clamp(18rem, calc((100svh - ${reserve}px) * 16 / 9), 48rem)`;
+}
+
 /** La configuración del reproductor a partir de los campos de la portada. */
 function heroVideoOf(h: { video: string; videoPortada: string; videoTitulo: string; videoModo: string }) {
     const url = String(h.video || '').trim();
@@ -251,6 +267,21 @@ const RotarioAyudaARotario = () => {
         return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
     }, [visible]);
     const anchorOffset = siteNavHeight + 16;
+
+    // v4.1393 — Dónde EMPIEZA la portada en la página (barra superior + menú +
+    // avisos del sitio). Es lo que se descuenta para que la portada con video
+    // entre completa en la primera pantalla.
+    const [heroTop, setHeroTop] = useState(0);
+    useEffect(() => {
+        const measure = () => {
+            const el = document.getElementById('inicio');
+            if (el) setHeroTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
+        };
+        measure();
+        const t = setTimeout(measure, 400);
+        window.addEventListener('resize', measure);
+        return () => { clearTimeout(t); window.removeEventListener('resize', measure); };
+    }, [visible, cmsLoading]);
 
     const goTo = useCallback((id: string, origin?: string) => {
         if (origin) trackSolidarity('solidarity_campaign_cta_click', { cta: origin, target: id });
@@ -355,7 +386,7 @@ const RotarioAyudaARotario = () => {
 
                 {/* 01 · Hero */}
                 <section id="inicio" style={{ ...GEO_BLUE, ...section }}>
-                    <div className={`mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 md:py-20 lg:px-8 ${conFoto ? 'lg:grid-cols-2' : ''}`}>
+                    <div className={`mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:px-8 ${heroVideo ? 'pt-6 pb-12 md:pt-7 md:pb-14' : 'py-14 md:py-20'} ${conFoto ? 'lg:grid-cols-2' : ''}`}>
                         <div className={conFoto ? '' : `mx-auto text-center ${heroVideo ? 'max-w-4xl' : 'max-w-3xl'}`}>
                             {hero.logo && (
                                 <img
@@ -366,12 +397,16 @@ const RotarioAyudaARotario = () => {
                             <Etiqueta light>{hero.etiqueta}</Etiqueta>
                             <h1 className="text-4xl leading-tight text-white md:text-5xl">{hero.titulo}</h1>
                             {heroVideo && (
-                                <div className="mx-auto mt-10 max-w-3xl text-left">
+                                // v4.1393 — Con video, la portada COMPLETA (etiqueta, título, video,
+                                // descripción y botones) entra en la primera pantalla: el ancho del
+                                // video se acota por la ALTURA de la ventana, descontando lo que hay
+                                // sobre la portada (medido) y el texto de la portada (HERO_TEXT_RESERVE).
+                                <div className="mx-auto mt-6 text-left" style={{ width: '100%', maxWidth: heroVideoMaxWidth(heroTop || siteNavHeight) }}>
                                     <InstitutionalVideoPlayer video={heroVideo} accentHex="#F7A81B" address="rotary4281.org" />
                                 </div>
                             )}
-                            <p className="mt-6 text-lg font-light leading-relaxed text-white/90">{hero.descripcion}</p>
-                            <div className={`mt-9 flex flex-col gap-4 sm:flex-row ${conFoto ? '' : 'sm:justify-center'}`}>
+                            <p className={`${heroVideo ? 'mt-5' : 'mt-6'} text-lg font-light leading-relaxed text-white/90`}>{hero.descripcion}</p>
+                            <div className={`${heroVideo ? 'mt-6' : 'mt-9'} flex flex-col gap-4 sm:flex-row ${conFoto ? '' : 'sm:justify-center'}`}>
                                 {abierta ? (
                                     <a href="#como-participar" onClick={(e) => { e.preventDefault(); goTo('como-participar', 'hero_primary'); }} className={BTN_GOLD}>
                                         {hero.ctaPrincipal}

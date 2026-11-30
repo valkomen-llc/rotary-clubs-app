@@ -91,6 +91,17 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   (cuando los datos están validados), nunca suelta. El estado de cada cosa se
   consulta en el panel.
 
+- **La portada con video cabe en la primera pantalla (v4.1393).** Con video,
+  relleno `pt-6/md:pt-7` y márgenes menores. El ancho del video lo acota
+  `heroVideoMaxWidth(heroTop)`: `clamp(18rem, (100svh − heroTop −
+  HERO_TEXT_RESERVE − FRAME_BAR) · 16/9, 48rem)`, donde `heroTop` es dónde
+  EMPIEZA la portada (medido: barra superior + menú + avisos) y
+  `HERO_TEXT_RESERVE = 385` el texto de la portada. Medido en Chromium: los
+  botones quedan 32 px por encima del borde a 1024×768, 1280×720, 1366×768,
+  1440×900 y 1536×864 (a 1920×1080 el video llega a su tope de 48rem). En
+  móvil el video va a todo el ancho y los botones quedan debajo, a propósito.
+  Si se agranda el título o la descripción, recalcular la reserva.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú
