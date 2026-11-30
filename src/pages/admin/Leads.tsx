@@ -35,6 +35,8 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
 
 const SOURCE_LABELS: Record<string, string> = {
     contact_form: 'Formulario Contacto',
+    // v4.1396 — El formulario emergente de la campaña solidaria del Distrito 4281.
+    rotario_ayuda_rotario: 'Rotario ayuda a Rotario',
     district_multimedia_form: 'Galería Multimedia',
     newsletter: 'Newsletter',
     chatbot: 'ChatBot',

@@ -231,10 +231,10 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         titulo: 'Somos compañeros de servicio. Somos una familia.',
         descripcion: 'Quienes tantas veces han tendido la mano a los demás también merecen sentir nuestro respaldo. Hoy tenemos la oportunidad de demostrar la fuerza de nuestra unión y convertir nuestra solidaridad en acciones que generen un impacto duradero.',
         frase: 'Ayudar a quienes ayudan es multiplicar nuestra acción rotaria.',
-        ctaPrincipal: 'Súmate a la campaña',
+        ctaPrincipal: 'Escríbenos para más información',
         ctaSecundario: 'Comparte esta iniciativa',
         lema: '¡Dar de Sí antes de Pensar en Sí!',
-        firma: 'Rotary Distrito 4281\nGobernación 2026–2027\nCreate Lasting Impact — Genera un impacto duradero.',
+        firma: 'Gobernación 2026–2027 del Distrito 4281 de Rotary International, genera un impacto duradero.',
     },
     seo: {
         titulo: 'Rotario ayuda a Rotario | Rotary Distrito 4281',
@@ -246,6 +246,12 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
 };
 
 export type SectionKey = keyof SolidarityContent;
+
+/** Textos de fábrica anteriores que se reemplazan al leer (sección, campo, texto viejo). */
+const LEGACY_DEFAULTS: [SectionKey, string, string][] = [
+    ['cierre', 'ctaPrincipal', 'Súmate a la campaña'],
+    ['cierre', 'firma', 'Rotary Distrito 4281\nGobernación 2026–2027\nCreate Lasting Impact — Genera un impacto duradero.'],
+];
 export const SECTION_KEYS = Object.keys(SOLIDARITY_DEFAULTS) as SectionKey[];
 
 /**
@@ -276,6 +282,13 @@ export function mergeSolidarityContent(sections: Record<string, any> | null | un
             }
         }
         out[key] = merged;
+    }
+    // v4.1396 — Textos de fábrica que cambiaron: si lo guardado es EXACTAMENTE el
+    // texto de fábrica anterior, se toma el nuevo. Lo que alguien escribió a mano
+    // se respeta.
+    for (const [section, field, previous] of LEGACY_DEFAULTS) {
+        const block: any = out[section];
+        if (block && String(block[field] ?? '').trim() === previous) block[field] = (SOLIDARITY_DEFAULTS as any)[section][field];
     }
     if (out.estado.publicacion !== 'publicada') out.estado.publicacion = 'borrador';
     if (!['auto', 'activa', 'cerrada', 'finalizada'].includes(out.estado.fase)) out.estado.fase = 'auto';
@@ -366,7 +379,8 @@ export type SolidarityEvent =
     | 'solidarity_campaign_document_download'
     | 'solidarity_campaign_share'
     | 'solidarity_campaign_bank_copy'
-    | 'solidarity_campaign_faq_open';
+    | 'solidarity_campaign_faq_open'
+    | 'solidarity_campaign_contact_submit';
 
 /** Los `utm_*` de la visita, para saber de qué canal vino cada evento. */
 export function readUtm(search: string): Record<string, string> {

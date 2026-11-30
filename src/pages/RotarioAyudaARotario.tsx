@@ -16,12 +16,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     BedDouble, CalendarDays, Check, Clock, Copy, Download, FileText,
-    HeartHandshake, HeartPulse, Landmark, Link2, Megaphone, MessageCircle,
+    HeartHandshake, HeartPulse, Landmark, Link2, Mail, Megaphone, MessageCircle,
     ClipboardList, Share2, Store, Ticket, Users, Wallet,
 } from 'lucide-react';
 import Navbar from '../sections/Navbar';
 import Footer from '../sections/Footer';
 import RutaNoEncontrada from './RutaNoEncontrada';
+import SolidarityContactDialog from '../components/solidarity/SolidarityContactDialog';
 import { InstitutionalVideoPlayer } from '../components/platform-site/InstitutionalVideo';
 import { resolveEventVideo } from '../lib/eventVideo';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../components/ui/accordion';
@@ -272,6 +273,7 @@ const RotarioAyudaARotario = () => {
     // avisos del sitio). Es lo que se descuenta para que la portada con video
     // entre completa en la primera pantalla.
     const [heroTop, setHeroTop] = useState(0);
+    const [contactOpen, setContactOpen] = useState(false);
     useEffect(() => {
         const measure = () => {
             const el = document.getElementById('inicio');
@@ -712,23 +714,24 @@ const RotarioAyudaARotario = () => {
                         <p className="mt-6 text-lg font-light leading-relaxed text-white/90">{cierre.descripcion}</p>
                         {cierre.frase && <p className="mt-8 text-2xl font-light leading-snug text-[#F7A81B]">{cierre.frase}</p>}
                         <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-                            {abierta && (
-                                <a href="#como-participar" onClick={(e) => { e.preventDefault(); goTo('como-participar', 'closing_primary'); }} className={BTN_GOLD}>
-                                    {cierre.ctaPrincipal}
-                                </a>
-                            )}
+                            {/* v4.1396 — Abre el formulario de contacto: el envío queda en «Contactos & Leads». */}
+                            <button type="button" onClick={() => setContactOpen(true)} className={BTN_GOLD}>
+                                <Mail className="h-4 w-4" aria-hidden="true" /> {cierre.ctaPrincipal}
+                            </button>
                             <ShareButton label={cierre.ctaSecundario} url={shareUrl} title={content.seo.ogTitulo} text={content.seo.ogDescripcion} />
                         </div>
                         <div className="mt-14 border-t border-white/20 pt-8">
                             {cierre.lema && <p className="text-xl font-bold text-white">{cierre.lema}</p>}
                             {lines(cierre.firma).map((l, i) => (
-                                <p key={i} className="mt-1 text-sm text-white/80">{l}</p>
+                                <p key={i} className="mt-1 text-sm text-white/80" data-no-translate>{l}</p>
                             ))}
                         </div>
                     </div>
                 </section>
 
             </main>
+
+            <SolidarityContactDialog open={contactOpen} onOpenChange={setContactOpen} clubId={(club as any)?.id || ''} />
 
             <Footer />
         </div>
