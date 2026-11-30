@@ -109,6 +109,8 @@ export const USAGE_PROVIDERS = {
 // también el que realmente la atendió, y el panel compara los dos.
 export const USAGE_OPERATIONS = {
     'scene.expand':     { label: 'Adaptación del lienzo',   provider: 'kie',        scope: 'image' },
+    // v4.1404: limpieza de logotipos superpuestos u optimización sin cambio de proporción.
+    'scene.edit':       { label: 'Edición de la fotografía', provider: 'kie',       scope: 'image' },
     'scene.animate':    { label: 'Animación de la escena',  provider: 'kie',        scope: 'video' },
     'music.generate':   { label: 'Banda sonora',            provider: 'elevenlabs', scope: 'music' },
     'voice.synthesize': { label: 'Locución',                provider: 'elevenlabs', scope: 'voice' },

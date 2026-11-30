@@ -56,8 +56,12 @@ const check = (name, cond, extra = '') => {
 console.log('\n▸ Presets: el estándar reproduce el comportamiento anterior');
 
 check('el preset por defecto es `estandar`', DEFAULT_PRESET === 'estandar');
-check('`estandar` admite SÓLO 3 fotos',
-    JSON.stringify(REEL_PRESETS.estandar.sceneCounts) === '[3]');
+// v4.1404: el estándar admite de 3 a 6 y la cantidad la decide la selección.
+check('`estandar` admite de 3 a 6 fotos',
+    JSON.stringify(REEL_PRESETS.estandar.sceneCounts) === '[3,4,5,6]');
+check('`estandar` toma la cantidad de la selección', REEL_PRESETS.estandar.dynamicSceneCount === true);
+check('`estandar` NO se queda en 15 s con más fotos',
+    targetTotalSecFor('estandar', 4) === 20 && targetTotalSecFor('estandar', 6) === 30);
 check('`estandar` apunta a 15 s', targetTotalSecFor('estandar', 3) === 15);
 check('`estandar` no impone estructura narrativa',
     narrativeRolesFor('estandar', 3).every(r => r.id === 'libre'));
@@ -180,10 +184,12 @@ console.log('\n▸ Presets: la cantidad de escenas se corrige y se DICE');
     const ok = resolveSceneCount('emergencia', 5);
     check('5 fotos son válidas en emergencia', ok.sceneCount === 5 && !ok.adjusted);
 
-    const bad = resolveSceneCount('estandar', 5);
-    check('5 fotos en el estándar se corrigen a 3', bad.sceneCount === 3 && bad.adjusted);
+    const bad = resolveSceneCount('estandar', 7);
+    check('7 fotos en el estándar se corrigen a 3', bad.sceneCount === 3 && bad.adjusted);
     check('y la corrección NO es silenciosa: trae su motivo',
         typeof bad.note === 'string' && bad.note.includes('3'), String(bad.note));
+    const six = resolveSceneCount('emergencia', 6);
+    check('la emergencia sigue en 3-5: 6 fotos se corrigen', six.adjusted && six.sceneCount === 3);
 
     const none = resolveSceneCount('emergencia', undefined);
     check('sin cantidad pedida se usa la del preset, sin marcar ajuste',
@@ -191,9 +197,10 @@ console.log('\n▸ Presets: la cantidad de escenas se corrige y se DICE');
     check('una cantidad no entera cae al default',
         resolveSceneCount('emergencia', 4.5).sceneCount === 3);
 }
-check('el rango absoluto del módulo es 3-5', MIN_SCENE_COUNT === 3 && MAX_SCENE_COUNT === 5);
+check('el rango absoluto del módulo es 3-6', MIN_SCENE_COUNT === 3 && MAX_SCENE_COUNT === 6);
 check('`presetAllowsSceneCount` coincide con el catálogo',
-    presetAllowsSceneCount('emergencia', 4) && !presetAllowsSceneCount('estandar', 4));
+    presetAllowsSceneCount('emergencia', 4) && presetAllowsSceneCount('estandar', 6)
+    && !presetAllowsSceneCount('emergencia', 6) && !presetAllowsSceneCount('estandar', 7));
 check('un rol desconocido no devuelve la clave cruda',
     narrativeRoleLabel('no-existe') === null && narrativeRoleLabel('contexto') === 'Contexto');
 

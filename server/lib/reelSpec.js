@@ -612,6 +612,15 @@ export const REEL_STATUSES = {
     // no vienen ya en la proporción pedida; con las tres verticales, la etapa
     // se atraviesa sin gastar nada.
     expanding:   { label: 'Adaptando imágenes',    terminal: false, weight: 0.14, order: 4 },
+    // ── Revisión de las fotografías procesadas (v4.1404) ──
+    //
+    // La compuerta ANTES de los créditos de video: el Reel se detiene hasta
+    // que una persona compare cada foto original con su versión adaptada o
+    // limpia y la apruebe. NO es terminal —se puede cancelar y aparece en «en
+    // curso»— pero `awaitsUser` lo saca del barrido del cron: no hay nada que
+    // sondear, y como su `updatedAt` no se mueve ocuparía para siempre los
+    // primeros puestos de un barrido ordenado por antigüedad.
+    reviewing_images: { label: 'Revisión de fotografías', terminal: false, awaitsUser: true, weight: 0, order: 4.5 },
     generating:  { label: 'Animando las fotos',    terminal: false, weight: 0.40, order: 5 },
     scoring:     { label: 'Componiendo la banda sonora', terminal: false, weight: 0.09, order: 6 },
     assembling:  { label: 'Uniendo las escenas',   terminal: false, weight: 0.18, order: 7 },
@@ -1517,7 +1526,11 @@ export const buildScenePrompt = ({
     // valiendo. `conservador` sostiene la pose y deja vivir el ambiente — es el
     // segundo peldaño de la escalera de recuperación y el primero cuando el
     // preflight ve una transferencia de objeto o un grupo denso.
-    strategy = DEFAULT_SCENE_STRATEGY
+    strategy = DEFAULT_SCENE_STRATEGY,
+    // Las instrucciones del usuario (v4.1404), ya recortadas por
+    // `videoEditorNote`. Se SUMAN al prompt y entran en su presupuesto: se
+    // recortan antes que el censo y nunca lo desplazan.
+    editorNote = null
 } = {}) => {
     const s = MOTION_STYLES[style] || MOTION_STYLES[DEFAULT_MOTION_STYLE];
     const strict = strictPeopleFor(analysis, strictPeople);
@@ -1789,13 +1802,17 @@ export const buildScenePrompt = ({
         return (sp > n * 0.6 ? cut.slice(0, sp) : cut).trimEnd();
     };
 
-    const build = ({ withSubjects = true, withAmbience = true, withInventory = true, hintChars = Infinity } = {}) => [
+    const note = typeof editorNote === 'string' && editorNote.trim()
+        ? `Editor's direction, applied within everything above: ${editorNote.trim()}`
+        : null;
+    const build = ({ withSubjects = true, withAmbience = true, withInventory = true, hintChars = Infinity, withNote = true } = {}) => [
         ...parts,
         // El inventario va pegado a la identidad, antes del ambiente: es la
         // lista de lo que NO es negociable, y lo que va primero pesa más.
         withInventory ? inventory : null,
         withAmbience ? ambience : null,
         hint ? (hintChars === Infinity ? hint : trimWords(hint, hintChars)) : null,
+        withNote ? note : null,
         camera,
         audio,
         census,
@@ -1818,7 +1835,10 @@ export const buildScenePrompt = ({
         { withAmbience: false },
         { withSubjects: false, withAmbience: false },
         { withSubjects: false, withAmbience: false, withInventory: false },
-        { withSubjects: false, withAmbience: false, withInventory: false, hintChars: 90 }
+        { withSubjects: false, withAmbience: false, withInventory: false, hintChars: 90 },
+        // La nota del usuario cae ANTES que la descripción fija: es una
+        // preferencia; lo que no se negocia (censo, oclusión, cámara) va primero.
+        { withSubjects: false, withAmbience: false, withInventory: false, hintChars: 90, withNote: false }
     ];
     let prompt = build();
     for (let i = 1; i < steps.length && prompt.length > limit; i++) {

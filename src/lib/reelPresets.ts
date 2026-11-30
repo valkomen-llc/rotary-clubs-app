@@ -18,7 +18,7 @@
 // ════════════════════════════════════════════════════════════════════
 
 export const MIN_SCENE_COUNT = 3;
-export const MAX_SCENE_COUNT = 5;
+export const MAX_SCENE_COUNT = 6;
 
 // Los mismos límites por escena que declara `reelSpec.js`. Se repiten acá
 // porque `targetTotalSecFor` los necesita y traerlos de `reelSpec.ts` ataría
@@ -52,6 +52,8 @@ export interface ReelPreset {
     onScreenText: boolean;
     closingCard: boolean;
     requireExpansion: boolean;
+    /** La cantidad de escenas la decide la selección de fotos (v4.1404). */
+    dynamicSceneCount?: boolean;
     hasNarrative: boolean;
     isDefault: boolean;
 }
@@ -110,14 +112,14 @@ const NARRATIVE_BY_PRESET: Record<string, Record<number, NarrativeRoleId[]>> = {
 };
 
 const TOTAL_SEC_BY_PRESET: Record<string, Record<number, number>> = {
-    estandar: { 3: 15 },
+    estandar: { 3: 15, 4: 20, 5: 25, 6: 30 },
     emergencia: { 3: 15, 4: 20, 5: 26 },
     video_listo: { 1: 0 },
     video_informe: { 1: 0 }
 };
 
 const SCENE_COUNTS_BY_PRESET: Record<string, number[]> = {
-    estandar: [3],
+    estandar: [3, 4, 5, 6],
     emergencia: [3, 4, 5],
     video_listo: [1],
     video_informe: [1]
@@ -131,6 +133,9 @@ const DEFAULT_SCENE_COUNT_BY_PRESET: Record<string, number> = {
 };
 
 export const DEFAULT_PRESET = 'estandar';
+
+/** Presets cuya cantidad de fotos sale de la selección (v4.1404). */
+export const DYNAMIC_COUNT_PRESETS = ['estandar'];
 
 const sceneCountsOf = (presetId: string): number[] =>
     SCENE_COUNTS_BY_PRESET[presetId] || SCENE_COUNTS_BY_PRESET[DEFAULT_PRESET];

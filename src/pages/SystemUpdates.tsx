@@ -34,13 +34,32 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1403.0 | 2026-11-30 (Rotario ayuda a Rotario: el enlace del pie lleva a www.rotary4281.org)
+// UI V4.1404.0 | 2026-11-30 (Creador de Reels: de 3 a 6 fotos, formato 9:16 o 16:9, reglas de edición con IA y revisión de fotos antes de animar)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1404.0',
+        title: 'Creador de Reels: de 3 a 6 fotos, formato del video, reglas de edición y revisión antes de animar',
+        description: 'El «Reel estándar» del Estudio de Contenido deja de estar limitado a tres fotografías: ahora se arma con 3, 4, 5 o 6, y la duración se calcula según las escenas, las transiciones y lo que entrega el motor (ya no queda fija en 15 segundos). Se elige el formato del video —vertical 9:16 u horizontal 16:9— y la vista previa toma esa forma. Una nueva sección «Reglas de edición con IA» decide cómo se tratan las fotos antes de animarlas: adaptarlas al formato completando el lienzo sin recortar, limpiar los logotipos superpuestos (los que se añadieron encima en edición; los de camisetas, pendones o uniformes se conservan, y las marcas de autoría de terceros sólo se quitan con autorización), optimizar la calidad y dejar que la IA ordene las escenas; la identidad de las personas se preserva siempre. Hay un campo de instrucciones propias para la IA. Antes de gastar los créditos de video, el Reel se detiene para comparar cada foto original con su versión procesada: se aprueba, se rehace con otras instrucciones, se reemplaza o se usa la original, y sólo después empieza la animación. El panel de créditos muestra fotos, adaptaciones, escenas, duración, formato, créditos y costo estimado, y una foto ya procesada con la misma configuración se reutiliza sin volver a pagar. El progreso se ve en ocho etapas, cada una con su estado.',
+        date: new Date().toISOString(),
+        tags: ['estudio de contenido', 'reels', 'inteligencia artificial', 'video'],
+        type: 'feature',
+        impact: 'Alta: más control sobre las fotos, el formato y el gasto de créditos del Creador de Reels.',
+        changes: [
+            { type: 'added', text: 'Reel estándar con 3 a 6 fotografías: agregar, quitar, reemplazar una por una y reordenar arrastrando; la cantidad es la que se elige.' },
+            { type: 'added', text: '«Formato del video»: tarjetas Vertical (9:16, 1080×1920) y Horizontal (16:9, 1920×1080); el formato manda en la adaptación, la animación y la exportación.' },
+            { type: 'added', text: '«Reglas de edición con IA» e «Instrucciones adicionales de edición», que llegan a los modelos de imagen, al director y al de video sin reemplazar las reglas obligatorias.' },
+            { type: 'added', text: 'Limpieza de logotipos superpuestos en la misma pasada que la adaptación: el análisis distingue lo añadido en edición de lo físico y de las marcas de autoría.' },
+            { type: 'added', text: 'Revisión y aprobación de las fotos procesadas antes de animar: aprobar, regenerar con instrucciones, reemplazar o usar la original; la música, la voz y los copies tampoco arrancan antes.' },
+            { type: 'added', text: 'Desglose previo de créditos y costo, y reutilización de fotos ya procesadas con la misma configuración.' },
+            { type: 'added', text: 'Las ocho etapas del proceso con su propio estado, también en la ficha de un Reel terminado o incompleto.' },
+            { type: 'changed', text: 'El director audiovisual recibe reglas permanentes (autenticidad documental, sin inventar, formato estricto) y sabe si la pieza es vertical u horizontal.' },
+        ],
+    },
     {
         version: '4.1403.0',
         title: 'Rotario ayuda a Rotario: el enlace lleva al sitio del Distrito',

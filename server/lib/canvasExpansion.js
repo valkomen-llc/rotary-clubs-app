@@ -41,6 +41,7 @@
 
 import { createKieImageTask, getKieImageTask, fetchKieImageBuffer } from '../services/kieService.js';
 import { generateCopy } from '../services/copywritingService.js';
+import { filterProtectAgainstOverlays } from './reelEditRules.js';
 
 // ─── Proveedores ───────────────────────────────────────────────────────────
 //
@@ -351,7 +352,12 @@ const fallbackAnalysis = (reason) => ({
 // conserva y lo que se añade, nunca una lista de prohibiciones. Es literalmente
 // la forma de `buildSimplePrompt` del Generador de Publicaciones, que es la que
 // ya funciona en producción, más el contexto que aporta el análisis.
-export const buildExpansionPrompt = ({ analysis, plan, targetLabel }) => {
+// `extras` (v4.1404): las cláusulas de limpieza de superpuestos, optimización
+// e instrucciones del usuario (`buildExpansionExtras` en `reelEditRules.js`).
+// Se SUMAN al encargo de expansión en una sola pasada —un crédito, una
+// deriva—; `removing` son los superpuestos que se quitan, para no pedir a la
+// vez que se conserven.
+export const buildExpansionPrompt = ({ analysis, plan, targetLabel, extras = null, removing = [] }) => {
     const type = PHOTO_TYPES[analysis.photoType] || PHOTO_TYPES.generico;
     const parts = [];
 
@@ -373,11 +379,13 @@ export const buildExpansionPrompt = ({ analysis, plan, targetLabel }) => {
     // Lo que se conserva. Va segundo porque en un prompt corto lo primero y lo
     // segundo son lo que más pesa.
     parts.push(
-        'Everything already visible stays exactly as it is: the same people, the same faces and expressions, the same clothing, the same posture, the same products, packaging, labels, logos, wordmarks, signage and text, the same colours and the same framing of the existing content. Nothing that is already in the photograph moves, changes size, or is redrawn.'
+        'Everything already visible stays exactly as it is: the same people, the same faces and expressions, the same clothing, the same posture, the same products, packaging, labels, logos, wordmarks, signage and text, the same colours and the same framing of the existing content. Nothing that is already in the photograph moves, changes size, or is redrawn'
+        + (removing.length ? ', apart from the added graphics described below.' : '.')
     );
 
-    if (analysis.protect.length) {
-        parts.push(`Keep these exactly as they appear: ${analysis.protect.join('; ')}.`);
+    const protect = removing.length ? filterProtectAgainstOverlays(analysis.protect, removing) : analysis.protect;
+    if (protect.length) {
+        parts.push(`Keep these exactly as they appear: ${protect.join('; ')}.`);
     }
 
     // Lo que se añade, con el contexto real de la escena.
@@ -405,6 +413,7 @@ export const buildExpansionPrompt = ({ analysis, plan, targetLabel }) => {
     parts.push(
         'The added area contains only the continuation of the ground, sky, walls, vegetation and ambient surroundings: it stays quieter and less detailed than the photograph, so the original remains the subject.'
     );
+    if (extras) parts.push(extras);
     parts.push('Output a single coherent natural photograph, one continuous scene.');
 
     return parts.join(' ');
@@ -717,7 +726,11 @@ export const verifyExpansion = async (originalBuffer, expandedBuffer, plan) => {
         // banda? Un modelo que extiende funde; una imagen pegada deja un
         // escalón recto a lo ancho de todo el cuadro.
         try {
-            report.seam = await detectSeam(sharp, expandedBuffer, region, plan);
+            // Una EDICIÓN sin cambio de proporción (v4.1404: limpieza de
+            // superpuestos) no tiene banda añadida ni frontera que medir.
+            report.seam = plan.grows === 'none'
+                ? { checked: false, detected: false, boundaries: [], reason: 'edición sin lienzo añadido' }
+                : await detectSeam(sharp, expandedBuffer, region, plan);
         } catch (e) {
             report.seam = { checked: false, detected: false, boundaries: [], error: e.message };
             report.warnings.push(`No se pudo medir la costura: ${e.message}`);

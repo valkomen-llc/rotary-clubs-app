@@ -213,10 +213,14 @@ console.log('\n── El orden del usuario es la fuente de verdad (v4.797) ─�
         // v4.1006: el cuerpo vive en `startReelProject`, que recibe la petición
         // ya deserializada — `createReel` es su envoltura HTTP. La invariante es
         // la misma: el orden del usuario manda salvo elección explícita.
-        /lockedOrder: input\?\.autoOrder !== true/.test(ctrl));
+        // v4.1404: también la regla «Permitir que la IA ordene las escenas».
+        /lockedOrder: !autoOrder/.test(ctrl)
+        && /const autoOrder = input\?\.autoOrder === true \|\| \(editRulesProvided && editRules\.autoOrder === true\)/.test(ctrl));
     const ui = readFileSync(path.join(root, 'src/components/admin/content-studio/VideoCreator.tsx'), 'utf8');
     check('la pantalla ofrece el reordenamiento como casilla, apagada por defecto',
-        /autoOrder: false/.test(ui) && /Dejar que la IA ordene las fotos/.test(ui));
+        // v4.1404: la casilla vive en «Reglas de edición con IA» (ReelSetupPanels).
+        /autoOrder: false/.test(ui)
+        && /Permitir que la IA ordene las escenas/.test(readFileSync(path.join(root, 'src/components/admin/content-studio/ReelSetupPanels.tsx'), 'utf8')));
     const dir = readFileSync(path.join(root, 'server/lib/reelDirector.js'), 'utf8');
     check('al director se le DICE que el orden está fijado (o asignaría roles a otro montaje)',
         /EL ORDEN DE LAS FOTOS ESTÁ FIJADO POR EL USUARIO/.test(dir));

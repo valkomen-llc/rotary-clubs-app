@@ -19,7 +19,7 @@ export const MIN_SCENE_SEC = 4;
 export const MAX_SCENE_SEC = 6;
 
 export type ReelStatus =
-    | 'draft' | 'queued' | 'analyzing' | 'directing' | 'expanding' | 'generating'
+    | 'draft' | 'queued' | 'analyzing' | 'directing' | 'expanding' | 'reviewing_images' | 'generating'
     | 'scoring' | 'assembling' | 'validating'
     | 'ready' | 'needs_review' | 'incomplete' | 'error' | 'cancelled';
 
@@ -239,6 +239,8 @@ export interface SceneAnalysis {
     hasBrand: boolean;
     /** Dónde vive cada marca, normalizado 0-1. Es lo que permite mirarla de cerca. */
     brandRegions?: { label?: string; x: number; y: number; w: number; h: number }[];
+    /** Elementos AÑADIDOS encima de la foto en edición (v4.1404). */
+    overlayGraphics?: { label: string; kind: string; authorship: boolean }[];
     hasText: boolean;
     hasFoodOrLiquid: boolean;
     hasNature: boolean;
@@ -250,7 +252,18 @@ export interface SceneAnalysis {
 // Adaptación del lienzo al formato del Reel. `action:'skip'` significa que la
 // foto ya estaba en formato y no se tocó, que es el buen caso.
 export interface ExpansionReport {
-    action?: 'skip' | 'expand';
+    action?: 'skip' | 'expand' | 'edit';
+    /** Qué se hizo de verdad con la foto (v4.1404). */
+    editAction?: 'expand' | 'edit' | null;
+    editReasons?: string[];
+    overlaysRemoved?: string[];
+    authorshipKept?: string[];
+    enhance?: boolean;
+    instructions?: string | null;
+    declined?: boolean;
+    reusedFrom?: string | null;
+    userChoice?: 'original' | null;
+    review?: { approved: boolean; at?: string; by?: string | null } | null;
     ok?: boolean;
     failed?: boolean;
     reason?: string;
@@ -272,6 +285,47 @@ export interface ExpansionReport {
     judgement?: { verdict: 'ok' | 'failed' | 'unverified'; reason: string };
 }
 
+// v4.1404 — qué le pasó a la imagen de una escena antes de animarla.
+export type ImageState = 'untouched' | 'processing' | 'processed' | 'reused' | 'failed' | 'declined';
+export type PipelineStageState = 'pending' | 'running' | 'waiting' | 'done' | 'warning' | 'error' | 'skipped';
+export interface PipelineStage {
+    id: 'config' | 'analysis' | 'adaptation' | 'validation' | 'direction' | 'animation' | 'post' | 'render';
+    number: string;
+    label: string;
+    description: string;
+    state: PipelineStageState;
+    detail: string | null;
+    scenes?: { sceneId: string; position: number; state: string; detail?: string | null }[];
+}
+export interface ImageReviewSummary {
+    total: number; toReview: number; approved: number; processing: number;
+    failed: number; untouched: number; reused: number; allApproved: boolean; canContinue: boolean;
+}
+export interface EditRules {
+    adaptFormat: boolean;
+    removeOverlays: boolean;
+    removeAuthorship?: boolean;
+    preserveIdentity: boolean;
+    enhanceQuality: boolean;
+    autoOrder: boolean;
+}
+export interface PreflightBreakdown {
+    photos: number;
+    needAdaptation: number;
+    refused: number;
+    declined: number;
+    cleanupCandidates: number;
+    alreadyCompliant: number;
+    scenesToAnimate: number;
+    durationSec: number;
+    format: string;
+    resolution: { width: number; height: number; label: string };
+    credits: { video: number; imageMin: number; imageMax: number; totalMin: number; totalMax: number };
+    costUsd: { min: number; max: number } | null;
+    costNote: string | null;
+    reuseNote: string;
+}
+
 export interface ReelScene {
     id: string;
     projectId: string;
@@ -284,6 +338,13 @@ export interface ReelScene {
     expansionProvider?: string | null;
     expansionReport?: ExpansionReport | null;
     expansionAttempts?: number;
+    // ── La foto en la revisión (v4.1404) ──
+    normalizedImageUrl?: string | null;
+    imageState?: ImageState;
+    imageAction?: 'expand' | 'edit' | null;
+    imageNeedsReview?: boolean;
+    imageApproved?: boolean;
+    editInstructions?: string | null;
     style: string | null;
     styleLabel: string | null;
     transitionOut: string | null;
@@ -545,6 +606,14 @@ export interface RemountOutcome {
 }
 
 export interface Reel {
+    /** Las ocho etapas con su estado (v4.1404). */
+    pipeline?: PipelineStage[];
+    imageReview?: {
+        enabled: boolean; pending: boolean; approvedAt: string | null; approvedBy: string | null;
+        skipped: string | null; summary: ImageReviewSummary;
+    };
+    editRules?: EditRules | null;
+    editInstructions?: string | null;
     id: string;
     title: string;
     description?: string | null;
@@ -734,6 +803,10 @@ export interface ReelUsageReport {
 }
 
 export interface ReelOptions {
+    /** Reglas de edición con IA (v4.1404). */
+    editRules?: { id: keyof EditRules; label: string; description: string; default: boolean; locked: boolean }[];
+    editInstructionsMaxChars?: number;
+    videoFormats?: { id: string; label: string; width: number; height: number; uses: string }[];
     formats: { id: string; label: string; isDefault: boolean; tiers: { id: string; label: string; width: number; height: number }[] }[];
     defaultFormat: string;
     defaultQualityTier: string;
@@ -827,6 +900,7 @@ export interface ReelOptions {
         onScreenText: boolean;
         closingCard: boolean;
         requireExpansion: boolean;
+        dynamicSceneCount?: boolean;
         hasNarrative: boolean;
         isDefault: boolean;
     }[];
