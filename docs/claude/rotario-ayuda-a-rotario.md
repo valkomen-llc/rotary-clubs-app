@@ -78,6 +78,12 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   Verificado con un MP4 en Chromium: debajo del H1, reproduciendo, sin sonido,
   en bucle, sin controles, escritorio y móvil sin desplazamiento horizontal.
 
+- **Sin la franja de datos bajo la portada (v4.1391, a pedido del cliente).**
+  Se retiró el bloque 02 de la página y del editor. La fila `datos` sigue en el
+  criterio (de fábrica y si estuviera guardada) pero ya no se pinta. Los datos
+  siguen en sus bloques: monto en «Cómo participar», fechas en «Fechas
+  importantes». No reponer sin que lo pidan.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú

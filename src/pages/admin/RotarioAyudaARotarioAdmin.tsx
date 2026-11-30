@@ -94,12 +94,6 @@ const GROUPS: GroupDef[] = [
         ],
     },
     {
-        section: 'datos', title: '02 · Datos destacados',
-        lists: [{ key: 'items', label: 'Indicadores', itemLabel: 'Indicador', fields: [
-            { key: 'valor', label: 'Dato' }, { key: 'etiqueta', label: 'Descripción' },
-        ] }],
-    },
-    {
         section: 'causa', title: '03 · Sobre la campaña',
         fields: [
             { key: 'etiqueta', label: 'Etiqueta' },
