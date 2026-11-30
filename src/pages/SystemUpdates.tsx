@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1398.0 | 2026-11-30 (Rotario ayuda a Rotario: enlace en «Realiza una Acción» del pie)
+// UI V4.1399.0 | 2026-11-30 (Rotario ayuda a Rotario: el video arranca solo, con sonido y controles al pasar el cursor)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1399.0',
+        title: 'Rotario ayuda a Rotario: el video arranca solo, con sonido y controles al pasar el cursor ▶️',
+        description: 'El video de la portada de la campaña ya no muestra el botón «Reproducir»: arranca solo, con el sonido activo, y al pasar el cursor aparecen los controles del reproductor —pausa, línea de tiempo, volumen y pantalla completa—. Si el navegador bloquea el sonido (visitante que llega desde un enlace sin haber tocado la página), el video arranca en silencio con un aviso «Activar sonido» en la esquina, y el sonido se enciende con su primer toque o clic. Si la persona pausa el video, no se reanuda solo al volver a la pantalla. En el panel, «Reproductor» queda como modo de fábrica; «Ambiente» sigue disponible (sin controles).',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'video'],
+        type: 'improvement',
+        impact: 'Media: el video se ve y se escucha sin pasos previos y se puede controlar.',
+        changes: [
+            { type: 'changed', text: '«Reproductor» ahora arranca solo y muestra los controles al pasar el cursor, en vez de la portada con botón «Reproducir».' },
+            { type: 'added', text: 'Aviso «Activar sonido» mientras el navegador mantenga el video en silencio.' },
+            { type: 'improved', text: 'Un video pausado por la persona no se reanuda solo.' },
+        ],
+    },
     {
         version: '4.1398.0',
         title: 'Rotario ayuda a Rotario: enlace en «Realiza una Acción» del pie de página',

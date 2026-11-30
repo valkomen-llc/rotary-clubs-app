@@ -152,6 +152,19 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   `isSolidarityCampaignSite` y la fila `estado` del sitio dice `publicada` (una
   consulta por visita, compartida y con tope de 8 s; ante error, no se muestra).
 
+- **El video arranca SIEMPRE solo; «reproductor» = controles al pasar el
+  cursor (v4.1399, a pedido del cliente).** La landing pinta siempre el modo
+  `ambient` de `InstitutionalVideoPlayer`; `hero.videoModo === 'reproductor'`
+  (de fábrica) le pasa `withControls`: `<video controls>` nativo (el
+  navegador muestra la barra al pasar el cursor) o el iframe de YouTube/Vimeo
+  con `controls=1` y sin `pointer-events:none`. El botón «Reproducir» ya NO se
+  usa en esta landing. Con `withControls` el volumen es de la barra nativa
+  (`onVolumeChange` manda; los cambios hechos por la página se marcan con
+  `byPage` para no contarlos como elección) y sólo se muestra el aviso
+  «Activar sonido» mientras el navegador mantenga el silencio. Un video pausado
+  por la persona no se reanuda al volver a la vista (`pausedByPage`). Sin
+  `withControls`, Club Platform y el modo «ambiente» siguen igual.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú
