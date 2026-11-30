@@ -338,11 +338,10 @@ const RotarioAyudaARotario = () => {
     const heroVideo = heroVideoOf(content.hero);
     // Con video, la portada va centrada: la foto lateral no se muestra (sigue guardada).
     const conFoto = !!content.hero.imagen && !heroVideo;
-    const { hero, datos, causa, proposito, participar, reconocimiento, fechas, clubes, banco, faq, documentos, cierre, estado } = content;
+    const { hero, causa, proposito, participar, reconocimiento, fechas, clubes, banco, faq, documentos, cierre, estado } = content;
     const shareUrl = `${window.location.origin}${SOLIDARITY_PATH}`;
     const docs = (documentos.items || []).filter(d => d && d.titulo && /^https?:\/\//i.test(d.url || ''));
     const preguntas = (faq.items || []).filter(q => q && q.pregunta && q.respuesta);
-    const indicadores = (datos.items || []).filter(i => i && i.valor);
     const hitos = withTitle(fechas.items);
     const pasos = withTitle(participar.pasos);
     const section = { scrollMarginTop: anchorOffset };
@@ -397,19 +396,7 @@ const RotarioAyudaARotario = () => {
                     </div>
                 </section>
 
-                {/* 02 · Datos de la campaña */}
-                {indicadores.length > 0 && (
-                    <section aria-label="Datos de la campaña" className="border-b border-gray-200 bg-white">
-                        <dl className="mx-auto grid max-w-6xl grid-cols-2 px-4 sm:px-6 lg:grid-cols-4 lg:px-8">
-                            {indicadores.map((it, i) => (
-                                <div key={i} className="flex flex-col-reverse px-3 py-7 text-center lg:border-l lg:border-gray-200 lg:first:border-l-0">
-                                    <dt className="mt-1.5 text-sm leading-snug text-gray-600">{it.etiqueta}</dt>
-                                    <dd className="text-xl font-bold text-rotary-blue sm:text-2xl">{it.valor}</dd>
-                                </div>
-                            ))}
-                        </dl>
-                    </section>
-                )}
+                {/* 02 · La franja de datos se retiró a pedido del cliente (v4.1391). */}
 
                 {/* 03 · Sobre la campaña */}
                 <section id="sobre-la-campana" style={section} className="bg-rotary-concrete py-16 md:py-24">

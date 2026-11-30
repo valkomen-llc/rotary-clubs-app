@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1390.0 | 2026-11-30 (Rotario ayuda a Rotario: video bajo el título de la portada)
+// UI V4.1391.0 | 2026-11-30 (Rotario ayuda a Rotario: sin la franja de datos bajo la portada)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1391.0',
+        title: 'Rotario ayuda a Rotario: sin la franja de datos bajo la portada',
+        description: 'Se retiró de la página de la campaña la franja blanca con los cuatro datos destacados ($50.000 COP, 16 de diciembre, 19 de diciembre y Villavicencio 2027) que aparecía justo debajo de la portada. Esos datos siguen presentes en sus bloques: el valor del aporte en «¿Cómo puedes ayudar?», las fechas en «Fechas importantes» y el reconocimiento en su sección. El campo correspondiente también sale del editor del panel.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'diseño'],
+        type: 'improvement',
+        impact: 'Baja: ajuste visual bajo la portada.',
+        changes: [
+            { type: 'removed', text: 'Franja de datos destacados bajo la portada y su bloque en el editor.' },
+        ],
+    },
     {
         version: '4.1390.0',
         title: 'Rotario ayuda a Rotario: video en la portada 🎬',
