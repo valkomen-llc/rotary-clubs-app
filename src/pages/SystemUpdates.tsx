@@ -34,13 +34,26 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1399.0 | 2026-11-30 (Rotario ayuda a Rotario: el video arranca solo, con sonido y controles al pasar el cursor)
+// UI V4.1400.0 | 2026-11-30 (Rotario ayuda a Rotario: enlace siempre visible en el pie y «Publicar ahora» en el panel)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1400.0',
+        title: 'Rotario ayuda a Rotario: enlace siempre visible en el pie y «Publicar ahora» en el panel',
+        description: '«Rotario ayuda a Rotario» aparece ahora siempre en «Realiza una Acción» del pie de página del sitio del Distrito 4281, debajo de «Aporte Voluntario» (antes sólo aparecía con la página publicada). En el panel, mientras la página esté en borrador, un aviso destacado explica que el público todavía no la ve —la «Fase de la campaña» no la publica— y ofrece el botón «Publicar ahora».',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'pie de página', 'publicación'],
+        type: 'improvement',
+        impact: 'Media: la campaña queda enlazada desde todo el sitio y publicarla es un clic.',
+        changes: [
+            { type: 'changed', text: 'El enlace del pie se muestra siempre en el sitio del Distrito 4281.' },
+            { type: 'added', text: 'Aviso de borrador con «Publicar ahora» en el editor de la campaña.' },
+        ],
+    },
     {
         version: '4.1399.0',
         title: 'Rotario ayuda a Rotario: el video arranca solo, con sonido y controles al pasar el cursor ▶️',
