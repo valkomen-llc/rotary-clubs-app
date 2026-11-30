@@ -116,12 +116,22 @@ import {
 
 import {
     recordUsage, usageReport, tokensOf,
-    USAGE_PROVIDERS, USAGE_OPERATIONS, CREDIT_ESTIMATES
+    USAGE_PROVIDERS, USAGE_OPERATIONS, CREDIT_ESTIMATES, RATES
 } from '../lib/reelUsage.js';
+import {
+    editRulesCatalog, normalizeEditRules, sanitizeEditInstructions, combineInstructions,
+    overlaysToRemove, authorshipKept, decideImageAction, buildEditPrompt, buildExpansionExtras,
+    videoEditorNote, imageEditCacheKey, estimateImageProcessing, LEGACY_EDIT_RULES,
+    MAX_EDIT_INSTRUCTIONS
+} from '../lib/reelEditRules.js';
+import {
+    buildPipelineStages, isImageReviewPending, reviewSummary, sceneNeedsReview,
+    imageStateOf, processedActionOf
+} from '../lib/reelPipeline.js';
 
-export const REEL_MODULE_VERSION = '4.1246.0';
+export const REEL_MODULE_VERSION = '4.1404.0';
 
-console.log(`[reelController] v${REEL_MODULE_VERSION} cargado — Creador de Reels IA: presets de pieza [${Object.keys(REEL_PRESETS).join(', ')}], 3-5 fotos → una escena por foto (motor ${DEFAULT_ENGINE}), dirección con visión y estructura narrativa, preservación estricta de personas con recuento corroborado, recuperación por escena con escalera automática (${STRATEGY_LADDER.join(' → ')}; tope ${ABSOLUTE_PAID_CAP} generaciones pagadas) SIN respaldo Ken Burns automático, fotografía normalizada (EXIF) antes de gastar, control de composición (una foto, derecha, sin collage ni franjas), escenas guardadas en la Biblioteca al nacer, control de datos en campañas de emergencia, texto en pantalla y cierre institucional, música generativa, voz en off con diagnóstico por proveedor [${availableTtsProviders().join(', ') || 'ninguno'}] y montaje con la cadena [${renderChain().join(' → ') || 'ninguno'}]; el outro se pega sobre el Reel ya montado (base) y, sin base, se remonta en dos pasos`);
+console.log(`[reelController] v${REEL_MODULE_VERSION} cargado — Creador de Reels IA: presets de pieza [${Object.keys(REEL_PRESETS).join(', ')}], ${MIN_SCENE_COUNT}-${MAX_SCENE_COUNT} fotos → una escena por foto, formato 9:16 o 16:9, reglas de edición con IA (adaptar, limpiar logotipos superpuestos, optimizar, instrucciones propias), revisión y aprobación de las fotos procesadas ANTES de los créditos de video, reutilización de fotos ya procesadas, ocho etapas con estado propio (motor ${DEFAULT_ENGINE}), dirección con visión y estructura narrativa, preservación estricta de personas con recuento corroborado, recuperación por escena con escalera automática (${STRATEGY_LADDER.join(' → ')}; tope ${ABSOLUTE_PAID_CAP} generaciones pagadas) SIN respaldo Ken Burns automático, fotografía normalizada (EXIF) antes de gastar, control de composición (una foto, derecha, sin collage ni franjas), escenas guardadas en la Biblioteca al nacer, control de datos en campañas de emergencia, texto en pantalla y cierre institucional, música generativa, voz en off con diagnóstico por proveedor [${availableTtsProviders().join(', ') || 'ninguno'}] y montaje con la cadena [${renderChain().join(' → ') || 'ninguno'}]; el outro se pega sobre el Reel ya montado (base) y, sin base, se remonta en dos pasos`);
 
 // La disponibilidad real de FFmpeg se comprueba una vez al arrancar, sin
 // bloquear la carga del módulo: hasta que responda, el registro lo da por
@@ -264,10 +274,15 @@ const touchLifecycle = async (sceneId, { event = null, strategyTried = null, tra
 // regeneración a mano y el relanzamiento con otra estrategia: con tres
 // llamadas sueltas, el día que entre un parámetro nuevo una se queda sin él y
 // el fallo es mudo (el clip sale igual, con otro prompt).
-const composeScenePrompt = ({ style, durationSec, analysis, musicStyle, intensity, strictPeople, strategy = DEFAULT_SCENE_STRATEGY }) =>
+// `editorNote` (v4.1404): las instrucciones del usuario, recortadas para el
+// modelo de video. Viaja en `analysis.editorNote` para que TODA llamada —el
+// alta, la escalera de recuperación, la regeneración— la incluya sin tener
+// que pasarla a mano por cada camino.
+const composeScenePrompt = ({ style, durationSec, analysis, musicStyle, intensity, strictPeople, strategy = DEFAULT_SCENE_STRATEGY, editorNote = null }) =>
     buildScenePrompt({
         style, durationSec, analysis, withAudio: false, musicStyle, intensity, strictPeople,
-        strategy: isSceneStrategy(strategy) ? strategy : DEFAULT_SCENE_STRATEGY
+        strategy: isSceneStrategy(strategy) ? strategy : DEFAULT_SCENE_STRATEGY,
+        editorNote: editorNote || analysis?.editorNote || null
     });
 
 // ¿Esta escena tiene un clip que el montaje puede usar? Es el ÚNICO criterio
@@ -379,6 +394,18 @@ const sceneToDto = (row) => ({
     // la pantalla pueda mostrar las dos y el usuario vea qué se generó.
     expandedImageUrl: row.expandedImageUrl,
     animationSourceUrl: row.expandedImageUrl || row.sourceImageUrl,
+    // ── La foto en la revisión (v4.1404) ──
+    //
+    // Resuelto acá y no en la pantalla: qué le pasó a la imagen (intacta,
+    // procesada, reutilizada, fallida, original elegida), si alguien tiene que
+    // mirarla y si ya se aprobó. `editInstructions` son las propias de esta
+    // foto, si las hubo.
+    normalizedImageUrl: row.normalizedImageUrl || null,
+    imageState: imageStateOf(row),
+    imageAction: processedActionOf(row.expansionReport),
+    imageNeedsReview: sceneNeedsReview(row),
+    imageApproved: row.expansionReport?.review?.approved === true,
+    editInstructions: row.sourceReport?.edit?.instructions || null,
     expansionProvider: row.expansionProvider,
     expansionReport: row.expansionReport,
     expansionAttempts: row.expansionAttempts,
@@ -560,6 +587,18 @@ const projectToDto = (row, scenes = [], copies = [], narration = null) => {
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         scenes: sceneDtos,
+        // ── Las ocho etapas y la revisión de fotos (v4.1404) ──
+        pipeline: buildPipelineStages(row, scenes),
+        imageReview: {
+            enabled: Boolean(row.config?.imageReview?.enabled),
+            pending: isImageReviewPending(row.config),
+            approvedAt: row.config?.imageReview?.approvedAt || null,
+            approvedBy: row.config?.imageReview?.approvedBy || null,
+            skipped: row.config?.imageReview?.skipped || null,
+            summary: reviewSummary(scenes)
+        },
+        editRules: row.config?.editRules || null,
+        editInstructions: row.config?.editInstructions || null,
         copies: copies.map(copyRowToDto),
         narration: narration ? narrationToDto(narration) : null
     };
@@ -760,6 +799,20 @@ export const getReelOptions = async (req, res) => {
             presets: presetCatalog(),
             defaultPreset: DEFAULT_PRESET,
 
+            // ── Reglas de edición con IA (v4.1404) ──
+            editRules: editRulesCatalog(),
+            editInstructionsMaxChars: MAX_EDIT_INSTRUCTIONS,
+            // Los dos formatos que ofrece la tarjeta «Formato del video». El
+            // servidor admite también 1:1 y 4:5, que siguen disponibles para
+            // quien los pida, pero el creador ofrece estos dos.
+            videoFormats: ['9:16', '16:9'].map(id => ({
+                id, label: id === '9:16' ? 'Vertical (9:16)' : 'Horizontal (16:9)',
+                width: REEL_FORMATS[id].master.width, height: REEL_FORMATS[id].master.height,
+                uses: id === '9:16'
+                    ? 'Reels, Stories, TikTok y YouTube Shorts.'
+                    : 'YouTube, sitios web, presentaciones y videos institucionales.'
+            })),
+
             // Los catálogos del formulario de emergencia. Van dentro de la
             // misma respuesta porque son parte de un preset: pedirlos aparte
             // sería un segundo viaje para pintar una pantalla que ya se está
@@ -831,11 +884,68 @@ export const preflightReel = async (req, res) => {
         // sin elección, el del preset — el mismo orden que aplica `createReel`.
         const engineless = (req.body?.motionStyle || preset.motionStyle) === 'fotografico';
 
+        // ── El desglose ANTES de gastar (v4.1404) ──
+        //
+        // Cuántas fotos necesitan adaptación (se sabe por su tamaño, sin
+        // gastar nada), cuántas podrían necesitar limpieza (no se sabe sin un
+        // modelo de visión: se da como máximo), cuántas escenas se animan, la
+        // duración que va a salir y lo que cuesta. El precio sólo si la tarifa
+        // está configurada (`REEL_RATE_KIE_CREDIT_USD`): no se inventa.
+        const safeFormat = REEL_FORMATS[format] ? format : DEFAULT_FORMAT;
+        const tier = resolveTier(safeFormat, engine.qualityTier);
+        const { rules } = normalizeEditRules(req.body?.editRules || null, { requireExpansion: Boolean(preset.requireExpansion) });
+        const sharp = (await import('sharp')).default;
+        const plans = await Promise.all(buffers.map(async (b) => {
+            try {
+                const m = await sharp(b, { failOn: 'none' }).metadata();
+                // Orientación EXIF 5-8 = girada 90°: el ancho real es el alto.
+                const swap = Number(m.orientation) >= 5;
+                return planExpansion({
+                    width: swap ? m.height : m.width, height: swap ? m.width : m.height,
+                    targetWidth: tier.width, targetHeight: tier.height, settings: EXPANSION_SETTINGS()
+                });
+            } catch { return { action: 'skip', ok: false }; }
+        }));
+        const images_ = estimateImageProcessing({ plans, rules, expansionCredits: CREDIT_ESTIMATES.expansion });
+        const n = images.length;
+        const timing = distributeDurations({
+            totalSec: targetTotalSecFor(preset.id, n), count: n,
+            transitions: Array.from({ length: Math.max(0, n - 1) }, () => DEFAULT_TRANSITION),
+            engineDurations: engineless ? null : engine.durations
+        });
+        const videoCredits = engineless ? 0 : engine.creditEstimatePerScene * n;
+        const kieRate = RATES().kieCredit;
+        const breakdown = {
+            photos: n,
+            needAdaptation: images_.needAdaptation,
+            refused: images_.refused,
+            declined: images_.declined,
+            cleanupCandidates: images_.cleanupCandidates,
+            alreadyCompliant: images_.alreadyCompliant,
+            scenesToAnimate: n,
+            durationSec: timing.finalDurationSec,
+            format: safeFormat,
+            resolution: { width: tier.width, height: tier.height, label: tier.label },
+            credits: {
+                video: videoCredits,
+                imageMin: images_.imageCredits.min,
+                imageMax: images_.imageCredits.max,
+                totalMin: videoCredits + images_.imageCredits.min,
+                totalMax: videoCredits + images_.imageCredits.max
+            },
+            costUsd: kieRate != null
+                ? { min: Number(((videoCredits + images_.imageCredits.min) * kieRate).toFixed(2)), max: Number(((videoCredits + images_.imageCredits.max) * kieRate).toFixed(2)) }
+                : null,
+            costNote: kieRate != null ? null : 'El costo en dólares aparece cuando está configurada la tarifa por crédito del proveedor.',
+            reuseNote: 'Las fotos ya procesadas antes con la misma configuración se reutilizan sin volver a gastar créditos.'
+        };
+
         res.json({
             ...inspection,
             preset: { id: preset.id, label: preset.label, sceneCount: images.length },
             engine: { id: engine.engineId, label: engine.engine.label, notes: engine.notes },
-            creditEstimate: engineless ? 0 : engine.creditEstimatePerScene * images.length,
+            creditEstimate: breakdown.credits.totalMin,
+            breakdown,
             engineless,
             usage,
             render: { provider: activeRenderProvider(), available: Boolean(activeRenderProvider()) }
@@ -926,8 +1036,59 @@ const ensureNormalizedSource = async (scene) => {
     };
 };
 
-// Decide y lanza la adaptación de UNA escena. Devuelve la fila actualizada.
-const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings }) => {
+// ── Lo que el usuario decidió sobre las fotos de ESTA pieza (v4.1404) ──
+//
+// Las reglas viven en la `config` del proyecto; las instrucciones propias de
+// una foto, en `sourceReport.edit` de su escena (las escribe «Regenerar» en la
+// revisión). Se leen acá, en el único sitio que decide qué se hace con una
+// foto, para que el alta, el reintento automático y la regeneración manual no
+// puedan decidir distinto. Un Reel anterior a las reglas cae en
+// `LEGACY_EDIT_RULES`: adaptar sí, limpiar no — exactamente lo de antes.
+const loadEditContext = async (scene) => {
+    let config = {};
+    try {
+        const { rows } = await db.query('SELECT config FROM "ReelProject" WHERE id = $1', [scene.projectId]);
+        config = rows[0]?.config || {};
+    } catch { /* sin config, las reglas de siempre */ }
+    const rules = config.editRules && typeof config.editRules === 'object'
+        ? { ...LEGACY_EDIT_RULES, ...config.editRules, preserveIdentity: true }
+        : { ...LEGACY_EDIT_RULES };
+    const instructions = combineInstructions(config.editInstructions, scene.sourceReport?.edit?.instructions);
+    return { rules, instructions, config };
+};
+
+// ¿Hay una versión YA procesada de esta misma foto, con el mismo destino, las
+// mismas reglas y las mismas instrucciones? Se busca en las escenas del mismo
+// sitio de los últimos 90 días y sólo entre las que pasaron la verificación.
+// El archivo se COMPARTE (no se copia): el borrado de un Reel no toca S3, y
+// por eso la escena que reutiliza deja `expandedS3Key` en null — no es dueña.
+const findReusableImage = async (scene, cacheKey) => {
+    if (!cacheKey) return null;
+    try {
+        const { rows } = await db.query(
+            `SELECT id, "expandedImageUrl", "expansionReport" FROM "ReelScene"
+              WHERE "expansionReport"->>'cacheKey' = $1
+                AND "expansionReport"->>'state' = 'done'
+                AND "expandedImageUrl" IS NOT NULL
+                AND id <> $2
+                AND "clubId" IS NOT DISTINCT FROM $3
+                AND "updatedAt" > NOW() - INTERVAL '90 days'
+              ORDER BY "updatedAt" DESC LIMIT 1`,
+            [cacheKey, scene.id, scene.clubId || null]
+        );
+        return rows[0] || null;
+    } catch (e) {
+        console.warn(`[REEL] escena ${scene.id}: no se pudo buscar una versión reutilizable (${e.message}).`);
+        return null;
+    }
+};
+
+// Decide y lanza la adaptación —o la limpieza— de UNA escena. Devuelve la fila
+// actualizada.
+//
+// `force` (v4.1404) es «el usuario pidió rehacer esta foto» desde la revisión:
+// no se reutiliza nada y una foto sana pasa por edición con sus instrucciones.
+const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings, force = false }) => {
     // 1. ¿Hace falta? Una foto que ya está en el formato no se toca — es lo más
     //    importante que hace este paso: no gastar créditos ni arriesgar deriva.
     // 0. La foto se NORMALIZA antes de decidir nada (v4.1029): las medidas
@@ -943,7 +1104,7 @@ const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings 
         const { rows } = await db.query(
             `UPDATE "ReelScene" SET status = 'pending',
                  "expansionReport" = $2, "updatedAt" = NOW() WHERE id = $1 RETURNING *`,
-            [scene.id, JSON.stringify({ action: 'skip', ok: false, reason: `No se pudo leer la fotografía: ${e.message}` })]
+            [scene.id, JSON.stringify({ action: 'skip', ok: false, failed: true, reason: `No se pudo leer la fotografía: ${e.message}` })]
         );
         return rows[0];
     }
@@ -953,7 +1114,23 @@ const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings 
         targetWidth, targetHeight, settings
     });
 
-    if (plan.action === 'skip') {
+    // 1b. Las reglas del usuario deciden qué se hace (v4.1404): adaptar,
+    //     limpiar superpuestos, las dos cosas en una pasada, o nada.
+    const { rules, instructions } = await loadEditContext(scene);
+    const overlays = overlaysToRemove(scene.analysis, rules);
+    const keptAuthorship = authorshipKept(scene.analysis, rules);
+    const decision = decideImageAction({ plan, rules, overlays, force });
+    const editInfo = {
+        editAction: decision.action === 'skip' ? null : decision.action,
+        editReasons: decision.reasons || [],
+        overlaysRemoved: overlays.map(o => o.label),
+        authorshipKept: keptAuthorship.map(o => o.label),
+        enhance: Boolean(decision.enhance),
+        instructions: instructions || null,
+        targetWidth, targetHeight
+    };
+
+    if (decision.action === 'skip') {
         // Un `skip` con `ok:false` NO es «no hacía falta»: es «no se pudo», y la
         // consecuencia es que el clip sale apaisado y el montaje lo recorta al
         // centro, perdiendo a las personas de los extremos.
@@ -967,45 +1144,106 @@ const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings 
         const refused = plan.ok === false;
         const report = {
             ...plan,
+            ...editInfo,
             sourceWidth: meta.width, sourceHeight: meta.height,
             failed: refused,
+            // La adaptación APAGADA por el usuario (v4.1404) no es un fallo:
+            // es su elección, con la consecuencia dicha.
+            declined: Boolean(decision.declined),
+            reason: decision.declined ? decision.consequence : plan.reason,
             // Qué le va a pasar a la foto si nadie interviene. Se guarda escrito
             // porque es la consecuencia, no el diagnóstico: «demasiado apaisada»
             // no le dice a nadie que va a perder los bordes.
             consequence: refused
                 ? 'El clip va a salir apaisado y el montaje lo encuadra al centro: se pierden los bordes de la fotografía.'
-                : null
+                : (decision.consequence || null)
         };
         const { rows } = await db.query(
-            `UPDATE "ReelScene" SET status = 'pending',
+            `UPDATE "ReelScene" SET status = 'pending', "expandedImageUrl" = NULL, "expandedS3Key" = NULL,
                  "expansionReport" = $2, "updatedAt" = NOW() WHERE id = $1 RETURNING *`,
             [scene.id, JSON.stringify(report)]
         );
         if (refused) {
             console.warn(`[REEL] escena ${scene.position + 1}: expansión rechazada — ${plan.reason}`);
             await appendNote(scene.projectId,
-                `Foto ${scene.position + 1}: no se pudo adaptar al formato vertical (${meta.width}×${meta.height}). ` +
+                `Foto ${scene.position + 1}: no se pudo adaptar al formato (${meta.width}×${meta.height}). ` +
                 `El montaje la encuadra al centro y se pierden los bordes. ${plan.reason || ''}`.trim());
+        }
+        if (keptAuthorship.length) {
+            await appendNote(scene.projectId,
+                `Foto ${scene.position + 1}: se conserva la marca de autoría (${keptAuthorship.map(o => o.label).join('; ')}): quitarla exige autorización del autor.`);
         }
         return rows[0];
     }
 
+    // El plan de una EDICIÓN no cambia la proporción: el destino es el tamaño
+    // de la propia foto y la verificación compara la imagen entera.
+    const isEdit = decision.action === 'edit';
+    const workPlan = isEdit
+        ? { action: 'edit', ok: true, grows: 'none', growth: 1, generatedFraction: 0, orientation: plan.orientation || null, refusedFormat: plan.ok === false ? plan.reason : null }
+        : plan;
+    const destW = isEdit ? meta.width : targetWidth;
+    const destH = isEdit ? meta.height : targetHeight;
+
+    // 1c. ¿Ya se procesó esta misma foto con lo mismo? Se reutiliza sin
+    //     volver a pagar (v4.1404). `force` no reutiliza: se pidió rehacerla.
+    const cacheKey = imageEditCacheKey({
+        sourceUrl: scene.sourceImageUrl, targetWidth: destW, targetHeight: destH,
+        action: decision.action, rules, instructions, provider: settings.provider
+    });
+    if (!force) {
+        const reusable = await findReusableImage(scene, cacheKey);
+        if (reusable) {
+            const { rows } = await db.query(
+                `UPDATE "ReelScene"
+                    SET status = 'pending', "expandedImageUrl" = $2, "expandedS3Key" = NULL,
+                        "expansionReport" = $3, "updatedAt" = NOW()
+                  WHERE id = $1 RETURNING *`,
+                [scene.id, reusable.expandedImageUrl, JSON.stringify({
+                    ...(reusable.expansionReport || {}),
+                    ...editInfo,
+                    review: null,
+                    cacheKey,
+                    reusedFrom: reusable.id,
+                    state: 'done',
+                    sourceWidth: meta.width, sourceHeight: meta.height
+                })]
+            );
+            console.log(`[EXPANSION] escena ${scene.id}: se reutiliza la versión ya procesada de la escena ${reusable.id} (sin créditos).`);
+            return rows[0];
+        }
+    }
+
     // 2. Mirar la foto para saber CÓMO continuarla. Sin esto el modelo rellena
-    //    con lo que le parece y se nota dónde termina el original.
-    const analysedAt = Date.now();
-    const analysis = await analyzeForExpansion(preparedSourceOf(scene));
-    await recordUsage({
-        projectId: scene.projectId, clubId: scene.clubId, sceneId: scene.id,
-        operation: 'expansion.judge', provider: 'llm',
-        model: analysis?.usage?.model || null,
-        units: tokensOf(analysis?.usage?.raw), unit: 'tokens',
-        ms: Date.now() - analysedAt, target: `Escena ${scene.position + 1}`,
-        status: analysis?.failed ? 'error' : 'ok'
-    });
-    const prompt = buildExpansionPrompt({
-        analysis, plan,
-        targetLabel: `${targetWidth}x${targetHeight}`
-    });
+    //    con lo que le parece y se nota dónde termina el original. Una edición
+    //    sin lienzo nuevo no lo necesita: no hay nada que continuar.
+    let analysis = null;
+    let prompt;
+    if (isEdit) {
+        prompt = buildEditPrompt({
+            overlays, enhance: decision.enhance, instructions,
+            // Los logotipos FÍSICOS que vio el director se nombran para
+            // conservarlos: son justo lo que una limpieza no puede tocar.
+            protect: (scene.analysis?.brandRegions || []).map(r => r.label).filter(Boolean)
+        });
+    } else {
+        const analysedAt = Date.now();
+        analysis = await analyzeForExpansion(preparedSourceOf(scene));
+        await recordUsage({
+            projectId: scene.projectId, clubId: scene.clubId, sceneId: scene.id,
+            operation: 'expansion.judge', provider: 'llm',
+            model: analysis?.usage?.model || null,
+            units: tokensOf(analysis?.usage?.raw), unit: 'tokens',
+            ms: Date.now() - analysedAt, target: `Escena ${scene.position + 1}`,
+            status: analysis?.failed ? 'error' : 'ok'
+        });
+        prompt = buildExpansionPrompt({
+            analysis, plan,
+            targetLabel: `${targetWidth}x${targetHeight}`,
+            extras: buildExpansionExtras({ overlays, enhance: decision.enhance, instructions }),
+            removing: overlays
+        });
+    }
 
     try {
         const startedExpansionAt = Date.now();
@@ -1013,17 +1251,19 @@ const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings 
             // La NORMALIZADA (v4.1029): el motor de imagen lee los píxeles tal
             // como están y no aplica el EXIF.
             imageUrl: preparedSourceOf(scene),
-            prompt, targetWidth, targetHeight,
+            prompt, targetWidth: destW, targetHeight: destH,
             provider: settings.provider
         });
         await recordUsage({
             projectId: scene.projectId, clubId: scene.clubId, sceneId: scene.id,
-            operation: 'scene.expand', provider: 'kie', model: provider,
+            operation: isEdit ? 'scene.edit' : 'scene.expand', provider: 'kie', model: provider,
             units: CREDIT_ESTIMATES.expansion, unit: 'credits',
             credits: CREDIT_ESTIMATES.expansion,
             ms: Date.now() - startedExpansionAt,
             target: `Escena ${scene.position + 1}`,
-            detail: `${meta.width}x${meta.height} → ${targetWidth}x${targetHeight}`
+            detail: isEdit
+                ? `${meta.width}x${meta.height} · ${[overlays.length && 'limpieza de superpuestos', decision.enhance && 'optimización', instructions && 'instrucciones'].filter(Boolean).join(', ') || 'edición'}`
+                : `${meta.width}x${meta.height} → ${targetWidth}x${targetHeight}${overlays.length ? ' + limpieza' : ''}`
         });
         const { rows } = await db.query(
             `UPDATE "ReelScene"
@@ -1033,10 +1273,10 @@ const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings 
              WHERE id = $1 RETURNING *`,
             [
                 scene.id, taskId, provider, prompt,
-                JSON.stringify({ ...plan, analysis, sourceWidth: meta.width, sourceHeight: meta.height, state: 'running' })
+                JSON.stringify({ ...workPlan, ...editInfo, analysis, cacheKey, force: Boolean(force), sourceWidth: meta.width, sourceHeight: meta.height, state: 'running' })
             ]
         );
-        console.log(`[EXPANSION] escena ${scene.id}: ${meta.width}x${meta.height} → ${targetWidth}x${targetHeight} (${plan.orientation}, ${Math.round(plan.generatedFraction * 100)}% nuevo) con ${provider}`);
+        console.log(`[EXPANSION] escena ${scene.id}: ${isEdit ? `edición ${meta.width}x${meta.height} (${editInfo.editReasons.join(', ')})` : `${meta.width}x${meta.height} → ${targetWidth}x${targetHeight} (${plan.orientation}, ${Math.round(plan.generatedFraction * 100)}% nuevo)`} con ${provider}`);
         return rows[0];
     } catch (e) {
         // Sin adaptación se anima la original: el Reel sale, con el encuadre
@@ -1045,7 +1285,7 @@ const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings 
         const { rows } = await db.query(
             `UPDATE "ReelScene" SET status = 'pending',
                  "expansionReport" = $2, "updatedAt" = NOW() WHERE id = $1 RETURNING *`,
-            [scene.id, JSON.stringify({ ...plan, analysis, ok: false, failed: true, reason: `No se pudo adaptar la imagen: ${e.message} Se anima la original.` })]
+            [scene.id, JSON.stringify({ ...workPlan, ...editInfo, analysis, ok: false, failed: true, reason: `No se pudo ${isEdit ? 'editar' : 'adaptar'} la imagen: ${e.message} Se anima la original.` })]
         );
         return rows[0];
     }
@@ -1163,10 +1403,14 @@ const advanceSceneExpansion = async (scene, settings) => {
                 [scene.id, JSON.stringify({ ...report, verification, judgement, retrying: true })]
             );
             const { rows: fresh } = await db.query('SELECT * FROM "ReelScene" WHERE id = $1', [scene.id]);
+            // El destino es el que se pidió la primera vez (v4.1404), no el
+            // tamaño que devolvió el modelo: una edición sin cambio de
+            // proporción volvería a decidirse como «ya está en formato».
             return startSceneExpansion(fresh[0], {
-                targetWidth: verification.width || 1080,
-                targetHeight: verification.height || 1920,
-                settings
+                targetWidth: report.targetWidth || verification.width || 1080,
+                targetHeight: report.targetHeight || verification.height || 1920,
+                settings,
+                force: Boolean(report.force)
             });
         }
 
@@ -1201,7 +1445,7 @@ const advanceSceneExpansion = async (scene, settings) => {
             );
             console.warn(`[EXPANSION] escena ${scene.id} adaptación RECHAZADA tras los reintentos (${judgement.reason}); se anima la original.`);
             await appendNote(scene.projectId,
-                `Foto ${scene.position + 1}: la adaptación al formato vertical no pasó el control (${judgement.reason}) y no se usa. ` +
+                `Foto ${scene.position + 1}: la adaptación al formato no pasó el control (${judgement.reason}) y no se usa. ` +
                 `Se anima la fotografía tal cual y el montaje la encuadra al centro.`);
             return rows[0];
         }
@@ -1653,11 +1897,26 @@ export const startReelProject = async (input = {}, user = null) => {
             // NO llega del navegador: la ruta HTTP no lo ofrece y quien lo
             // manda es el motor del workflow. Si un cliente lo mandara, lo
             // único que puede hacer es ACOTAR lo que la pieza puede afirmar.
-            facts = null
+            facts = null,
+            // ── Reglas de edición con IA (v4.1404) ──
+            //
+            // Las tres son ADITIVAS: sin ellas el motor se comporta como
+            // antes —adaptar sí, limpiar no, sin revisión—, que es lo que
+            // sigue haciendo el Reel que nace de una Solicitud.
+            editRules: requestedEditRules = null,
+            editInstructions: requestedEditInstructions = null,
+            reviewImages = false
         } = input || {};
 
         const preset = resolvePreset(requestedPreset);
         const presetNotes = [];
+        const { rules: editRules, notes: editRuleNotes, provided: editRulesProvided } =
+            normalizeEditRules(requestedEditRules, { requireExpansion: Boolean(preset.requireExpansion) });
+        presetNotes.push(...editRuleNotes);
+        const editInstructions = sanitizeEditInstructions(requestedEditInstructions);
+        // El orden de la IA se puede pedir por la casilla de siempre
+        // (`autoOrder`) o por la regla nueva: cualquiera de las dos autoriza.
+        const autoOrder = input?.autoOrder === true || (editRulesProvided && editRules.autoOrder === true);
 
         if (!Array.isArray(images) || images.length < MIN_SCENE_COUNT || images.length > MAX_SCENE_COUNT) {
             return fallo(400, `El Reel se arma con entre ${MIN_SCENE_COUNT} y ${MAX_SCENE_COUNT} imágenes.`);
@@ -1790,6 +2049,14 @@ export const startReelProject = async (input = {}, user = null) => {
                     onScreenText: Boolean(preset.onScreenText),
                     closingCard: Boolean(preset.closingCard),
                     requireExpansion: Boolean(preset.requireExpansion),
+                    // ── Reglas de edición, instrucciones y revisión (v4.1404) ──
+                    //
+                    // `editRules` sólo se guarda si llegó: su AUSENCIA es lo
+                    // que hace que un Reel sin reglas siga comportándose como
+                    // antes (`LEGACY_EDIT_RULES`).
+                    editRules: editRulesProvided ? { ...editRules, autoOrder } : null,
+                    editInstructions,
+                    imageReview: { enabled: reviewImages === true, approvedAt: null, approvedBy: null },
                     // ── El outro adjunto (v4.1032) ──
                     //
                     // Hasta v4.1031 `outro` llegaba en la petición y NO se
@@ -1837,8 +2104,12 @@ export const startReelProject = async (input = {}, user = null) => {
                 // que eligió primera abre y la última cierra, y los roles
                 // narrativos se asignan a ESE orden. Reordenar es una elección
                 // explícita (`autoOrder: true`), nunca el default.
-                lockedOrder: input?.autoOrder !== true,
-                totalSec: targetTotalSec
+                lockedOrder: !autoOrder,
+                totalSec: targetTotalSec,
+                // El director sabe el formato (v4.1404): decía «pieza
+                // vertical» también cuando la pieza era 16:9.
+                format: safeFormat,
+                instructions: editInstructions
             }));
         } catch (e) {
             // El Reel ya existe: se marca con el motivo en vez de desaparecer.
@@ -1980,7 +2251,11 @@ export const startReelProject = async (input = {}, user = null) => {
                 strictPeople: level.strictPeople,
                 resolvedIntensity: level.intensity,
                 intensityReason: level.reason,
-                preflight
+                preflight,
+                // Las instrucciones del usuario para el modelo de VIDEO
+                // (v4.1404), ya recortadas. Viajan con el análisis para que
+                // toda regeneración las conserve.
+                editorNote: videoEditorNote(editInstructions)
             };
             const prompt = composeScenePrompt({
                 style: plan.style,
@@ -2038,9 +2313,25 @@ export const startReelProject = async (input = {}, user = null) => {
         const afterExpansion = expanded.map((r, i) => r.status === 'fulfilled' ? r.value : sceneRows[i]);
         const needExpansion = afterExpansion.filter(sc => sc.status === 'expanding');
 
+        // ── La compuerta de revisión (v4.1404) ──
+        //
+        // Con la revisión pedida y alguna foto procesada (o que se intentó
+        // procesar), NO se despacha ningún video: las fotos se adaptan y el
+        // Reel se detiene en `reviewing_images` hasta que una persona las
+        // apruebe. Sin nada procesado no hay comparación que hacer: se da por
+        // aprobada sola y se sigue como siempre, con la nota puesta.
+        const holdForReview = reviewImages === true && afterExpansion.some(sceneNeedsReview);
+        if (reviewImages === true && !holdForReview) {
+            await db.query(
+                `UPDATE "ReelProject" SET config = jsonb_set(config, '{imageReview}', $2::jsonb), "updatedAt" = NOW() WHERE id = $1`,
+                [projectId, JSON.stringify({ enabled: true, approvedAt: new Date().toISOString(), approvedBy: null, skipped: 'Ninguna fotografía necesitó adaptación ni limpieza.' })]
+            );
+            await appendNote(projectId, 'Ninguna fotografía necesitó adaptación ni limpieza: no hubo nada que revisar y el video arrancó directamente.');
+        }
+
         // Las que no necesitan adaptación arrancan el video ya; las demás lo
-        // harán cuando su lienzo esté listo.
-        const readyToAnimate = afterExpansion.filter(sc => sc.status === 'pending');
+        // harán cuando su lienzo esté listo. Con revisión pendiente, ninguna.
+        const readyToAnimate = holdForReview ? [] : afterExpansion.filter(sc => sc.status === 'pending');
         const dispatched = await Promise.allSettled(
             readyToAnimate.map(scene => dispatchScene(scene, { engineId: engineChoice.engineId, model: engineChoice.model }))
         );
@@ -2095,7 +2386,7 @@ export const startReelProject = async (input = {}, user = null) => {
              SET "creditsEstimated" = (SELECT COALESCE(SUM("creditsEstimated"),0)::int FROM "ReelScene" WHERE "projectId" = $1),
                  "processingMs" = $2, status = $3, "updatedAt" = NOW()
              WHERE id = $1`,
-            [projectId, Date.now() - startedAt, needExpansion.length ? 'expanding' : 'generating']
+            [projectId, Date.now() - startedAt, needExpansion.length ? 'expanding' : (holdForReview ? 'reviewing_images' : 'generating')]
         );
 
         for (const sc of afterExpansion) {
@@ -3598,6 +3889,9 @@ const advanceSideTracks = async (project) => {
 
 const advance = async (project) => {
     if (REEL_STATUSES[project.status]?.terminal) return project;
+    // Esperando a una persona (v4.1404): nada que sondear ni despachar. Lo
+    // mueven «Aprobar y continuar», «Regenerar» o «Cancelar».
+    if (project.status === 'reviewing_images') return project;
 
     // ── Montaje en curso ──
     if (project.status === 'assembling' || project.status === 'validating') {
@@ -3639,7 +3933,11 @@ const advance = async (project) => {
     //
     // Se intenta en cada sondeo, pero la reserva de dentro hace que sólo el
     // primero trabaje. Va antes de las escenas para que arranque cuanto antes.
-    await advanceSideTracks(project);
+    // Con la revisión de fotos pendiente (v4.1404) tampoco arrancan la música,
+    // la voz ni los copies: si la persona cancela tras mirar las fotos, no se
+    // habrá pagado nada de eso. Arrancan en el primer sondeo tras aprobar.
+    const reviewPending = isImageReviewPending(project.config);
+    if (!reviewPending) await advanceSideTracks(project);
 
     // ── Adaptación del lienzo ──
     //
@@ -3669,7 +3967,8 @@ const advance = async (project) => {
         // Con RECLAMO (v4.800): el sondeo, el cron y el webhook pasan por acá a
         // la vez, y sin candado cada carrera creaba DOS tareas de video para la
         // misma escena — dos cobros. `dispatchPendingScene` deja pasar a uno.
-        await Promise.allSettled(ready.map(sc =>
+        // Con la revisión pendiente NO se despacha: esperan la aprobación.
+        if (!reviewPending) await Promise.allSettled(ready.map(sc =>
             dispatchPendingScene(sc, { engineId: sc.engine || project.engine, model: sc.engineModel || project.engineModel })
         ));
         // Estas escenas se despachan DESPUÉS de crear el Reel, así que su
@@ -3687,6 +3986,21 @@ const advance = async (project) => {
             }
             return project;
         }
+    }
+
+    // ── La compuerta (v4.1404) ──
+    //
+    // Todas las fotos terminaron de procesarse y la revisión sigue pendiente:
+    // el Reel se detiene acá, ANTES de los créditos de video. Con el reclamo
+    // en el WHERE, dos sondeos simultáneos no escriben dos veces.
+    if (reviewPending) {
+        const { rows } = await db.query(
+            `UPDATE "ReelProject" SET status = 'reviewing_images', "updatedAt" = NOW()
+              WHERE id = $1 AND status <> 'reviewing_images' RETURNING *`,
+            [project.id]
+        );
+        if (rows[0]) console.log(`[REEL] ${project.id}: fotografías procesadas, esperando la aprobación antes de animar.`);
+        return rows[0] || project;
     }
 
     // ── Escenas ──
@@ -4194,6 +4508,12 @@ export const regenerateReelScene = async (projectId, sceneId, body = {}, { actor
     const scene = rows[0];
     if (!scene) return { ok: false, status: 404, error: 'Escena no encontrada' };
 
+    // Con las fotos en revisión (v4.1404) todavía no hay video que regenerar:
+    // lo que se rehace ahí es la IMAGEN, con su propio botón.
+    if (project.status === 'reviewing_images' || isImageReviewPending(project.config)) {
+        return { ok: false, status: 409, project, error: 'Las fotografías están en revisión: aprobalas antes de regenerar el video de una escena.' };
+    }
+
     // ── Candado contra el doble clic (v4.1028) ──
     //
     // Hasta v4.1027 dos pulsaciones de «Regenerar» creaban DOS tareas para la
@@ -4315,7 +4635,10 @@ export const regenerateReelScene = async (projectId, sceneId, body = {}, { actor
         musicStyle: project.direction?.musicStyle || DEFAULT_MUSIC_STYLE,
         strictPeople,
         intensity: level.intensity,
-        strategy
+        strategy,
+        // Con otra foto el análisis se descarta, pero las instrucciones del
+        // usuario siguen valiendo (v4.1404).
+        editorNote: analysis?.editorNote || videoEditorNote(project.config?.editInstructions)
     });
 
     // El ciclo se reinicia (`attempts = 0`): regenerar a mano es la ÚNICA vía
@@ -4395,6 +4718,265 @@ export const regenerateReelScene = async (projectId, sceneId, body = {}, { actor
 
     console.log(`[REEL] escena ${scene.id} regenerada (estilo ${nextStyle}, estrategia ${strategy}, ${nextDuration}s)`);
     return { ok: true, project: proj[0] };
+};
+
+// ─── Revisión de las fotografías procesadas (v4.1404) ──────────────────────
+//
+// La etapa entre adaptar y animar. Mientras el Reel está en
+// `reviewing_images` no se ha gastado ni un crédito de video, y estas son las
+// únicas acciones que lo mueven: aprobar una foto, rehacerla con otras
+// instrucciones, cambiarla por otra, quedarse con la original, o aprobar todo
+// y continuar. Cada una toca SU escena: las demás quedan como están.
+
+const reviewGuard = (project) => {
+    if (!project) return { status: 404, error: 'Reel no encontrado' };
+    if (!isImageReviewPending(project.config)) {
+        return { status: 409, error: 'Las fotografías de este Reel ya se aprobaron: el video está en marcha.' };
+    }
+    if (REEL_STATUSES[project.status]?.terminal) {
+        return { status: 409, error: `El Reel está en «${REEL_STATUSES[project.status].label}».` };
+    }
+    return null;
+};
+
+const fetchSceneOf = async (projectId, sceneId) => {
+    const { rows } = await db.query('SELECT * FROM "ReelScene" WHERE id = $1 AND "projectId" = $2', [sceneId, projectId]);
+    return rows[0] || null;
+};
+
+// Vuelve a poner el proyecto en `expanding` para que el sondeo procese la foto
+// y, al terminar, `advance` lo devuelva solo a `reviewing_images`.
+const reopenExpansion = async (projectId) => {
+    const { rows } = await db.query(
+        `UPDATE "ReelProject" SET status = 'expanding', "updatedAt" = NOW()
+          WHERE id = $1 AND status IN ('reviewing_images', 'expanding') RETURNING *`,
+        [projectId]
+    );
+    return rows[0] || null;
+};
+
+export const approveSceneImage = async (req, res) => {
+    try {
+        await ensureReelSchema();
+        const project = await fetchProject(req.params.id, req.user);
+        const bad = reviewGuard(project);
+        if (bad) return res.status(bad.status).json({ error: bad.error });
+        const approved = req.body?.approved !== false;
+        const { rows } = await db.query(
+            `UPDATE "ReelScene"
+                SET "expansionReport" = jsonb_set(COALESCE("expansionReport", '{}'::jsonb), '{review}', $3::jsonb),
+                    "updatedAt" = NOW()
+              WHERE id = $1 AND "projectId" = $2 AND status <> 'expanding' RETURNING id`,
+            [req.params.sceneId, project.id, JSON.stringify({ approved, at: new Date().toISOString(), by: req.user?.email || null })]
+        );
+        if (!rows.length) return res.status(409).json({ error: 'La fotografía todavía se está procesando, o la escena no existe.' });
+        await respondProject(res, project);
+    } catch (e) {
+        console.error('[REEL] aprobar foto:', e);
+        res.status(500).json({ error: e.message });
+    }
+};
+
+export const regenerateSceneImage = async (req, res) => {
+    try {
+        await ensureReelSchema();
+        const project = await fetchProject(req.params.id, req.user);
+        const bad = reviewGuard(project);
+        if (bad) return res.status(bad.status).json({ error: bad.error });
+        const scene = await fetchSceneOf(project.id, req.params.sceneId);
+        if (!scene) return res.status(404).json({ error: 'Escena no encontrada' });
+
+        const instructions = sanitizeEditInstructions(req.body?.instructions);
+        // Reclamo: un doble clic no lanza dos tareas de imagen (dos cobros).
+        // La versión anterior se descarta de la escena (el archivo queda en S3).
+        const { rows: claimed } = await db.query(
+            `UPDATE "ReelScene"
+                SET status = 'expanding', "expansionTaskId" = NULL,
+                    "expandedImageUrl" = NULL, "expandedS3Key" = NULL,
+                    "sourceReport" = jsonb_set(COALESCE("sourceReport", '{}'::jsonb), '{edit}', $3::jsonb),
+                    "updatedAt" = NOW()
+              WHERE id = $1 AND "projectId" = $2 AND status = 'pending' AND "kieJobId" IS NULL RETURNING *`,
+            [scene.id, project.id, JSON.stringify({ instructions, at: new Date().toISOString(), by: req.user?.email || null })]
+        );
+        if (!claimed.length) return res.status(409).json({ error: 'La fotografía ya se está procesando.' });
+
+        await reopenExpansion(project.id);
+        const tier = resolveTier(project.format, project.qualityTier);
+        await startSceneExpansion(claimed[0], {
+            targetWidth: tier.width, targetHeight: tier.height,
+            settings: EXPANSION_SETTINGS(), force: true
+        });
+        await refreshProjectCredits(project.id);
+        await appendNote(project.id, `Foto ${scene.position + 1}: se pidió rehacer la edición${instructions ? ` con instrucciones propias («${instructions.slice(0, 120)}»)` : ''}.`);
+        const fresh = await fetchProject(project.id, req.user);
+        const advanced = await advance(fresh).catch(e => { console.error(`[REEL] ${project.id} tras regenerar foto:`, e.message); return fresh; });
+        await respondProject(res, advanced);
+    } catch (e) {
+        console.error('[REEL] regenerar foto:', e);
+        res.status(500).json({ error: e.message });
+    }
+};
+
+export const replaceSceneImage = async (req, res) => {
+    try {
+        await ensureReelSchema();
+        const project = await fetchProject(req.params.id, req.user);
+        const bad = reviewGuard(project);
+        if (bad) return res.status(bad.status).json({ error: bad.error });
+        const scene = await fetchSceneOf(project.id, req.params.sceneId);
+        if (!scene) return res.status(404).json({ error: 'Escena no encontrada' });
+        const url = req.body?.sourceImageUrl;
+        if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Falta la URL de la fotografía nueva.' });
+
+        // La foto nueva se mira con el mismo análisis del director: sin él, la
+        // escena se animaría con el censo, la marca y los superpuestos de la
+        // foto ANTERIOR. Si la visión falla se sigue con un análisis neutro.
+        const usage = [];
+        const [fresh] = await analyzeImages([{ url }], { usage });
+        for (const u of usage) {
+            await recordUsage({
+                projectId: project.id, clubId: scene.clubId || null, sceneId: scene.id,
+                operation: u.operation, provider: 'llm', model: u.model,
+                units: tokensOf(u.raw), unit: 'tokens', ms: u.ms, status: u.status,
+                target: `Foto ${scene.position + 1} (reemplazo)`
+            });
+        }
+        const strictPeople = project.config?.strictPeople === false ? false : true;
+        const level = resolveSceneIntensity({
+            analysis: fresh, requested: project.config?.motionIntensity || DEFAULT_MOTION_INTENSITY, strictPeople
+        });
+        const preflight = project.config?.preflight === false ? null : assessSceneMotionRisk(fresh);
+        const analysis = {
+            ...fresh, index: scene.sourceIndex,
+            strictPeople: level.strictPeople, resolvedIntensity: level.intensity, intensityReason: level.reason,
+            preflight, editorNote: videoEditorNote(project.config?.editInstructions)
+        };
+        const strategy = preflight?.strategy || DEFAULT_SCENE_STRATEGY;
+        const prompt = composeScenePrompt({
+            style: scene.style, durationSec: scene.generatedDurationSec || scene.durationSec, analysis,
+            musicStyle: project.direction?.musicStyle || DEFAULT_MUSIC_STYLE,
+            intensity: level.intensity, strictPeople, strategy
+        });
+
+        const { rows: claimed } = await db.query(
+            `UPDATE "ReelScene"
+                SET "sourceImageUrl" = $3, "sourceMediaId" = $4, analysis = $5, prompt = $6, strategy = $7,
+                    status = 'expanding', "expansionTaskId" = NULL,
+                    "normalizedImageUrl" = NULL, "normalizedS3Key" = NULL, "sourceReport" = NULL,
+                    "expandedImageUrl" = NULL, "expandedS3Key" = NULL,
+                    "expansionReport" = NULL, "expansionAttempts" = 0, "updatedAt" = NOW()
+              WHERE id = $1 AND "projectId" = $2 AND status = 'pending' AND "kieJobId" IS NULL RETURNING *`,
+            [scene.id, project.id, url, req.body?.sourceMediaId || null, JSON.stringify(analysis), prompt, strategy]
+        );
+        if (!claimed.length) return res.status(409).json({ error: 'La fotografía de esta escena se está procesando: esperá a que termine.' });
+
+        // El análisis del proyecto y la lista de fotos siguen a la escena:
+        // los usan el copy, el guion y la ficha.
+        const idx = Number(scene.sourceIndex);
+        if (Number.isInteger(idx) && idx >= 0) {
+            const list = Array.isArray(project.analysis) ? [...project.analysis] : [];
+            list[idx] = { ...fresh, index: idx };
+            await db.query(
+                `UPDATE "ReelProject"
+                    SET analysis = $2,
+                        config = CASE WHEN jsonb_typeof(config->'sourceImages') = 'array'
+                                      THEN jsonb_set(config, ARRAY['sourceImages', $3::text], $4::jsonb)
+                                      ELSE config END,
+                        "updatedAt" = NOW()
+                  WHERE id = $1`,
+                [project.id, JSON.stringify(list), String(idx), JSON.stringify({ id: req.body?.sourceMediaId || null, url })]
+            );
+        }
+
+        await reopenExpansion(project.id);
+        const tier = resolveTier(project.format, project.qualityTier);
+        await startSceneExpansion(claimed[0], { targetWidth: tier.width, targetHeight: tier.height, settings: EXPANSION_SETTINGS() });
+        await refreshProjectCredits(project.id);
+        await appendNote(project.id, `Foto ${scene.position + 1}: reemplazada en la revisión. Las demás escenas no se tocaron.`);
+        const after = await fetchProject(project.id, req.user);
+        const advanced = await advance(after).catch(e => { console.error(`[REEL] ${project.id} tras reemplazar foto:`, e.message); return after; });
+        await respondProject(res, advanced);
+    } catch (e) {
+        console.error('[REEL] reemplazar foto:', e);
+        res.status(500).json({ error: e.message });
+    }
+};
+
+export const useOriginalSceneImage = async (req, res) => {
+    try {
+        await ensureReelSchema();
+        const project = await fetchProject(req.params.id, req.user);
+        const bad = reviewGuard(project);
+        if (bad) return res.status(bad.status).json({ error: bad.error });
+        // No se borra nada: la versión procesada queda en el informe y en S3,
+        // y la escena anima la original. Si la foto no está en el formato, el
+        // montaje la encuadra al centro — se dice en la ficha.
+        const { rows } = await db.query(
+            `UPDATE "ReelScene"
+                SET "expandedImageUrl" = NULL, "expandedS3Key" = NULL,
+                    "expansionReport" = COALESCE("expansionReport", '{}'::jsonb)
+                        || jsonb_build_object('userChoice', 'original', 'discardedImageUrl', "expandedImageUrl",
+                                              'review', $3::jsonb),
+                    "updatedAt" = NOW()
+              WHERE id = $1 AND "projectId" = $2 AND status = 'pending' RETURNING position`,
+            [req.params.sceneId, project.id, JSON.stringify({ approved: true, at: new Date().toISOString(), by: req.user?.email || null })]
+        );
+        if (!rows.length) return res.status(409).json({ error: 'La fotografía todavía se está procesando, o la escena no existe.' });
+        await appendNote(project.id, `Foto ${rows[0].position + 1}: se eligió animar la fotografía original en lugar de la versión procesada.`);
+        await respondProject(res, project);
+    } catch (e) {
+        console.error('[REEL] usar original:', e);
+        res.status(500).json({ error: e.message });
+    }
+};
+
+export const continueAfterImageReview = async (req, res) => {
+    try {
+        await ensureReelSchema();
+        const project = await fetchProject(req.params.id, req.user);
+        const bad = reviewGuard(project);
+        if (bad) return res.status(bad.status).json({ error: bad.error });
+        const scenes = await fetchScenes(project.id);
+        if (scenes.some(s => s.status === 'expanding')) {
+            return res.status(409).json({ error: 'Todavía se está procesando alguna fotografía: esperá a que termine para continuar.' });
+        }
+        const actor = req.user?.email || null;
+        const at = new Date().toISOString();
+
+        // Reclamo del proyecto: sólo UNA petición pasa de la revisión al video.
+        const { rows: claimed } = await db.query(
+            `UPDATE "ReelProject"
+                SET status = 'generating',
+                    config = jsonb_set(COALESCE(config, '{}'::jsonb), '{imageReview}', $2::jsonb),
+                    "updatedAt" = NOW()
+              WHERE id = $1 AND status IN ('reviewing_images', 'expanding') RETURNING *`,
+            [project.id, JSON.stringify({ ...(project.config?.imageReview || {}), enabled: true, approvedAt: at, approvedBy: actor })]
+        );
+        if (!claimed.length) return res.status(409).json({ error: 'Otra acción tomó este Reel hace un instante.' });
+
+        // «Aprobar todas»: las que quedaban sin marcar se aprueban con quien
+        // continuó, para que la ficha diga quién dio el visto bueno.
+        await db.query(
+            `UPDATE "ReelScene"
+                SET "expansionReport" = jsonb_set(COALESCE("expansionReport", '{}'::jsonb), '{review}', $2::jsonb)
+              WHERE "projectId" = $1
+                AND COALESCE(("expansionReport"->'review'->>'approved')::boolean, false) = false`,
+            [project.id, JSON.stringify({ approved: true, at, by: actor, bulk: true })]
+        );
+
+        const pending = (await fetchScenes(project.id)).filter(s => s.status === 'pending' && !s.kieJobId);
+        await Promise.allSettled(pending.map(sc =>
+            dispatchPendingScene(sc, { engineId: sc.engine || project.engine, model: sc.engineModel || project.engineModel })
+        ));
+        await refreshProjectCredits(project.id);
+        const summary = reviewSummary(scenes);
+        await appendNote(project.id, `Fotografías aprobadas${actor ? ` por ${actor}` : ''} (${summary.toReview} revisadas): empieza la animación de ${scenes.length} escenas.`);
+        const advanced = await advance(claimed[0]).catch(e => { console.error(`[REEL] ${project.id} tras aprobar:`, e.message); return claimed[0]; });
+        await respondProject(res, advanced);
+    } catch (e) {
+        console.error('[REEL] continuar tras revisión:', e);
+        res.status(500).json({ error: e.message });
+    }
 };
 
 export const regenerateScene = async (req, res) => {
@@ -6412,6 +6994,10 @@ export const duplicateReel = async (req, res) => {
                 preset: originalPreset.id,
                 sceneCount: images.length,
                 emergency: project.config?.emergency || null,
+                // Las reglas de edición y las instrucciones (v4.1404): la copia
+                // se procesa igual que el original.
+                editRules: project.config?.editRules || null,
+                editInstructions: project.config?.editInstructions || null,
                 title: `${project.title} (copia)`
             },
             from: { id: project.id, title: project.title }
@@ -6614,7 +7200,10 @@ export const sweepActiveReels = async ({ limit = 10, timeBudgetMs = 90000 } = {}
     const startedAt = Date.now();
     const summary = { evaluated: 0, advanced: 0, failed: 0, skipped: 0 };
 
-    const terminal = Object.entries(REEL_STATUSES).filter(([, st]) => st.terminal).map(([id]) => id);
+    // Lo que espera a una persona (`awaitsUser`, v4.1404) tampoco se barre:
+    // no hay nada que sondear y su `updatedAt` quieto lo pondría siempre
+    // primero en un barrido ordenado por antigüedad, desplazando a los demás.
+    const terminal = Object.entries(REEL_STATUSES).filter(([, st]) => st.terminal || st.awaitsUser).map(([id]) => id);
     const { rows } = await db.query(
         `SELECT * FROM "ReelProject"
           WHERE status <> ALL($1)

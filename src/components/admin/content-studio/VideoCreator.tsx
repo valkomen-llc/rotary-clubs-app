@@ -37,16 +37,19 @@ import type { Outro } from '../../../lib/outroSpec';
 import {
     MIN_SCENE_SEC, MAX_SCENE_SEC,
     isTerminal, timelineDuration, formatSeconds, formatBytes, formatEta,
-    type Reel, type ReelScene, type ReelOptions, type ReelCopy
+    type Reel, type ReelScene, type ReelOptions, type ReelCopy,
+    type EditRules, type PreflightBreakdown
 } from '../../../lib/reelSpec';
 import {
-    DEFAULT_PRESET, narrativeRolesFor, targetTotalSecFor
+    DEFAULT_PRESET, DYNAMIC_COUNT_PRESETS, narrativeRolesFor, targetTotalSecFor
 } from '../../../lib/reelPresets';
 import EmergencyForm, { type EmergencyContextInput } from './EmergencyForm';
 import ReelNarrationPanel from './ReelNarrationPanel';
 import { uploadMediaFiles, IMAGE_ACCEPT } from '../../../lib/mediaUpload';
 import { VideoReadyWorkflow, type VideoReadyState, formatDuration } from './VideoReadyWorkflow';
 import { VideoReportWorkflow } from './VideoReportWorkflow';
+import { VideoFormatPicker, EditRulesPanel, PreflightBreakdownCard, DEFAULT_EDIT_RULES } from './ReelSetupPanels';
+import { ImageReviewPanel, PipelineStages } from './ReelImageReview';
 
 interface MediaItem {
     id: string;
@@ -96,6 +99,9 @@ export interface ReelPrefill {
     preset?: string;
     sceneCount?: number;
     emergency?: Partial<EmergencyContextInput> | null;
+    /** Reglas de edición e instrucciones del original (v4.1404). */
+    editRules?: Partial<EditRules> | null;
+    editInstructions?: string | null;
     title?: string;
 }
 
@@ -121,7 +127,21 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
     const [busyScene, setBusyScene] = useState<string | null>(null);
     const [savingLibrary, setSavingLibrary] = useState(false);
 
-    const [preflight, setPreflight] = useState<{ warnings: string[]; creditEstimate: number } | null>(null);
+    const [preflight, setPreflight] = useState<{ warnings: string[]; creditEstimate: number; breakdown: PreflightBreakdown | null } | null>(null);
+
+    // ── Reglas de edición con IA e instrucciones (v4.1404) ──
+    //
+    // `autoOrder` vive en `config` desde v4.797 y es la misma regla: la casilla
+    // de «Reglas de edición» escribe en los dos sitios para que no puedan
+    // decir cosas distintas.
+    const [editRules, setEditRules] = useState<EditRules>(DEFAULT_EDIT_RULES);
+    const [editInstructions, setEditInstructions] = useState('');
+    // Revisión de la foto: la escena cuya foto se está reemplazando y si se
+    // está pasando de la revisión al video.
+    const [replacingReviewScene, setReplacingReviewScene] = useState<ReelScene | null>(null);
+    const [continuing, setContinuing] = useState(false);
+    // Reemplazar UNA foto de la selección, desde la lista (v4.1404).
+    const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
     const [checking, setChecking] = useState(false);
 
     // Subida desde el dispositivo (v4.784). El `<input type="file">` va oculto y
@@ -199,13 +219,30 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
         || (preset === 'emergencia' ? [3, 4, 5] : [3]);
     const isEmergency = activePreset?.contextSchema === 'emergency' || preset === 'emergencia';
 
+    // ── La cantidad de fotos la decide la SELECCIÓN (v4.1404) ──
+    //
+    // En el Reel estándar no hay selector «cuántas fotografías»: se eligen
+    // entre 3 y 6 y la cantidad es la que haya. `countOk` es la única puerta
+    // de «se puede generar»: en los demás presets sigue siendo «exactamente
+    // las que se eligieron en el selector».
+    const isDynamicCount = activePreset?.dynamicSceneCount ?? DYNAMIC_COUNT_PRESETS.includes(preset);
+    const minCount = Math.min(...allowedCounts);
+    const maxCount = Math.max(...allowedCounts);
+    const pickLimit = isDynamicCount ? maxCount : sceneCount;
+    const effectiveCount = isDynamicCount
+        ? Math.min(maxCount, Math.max(minCount, selectedMedia.length))
+        : sceneCount;
+    const countOk = isDynamicCount
+        ? allowedCounts.includes(selectedMedia.length)
+        : selectedMedia.length === sceneCount;
+
     // Los roles narrativos de cada posición. Se calculan en el navegador —no se
     // piden al servidor— porque se repintan en cada movimiento del arrastre y
     // un viaje a la API por movimiento sería inaceptable. El servidor los vuelve
     // a calcular al crear y su resultado es el que manda.
     const roles = useMemo(
-        () => narrativeRolesFor(preset, sceneCount),
-        [preset, sceneCount]
+        () => narrativeRolesFor(preset, effectiveCount),
+        [preset, effectiveCount]
     );
 
     // ── Cambiar de preset puede dejar la selección imposible ──
@@ -220,6 +257,15 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
     // hacerlo — el fallo es mudo.
     useEffect(() => {
         if (preset === 'video_listo' || preset === 'video_informe') return;
+        if (isDynamicCount) {
+            // Con cantidad dinámica sólo sobra lo que pase del techo.
+            setSelectedMedia(current => {
+                if (current.length <= maxCount) return current;
+                toast.info(`«${activePreset?.label || 'Este preset'}» admite hasta ${maxCount} fotos: se quitaron las últimas ${current.length - maxCount}.`);
+                return current.slice(0, maxCount);
+            });
+            return;
+        }
         if (allowedCounts.includes(sceneCount)) return;
         const next = allowedCounts.includes(3) ? 3 : allowedCounts[0];
         setSceneCount(next);
@@ -228,7 +274,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
             toast.info(`«${activePreset?.label || 'Este preset'}» usa ${allowedCounts.join(' o ')} fotos: se quitaron las últimas ${current.length - next}.`);
             return current.slice(0, next);
         });
-    }, [preset, allowedCounts, sceneCount, activePreset?.label]);
+    }, [preset, allowedCounts, sceneCount, activePreset?.label, isDynamicCount, maxCount]);
 
     // Narración IA. Apagada por defecto: es la opción que gasta créditos de voz
     // y no todo Reel la quiere.
@@ -278,6 +324,8 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
         }));
         if (prefill.narration) setNarration(n => ({ ...n, ...prefill.narration }));
         if (prefill.emergency) setEmergency(e => ({ ...e, ...prefill.emergency }));
+        if (prefill.editRules) setEditRules(r => ({ ...r, ...prefill.editRules, preserveIdentity: true }));
+        if (typeof prefill.editInstructions === 'string') setEditInstructions(prefill.editInstructions);
     }, [prefill]);
 
     // Outro adjunto (v4.645). Se conserva: es una pieza aparte que ya funciona.
@@ -390,7 +438,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
     // Mira las tres fotos ANTES de gastar créditos. Devuelve avisos, no
     // bloqueos: quien sube una foto un poco blanda puede querer generar igual.
     useEffect(() => {
-        if (selectedMedia.length !== sceneCount) { setPreflight(null); return; }
+        if (!countOk) { setPreflight(null); return; }
         let cancelled = false;
         setChecking(true);
         (async () => {
@@ -410,18 +458,20 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         // El modo decide el presupuesto: «Fotográfico» cuesta 0
                         // y «Escena viva» ~20/escena. Sin mandarlo, el estimado
                         // no reacciona al toggle.
-                        motionStyle: config.motionStyle
+                        motionStyle: config.motionStyle,
+                        // Las reglas cambian el desglose: adaptar o no, limpiar o no.
+                        editRules
                     })
                 });
                 if (!r.ok || cancelled) return;
                 const data = await r.json();
-                if (!cancelled) setPreflight({ warnings: data.warnings || [], creditEstimate: data.creditEstimate || 0 });
+                if (!cancelled) setPreflight({ warnings: data.warnings || [], creditEstimate: data.creditEstimate || 0, breakdown: data.breakdown || null });
             } catch { /* sin comprobación previa se puede generar igual */ } finally {
                 if (!cancelled) setChecking(false);
             }
         })();
         return () => { cancelled = true; };
-    }, [selectedMedia, sceneCount, preset, config.format, config.qualityTier, config.engine, config.motionStyle]);
+    }, [selectedMedia, countOk, preset, config.format, config.qualityTier, config.engine, config.motionStyle, editRules]);
 
     // ── Sondeo ──
     // El flujo es asíncrono a propósito: cada clip tarda 1-3 minutos y la
@@ -435,7 +485,9 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
     const POLL_MS = 3000;
     const pollRef = useRef<number | null>(null);
     useEffect(() => {
-        if (!reel || isTerminal(reel.status)) {
+        // Esperando la aprobación de las fotos (v4.1404) no hay nada que
+        // sondear: lo mueven los botones de la revisión.
+        if (!reel || isTerminal(reel.status) || reel.status === 'reviewing_images') {
             if (pollRef.current) { window.clearInterval(pollRef.current); pollRef.current = null; }
             return;
         }
@@ -470,9 +522,9 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
         // Nunca se suben más de las que caben. Subir siete fotos para un Reel de
         // tres deja cuatro archivos en la Biblioteca que nadie pidió, y cuesta
         // tiempo de subida por nada.
-        const room = sceneCount - selectedMedia.length;
+        const room = pickLimit - selectedMedia.length;
         if (room <= 0) {
-            toast.error(`Ya elegiste las ${sceneCount} fotos. Quitá alguna para subir otra.`);
+            toast.error(`Ya elegiste ${pickLimit} fotos, el máximo. Quitá alguna para subir otra.`);
             return;
         }
         const files = chosen.slice(0, room);
@@ -500,7 +552,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                 // Biblioteca y sube la tercera espera terminar con tres.
                 setSelectedMedia(prev => [...prev, ...uploaded.map(m => ({
                     id: m.id, filename: m.filename, url: m.url, type: m.type
-                }))].slice(0, sceneCount));
+                }))].slice(0, pickLimit));
             }
 
             if (failed.length) {
@@ -525,8 +577,10 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
     };
 
     const handleGenerate = async () => {
-        if (selectedMedia.length !== sceneCount) {
-            toast.error(`Elegí exactamente ${sceneCount} imágenes`);
+        if (!countOk) {
+            toast.error(isDynamicCount
+                ? `Elegí entre ${minCount} y ${maxCount} fotografías`
+                : `Elegí exactamente ${sceneCount} imágenes`);
             return;
         }
         // El contexto de la emergencia es lo que autoriza a decir algo concreto:
@@ -545,6 +599,8 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                 body: JSON.stringify({
                     images: selectedMedia.map(m => ({ id: m.id, url: m.url })),
                     ...config,
+                    // La casilla de orden es una de las reglas (v4.1404).
+                    autoOrder: editRules.autoOrder,
                     engine: config.engine || undefined,
                     // Vacío = `undefined`, no cadena vacía: en el servidor el
                     // ausente cae al valor por defecto de siempre y `''` no.
@@ -558,6 +614,14 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                     // siempre metería un objeto de emergencia en la `config` de
                     // un Reel corriente, donde no significa nada.
                     emergency: isEmergency ? emergency : undefined,
+                    // ── Reglas, instrucciones y revisión (v4.1404) ──
+                    //
+                    // `reviewImages`: el Reel se detiene tras procesar las
+                    // fotos y espera la aprobación ANTES de los créditos de
+                    // video. Sólo se detiene si hubo algo procesado.
+                    editRules,
+                    editInstructions: editInstructions.trim() || undefined,
+                    reviewImages: true,
                     // El outro viaja aparte, no entra en `images`: no debe
                     // volver a pasar por la IA.
                     outro
@@ -665,6 +729,34 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
 
     const startOver = () => { setReel(null); setSelectedMedia([]); setPreflight(null); };
 
+    // ── Revisión de las fotografías procesadas (v4.1404) ──
+    //
+    // Cada acción toca SU escena y devuelve la ficha entera: la pantalla pinta
+    // lo que dice el servidor, no lo que supone que pasó.
+    const reviewAction = async (scene: ReelScene | null, path: string, body: Record<string, unknown>, okMsg: string) => {
+        if (!reel) return;
+        if (scene) setBusyScene(scene.id); else setContinuing(true);
+        try {
+            const r = await fetch(`${API}/content-studio/reels/${reel.id}/${path}`, {
+                method: 'POST', headers: authHeaders(), body: JSON.stringify(body)
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) { toast.error(data.error || 'No se pudo completar la acción'); return; }
+            setReel(data);
+            toast.success(okMsg);
+        } catch { toast.error('Error de conexión'); } finally {
+            if (scene) setBusyScene(null); else setContinuing(false);
+        }
+    };
+    const approveImage = (scene: ReelScene, approved: boolean) =>
+        reviewAction(scene, `scenes/${scene.id}/image/approve`, { approved }, approved ? `Foto ${scene.position + 1} aprobada` : 'Aprobación retirada');
+    const regenerateImage = (scene: ReelScene, instructions: string) =>
+        reviewAction(scene, `scenes/${scene.id}/image/regenerate`, { instructions }, `Rehaciendo la foto ${scene.position + 1}…`);
+    const useOriginalImage = (scene: ReelScene) =>
+        reviewAction(scene, `scenes/${scene.id}/image/original`, {}, `La escena ${scene.position + 1} anima la fotografía original`);
+    const continueAfterReview = () =>
+        reviewAction(null, 'images/continue', {}, 'Fotografías aprobadas: empieza la animación de las escenas');
+
     // ── Render ──
 
     const estimatedDuration = useMemo(() => {
@@ -680,7 +772,18 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
                 <ReelHeader reel={reel} onStartOver={startOver} />
 
-                {!isTerminal(reel.status)
+                {reel.status === 'reviewing_images'
+                    ? <ImageReviewPanel
+                        reel={reel}
+                        busyScene={busyScene}
+                        continuing={continuing}
+                        onApprove={approveImage}
+                        onRegenerate={regenerateImage}
+                        onReplace={setReplacingReviewScene}
+                        onUseOriginal={useOriginalImage}
+                        onContinue={continueAfterReview}
+                    />
+                    : !isTerminal(reel.status)
                     ? <ProgressPanel reel={reel} />
                     : <PreviewPanel
                         reel={reel}
@@ -697,6 +800,34 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         onSaveLibrary={saveToLibrary}
                         onCopiesChanged={setReel}
                     />}
+
+                {/* Las ocho etapas también en la ficha terminada (v4.1404): es
+                    donde se ve EN QUÉ etapa falló un Reel incompleto. */}
+                {isTerminal(reel.status) && reel.pipeline?.length ? (
+                    <details className="bg-white rounded-3xl border border-gray-100 p-6 shadow-sm">
+                        <summary className="cursor-pointer text-sm font-black text-gray-900">Etapas del proceso</summary>
+                        <div className="mt-4"><PipelineStages stages={reel.pipeline} compact /></div>
+                    </details>
+                ) : null}
+
+                {/* Reemplazar la foto de una escena EN LA REVISIÓN (v4.1404):
+                    no anima nada; la foto nueva se analiza y se procesa sola
+                    y vuelve a la revisión. */}
+                <MediaPicker
+                    isOpen={Boolean(replacingReviewScene)}
+                    maxSelection={1}
+                    initialSelection={[]}
+                    onClose={() => setReplacingReviewScene(null)}
+                    onSelect={(items) => {
+                        const pick = items[0];
+                        const scene = replacingReviewScene;
+                        setReplacingReviewScene(null);
+                        if (pick && scene) {
+                            reviewAction(scene, `scenes/${scene.id}/image/replace`, { sourceImageUrl: pick.url, sourceMediaId: pick.id },
+                                `Foto ${scene.position + 1} reemplazada: procesándola…`);
+                        }
+                    }}
+                />
 
                 {/* Sustituir la foto de una escena: se abre la Biblioteca con
                     una sola selección y al elegir se regenera SÓLO esa escena. */}
@@ -801,7 +932,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         {/* La cantidad de fotos sólo se ofrece si el preset da a
                             elegir. Con una sola opción, un selector de un
                             elemento haría creer que hay una decisión que tomar. */}
-                        {allowedCounts.length > 1 && (
+                        {allowedCounts.length > 1 && !isDynamicCount && (
                             <div className="mt-6">
                                 <span className="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">
                                     Cuántas fotografías
@@ -930,17 +1061,35 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                     </div>
                 )}
 
+                {/* ── Formato del video (v4.1404) ──
+                    ANTES de las fotos: decide qué fotos hay que adaptar y cómo
+                    se verá la vista previa. */}
+                <VideoFormatPicker
+                    value={config.format}
+                    onChange={f => setConfig(c => ({
+                        ...c,
+                        format: f,
+                        // La calidad elegida puede no existir en el otro formato.
+                        qualityTier: options?.formats.find(x => x.id === f)?.tiers.some(t => t.id === c.qualityTier)
+                            ? c.qualityTier : (options?.defaultQualityTier || 'fullhd')
+                    }))}
+                    options={options}
+                    disabled={isCreating}
+                />
+
                 {/* Selección de imágenes */}
                 <div className="bg-white rounded-3xl border border-gray-100 p-8 shadow-sm">
-                    <div className="flex justify-between items-start mb-6">
-                        <div>
-                            <h3 className="text-lg font-black text-gray-900">
-                                {sceneCount === 3 ? 'Las tres fotos del Reel'
-                                    : sceneCount === 4 ? 'Las cuatro fotos del Reel'
-                                    : `Las ${sceneCount} fotos del Reel`}
-                            </h3>
+                    <div className="flex justify-between items-start gap-4 mb-6 flex-wrap">
+                        <div className="min-w-0 flex-1">
+                            <h3 className="text-lg font-black text-gray-900">Fotografías del video</h3>
                             <p className="text-sm text-gray-500 font-medium">
-                                Elegilas de la Biblioteca y ordenalas arrastrando. La IA hace el resto.
+                                {isDynamicCount
+                                    ? `Selecciona entre ${minCount} y ${maxCount} fotografías desde la biblioteca multimedia o carga nuevas imágenes. Organiza las escenas y deja que la inteligencia artificial transforme tus fotografías en una experiencia audiovisual.`
+                                    : `Hacen falta ${sceneCount} fotografías. Elígelas de la Biblioteca o cárgalas, y ordénalas arrastrando.`}
+                            </p>
+                            <p className={`text-[11px] font-black uppercase tracking-widest mt-2 ${countOk ? 'text-emerald-600' : 'text-gray-400'}`}>
+                                {selectedMedia.length} {selectedMedia.length === 1 ? 'fotografía seleccionada' : 'fotografías seleccionadas'}
+                                {isDynamicCount ? ` · de ${minCount} a ${maxCount}` : ` de ${sceneCount}`}
                             </p>
                         </div>
                         {/* ── Las DOS vías (v4.784) ──
@@ -965,9 +1114,9 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                             />
                             <button
                                 onClick={() => fileInputRef.current?.click()}
-                                disabled={isUploading || selectedMedia.length >= sceneCount}
-                                title={selectedMedia.length >= sceneCount
-                                    ? `Ya elegiste las ${sceneCount} fotos`
+                                disabled={isUploading || selectedMedia.length >= pickLimit}
+                                title={selectedMedia.length >= pickLimit
+                                    ? `Ya elegiste ${pickLimit} fotos, el máximo`
                                     : 'Subir fotos desde este dispositivo'}
                                 className="flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-700 rounded-xl font-black text-xs hover:bg-emerald-100 transition-all border border-emerald-100/50 disabled:opacity-40 disabled:cursor-not-allowed"
                             >
@@ -997,7 +1146,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                             </div>
                             <p className="text-sm text-gray-400 font-bold">Todavía no elegiste ninguna foto</p>
                             <p className="text-[10px] text-gray-300 font-black uppercase tracking-widest">
-                                Hacen falta {sceneCount}
+                                {isDynamicCount ? `Elige entre ${minCount} y ${maxCount}` : `Hacen falta ${sceneCount}`}
                             </p>
                         </div>
                     ) : (
@@ -1033,9 +1182,22 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                                                 </p>
                                             )}
                                         </div>
+                                        {/* Reemplazar UNA foto sin tocar las demás ni su orden (v4.1404). */}
                                         <button
+                                            type="button"
+                                            onClick={() => setReplacingIndex(i)}
+                                            title="Reemplazar esta fotografía"
+                                            aria-label={`Reemplazar la fotografía de la escena ${i + 1}`}
+                                            className="p-2 text-gray-300 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                                        >
+                                            <RefreshCw className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
                                             onClick={() => setSelectedMedia(prev => prev.filter(m => m.id !== item.id))}
-                                            className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                                            title="Quitar esta fotografía"
+                                            aria-label={`Quitar la fotografía de la escena ${i + 1}`}
+                                            className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                                         >
                                             <Trash2 className="w-4 h-4" />
                                         </button>
@@ -1043,43 +1205,25 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                                 ))}
                             </Reorder.Group>
 
-                            {selectedMedia.length !== sceneCount && (
+                            {!countOk && (
                                 <p className="mt-4 text-xs font-bold text-amber-600 flex items-center gap-2">
                                     <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                                    {selectedMedia.length < sceneCount
-                                        ? `Faltan ${sceneCount - selectedMedia.length} foto(s).`
-                                        : `Sobran ${selectedMedia.length - sceneCount} foto(s).`}
+                                    {selectedMedia.length < (isDynamicCount ? minCount : sceneCount)
+                                        ? `Faltan ${(isDynamicCount ? minCount : sceneCount) - selectedMedia.length} foto(s).`
+                                        : `Sobran ${selectedMedia.length - (isDynamicCount ? maxCount : sceneCount)} foto(s).`}
                                 </p>
                             )}
 
-                            {/* ── El orden del usuario es la fuente de verdad (v4.797) ──
-                                Hasta v4.796 el director reordenaba a propósito y
-                                esta nota lo avisaba en letra pequeña — y aun así
-                                el resultado se reportó como error: quien elige
-                                foto 1, 2 y 3 espera verlas en ese orden. Ahora
-                                el orden elegido MANDA y el reordenamiento de la
-                                IA es una casilla explícita, apagada por defecto. */}
-                            {selectedMedia.length === sceneCount && (
-                                <div className="mt-4 space-y-2">
-                                    <label className="flex items-start gap-2 cursor-pointer select-none">
-                                        <input
-                                            type="checkbox"
-                                            checked={config.autoOrder === true}
-                                            onChange={e => setConfig(c => ({ ...c, autoOrder: e.target.checked }))}
-                                            className="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                        />
-                                        <span className="text-[11px] font-bold text-gray-500 leading-snug">
-                                            Dejar que la IA ordene las fotos (abre, desarrolla y cierra según lo que ve).
-                                            Apagado, el Reel respeta exactamente el orden en que las pusiste.
-                                        </span>
-                                    </label>
-                                    <p className="text-[11px] font-bold text-gray-400 flex items-start gap-2">
-                                        <Info className="w-3.5 h-3.5 flex-shrink-0 mt-px" />
-                                        {config.autoOrder
-                                            ? 'La IA analizará las fotos y decidirá el orden final; podrás verlo antes de descargar.'
-                                            : 'Tu orden es el orden del Reel: la primera foto abre y la última cierra.'}
-                                    </p>
-                                </div>
+                            {/* El orden del usuario es la fuente de verdad (v4.797). La
+                                casilla para que la IA lo decida vive desde v4.1404 en
+                                «Reglas de edición con IA»; acá se dice qué orden manda. */}
+                            {countOk && (
+                                <p className="mt-4 text-[11px] font-bold text-gray-400 flex items-start gap-2">
+                                    <Info className="w-3.5 h-3.5 flex-shrink-0 mt-px" />
+                                    {editRules.autoOrder
+                                        ? 'La IA analizará las fotos y decidirá el orden final; podrás verlo antes de descargar.'
+                                        : 'Tu orden es el orden del video: la primera foto abre y la última cierra.'}
+                                </p>
                             )}
                         </>
                     )}
@@ -1090,7 +1234,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                             <Loader2 className="w-3.5 h-3.5 animate-spin" /> Revisando la calidad de las fotos...
                         </p>
                     )}
-                    {options?.expansion?.available && selectedMedia.length === sceneCount && (
+                    {options?.expansion?.available && countOk && editRules.adaptFormat && (
                         <p className="mt-4 text-[11px] font-bold text-indigo-500 flex items-start gap-2">
                             <Wand2 className="w-3.5 h-3.5 flex-shrink-0 mt-px" />
                             Las fotos que no estén en {config.format} se adaptan con IA generando el lienzo que falta, sin recortar.
@@ -1107,6 +1251,20 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         </div>
                     )}
                 </div>
+
+                {/* ── Reglas de edición con IA e instrucciones (v4.1404) ── */}
+                <EditRulesPanel
+                    rules={editRules}
+                    onChange={r => {
+                        setEditRules(r);
+                        setConfig(c => ({ ...c, autoOrder: r.autoOrder }));
+                    }}
+                    instructions={editInstructions}
+                    onInstructionsChange={setEditInstructions}
+                    options={options}
+                    adaptLocked={Boolean(activePreset?.requireExpansion)}
+                    disabled={isCreating}
+                />
 
                 {/* Clip de cierre (Outro) */}
                 <div className="bg-white rounded-3xl border border-gray-100 p-8 shadow-sm">
@@ -1496,10 +1654,17 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         </>
                     ) : (
                         <>
-                            <div className="relative aspect-[9/16] bg-black rounded-[24px] border border-gray-800 overflow-hidden flex flex-col items-center justify-center">
+                            {/* La vista previa toma la forma del FORMATO elegido (v4.1404):
+                                vertical apila las escenas, horizontal las pone en rejilla. */}
+                            <div className={`relative ${config.format === '16:9' ? 'aspect-video' : 'aspect-[9/16]'} bg-black rounded-[24px] border border-gray-800 overflow-hidden flex flex-col items-center justify-center`}>
                                 {selectedMedia.length > 0 ? (
-                                    <div className="relative w-full h-full grid grid-rows-3">
-                                        {selectedMedia.slice(0, sceneCount).map((m, i) => (
+                                    <div
+                                        className="relative w-full h-full grid"
+                                        style={config.format === '16:9'
+                                            ? { gridTemplateColumns: `repeat(${selectedMedia.slice(0, pickLimit).length === 4 ? 2 : Math.min(3, selectedMedia.slice(0, pickLimit).length)}, minmax(0, 1fr))` }
+                                            : { gridTemplateRows: `repeat(${selectedMedia.slice(0, pickLimit).length}, minmax(0, 1fr))` }}
+                                    >
+                                        {selectedMedia.slice(0, pickLimit).map((m, i) => (
                                             <div key={m.id} className="relative overflow-hidden">
                                                 <img src={m.url} alt="" className="w-full h-full object-cover opacity-60" />
                                                 <span className="absolute top-2 left-2 text-[9px] font-black text-white/70 bg-black/50 px-2 py-0.5 rounded-full">
@@ -1521,7 +1686,9 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                                     <span className="text-[10px] font-black uppercase tracking-widest">
                                         {options?.formats.find(f => f.id === config.format)?.tiers.find(t => t.id === config.qualityTier)?.label || 'Full HD'}
                                     </span>
-                                    <span className="text-[10px] font-black uppercase tracking-widest">~15 s · {config.format}</span>
+                                    <span className="text-[10px] font-black uppercase tracking-widest">
+                                        ~{Math.round(preflight?.breakdown?.durationSec ?? targetTotalSecFor(preset, effectiveCount))} s · {config.format}
+                                    </span>
                                 </div>
 
                                 {config.motionStyle === 'fotografico' && (
@@ -1537,7 +1704,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
 
                                 <button
                                     onClick={handleGenerate}
-                                    disabled={selectedMedia.length !== sceneCount || isCreating}
+                                    disabled={!countOk || isCreating}
                                     className="w-full bg-white text-gray-900 py-4 rounded-2xl font-black text-lg hover:bg-indigo-50 hover:text-indigo-600 transition-all shadow-xl disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center gap-3"
                                 >
                                     {isCreating
@@ -1545,7 +1712,13 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                                         : <><Sparkles className="w-5 h-5 text-indigo-600" />Renderizar Video</>}
                                 </button>
 
-                                {preflight && (
+                                {preflight?.breakdown ? (
+                                    <PreflightBreakdownCard
+                                        breakdown={preflight.breakdown}
+                                        removeOverlays={editRules.removeOverlays}
+                                        usage={options?.usage}
+                                    />
+                                ) : preflight && (
                                     <p className="text-[9px] text-white/40 text-center font-bold tracking-tight px-2">
                                         Consumo estimado: {preflight.creditEstimate} créditos
                                         {options?.usage.limit ? ` · quedan ${options.usage.remaining} este mes` : ''}
@@ -1567,10 +1740,31 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
 
             <MediaPicker
                 isOpen={showPicker}
-                maxSelection={sceneCount}
+                maxSelection={pickLimit}
                 initialSelection={selectedMedia.map(m => m.id)}
                 onClose={() => setShowPicker(false)}
                 onSelect={setSelectedMedia}
+            />
+
+            {/* Reemplazar UNA foto de la selección, en su misma posición (v4.1404). */}
+            <MediaPicker
+                isOpen={replacingIndex !== null}
+                maxSelection={1}
+                initialSelection={[]}
+                onClose={() => setReplacingIndex(null)}
+                onSelect={(items) => {
+                    const pick = items[0];
+                    const idx = replacingIndex;
+                    setReplacingIndex(null);
+                    if (!pick || idx === null) return;
+                    if (selectedMedia.some((m, j) => m.id === pick.id && j !== idx)) {
+                        toast.error('Esa fotografía ya está en el video.');
+                        return;
+                    }
+                    setSelectedMedia(prev => prev.map((m, j) => j === idx
+                        ? { id: pick.id, filename: pick.filename, url: pick.url, type: pick.type }
+                        : m));
+                }}
             />
 
             {showOutroPicker && (
@@ -1736,6 +1930,11 @@ const ProgressPanel: React.FC<{ reel: Reel }> = ({ reel }) => {
                 {Math.round(reel.progress * 100)}%
             </p>
 
+            {/* Las ocho etapas con su propio estado (v4.1404). Un Reel creado
+                antes no trae `pipeline` y conserva la fila de etapas de siempre. */}
+            {reel.pipeline?.length ? (
+                <div className="mb-8"><PipelineStages stages={reel.pipeline} /></div>
+            ) : (
             <div className="flex flex-wrap gap-2 mb-8">
                 {STAGES.map((s, i) => {
                     const done = currentIndex > i;
@@ -1755,6 +1954,7 @@ const ProgressPanel: React.FC<{ reel: Reel }> = ({ reel }) => {
                     );
                 })}
             </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {reel.scenes.map(scene => (
@@ -1781,7 +1981,7 @@ const ProgressPanel: React.FC<{ reel: Reel }> = ({ reel }) => {
                             </p>
                             {scene.status === 'expanding' && (
                                 <p className="text-[10px] font-bold text-indigo-500 mt-1 flex items-center gap-1">
-                                    <Wand2 className="w-3 h-3" /> Adaptando imagen al formato Reel...
+                                    <Wand2 className="w-3 h-3" /> Procesando la imagen con IA...
                                 </p>
                             )}
                             {scene.expandedImageUrl && scene.status !== 'expanding' && (

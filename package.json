@@ -1,8 +1,8 @@
 {
   "name": "rotary-clubs-app",
   "private": true,
-  "version": "4.1403.0",
-  "cache_bust": "4.1403.0",
+  "version": "4.1404.0",
+  "cache_bust": "4.1404.0",
   "type": "module",
   "//": "UI V4.1324.0 | 2026-11-12 (Expediente integral del proyecto: lectura, edición, traducción al inglés, fichas PDF y libretas)",
   "scripts": {
@@ -296,7 +296,8 @@
     "test:template:persistence:ui": "node scripts/test-template-persistence-ui.mjs",
     "test:resilience": "node scripts/test-resilience.mjs",
     "site:health": "node scripts/site-health.mjs",
-    "check:fonts": "node scripts/check-fonts.mjs"
+    "check:fonts": "node scripts/check-fonts.mjs",
+    "test:reels:editing": "node scripts/test-reel-editing.mjs"
   },
   "engines": {
     "node": "22.x"

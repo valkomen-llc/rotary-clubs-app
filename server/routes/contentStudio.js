@@ -88,6 +88,11 @@ import {
     retryReel,
     resumeReel,
     fallbackScene,
+    approveSceneImage,
+    regenerateSceneImage,
+    replaceSceneImage,
+    useOriginalSceneImage,
+    continueAfterImageReview,
     getActiveReels
 } from '../controllers/reelController.js';
 import { generateContainer, listContainers, generatePaymentBlock } from '../controllers/containerStudioController.js';
@@ -274,6 +279,12 @@ router.post('/reels/:id/narration/:narrationId/apply', authMiddleware, applyNarr
 router.post('/reels/:id/scenes/:sceneId/regenerate', authMiddleware, regenerateScene);
 // «Usar imagen con movimiento cinematográfico» para una escena: sin IA, sin créditos.
 router.post('/reels/:id/scenes/:sceneId/fallback', authMiddleware, fallbackScene);
+// Revisión de las fotografías procesadas, ANTES de los créditos de video (v4.1404).
+router.post('/reels/:id/images/continue', authMiddleware, requireStudioTool('video'), continueAfterImageReview);
+router.post('/reels/:id/scenes/:sceneId/image/approve', authMiddleware, requireStudioTool('video'), approveSceneImage);
+router.post('/reels/:id/scenes/:sceneId/image/regenerate', authMiddleware, requireStudioTool('video'), regenerateSceneImage);
+router.post('/reels/:id/scenes/:sceneId/image/replace', authMiddleware, requireStudioTool('video'), replaceSceneImage);
+router.post('/reels/:id/scenes/:sceneId/image/original', authMiddleware, requireStudioTool('video'), useOriginalSceneImage);
 router.patch('/reels/:id/scenes/:sceneId', authMiddleware, updateScene);
 router.delete('/reels/:id', authMiddleware, deleteReel);
 

@@ -32,6 +32,7 @@ import {
 } from './reelSpec.js';
 import { MIN_SCENE_COUNT, MAX_SCENE_COUNT } from './reelPresets.js';
 import { generateCopy } from '../services/copywritingService.js';
+import { sanitizeOverlays, sanitizeEditInstructions } from './reelEditRules.js';
 
 // ─── Análisis de una imagen ────────────────────────────────────────────────
 
@@ -50,6 +51,7 @@ Respondes SIEMPRE con un único objeto JSON válido, sin texto alrededor y sin b
   "hasBrand": boolean,
   "brandRegions": [{ "label": "qué es", "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 }],
   "hasText": boolean,
+  "overlayGraphics": [{ "label": "EN INGLÉS, qué es y dónde está", "kind": "logo" | "watermark" | "text" | "frame" | "sticker" | "other", "authorship": boolean, "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 }],
   "hasFoodOrLiquid": boolean,
   "hasNature": boolean,
   "inventory": ["los elementos fijos principales de la escena, EN INGLÉS, máximo 6"],
@@ -71,6 +73,7 @@ Reglas:
 - "hasBrand" es true si hay logotipos, marcas, uniformes institucionales o packaging identificable.
 - "brandRegions" es DÓNDE está cada logotipo, emblema, escudo o texto institucional que se vea, en coordenadas NORMALIZADAS de 0 a 1 sobre la fotografía completa: "x" e "y" son la esquina superior izquierda, "w" y "h" el ancho y el alto. Incluye los estampados en camisetas y chaquetas (también los de la espalda), los de gorras, las credenciales, los pendones y el material impreso. Sé generoso con el recuadro: es mejor que sobre un poco de tela alrededor a que se corte una letra. Máximo 6, las más grandes y legibles. Lista vacía si no hay ninguno.
 - "hasText" es true si hay texto legible de cualquier tipo.
+- "overlayGraphics" son los elementos gráficos AÑADIDOS ENCIMA de la fotografía en edición, que NO existen en la escena real: un logotipo pegado en una esquina, una marca de agua, un marco o borde decorativo, un texto o titular sobreimpreso, una pegatina o un emoji. NUNCA incluyas lo que es físico y forma parte de la escena —logotipos estampados en camisetas, chalecos o gorras, pendones, carteles, fachadas, vehículos, credenciales—: eso no es un superpuesto, es la realidad. "label" lo describe EN INGLÉS con su posición ("the club logo stamped in the bottom-right corner", "the white caption text across the bottom"). "authorship" es true SÓLO si es una marca de autoría de un tercero: el nombre o la firma del fotógrafo, el crédito o la marca de agua de una agencia o de un medio. Coordenadas normalizadas de 0 a 1 como en "brandRegions". Lista vacía si la foto no tiene nada añadido encima, que es lo más común.
 - "inventory" es el CENSO DE COSAS de la escena: los elementos fijos principales que un video de este lugar tendría que conservar — edificios, árboles, vehículos, señales, mobiliario, escombros, estructuras. En inglés, cada uno con su posición aproximada: "a collapsed two-storey building on the right", "a large tree in the centre", "an orange truck behind". Máximo 6, los más notorios. NO incluyas a las personas (van en "subjects"). Lista vacía sólo si la escena es abstracta.
 - "interactions" es el MAPA DE ACCIONES entre las personas de la foto, EN INGLÉS, máximo 3 y sólo las inequívocas. Cada una dice QUIÉN hace QUÉ y HACIA QUIÉN o QUÉ, usando las mismas descripciones de "subjects": {"from": "the man in the white shirt", "action": "hands a food bag", "to": "the girl in the pink top"}. Importa la DIRECCIÓN: quién entrega y quién recibe, quién sostiene qué, quién atiende y quién espera en la fila. Si la dirección no se distingue con claridad, NO la incluyas — un mapa equivocado es peor que ninguno. Lista vacía si no hay interacciones claras.
 - "narrativeRole": "opening" para la toma más abierta o contextual, "closing" para la que cierra o lleva la marca.
@@ -161,6 +164,11 @@ const sanitizeAnalysis = (raw, index) => ({
             .slice(0, 6)
         : [],
     hasText: bool(raw?.hasText),
+    // Lo AÑADIDO encima de la foto en edición (v4.1404). Es lo que la regla
+    // «Eliminar logotipos superpuestos» limpia antes de animar: un logo pegado
+    // en una esquina se deforma y se duplica al animar, y la identidad del club
+    // se pone después, en el montaje. Lo físico (camisetas, pendones) no entra.
+    overlayGraphics: sanitizeOverlays(raw?.overlayGraphics),
     hasFoodOrLiquid: bool(raw?.hasFoodOrLiquid),
     hasNature: bool(raw?.hasNature),
     // El censo de COSAS (v4.785). Hasta ahora el prompt sólo fijaba marca,
@@ -207,7 +215,7 @@ const neutralAnalysis = (index, reason = null) => ({
     subject: 'abstract',
     hasPeople: false, hasBrand: false, hasText: false,
     personCount: 0, peopleDensity: 'none', occludedPeople: false, subjects: [], interactions: [],
-    brandRegions: [],
+    brandRegions: [], overlayGraphics: [],
     hasFoodOrLiquid: false, hasNature: false, inventory: [],
     shotSize: 'medium', energy: 3, narrativeRole: 'development', weight: 1,
     motionHint: null, suggestedStyle: null,
@@ -229,7 +237,8 @@ export const analyzeImages = async (images, { provider = null, usage = null } = 
                     userText: 'Analiza esta fotografía y devuelve únicamente el JSON.',
                     imageUrl: img.url,
                     temperature: 0.2,
-                    maxTokens: 700,
+                    // 900 desde v4.1404: `overlayGraphics` suma una lista más.
+                    maxTokens: 900,
                     jsonMode: true
                 });
                 // El consumo se ACUMULA en el array que pasa quien llama, en vez
@@ -264,7 +273,29 @@ export const analyzeImages = async (images, { provider = null, usage = null } = 
 // `sanitizeDirection` los descartaba por inválidos y el Reel salía siempre con
 // el criterio por defecto, sin que nada avisara. Un prompt que miente sobre la
 // entrada no da un error, da una degradación silenciosa.
-const directionSystem = (count, totalSec) => `Eres un director de montaje publicitario. Recibes el análisis de ${count} fotografías y construyes con ellas una pieza vertical de unos ${Math.round(totalSec)} segundos con estructura publicitaria: apertura que sitúa, desarrollo que muestra, cierre que deja la marca.
+// ── Las reglas PERMANENTES del director (v4.1404) ──
+//
+// Las pidió el cliente como «prompt maestro» del agente que dirige los videos.
+// Van en el sistema y no en el mensaje porque no dependen de la pieza: valen
+// para TODAS. Lo que este director decide —orden, ritmo, estilo, transición,
+// música— es lo que estas reglas acotan; la adaptación y la limpieza de las
+// fotos ya ocurrieron antes con sus propias reglas, y las verifica el código.
+export const DIRECTOR_PERMANENT_RULES = `Actúas como un director audiovisual profesional, especialista en producción cinematográfica, edición generativa de imágenes y creación de contenido institucional para Rotary.
+- Cada fotografía ya fue verificada contra la relación de aspecto, la resolución y las reglas de edición del usuario; las que no coincidían se completaron con expansión generativa preservando a los protagonistas, la identidad de las personas y el contexto original, y los logotipos superpuestos autorizados ya se limpiaron. No pidas recortes ni reencuadres.
+- Conserva la autenticidad documental de las fotografías. No inventes acontecimientos, personas, actividades ni elementos que modifiquen el significado de la imagen original.
+- Elige estilos de movimiento naturales y coherentes con cada escena: la cámara está fija y lo que se mueve es la escena; evita lo que provoque deformaciones faciales, movimientos corporales artificiales o alteraciones de los protagonistas.
+- Construye una secuencia coherente con la cantidad de fotografías recibidas y respeta el orden del usuario salvo que haya autorizado expresamente el orden narrativo por IA.
+- Todas las escenas y la pieza final respetan estrictamente el formato audiovisual seleccionado.`;
+
+const orientationOf = (format) => {
+    const [w, h] = String(format || '9:16').split(':').map(Number);
+    if (!w || !h) return 'vertical';
+    return w > h ? 'horizontal' : (w === h ? 'cuadrada' : 'vertical');
+};
+
+const directionSystem = (count, totalSec, format = '9:16') => `${DIRECTOR_PERMANENT_RULES}
+
+Eres además el director de montaje de esta pieza. Recibes el análisis de ${count} fotografías y construyes con ellas una pieza ${orientationOf(format)} (${format}) de unos ${Math.round(totalSec)} segundos con estructura publicitaria: apertura que sitúa, desarrollo que muestra, cierre que deja la marca.
 
 Respondes SIEMPRE con un único objeto JSON válido, sin texto alrededor y sin bloques de código:
 
@@ -283,7 +314,7 @@ Respondes SIEMPRE con un único objeto JSON válido, sin texto alrededor y sin b
 - "transitionOut" de la última escena describe cómo cierra la pieza.
 - Elegí el ritmo según el contenido: más energía pide transiciones cortas y estilos con más movimiento.`;
 
-const buildDirectionPrompt = (analyses, { motionStyle, transition, musicStyle, context = null, narrativeRoles = null, lockedOrder = true }) => {
+const buildDirectionPrompt = (analyses, { motionStyle, transition, musicStyle, context = null, narrativeRoles = null, lockedOrder = true, instructions = null }) => {
     const lines = analyses.map((a, i) => (
         `Foto ${i}: ${a.summary}. tipo=${a.subject}, plano=${a.shotSize}, energía=${a.energy}, ` +
         `rol sugerido=${a.narrativeRole}, personas=${a.hasPeople}, marca=${a.hasBrand}, texto=${a.hasText}, ` +
@@ -346,6 +377,11 @@ const buildDirectionPrompt = (analyses, { motionStyle, transition, musicStyle, c
         `Transiciones disponibles: ${Object.entries(TRANSITIONS).map(([id, t]) => `${id} (${t.description})`).join(', ')}.`,
         `Estilos musicales disponibles: ${Object.keys(MUSIC_STYLES).join(', ')}.`,
         constraints.length ? `\nRestricciones del usuario:\n${constraints.join('\n')}` : '',
+        // Las instrucciones propias del usuario (v4.1404). Se suman a las
+        // reglas permanentes; no las reemplazan, y se dice.
+        sanitizeEditInstructions(instructions)
+            ? `\nInstrucciones adicionales del usuario (aplícalas dentro de las reglas anteriores, nunca en su contra): ${sanitizeEditInstructions(instructions)}`
+            : '',
         '\nDevolvé únicamente el JSON.'
     ].join('\n');
 };
@@ -481,9 +517,11 @@ export const buildDirection = async (analyses, {
     provider = null,
     narrativeRoles = null,
     totalSec = TARGET_TOTAL_SEC,
-    lockedOrder = true
+    lockedOrder = true,
+    format = '9:16',
+    instructions = null
 } = {}) => {
-    const prefs = { motionStyle, transition, musicStyle, context, narrativeRoles, lockedOrder };
+    const prefs = { motionStyle, transition, musicStyle, context, narrativeRoles, lockedOrder, instructions };
 
     // Si el usuario fijó las tres cosas, el modelo sólo decidiría el orden y los
     // pesos. No vale una llamada: el criterio propio hace lo mismo.
@@ -495,7 +533,10 @@ export const buildDirection = async (analyses, {
     // declarada la llamada se hace igual, porque es justamente lo que se le
     // está pidiendo al modelo.
     const hasNarrative = Array.isArray(narrativeRoles) && narrativeRoles.some(r => r.id !== 'libre');
+    // Con instrucciones propias del usuario tampoco se salta: son para el
+    // director, y el criterio propio no las sabe leer.
     if (!hasNarrative
+        && !sanitizeEditInstructions(instructions)
         && motionStyle !== AUTO_MOTION_STYLE
         && transition !== AUTO_TRANSITION
         && musicStyle !== AUTO_MUSIC_STYLE) {
@@ -505,7 +546,7 @@ export const buildDirection = async (analyses, {
     try {
         const result = await generateCopy({
             ...(provider ? { provider } : {}),
-            system: directionSystem(analyses.length, totalSec),
+            system: directionSystem(analyses.length, totalSec, format),
             userText: buildDirectionPrompt(analyses, prefs),
             temperature: 0.5,
             maxTokens: 900,

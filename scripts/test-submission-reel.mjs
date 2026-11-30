@@ -412,8 +412,11 @@ console.log('\n▸ El preset: es el motor de siempre con otra configuración');
     check('la duración queda dentro de los 15-30 s que pide el pedido',
         [3, 4, 5].every(n => targetTotalSecFor('solicitud', n) >= 15 && targetTotalSecFor('solicitud', n) <= 30));
 
-    check('el preset estándar NO se tocó: sigue siendo el default de tres fotos',
-        REEL_PRESETS.estandar.isDefault === true && REEL_PRESETS.estandar.sceneCounts.join(',') === '3');
+    // v4.1404: el estándar pasó a 3-6 fotos; sigue siendo el default y arranca en tres.
+    check('el preset estándar sigue siendo el default y arranca en tres fotos',
+        REEL_PRESETS.estandar.isDefault === true && REEL_PRESETS.estandar.defaultSceneCount === 3);
+    check('el Reel de una solicitud sigue topado en 5 fotos aunque el módulo admita 6',
+        REEL_PRESETS.solicitud.sceneCounts.join(',') === '3,4,5');
 }
 
 // ───────────────────────────────────────────────────────────────────────────

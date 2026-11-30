@@ -36,16 +36,19 @@ import {
 
 // ─── Cantidad de escenas ───────────────────────────────────────────────────
 //
-// El módulo admite de 3 a 5 fotografías. El piso es 3 porque con dos no hay
+// El módulo admite de 3 a 6 fotografías. El piso es 3 porque con dos no hay
 // estructura narrativa que sostener —una situación y un cierre no cuentan una
-// historia— y el techo es 5 porque por encima el Reel se pasa de los 30 s que
-// las redes verticales premian, y porque cada escena es una tarea de video más
-// que pagar y esperar.
+// historia—. El techo fue 5 hasta v4.1403 y subió a 6 a pedido del cliente
+// para el Reel estándar (v4.1404): seis clips de 5 s con sus fundidos dan
+// ~27-30 s, el borde de lo que las redes verticales premian, y cada escena es
+// una tarea de video más que pagar y esperar — por eso el número sale en el
+// desglose de créditos ANTES de generar.
 //
-// Quién decide dentro de ese rango es el PRESET, no esta constante: `estandar`
-// admite sólo 3 para no cambiar el comportamiento que ya está en producción.
+// Quién decide dentro de ese rango es el PRESET, no esta constante: la
+// Campaña de Emergencia sigue en 3-5 y el Reel de una Solicitud también
+// (`MAX_REEL_IMAGES` está fijado aparte en `submissionReelSpec.js`).
 export const MIN_SCENE_COUNT = 3;
-export const MAX_SCENE_COUNT = 5;
+export const MAX_SCENE_COUNT = 6;
 
 // ─── Duración por cantidad de escenas ──────────────────────────────────────
 //
@@ -142,10 +145,18 @@ export const REEL_PRESETS = {
     estandar: {
         id: 'estandar',
         label: 'Reel estándar',
-        description: 'Tres fotografías y ~15 segundos. El director decide el orden y el ritmo mirando las fotos.',
-        sceneCounts: [3],
+        description: 'De 3 a 6 fotografías. La duración se calcula según las escenas, las transiciones y el tiempo de animación.',
+        // ── De 3 a 6 fotos (v4.1404) ──
+        //
+        // Hasta v4.1403 eran sólo tres y quince segundos. Con más fotos la
+        // duración NO se queda en 15: se reparte desde esta tabla y la ajusta
+        // `distributeDurations` a lo que el motor entrega (con Kling, clips de
+        // 5 s menos los fundidos). La cantidad la decide la SELECCIÓN, no un
+        // selector aparte: la pantalla toma cuántas fotos se eligieron.
+        sceneCounts: [3, 4, 5, 6],
         defaultSceneCount: 3,
-        totalSec: { 3: 15 },
+        totalSec: { 3: 15, 4: 20, 5: 25, 6: 30 },
+        dynamicSceneCount: true,
         // Sin estructura: el director conserva la libertad que ya tenía.
         narrative: null,
         contextSchema: null,
@@ -493,6 +504,7 @@ export const presetCatalog = () => Object.values(REEL_PRESETS).filter(p => !p.in
     onScreenText: p.onScreenText,
     closingCard: p.closingCard,
     requireExpansion: p.requireExpansion,
+    dynamicSceneCount: Boolean(p.dynamicSceneCount),
     hasNarrative: Boolean(p.narrative),
     isDefault: Boolean(p.isDefault)
 }));

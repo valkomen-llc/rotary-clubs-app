@@ -332,7 +332,11 @@ export const checkReelReady = (classification = {}, { min = MIN_SCENE_COUNT } = 
 // y entonces la selección cae al criterio por orden con la nota puesta. Es
 // degradar, no bloquear.
 
-export const MAX_REEL_IMAGES = MAX_SCENE_COUNT;   // 5
+// FIJADO en 5 (v4.1404): el techo del módulo subió a 6 para el Reel estándar,
+// pero la estructura narrativa de una solicitud (`STORY_SLOTS`) está escrita
+// para 3-5 y el preset `solicitud` admite 3-5. Atarlo a `MAX_SCENE_COUNT`
+// habría dejado una sexta foto sin rol.
+export const MAX_REEL_IMAGES = Math.min(5, MAX_SCENE_COUNT);
 export const MIN_REEL_IMAGES = MIN_SCENE_COUNT;   // 3
 
 // Qué cuenta cada posición. Es la estructura narrativa que pidió el pedido, y

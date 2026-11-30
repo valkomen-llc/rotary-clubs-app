@@ -3280,3 +3280,91 @@ ANTERIOR: ese texto es `statusDetail` y sólo cambia cuando un montaje termina.
   (`outroEnDosPasos`) más un segundo paso desde el cron.
 
 Pruebas: `npm run test:reels:outro:append` (60).
+
+## De 3 a 6 fotos, formato del video, reglas de edición y revisión antes de animar — v4.1404
+
+Pedido del cliente: flexibilizar la cantidad de fotos del «Reel estándar»,
+elegir el formato, poner reglas a cómo se tratan las fotos antes de animarlas
+y poder revisarlas ANTES de gastar los créditos de video. Se EXTENDIÓ el
+módulo: misma máquina de estados, mismo motor, mismo montaje.
+
+| Archivo | Qué es |
+|---|---|
+| `server/lib/reelEditRules.js` | Criterio puro: catálogo de reglas, normalización, qué se hace con cada foto (`decideImageAction`), prompts de limpieza/edición, clave de reutilización y estimación previa |
+| `server/lib/reelPipeline.js` | Criterio puro: las ocho etapas (`buildPipelineStages`) y la compuerta de revisión |
+| `src/components/admin/content-studio/ReelSetupPanels.tsx` | «Formato del video», «Reglas de edición con IA» + instrucciones y el desglose «Antes de gastar créditos» |
+| `src/components/admin/content-studio/ReelImageReview.tsx` | La revisión de fotos (`ImageReviewPanel`) y las etapas (`PipelineStages`) |
+
+Pruebas: `npm run test:reels:editing` (80 casos, sin base ni red).
+
+**Reglas durables:**
+
+- **El estándar admite 3-6 fotos y la cantidad la decide la SELECCIÓN**
+  (`dynamicSceneCount`): no hay selector «cuántas fotografías». La duración sale
+  de `totalSec` {3:15, 4:20, 5:25, 6:30} y la ajusta `distributeDurations` al
+  motor; el preflight devuelve la duración real que va a salir. La pantalla ya
+  no muestra «~15 s» fijo. `MAX_SCENE_COUNT` subió a 6, pero **la emergencia
+  sigue en 3-5 y el Reel de una Solicitud también**: `MAX_REEL_IMAGES` quedó
+  fijado en `Math.min(5, MAX_SCENE_COUNT)` porque `STORY_SLOTS` no tiene sexta
+  posición.
+- **El formato se elige en la pantalla** (tarjetas 9:16 y 16:9; el servidor
+  sigue aceptando 1:1 y 4:5). El servidor ya soportaba 16:9 en todo el
+  pipeline; lo que faltaba era ofrecerlo. El director ahora sabe la
+  orientación: su sistema decía «pieza vertical» siempre.
+- **Sin `editRules` en la config, el comportamiento de antes**
+  (`LEGACY_EDIT_RULES`: adaptar sí, limpiar no, optimizar no). Los valores por
+  defecto de la PANTALLA (limpiar y optimizar encendidos) no son los de la
+  normalización: un Reel viejo, o uno del workflow de Solicitudes, no cambia.
+- **«Preservar identidad» es una regla bloqueada**: se pinta marcada y
+  deshabilitada, el servidor la fuerza a `true`.
+- **«Optimizar calidad» NO manda una foto al modelo por sí sola.** Se aplica a
+  las que ya pasan por edición (adaptación o limpieza). Una foto que cumple no
+  se reenvía: crédito y deriva sin motivo. Lo dice la pantalla.
+- **La limpieza de logotipos es edición COMPLETA con lo que se quita NOMBRADO**,
+  no máscara ni composite (regla #1). Si además hay que adaptar, va en la MISMA
+  pasada que la expansión (un crédito, una deriva). Si la foto ya está en
+  formato, es una `edit` sin cambio de proporción (`grows: 'none'`; la
+  verificación compara la imagen entera y salta la costura).
+- **Qué se limpia lo decide el análisis del director** (`overlayGraphics`, con
+  `authorship`): sólo lo AÑADIDO encima en edición. Lo físico (camisetas,
+  pendones, fachadas) nunca entra, y el prompt además lo protege. Una marca de
+  autoría de un tercero se conserva salvo que el usuario marque que tiene
+  autorización (`removeAuthorship`), y se anota.
+- **No se pide a la vez conservar y quitar**: `filterProtectAgainstOverlays`
+  saca del `protect` lo que coincide con un superpuesto que se va a quitar, y
+  la frase de conservación de la expansión exceptúa «the added graphics».
+- **Las instrucciones del usuario se SUMAN, no reemplazan**: van al prompt de
+  imagen (`buildInstructionsClause`), al director (después de sus reglas
+  permanentes, «nunca en su contra») y al de video como `editorNote`, recortada
+  a 240 y DENTRO del presupuesto de 2500 (cae antes que el censo). Viaja en
+  `scene.analysis.editorNote` para que toda regeneración la conserve.
+- **La compuerta de revisión** (`config.imageReview`, estado
+  `reviewing_images`): con `reviewImages: true` (lo manda el Estudio) y alguna
+  foto procesada o fallida, no se despacha NINGÚN video —ni música, voz ni
+  copies— hasta «Aprobar todas y continuar». Sin nada procesado se aprueba sola
+  con la nota. El workflow de Solicitudes no la pide y sigue igual.
+- **`reviewing_images` no es terminal pero tiene `awaitsUser`**: `advance` lo
+  devuelve intacto y el barrido del cron lo excluye. Sin eso, su `updatedAt`
+  quieto lo pondría siempre primero en un barrido ordenado por antigüedad y
+  desplazaría a los Reels en curso. La pantalla no lo sondea.
+- **Las acciones de la revisión tocan SU escena** y llevan reclamo en el
+  `WHERE` (doble clic = una tarea): aprobar, regenerar con instrucciones
+  (`force`: sin caché, y una foto sana pasa a `edit`), reemplazar (re-analiza
+  la foto nueva y actualiza `project.analysis` y `config.sourceImages`), usar
+  la original (no borra nada: queda en `discardedImageUrl`) y continuar
+  (reclama el proyecto antes de despachar). Regenerar el VIDEO de una escena
+  devuelve 409 mientras la revisión está pendiente.
+- **Reutilización** (`imageEditCacheKey`): misma foto (sin firma de URL), mismo
+  destino, mismas reglas, mismas instrucciones, mismo proveedor y
+  `EDIT_PIPELINE_VERSION` → se reutiliza una escena `state: done` del mismo
+  sitio de los últimos 90 días, sin créditos. El archivo se COMPARTE: la escena
+  que reutiliza deja `expandedS3Key` en null (borrar un Reel no toca S3).
+  Cambiar un prompt de `reelEditRules.js` → subir `EDIT_PIPELINE_VERSION`.
+- **El desglose previo** (`preflight.breakdown`) da la limpieza como MÁXIMO
+  («hasta N»): saber si una foto tiene un logo pegado exige un modelo de visión
+  que cuesta, y el preflight no gasta. El costo en USD sólo con
+  `REEL_RATE_KIE_CREDIT_USD`; sin tarifa se dice, no se inventa.
+- **Las ocho etapas se CALCULAN al leer** (`pipeline` en el DTO), no se guardan.
+  El orden real del motor no es el del pedido: la dirección (05) se decide con
+  el análisis, antes de adaptar, así que puede figurar lista mientras la 03
+  trabaja — cada etapa dice su propio estado y eso no es un error.
