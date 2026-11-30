@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1383.0 | 2026-11-30 (Sitio web de Club Platform: «Cómo funciona», el recorrido de un club)
+// UI V4.1384.0 | 2026-11-30 (Sitio web de Club Platform: video institucional en «Qué es Club Platform»)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1384.0',
+        title: 'Sitio web de Club Platform: video institucional en «Qué es Club Platform» 🎬',
+        description: 'La columna derecha de «Qué es Club Platform» puede mostrar un video institucional dentro del mismo marco de la composición de la portada (barra de navegador, esquinas, sombra y el cuadro de acento). Desde «Páginas y contenido» se elige el tipo de contenido visual —tarjetas informativas, imagen institucional o video institucional— sin perder lo configurado en los otros. El video se sube a la Biblioteca de medios, se elige de ella o se enlaza desde YouTube o Vimeo (sin descargarlo); se configuran la portada con su texto alternativo, la relación de aspecto, los controles, la reproducción automática (siempre sin sonido), el bucle, el sonido inicial, la pantalla completa y los subtítulos. En reposo sólo se carga la portada; el reproductor se monta al pulsar «Reproducir». Mientras no haya video, el sitio público sigue mostrando las tarjetas.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'video', 'qué es'],
+        type: 'feature',
+        impact: 'Media: el producto se explica también con un video, sin afectar la carga del sitio.',
+        changes: [
+            { type: 'added', text: '«Tipo de contenido visual» en «Qué es»: tarjetas, imagen o video institucional.' },
+            { type: 'added', text: 'Video desde la Biblioteca, subido desde el equipo o enlazado de YouTube o Vimeo, con portada y ajustes de reproducción.' },
+            { type: 'improved', text: 'La portada y el video comparten el mismo marco visual.' },
+        ],
+    },
     {
         version: '4.1383.0',
         title: 'Sitio web de Club Platform: «Cómo funciona», el recorrido de un club en cuatro pasos 🧭',

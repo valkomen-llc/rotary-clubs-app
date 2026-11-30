@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 7;
+export const SITE_SCHEMA_VERSION = 8;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -174,7 +174,7 @@ export const shapeImage = (raw) => {
 /** `single`: una sola instancia por página. `source`: de dónde toma datos reales. */
 export const BLOCK_TYPES = {
     hero: { id: 'hero', label: 'Portada', single: true, source: null, help: 'Antetítulo, título, descripción, dos botones y una composición visual del producto o una imagen real.' },
-    about: { id: 'about', label: 'Qué es Club Platform', single: false, source: null, help: 'Texto y un recorrido de tres pasos: plataforma central → sitios → herramientas.' },
+    about: { id: 'about', label: 'Qué es Club Platform', single: false, source: null, help: 'Texto y, a su lado, un video institucional, una imagen o tres tarjetas (plataforma central → sitios → herramientas).' },
     solutions: { id: 'solutions', label: 'Ecosistema de soluciones', single: false, source: null, help: 'Tarjetas de capacidades. Sólo las marcadas como verificadas llegan al público.' },
     steps: { id: 'steps', label: 'Cómo funciona', single: false, source: null, help: 'Pasos numerados del proceso de adopción.' },
     architecture: { id: 'architecture', label: 'Tecnología y arquitectura', single: true, source: null, help: 'Diagrama: el sistema central conectado con sus servicios.' },
@@ -219,6 +219,53 @@ const shapeStyle = (type, raw) => {
 };
 
 const items = (v, max, fn) => arr(v).slice(0, max).map(x => fn(obj(x)));
+
+// ─── Video institucional del bloque «Qué es» (v4.1384) ─────────────────
+
+/** Tipo de contenido visual de la columna derecha de «Qué es Club Platform». */
+export const ABOUT_VISUAL_TYPES = [
+    { id: 'cards', label: 'Tarjetas informativas' },
+    { id: 'image', label: 'Imagen institucional' },
+    { id: 'video', label: 'Video institucional' },
+];
+export const VIDEO_ASPECTS = [{ id: '16:9', label: 'Panorámico 16:9' }, { id: '4:3', label: 'Clásico 4:3' }, { id: '1:1', label: 'Cuadrado 1:1' }];
+
+/**
+ * Qué video acepta el servidor (el navegador lo resuelve con `resolveEventVideo`
+ * de `src/lib/eventVideo.ts`, el mismo de los eventos): YouTube o Vimeo por su
+ * enlace, o un archivo de video servido por https (la Biblioteca de medios).
+ * Cualquier otra cosa se descarta al guardar: nunca un iframe de un host libre.
+ */
+export const videoKind = (raw) => {
+    const url = normalizeLink(raw);
+    if (!url || !/^https:\/\//i.test(url)) return null;
+    let u; try { u = new URL(url); } catch { return null; }
+    const h = u.hostname.toLowerCase().replace(/^www\./, '');
+    if (['youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'youtu.be'].includes(h)) return 'youtube';
+    if (h === 'vimeo.com' || h === 'player.vimeo.com') return 'vimeo';
+    if (/\.(mp4|webm|ogv|ogg|mov|m4v)$/i.test(u.pathname) || h.endsWith('amazonaws.com') || u.pathname.includes('/videos/') || u.pathname.includes('/media/')) return 'direct';
+    return null;
+};
+
+const shapeVideo = (raw) => {
+    const v = obj(raw);
+    const url = videoKind(v.url) ? normalizeLink(v.url) : '';
+    const captions = normalizeLink(v.captionsUrl) || '';
+    return {
+        url,
+        poster: shapeImage(v.poster),
+        title: str(v.title, 120),
+        aspect: oneOf(v.aspect, VIDEO_ASPECTS.map(a => a.id), '16:9'),
+        controls: bool(v.controls, true),
+        autoplay: bool(v.autoplay, false),
+        loop: bool(v.loop, false),
+        // «Sonido inicial»: apagado por defecto; la reproducción automática siempre empieza sin sonido.
+        startMuted: bool(v.startMuted, true),
+        fullscreen: bool(v.fullscreen, true),
+        // Subtítulos WebVTT para un archivo propio (los de YouTube y Vimeo los pone su reproductor).
+        captionsUrl: /^https:\/\/.+\.vtt(\?.*)?$/i.test(captions) ? captions : '',
+    };
+};
 
 // ─── «Cómo trabajamos» (v4.1378): el bloque animado clonado de Valkomerce ───
 
@@ -333,6 +380,11 @@ const CONTENT_SHAPERS = {
         title: str(c.title, 120), description: multi(c.description, 1200),
         flow: items(c.flow, 4, x => ({ id: idOr(x.id, 'flow'), icon: isIcon(x.icon) ? x.icon : 'layers', label: str(x.label, 60), description: multi(x.description, 200) })),
         image: shapeImage(c.image), button: shapeButton(c.button),
+        // v4.1384: qué muestra la columna derecha. Sin valor guardado, lo que mostraba
+        // antes: la imagen si la había, si no las tarjetas. Las tarjetas y la imagen
+        // se CONSERVAN aunque se elija el video, para poder volver a ellas.
+        visualType: oneOf(c.visualType, ABOUT_VISUAL_TYPES.map(x => x.id), obj(c.image).url ? 'image' : 'cards'),
+        video: shapeVideo(c.video),
     }),
     solutions: (c) => ({
         title: str(c.title, 120), description: multi(c.description, 500),
@@ -602,6 +654,12 @@ export const shapeSite = (raw) => {
             b.content = c;
         }
     }
+    // Esquema 7 → 8 (v4.1384): «Qué es» pasa a «Video institucional», una vez,
+    // salvo que mostrara una imagen (se respeta). Sin video configurado, lo
+    // público sigue mostrando las tarjetas: no cambia nada hasta cargar el video.
+    if ((Number(s.schemaVersion) || 1) < 8) {
+        for (const p of pages) for (const b of p.blocks) if (b.type === 'about' && b.content.visualType === 'cards') b.content = { ...b.content, visualType: 'video' };
+    }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings: shapeSettings(s.settings), pages };
 };
 
@@ -868,7 +926,10 @@ export const logosFor = (c, sitesById, forcedById = new Map()) => {
 export const blockReadiness = (b, sitesById = new Map(), forcedById = new Map()) => {
     const c = b.content; const notes = []; let ready = true;
     if (b.type === 'hero') ready = Boolean(c.title);
-    else if (b.type === 'about' || b.type === 'feature') ready = Boolean(c.title || c.description);
+    else if (b.type === 'about' || b.type === 'feature') {
+        ready = Boolean(c.title || c.description);
+        if (b.type === 'about' && c.visualType === 'video' && !c.video.url) notes.push('Video institucional sin video: en público se siguen viendo las tarjetas hasta que cargues uno.');
+    }
     else if (b.type === 'solutions') {
         const filled = c.items.filter(i => i.title);
         const pend = filled.filter(i => !i.verified).length;
@@ -925,7 +986,16 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
         const c = b.content; const { ready, notes } = blockReadiness(b, sitesById, forcedById); let data = c;
         if (!ready && !preview) continue;
         if (b.type === 'hero') data = { ...c, buttons: c.buttons.map(rb).filter(Boolean), image: c.visual === 'image' ? img(c.image, preview) : null };
-        else if (b.type === 'about') data = { ...c, flow: c.flow.filter(f => f.label), image: img(c.image, false), button: rb(c.button) };
+        else if (b.type === 'about') {
+            // v4.1384: el visual que de verdad se pinta. Un video elegido pero sin
+            // configurar NO deja un reproductor vacío en público: se ven las tarjetas
+            // (o la imagen); en la vista previa, un aviso en su lugar.
+            const flow = c.flow.filter(f => f.label); const image = img(c.image, false);
+            let visual = c.visualType;
+            if (visual === 'video' && !c.video.url) visual = preview ? 'video-pending' : (image && c.image.url ? 'image' : 'cards');
+            if (visual === 'image' && !image) visual = 'cards';
+            data = { ...c, flow, image: visual === 'image' ? image : null, video: visual === 'video' ? { ...c.video, poster: c.video.poster.url ? c.video.poster : null } : null, visual, button: rb(c.button) };
+        }
         else if (b.type === 'solutions') data = { ...c, items: c.items.filter(i => i.title && (preview || i.verified)).map(i => ({ ...i, image: img(i.image, false), link: rb(i.link) })) };
         else if (b.type === 'steps') data = { ...c, steps: c.steps.filter(x => x.title) };
         else if (b.type === 'architecture') data = { ...c, nodes: c.nodes.filter(x => x.label) };
@@ -1098,5 +1168,6 @@ export default {
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
     PLATFORM_TOOLS, toolForUrl, logosFor, NAV_CHILDREN_MAX, contactContent, contactFaq,
     PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_IDENTITY_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, PROCESS_CONTENT_V1378, isFigureLabel,
+    ABOUT_VISUAL_TYPES, VIDEO_ASPECTS, videoKind,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

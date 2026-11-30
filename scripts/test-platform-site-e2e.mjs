@@ -243,6 +243,8 @@ try {
             const page = await ctx.newPage();
             page.on('pageerror', e => errors.push(`${page.url()} → ${e.message}`));
             await page.route(/googletagmanager|google-analytics|fonts\.g/, r => r.abort());
+            // v4.1384: YouTube no es alcanzable aquí; su reproductor y su miniatura se simulan.
+            await page.route(/youtube-nocookie\.com|img\.youtube\.com/, r => r.request().resourceType() === 'image' ? r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') }) : r.fulfill({ status: 200, contentType: 'text/html', body: '<title>reproductor</title>' }));
             return { ctx, page };
         };
         const noOverflow = async (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
@@ -251,12 +253,14 @@ try {
         // Sitio público, en vivo.
         // v4.1378: tras la reversión, «Cómo trabajamos» se vuelve a mostrar para verlo en los tres anchos.
         { const cur = (await call('/admin', { t: T.admin })).json; const d = structuredClone(cur.draft); const x = d.pages[0].blocks.find(b => b.type === 'process'); x.enabled = true; x.content.items[2].labels = ['Socios y juntas'];
-            ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } })).status === 200, 'cómo trabajamos: se publica de nuevo tras la reversión'); resetLiveSiteCache(); }
+            const ab = d.pages[0].blocks.find(b => b.type === 'about'); ab.content.visualType = 'video'; ab.content.video = { ...ab.content.video, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: 'Qué es Club Platform' };
+            ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } })).status === 200, 'cómo trabajamos: se publica de nuevo tras la reversión (y «Qué es» con video, v4.1384)'); resetLiveSiteCache(); }
         for (const [name, vp] of [['escritorio', { width: 1440, height: 900 }], ['tableta', { width: 820, height: 1100 }], ['movil', { width: 390, height: 844 }]]) {
             const { ctx, page } = await open(vp, SHOTS ? 2 : 1);
             await page.goto(`${PUB}/`, { waitUntil: 'networkidle' });
             await page.waitForSelector('[data-block="hero"] h1');
             ok((await page.textContent('h1')).includes('Título de la editora') && await noOverflow(page), `sitio público en ${name} (${vp.width}px): portada y sin desborde horizontal`);
+            if (name !== 'escritorio') ok(await page.locator('[data-block="about"] h2').evaluate(h => h.getBoundingClientRect().top) < await page.locator('[data-block="about"] [data-about-visual]').evaluate(v => v.getBoundingClientRect().top), `qué es en ${name}: primero el título y el texto, después el video`);
             if (name === 'escritorio') {
                 ok(await page.locator('.bg-rotary-topbar a[href="https://www.endpolio.org"]').count() === 1 && await page.locator('.bg-rotary-topbar a[href="https://my.rotary.org"]').count() === 1 && await page.locator('.bg-rotary-topbar button[aria-label="Idioma"]').count() === 1, 'barra superior institucional: Endpolio.org · My Rotary · idioma');
                 ok((await page.locator('header').evaluate(el => getComputedStyle(el).backgroundColor)) === 'rgb(255, 255, 255)' && (await page.locator('.bg-rotary-topbar').first().evaluate(el => getComputedStyle(el).backgroundColor)) === 'rgb(40, 53, 75)', 'cabecera blanca bajo la barra azul #28354b');
@@ -289,6 +293,18 @@ try {
                 const ajenas = [...new Set(familias.filter(f => f !== 'Open Sans'))];
                 ok(familias.length > 50 && ajenas.length === 0, `Open Sans en todos los textos del sitio (${familias.length} elementos${ajenas.length ? `; otras: ${ajenas.join(', ')}` : ''})`);
                 if (SHOTS) await page.screenshot({ path: `${SHOTS}/publico-como-trabajamos.png`, fullPage: false });
+                // v4.1384: «Qué es» con el video institucional en el marco del Hero.
+                const about = page.locator('[data-block="about"]'); await about.scrollIntoViewIfNeeded(); await page.waitForTimeout(900);
+                ok(await about.locator('[data-about-visual="video"]').count() === 1 && await about.locator('ol[aria-label="Cómo se organiza el ecosistema"]').count() === 0, 'qué es: el video reemplaza a las tres tarjetas');
+                const marco = async (sel) => page.locator(sel).first().evaluate(el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { w: Math.round(r.width), radius: cs.borderTopLeftRadius, shadow: cs.boxShadow !== 'none' }; });
+                const mHero = await marco('[data-block="hero"] .rounded-2xl.shadow-2xl'); const mVideo = await marco('[data-block="about"] .rounded-2xl.shadow-2xl');
+                ok(Math.abs(mHero.w - mVideo.w) <= 4 && mHero.radius === mVideo.radius && mVideo.shadow, `qué es: el marco del video es el del Hero (ancho ${mVideo.w} frente a ${mHero.w} px, radio ${mVideo.radius})`);
+                const media = about.locator('[data-video-state]');
+                ok(Math.abs(await media.evaluate(el => el.getBoundingClientRect().width / el.getBoundingClientRect().height) - 16 / 9) < 0.02 && await about.locator('iframe').count() === 0, 'qué es: 16:9 en reposo y SIN reproductor cargado antes de pulsar');
+                if (SHOTS) await about.screenshot({ path: `${SHOTS}/publico-que-es-video.png` });
+                await about.getByRole('button', { name: 'Reproducir: Qué es Club Platform' }).click();
+                const src = await about.locator('iframe').getAttribute('src');
+                ok(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/.test(src || '') && src.includes('mute=1') && src.includes('controls=1') && src.includes('fs=1') && await about.locator('[data-video-state="playing"]').count() === 1, 'qué es: al pulsar, se reproduce dentro del mismo contenedor (sin cookies, sin sonido inicial)');
                 const raw = await (await fetch(`http://127.0.0.1:${PORT}/`, { headers: { 'X-Forwarded-Host': 'clubplatform.org' } })).text();
                 ok(raw.includes('<link rel="canonical" href="https://clubplatform.org/">') && raw.includes('application/ld+json') && raw.includes('og:title'), 'SIN JavaScript: el head ya viene resuelto del servidor');
                 // v4.1374: el formulario ya no está en la portada: vive en /contacto.
@@ -400,6 +416,12 @@ try {
             await page.click('button:has-text("Guardar borrador")'); await page.waitForSelector('text=borrador con cambios sin publicar');
             ok((await call('/admin', { t: T.admin })).json.draft.pages[0].blocks[0].content.title === 'Editado desde el panel', 'guardar desde el panel escribe el borrador');
             // v4.1378: el editor de «Cómo trabajamos» con sus controles.
+            await page.click('ol button:has-text("Qué es Club Platform")'); await page.waitForSelector('text=Tipo de contenido visual');
+            ok(await page.locator('[role="radio"][aria-checked="true"]:has-text("Video institucional")').count() === 1 && await page.locator('button:has-text("Subir video")').count() === 1 && await page.locator('button:has-text("Biblioteca de medios")').count() === 1 && await page.locator('text=Reconocido: YouTube').count() === 1 && await page.locator('text=Vista previa del video').count() === 1, 'qué es: el editor tiene el tipo de contenido visual, subir, Biblioteca, enlace reconocido y vista previa');
+            if (SHOTS) await page.screenshot({ path: `${SHOTS}/panel-que-es-video.png`, fullPage: true });
+            await page.click('[role="radio"]:has-text("Tarjetas informativas")'); await page.waitForSelector('text=Recorrido (plataforma → sitios → herramientas)');
+            ok(await page.locator('input[placeholder="Nombre"]').count() === 3, 'qué es: «Tarjetas informativas» recupera las tres tarjetas guardadas');
+            await page.click('[role="radio"]:has-text("Video institucional")');
             await page.click('ol button:has-text("Cómo trabajamos")'); await page.waitForSelector('text=Animaciones activas');
             ok(await page.locator('input[placeholder="Título de la etapa"]').count() === 4 && await page.locator('text=/Velocidad: [0-9]+%/').count() === 1 && await page.locator('text=Tono del fondo').count() === 1, 'cómo trabajamos: el editor muestra etapas, movimiento y tono, con lo guardado');
             if (SHOTS) await page.screenshot({ path: `${SHOTS}/panel-como-trabajamos.png`, fullPage: true });

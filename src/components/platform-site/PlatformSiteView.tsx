@@ -31,6 +31,7 @@ import { SITE_ACTION_BG, SITE_FOOTER_BG } from '../../lib/siteChrome';
 import { CTA_SOFT, CTA_SOLID, ctaSkin } from '../../lib/ctaStyles';
 import { leerJson } from '../../lib/leerJson';
 import HowWeWorkBlock from './how-we-work/HowWeWorkBlock';
+import { BrowserFrame, InstitutionalVideoPending, InstitutionalVideoPlayer } from './InstitutionalVideo';
 import { ACCENTS, BACKGROUND_CLASS, isDarkBackground, processAccentHex, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
 
 const API = import.meta.env.VITE_API_URL || '/api';
@@ -129,12 +130,9 @@ const Heading = ({ block, title, description, align }: { block: ResolvedBlock; t
  * una captura. Para mostrar una pantalla real, la portada admite una imagen.
  */
 const ProductVisual = ({ accent }: { accent: string }) => (
-    <div className="relative" role="img" aria-label="Representación esquemática del panel de Club Platform: módulos de sitios web, contenidos y analítica">
-        <div className="rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 overflow-hidden" aria-hidden="true">
-            <div className="flex items-center gap-1.5 px-4 py-3 bg-gray-50 border-b border-gray-100">
-                <span className="w-2.5 h-2.5 rounded-full bg-gray-300" /><span className="w-2.5 h-2.5 rounded-full bg-gray-300" /><span className="w-2.5 h-2.5 rounded-full bg-gray-300" />
-                <span className="ml-3 h-5 flex-1 max-w-[220px] rounded-md bg-white border border-gray-200 text-[10px] text-gray-400 flex items-center px-2">app.clubplatform.org</span>
-            </div>
+    <div role="img" aria-label="Representación esquemática del panel de Club Platform: módulos de sitios web, contenidos y analítica">
+        {/* v4.1384: el marco es `BrowserFrame`, el MISMO que el video institucional de «Qué es». */}
+        <BrowserFrame accentHex={accentHex(accent)} hidden>
             <div className="flex">
                 <div className="w-12 shrink-0 border-r border-gray-100 py-4 flex flex-col items-center gap-4 text-gray-300">
                     {['layout', 'globe', 'file', 'chart', 'megaphone', 'shield'].map((i, n) => <span key={i} className={n === 3 ? 'text-rotary-blue' : ''}><PlatformIcon id={i} className="w-5 h-5" /></span>)}
@@ -158,8 +156,7 @@ const ProductVisual = ({ accent }: { accent: string }) => (
                     </div>
                 </div>
             </div>
-        </div>
-        <span className="absolute -bottom-3 -left-3 h-16 w-16 rounded-2xl -z-10" style={{ backgroundColor: accentHex(accent) }} aria-hidden="true" />
+        </BrowserFrame>
     </div>
 );
 
@@ -196,8 +193,9 @@ const AboutBlock = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
                     {d.description ? <p className={`${dark ? P_DARK : P_LIGHT} whitespace-pre-line`}>{d.description}</p> : null}
                     {d.button ? <div className="mt-8"><SiteButton b={d.button} dark={dark} ctx={ctx} /></div> : null}
                 </div>
-                <div className={block.style.imageSide === 'right' ? '' : 'lg:order-1'}>
-                    {d.image ? <SiteImage img={d.image} rounded="rounded-[40px]" /> : (
+                <div className={block.style.imageSide === 'right' ? '' : 'lg:order-1'} data-about-visual={d.visual || (d.image ? 'image' : 'cards')}>
+                    {/* v4.1384: la columna derecha según «Tipo de contenido visual»: video institucional, imagen o tarjetas. */}
+                    {d.visual === 'video' && d.video ? <InstitutionalVideoPlayer video={d.video} accentHex={accentHex(ctx.accent)} preview={ctx.preview} /> : d.visual === 'video-pending' ? <InstitutionalVideoPending accentHex={accentHex(ctx.accent)} /> : d.image ? <SiteImage img={d.image} rounded="rounded-[40px]" /> : (
                         <ol className="space-y-3" aria-label="Cómo se organiza el ecosistema">
                             {d.flow.map((f: any, i: number) => (
                                 <li key={f.id}>

@@ -10,13 +10,17 @@
  * Todo lo que se toca aquí vive en el borrador EN MEMORIA: se guarda con
  * «Guardar borrador» (arriba) y no llega al público hasta publicar.
  */
-import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, AlertTriangle, Bot, Check, Eye, EyeOff, FilePlus2, Loader2, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, AlertTriangle, Bot, Check, Eye, EyeOff, FilePlus2, Film, Loader2, Plus, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, setPath, type Payload } from './api';
 import { Tarjeta, Campo, campo, btnPrimario, btnSecundario, Toggle, ImageField } from '../programas/ui';
 import PlatformIcon from '../../platform-site/PlatformIcon';
-import { ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, DEFAULT_VISUAL_AT, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
+import { InstitutionalVideoPlayer } from '../../platform-site/InstitutionalVideo';
+import MediaPicker from '../content-studio/MediaPicker';
+import { uploadMediaFiles, VIDEO_ACCEPT } from '../../../lib/mediaUpload';
+import { resolveEventVideo } from '../../../lib/eventVideo';
+import { ABOUT_VISUAL_TYPES, ACCENTS, VIDEO_ASPECTS, ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, DEFAULT_VISUAL_AT, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
 
 const area = `${campo} min-h-[90px]`;
 const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const a = [...list]; [a[i], a[j]] = [a[j], a[i]]; return a; };
@@ -304,7 +308,63 @@ const ProcessFields = ({ c, set, ro, boton }: { c: any; set: (path: string, v: a
     );
 };
 
-const BlockFields = ({ block, set, page, pages, ro }: { block: SiteBlock; set: (path: string, v: any) => void; page: SitePage; pages: SitePage[]; ro: boolean }) => {
+/** El video institucional de «Qué es» (v4.1384): origen, portada, ajustes y vista previa EN VIVO. */
+const EMPTY_VIDEO = { url: '', poster: EMPTY_IMG, title: '', aspect: '16:9', controls: true, autoplay: false, loop: false, startMuted: true, fullscreen: true, captionsUrl: '' };
+const VideoFields = ({ value, onChange, ro, accentHex }: { value: any; onChange: (v: any) => void; ro: boolean; accentHex: string }) => {
+    const v = { ...EMPTY_VIDEO, ...(value || {}) };
+    const set = (k: string, x: any) => onChange({ ...v, [k]: x });
+    const fileRef = useRef<HTMLInputElement>(null);
+    const [picker, setPicker] = useState(false);
+    const [subiendo, setSubiendo] = useState(false);
+    const resolved = v.url ? resolveEventVideo({ url: v.url }) : null;
+    const onFile = async (files: FileList | null) => {
+        if (!files?.length) return;
+        setSubiendo(true);
+        try {
+            const { uploaded, failed } = await uploadMediaFiles(Array.from(files).slice(0, 1));
+            if (uploaded[0]?.url) { set('url', uploaded[0].url); toast.success('Video subido a la Biblioteca de medios.'); }
+            if (failed.length) toast.error(failed[0].reason || 'No se pudo subir el video.');
+        } finally { setSubiendo(false); if (fileRef.current) fileRef.current.value = ''; }
+    };
+    return (
+        <div className="rounded-xl border border-gray-100 p-4 space-y-4">
+            <Campo label="Video" hint="Sube un archivo (queda en la Biblioteca de medios), elige uno de la Biblioteca o pega un enlace de YouTube o Vimeo. Los enlaces externos se reproducen desde su proveedor: no se descargan.">
+                <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                        <input ref={fileRef} type="file" accept={VIDEO_ACCEPT} className="hidden" onChange={e => onFile(e.target.files)} />
+                        <button type="button" className={btnSecundario} disabled={ro || subiendo} onClick={() => fileRef.current?.click()}>{subiendo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} {subiendo ? 'Subiendo…' : 'Subir video'}</button>
+                        <button type="button" className={btnSecundario} disabled={ro} onClick={() => setPicker(true)}><Film className="w-4 h-4" /> Biblioteca de medios</button>
+                        {v.url ? <button type="button" className={btnSecundario} disabled={ro} onClick={() => set('url', '')}><X className="w-4 h-4" /> Quitar video</button> : null}
+                    </div>
+                    <input className={campo} placeholder="https://www.youtube.com/watch?v=… · https://vimeo.com/… · o la dirección del archivo" value={v.url} disabled={ro} onChange={e => set('url', e.target.value)} aria-label="Dirección del video" />
+                    {v.url ? <p className={`text-[11px] ${resolved ? 'text-emerald-700' : 'text-rose-600'}`}>{resolved ? `Reconocido: ${resolved.provider === 'youtube' ? 'YouTube' : resolved.provider === 'vimeo' ? 'Vimeo' : 'archivo de video'}.` : 'Este enlace no es compatible: usa YouTube, Vimeo o un video de la Biblioteca. Al guardar se descartará.'}</p> : null}
+                </div>
+            </Campo>
+            <ImageEditor value={v.poster} onChange={p => set('poster', p)} label="Imagen de portada" hint="Se ve mientras el video está en reposo. Sin portada, un video de YouTube usa su miniatura. El texto alternativo describe la portada." disabled={ro} />
+            <div className="grid sm:grid-cols-2 gap-3">
+                <Campo label="Título accesible" hint="Lo anuncian los lectores de pantalla."><input className={campo} maxLength={120} value={v.title} disabled={ro} placeholder="Video institucional de Club Platform" onChange={e => set('title', e.target.value)} /></Campo>
+                <Campo label="Relación de aspecto"><select className={campo} value={v.aspect} disabled={ro} onChange={e => set('aspect', e.target.value)}>{VIDEO_ASPECTS.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></Campo>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
+                <Toggle checked={v.controls} onChange={x => set('controls', x)} label="Mostrar los controles de reproducción" />
+                <Toggle checked={v.fullscreen} onChange={x => set('fullscreen', x)} label="Permitir pantalla completa" />
+                <Toggle checked={v.autoplay} onChange={x => set('autoplay', x)} label="Reproducción automática" hint="Empieza sin sonido al entrar en pantalla (lo exigen los navegadores) y nunca con «Reducir movimiento»." />
+                <Toggle checked={v.loop} onChange={x => set('loop', x)} label="Reproducción en bucle" />
+                <Toggle checked={!v.startMuted} onChange={x => set('startMuted', !x)} label="Empezar con sonido" hint="Sólo al pulsar «Reproducir»; con reproducción automática siempre empieza sin sonido." />
+            </div>
+            {resolved?.provider === 'direct' ? <Campo label="Subtítulos (opcional)" hint="Un archivo WebVTT (.vtt) por https. YouTube y Vimeo usan los subtítulos de su propio reproductor."><input className={campo} value={v.captionsUrl} disabled={ro} placeholder="https://…/subtitulos.vtt" onChange={e => set('captionsUrl', e.target.value)} /></Campo> : null}
+            <div>
+                <p className="text-xs font-semibold text-gray-600 mb-2">Vista previa del video (como se verá en el sitio)</p>
+                <div className="max-w-md">
+                    {resolved ? <InstitutionalVideoPlayer key={`${v.url}|${v.aspect}`} video={{ ...v, poster: v.poster?.url ? v.poster : null }} accentHex={accentHex} preview /> : <p className="text-xs text-gray-500 rounded-xl border border-dashed border-gray-200 p-4">Sin video todavía: en el sitio público se siguen viendo las tarjetas informativas.</p>}
+                </div>
+            </div>
+            <MediaPicker isOpen={picker} onClose={() => setPicker(false)} maxSelection={1} mediaType="video" onSelect={(items: any[]) => { if (items[0]?.url) set('url', items[0].url); setPicker(false); }} />
+        </div>
+    );
+};
+
+const BlockFields = ({ block, set, page, pages, ro, accentHex }: { block: SiteBlock; set: (path: string, v: any) => void; page: SitePage; pages: SitePage[]; ro: boolean; accentHex: string }) => {
     const c: any = block.content; const t = block.type;
     const texto = (k: string, label: string, ph = '') => <Campo label={label}><input className={campo} value={c[k] || ''} placeholder={ph} disabled={ro} onChange={e => set(`content.${k}`, e.target.value)} /></Campo>;
     const largo = (k: string, label: string, hint?: string) => <Campo label={label} hint={hint}><textarea className={area} value={c[k] || ''} disabled={ro} onChange={e => set(`content.${k}`, e.target.value)} /></Campo>;
@@ -325,11 +385,23 @@ const BlockFields = ({ block, set, page, pages, ro }: { block: SiteBlock; set: (
             </>) : null}
 
             {t === 'about' ? (<>
+                {/* v4.1384: qué muestra la columna derecha. Lo que no se elige se CONSERVA, para volver a ello. */}
+                <Campo label="Tipo de contenido visual" hint="Tarjetas, imagen o video. Cambiar de tipo no borra lo configurado en los otros.">
+                    <div className="grid sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Tipo de contenido visual">
+                        {ABOUT_VISUAL_TYPES.map(o => {
+                            const on = (c.visualType || 'cards') === o.id;
+                            return <button key={o.id} type="button" role="radio" aria-checked={on} disabled={ro} onClick={() => set('content.visualType', o.id)} className={`rounded-xl border px-3 py-2.5 text-sm font-semibold text-left ${on ? 'border-rotary-blue bg-sky-50 text-rotary-blue' : 'border-gray-200 text-gray-700 hover:bg-gray-50'}`}>{o.label}</button>;
+                        })}
+                    </div>
+                </Campo>
+                {(c.visualType || 'cards') === 'video' ? <VideoFields value={c.video} onChange={v => set('content.video', v)} ro={ro} accentHex={accentHex} /> : null}
+                {(c.visualType || 'cards') === 'image' ? <ImageEditor value={c.image} onChange={v => set('content.image', v)} label="Imagen institucional" disabled={ro} /> : null}
+                {(c.visualType || 'cards') === 'cards' ? (
                 <Campo label="Recorrido (plataforma → sitios → herramientas)">
                     <Lista items={c.flow || []} max={4} disabled={ro} addLabel="Agregar paso" make={() => ({ id: uid('flow'), icon: 'layers', label: '', description: '' })} onChange={v => set('content.flow', v)}
                         render={(it, s) => (<div className="grid sm:grid-cols-2 gap-2"><input className={campo} placeholder="Nombre" value={it.label} disabled={ro} onChange={e => s('label', e.target.value)} /><IconSelect value={it.icon} onChange={v => s('icon', v)} disabled={ro} /><textarea className={`${campo} sm:col-span-2`} placeholder="Descripción" value={it.description} disabled={ro} onChange={e => s('description', e.target.value)} /></div>)} />
                 </Campo>
-                <ImageEditor value={c.image} onChange={v => set('content.image', v)} label="Imagen (opcional: reemplaza al recorrido)" disabled={ro} />
+                ) : null}
                 {boton('button', 'Botón')}
             </>) : null}
 
@@ -507,7 +579,7 @@ const EditorTab = ({ p, site, update, ro }: Props) => {
                             <Campo label="Animación"><select className={campo} value={block.style.animation} disabled={ro} onChange={e => setBlock('style.animation', e.target.value)}>{ANIMATIONS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Campo>
                             {['hero', 'about', 'feature'].includes(block.type) ? <Campo label="Lado de la imagen"><select className={campo} value={block.style.imageSide} disabled={ro} onChange={e => setBlock('style.imageSide', e.target.value)}><option value="right">Derecha</option><option value="left">Izquierda</option></select></Campo> : null}
                         </div>
-                        <BlockFields block={block} set={setBlock} page={page} pages={site.pages} ro={ro} />
+                        <BlockFields block={block} set={setBlock} page={page} pages={site.pages} ro={ro} accentHex={ACCENTS.find(a => a.id === site.settings.accent)?.hex || '#E29C00'} />
                         {!ro ? <div className="mt-5"><Asistente block={block} disabled={ro} onApply={b => setPage(pg => ({ ...pg, blocks: pg.blocks.map(x => (x.id === block.id ? { ...x, content: b.content } : x)) }))} /></div> : null}
                         <p className="text-[11px] text-gray-400 mt-4">Ancla pública: #{block.id}</p>
                     </Tarjeta>
