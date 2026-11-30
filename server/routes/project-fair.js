@@ -45,6 +45,18 @@ router.post('/submissions', express.json({ limit: '1mb' }), createSubmission);
 router.post('/submissions/:id/checkout', express.json(), createCheckout);
 router.get('/submissions/:id', getSubmissionStatus);
 
+// ── v4.1405 — Códigos QR y ficha pública de los proyectos ────────────
+// PÚBLICO: la ficha que abre el QR impreso (`/p/FP-XXXXXX`). Sólo muestra lo
+// PUBLICADO por el comité y el inglés VERIFICADO por un Cadre; nunca datos
+// personales, pagos ni notas internas. El registro de visitas no guarda IP.
+import * as projectPublic from '../controllers/projectFairPublicController.js';
+import { lightPublicLimit } from '../middleware/rotaryPublicLimit.js';
+// ⚠️ La lectura y el registro de visitas NO llevan el límite por IP: en el
+// recinto de la Feria cientos de teléfonos salen por la MISMA IP del Wi-Fi.
+router.get('/public/p/:code', projectPublic.getPublicProject);
+router.post('/public/p/:code/evento', express.json({ limit: '8kb' }), projectPublic.postPublicEvent);
+router.post('/public/p/:code/contacto', lightPublicLimit, express.json({ limit: '16kb' }), projectPublic.postPublicContact);
+
 // ── Panel del club (v4.608) ──────────────────────────────────────────
 // Identidad propia del módulo: el token del panel administrativo no sirve
 // aquí, ni el del club sirve para /admin/*.
@@ -221,6 +233,17 @@ import dossier from '../controllers/projectDossierController.js';
 // v4.1345 — La ficha técnica del proyecto que descarga el GESTOR desde «Mi
 // Proyecto» (el proyecto sale del token del perfil, no de la URL).
 router.get('/portal/ficha', portal.portalAuth, dossier.getPortalDocument);
+// v4.1405 — Códigos QR de los proyectos: código permanente, publicación,
+// descargas, lote y analítica. Literales antes de las paramétricas.
+router.get('/admin/publicacion/analitica', authMiddleware, fairRead, projectPublic.getEditionAnalytics);
+router.get('/admin/publicacion/vista-previa/:code', authMiddleware, fairRead, projectPublic.getAdminPreview);
+router.post('/admin/publicacion/codigos', authMiddleware, fairRead, express.json(), projectPublic.getBulkCodes);
+router.post('/admin/publicacion/descargas', authMiddleware, fairRead, express.json(), projectPublic.logDownload);
+router.get('/admin/postulaciones/:id/publicacion', authMiddleware, fairRead, projectPublic.getPublication);
+router.get('/admin/postulaciones/:id/publicacion/analitica', authMiddleware, fairRead, projectPublic.getProjectAnalytics);
+router.post('/admin/postulaciones/:id/publicacion/publicar', authMiddleware, fairEdit, express.json(), projectPublic.publishProject);
+router.post('/admin/postulaciones/:id/publicacion/retirar', authMiddleware, fairEdit, express.json(), projectPublic.retireProject);
+router.put('/admin/postulaciones/:id/publicacion/opciones', authMiddleware, fairEdit, express.json(), projectPublic.savePublicationOptions);
 router.get('/admin/expedientes/estado', authMiddleware, fairRead, dossier.getDossierStates);
 router.post('/admin/expedientes/documentos', authMiddleware, fairRead, express.json(), dossier.getDocumentsBulk);
 router.get('/admin/expedientes/glosario', authMiddleware, fairRead, dossier.getGlossary);
