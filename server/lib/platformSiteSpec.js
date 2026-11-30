@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 9;
+export const SITE_SCHEMA_VERSION = 10;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -192,7 +192,8 @@ export const BLOCK_TYPE_IDS = Object.keys(BLOCK_TYPES);
 const STYLE_DEFAULTS = {
     // v4.1370: la portada lleva el fondo de «Somos gente de acción» de los sitios de distritos y clubes.
     hero: { background: 'geo', align: 'left', imageSide: 'right' },
-    about: { background: 'white', align: 'left', imageSide: 'right' },
+    // v4.1402 — «Qué es» con la textura gris de «Preguntas frecuentes».
+    about: { background: 'gray', align: 'left', imageSide: 'right' },
     solutions: { background: 'gray', align: 'center', imageSide: 'right' },
     steps: { background: 'white', align: 'center', imageSide: 'right' },
     architecture: { background: 'geo', align: 'center', imageSide: 'right' },
@@ -733,6 +734,12 @@ export const shapeSite = (raw) => {
     // enlaces. Sólo destinos que EXISTEN (nada de «Centro de ayuda» sin página).
     if ((Number(s.schemaVersion) || 1) < 9 && !settings.footer.links.length) {
         settings.footer.links = DEFAULT_FOOTER_LINKS.map(l => ({ ...l, action: { ...l.action } }));
+    }
+    // Esquema 9 → 10 (v4.1402): «Qué es Club Platform» pasa al fondo gris con
+    // textura de «Preguntas frecuentes», una vez. Sólo el que seguía en el blanco
+    // de fábrica: si alguien eligió otro fondo, se respeta.
+    if ((Number(s.schemaVersion) || 1) < 10) {
+        for (const p of pages) for (const b of p.blocks) if (b.type === 'about' && b.style.background === 'white') b.style = { ...b.style, background: 'gray' };
     }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings, pages };
 };

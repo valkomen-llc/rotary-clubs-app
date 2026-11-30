@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 9;
+export const SITE_SCHEMA_VERSION = 10;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
