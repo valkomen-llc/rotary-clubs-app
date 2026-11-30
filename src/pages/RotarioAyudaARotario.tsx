@@ -205,7 +205,7 @@ function heroVideoMaxWidth(heroTop: number): string {
 }
 
 /** La configuración del reproductor a partir de los campos de la portada. */
-function heroVideoOf(h: { video: string; videoPortada: string; videoTitulo: string; videoModo: string }) {
+function heroVideoOf(h: { video: string; videoPortada: string; videoTitulo: string; videoModo: string; videoSonido: string }) {
     const url = String(h.video || '').trim();
     if (!url || !resolveEventVideo({ url })) return null;
     return {
@@ -402,7 +402,7 @@ const RotarioAyudaARotario = () => {
                                 // video se acota por la ALTURA de la ventana, descontando lo que hay
                                 // sobre la portada (medido) y el texto de la portada (HERO_TEXT_RESERVE).
                                 <div className="mx-auto mt-6 text-left" style={{ width: '100%', maxWidth: heroVideoMaxWidth(heroTop || siteNavHeight) }}>
-                                    <InstitutionalVideoPlayer video={heroVideo} accentHex="#F7A81B" address="rotary4281.org" />
+                                    <InstitutionalVideoPlayer video={heroVideo} accentHex="#F7A81B" address="rotary4281.org" withSound={content.hero.videoSonido !== 'silencio'} />
                                 </div>
                             )}
                             <p className={`${heroVideo ? 'mt-5' : 'mt-6'} text-lg font-light leading-relaxed text-white/90`}>{hero.descripcion}</p>
