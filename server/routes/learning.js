@@ -37,6 +37,7 @@ mis.post('/cursos/:id/duplicar', ctrl.portalDuplicateCourse);
 mis.post('/cursos/:id/enviar', ctrl.portalSubmitCourse);
 mis.post('/cursos/:id/estado', ctrl.portalCourseStatus);
 mis.post('/cursos/:id/orden', ctrl.portalReorderContent);
+mis.post('/cursos/:id/externos/verificar', ctrl.portalVerifyExternals);
 mis.post('/cursos/:id/modulos', ctrl.portalCreateModule);
 mis.patch('/cursos/:id/modulos/:mid', ctrl.portalPatchModule);
 mis.delete('/cursos/:id/modulos/:mid', ctrl.portalDeleteModule);
@@ -69,6 +70,7 @@ admin.get('/cursos/:id', ver, ctrl.adminGetCourse);
 admin.patch('/cursos/:id', gestionar, ctrl.adminPatchCourse);
 admin.post('/cursos/:id/estado', gestionar, ctrl.adminCourseStatus);
 admin.post('/cursos/:id/comentarios', gestionar, ctrl.adminAddComment);
+admin.post('/cursos/:id/externos/verificar', gestionar, ctrl.adminVerifyExternals);
 admin.get('/cursos/:id/archivos/:fileId/url', ver, ctrl.adminFileUrl);
 router.use('/admin', admin);
 

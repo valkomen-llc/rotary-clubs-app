@@ -18,6 +18,7 @@
 import { leerJson } from './leerJson';
 
 const API = import.meta.env.VITE_API_URL || '/api';
+import type { ExternalRecord } from './externalContent';
 export const LEARNING_BASE = `${API}/cursos`;
 
 export const tokenHeader = (): Record<string, string> => {
@@ -82,8 +83,8 @@ export interface Course {
     submittedAt: string | null; publishedAt: string | null; updatedAt: string; viewCount: number;
 }
 export interface Module { id: string; courseId: string; title: string; description: string | null; sortOrder: number }
-export interface Lesson { id: string; courseId: string; moduleId: string | null; title: string; description: string | null; body: string | null; videoFileId: string | null; videoUrl: string | null; audioFileId: string | null; durationMinutes: number | null; sortOrder: number }
-export interface Resource { id: string; courseId: string; lessonId: string | null; kind: string; fileId: string | null; url: string | null; title: string; description: string | null; sortOrder: number }
+export interface Lesson { id: string; courseId: string; moduleId: string | null; title: string; description: string | null; body: string | null; videoFileId: string | null; videoUrl: string | null; videoExternal?: ExternalRecord | null; audioFileId: string | null; durationMinutes: number | null; sortOrder: number }
+export interface Resource { id: string; courseId: string; lessonId: string | null; kind: string; fileId: string | null; url: string | null; external?: ExternalRecord | null; title: string; description: string | null; sortOrder: number }
 export interface LFile { id: string; purpose: string; visibility: string; filename: string; bytes: number; kind: string; status: string; format?: string | null; publicUrl?: string | null; durationSeconds?: number | null; contentType?: string | null }
 export interface LEvent { id: string; action: string; actorName: string | null; actorRole: string | null; visibility: string; detail: any; createdAt: string }
 export interface CourseView {
@@ -99,7 +100,7 @@ export const fmtDate = (d?: string | null) => d ? new Date(d).toLocaleString('es
 export const TONE_CLASS: Record<string, string> = {
     gray: 'bg-gray-100 text-gray-700 border-gray-200', amber: 'bg-amber-50 text-amber-800 border-amber-200', sky: 'bg-sky-50 text-sky-800 border-sky-200',
     blue: 'bg-blue-50 text-blue-800 border-blue-200', emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200', green: 'bg-green-50 text-green-800 border-green-200',
-    slate: 'bg-slate-100 text-slate-700 border-slate-200',
+    slate: 'bg-slate-100 text-slate-700 border-slate-200', rose: 'bg-rose-50 text-rose-800 border-rose-200',
 };
 
 // ─── Subida ────────────────────────────────────────────────────────────

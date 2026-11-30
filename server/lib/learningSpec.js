@@ -14,6 +14,7 @@
 // rótulos: no decide nada.
 // ════════════════════════════════════════════════════════════════════
 import { INTAKE_FORMATS, sniffIntakeFile, fileExtension } from './programIntakeSpec.js';
+import { parseExternal } from './externalContentSpec.js';
 
 // ─── Estados del curso ────────────────────────────────────────────────
 // `status` es el estado del FLUJO. «Borrador», «Incompleto» y «Listo para
@@ -195,14 +196,15 @@ export const checkExternalUrl = (value) => {
     return { ok: true, url: u.toString() };
 };
 
-/** Un video externo reproducible embebido: YouTube o Vimeo. Lo demás se abre en pestaña nueva. */
+/**
+ * Un contenido externo que se muestra DENTRO del curso: Google Drive (video,
+ * PDF, documento), YouTube o Vimeo. Lo demás se abre en pestaña nueva. La URL
+ * del visor la construye `externalContentSpec.js` (v4.1382), nunca el usuario.
+ */
 export const embedFor = (url) => {
-    const v = String(url || '');
-    let m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/.exec(v);
-    if (m) return { provider: 'youtube', embedUrl: `https://www.youtube-nocookie.com/embed/${m[1]}` };
-    m = /vimeo\.com\/(?:video\/)?(\d+)/.exec(v);
-    if (m) return { provider: 'vimeo', embedUrl: `https://player.vimeo.com/video/${m[1]}` };
-    return null;
+    const p = parseExternal(url);
+    if (!p || !p.valid || !p.embeddable) return null;
+    return { provider: p.provider, kind: p.kind, externalId: p.externalId, embedUrl: p.embedUrl, openUrl: p.openUrl };
 };
 
 // ─── Texto ───────────────────────────────────────────────────────────

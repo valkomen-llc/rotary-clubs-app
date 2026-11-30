@@ -34,13 +34,32 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1381.0 | 2026-11-29 (Open Sans en todos los textos: «Cómo trabajamos», el sitio de Club Platform y regla del proyecto)
+// UI V4.1382.0 | 2026-11-30 (Cursos y capacitaciones: videos y documentos de Google Drive dentro del curso, por referencia y sin copiar archivos)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1382.0',
+        title: 'Cursos y capacitaciones: videos y ebooks de Google Drive dentro del curso, sin copiarlos 🎓',
+        description: 'El sistema de cursos ya puede presentar contenidos que viven en un repositorio externo. Al pegar el enlace de un video de Google Drive en una lección, el editor lo reconoce, muestra el identificador detectado y la referencia de visualización, permite previsualizarlo y le pregunta a Google Drive si el archivo se puede ver, con un diagnóstico claro: disponible, requiere permisos, archivo no encontrado, enlace inválido o pendiente de verificación. Los PDF, ebooks y documentos de Google se agregan igual, como recursos, y se leen en un visor dentro del curso. El archivo nunca se descarga ni se vuelve a subir: la plataforma guarda sólo la referencia y el estudiante lo recibe directo del proveedor, sin salir del curso. Si un archivo deja de estar disponible la lección no se borra: se muestra su estado y la salida para abrir el original. En el aula, una lección se marca como completada sólo cuando la persona lo indica; abrirla o pasar a la siguiente ya no la cuenta.',
+        date: new Date().toISOString(),
+        tags: ['cursos y capacitaciones', 'rotary en acción', 'google drive', 'contenido externo'],
+        type: 'feature',
+        impact: 'Alta: un curso se arma con los videos y documentos que el club ya tiene en Google Drive.',
+        changes: [
+            { type: 'added', text: 'Google Drive como proveedor de video y de documentos en lecciones y recursos (además de YouTube y Vimeo).' },
+            { type: 'added', text: 'Reconocimiento del enlace, identificador, referencia de visualización y vista previa en el editor.' },
+            { type: 'added', text: 'Verificación de disponibilidad con diagnóstico, por lección, por recurso o de todo el curso; también para el comité.' },
+            { type: 'added', text: 'Reproductor de contenido externo con carga diferida, estados de error y salida al archivo original.' },
+            { type: 'added', text: 'Visor integrado para PDF, ebooks y documentos de Google en el aula.' },
+            { type: 'changed', text: 'El aula dice «Marcar como completada» y pasar a la siguiente lección ya no la marca.' },
+            { type: 'fixed', text: 'El enlace de un recurso se valida: sólo http(s) y sin credenciales.' },
+            { type: 'fixed', text: 'El reproductor del aula ya no se recarga al marcar una lección.' },
+        ],
+    },
     {
         version: '4.1381.0',
         title: 'Open Sans en todos los textos: «Cómo trabajamos» y el sitio de Club Platform 🔤',

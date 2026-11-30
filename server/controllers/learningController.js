@@ -34,8 +34,10 @@ import {
     readinessOf, durationOf, displayStatusOf, isUploadStale, accessDecision, ACCESS_DENIED_TEXT, publicCourseCard, lessonHasContent,
 } from '../lib/learningSpec.js';
 import { notifyCourseSubmitted, notifyCourseDecision } from '../lib/learningNotify.js';
+import { parseExternal, externalRecordFor, isProbeable, shouldEmbed, EXTERNAL_STATUSES, EXTERNAL_PROVIDERS } from '../lib/externalContentSpec.js';
+import { probeMany } from '../lib/externalContentCheck.js';
 
-console.log('[learningController] v4.1302.0 cargado — Cursos y capacitaciones (LMS Fase 1): colecciones, cursos, módulos, lecciones, recursos, carga directa confirmada por bytes, revisión del comité y biblioteca pública por modalidad de acceso.');
+console.log('[learningController] v4.1382.0 cargado — Cursos y capacitaciones (LMS Fase 1): colecciones, cursos, módulos, lecciones, recursos, carga directa confirmada por bytes, revisión del comité y biblioteca pública por modalidad de acceso. Contenido externo: Google Drive, YouTube y Vimeo por referencia (sin copiar archivos), con verificación de disponibilidad.');
 
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || null, email: req.user?.email || null, role: req.user?.role || null });
@@ -333,8 +335,8 @@ export const portalDuplicateCourse = async (req, res) => {
         const moduleMap = {};
         for (const m of bundle.modules) { const nm = await S.createModule(copy.id, { title: m.title, description: m.description }); moduleMap[m.id] = nm.id; }
         const lessonMap = {};
-        for (const l of bundle.lessons) { const nl = await S.createLesson(copy.id, { moduleId: l.moduleId ? moduleMap[l.moduleId] : null, title: l.title, description: l.description, body: l.body, videoUrl: l.videoUrl, durationMinutes: l.durationMinutes }); lessonMap[l.id] = nl.id; }
-        for (const r of bundle.resources) if (r.url) await S.createResource(copy.id, { lessonId: r.lessonId ? lessonMap[r.lessonId] : null, kind: 'link', url: r.url, title: r.title, description: r.description });
+        for (const l of bundle.lessons) { const nl = await S.createLesson(copy.id, { moduleId: l.moduleId ? moduleMap[l.moduleId] : null, title: l.title, description: l.description, body: l.body, videoUrl: l.videoUrl, videoExternal: l.videoUrl ? externalRecordFor(l.videoUrl, l.videoExternal) : null, durationMinutes: l.durationMinutes }); lessonMap[l.id] = nl.id; }
+        for (const r of bundle.resources) if (r.url) await S.createResource(copy.id, { lessonId: r.lessonId ? lessonMap[r.lessonId] : null, kind: 'link', url: r.url, external: externalRecordFor(r.url, r.external), title: r.title, description: r.description });
         await S.logEvent({ entityType: 'course', entityId: copy.id, courseId: copy.id, collectionId: copy.collectionId, siteId: copy.siteId, action: 'course:duplicated', actor: ctx.actor, detail: { from: k.id } });
         res.status(201).json({ course: await S.getCourse(copy.id) });
     } catch (e) { return fail(res, e); }
@@ -405,6 +407,7 @@ export const portalCreateLesson = async (req, res) => {
         const { values, errors } = sanitizePatch(req.body || {}, LESSON_FIELDS);
         if (errors.length) return res.status(400).json({ error: errors[0].message, errors });
         if (values.moduleId) { const m = await S.getModule(values.moduleId); if (!m || m.courseId !== L.k.id) return res.status(400).json({ error: 'El módulo no es de este curso.' }); }
+        if (values.videoUrl) values.videoExternal = externalRecordFor(values.videoUrl);
         const l = await S.createLesson(L.k.id, values); await touched(L.k, L.ctx.user.id);
         res.status(201).json({ lesson: l });
     } catch (e) { return fail(res, e); }
@@ -419,6 +422,8 @@ export const portalPatchLesson = async (req, res) => {
         for (const key of ['videoFileId', 'audioFileId']) {
             if (values[key]) { const f = await S.getFile(values[key]); if (!f || f.courseId !== L.k.id || f.status === 'deleted') return res.status(400).json({ error: 'El archivo no es de este curso.' }); }
         }
+        // La referencia externa la deriva el SERVIDOR del enlace; el cliente no la escribe.
+        if ('videoUrl' in values) values.videoExternal = values.videoUrl ? externalRecordFor(values.videoUrl, l.videoExternal) : null;
         const updated = await S.updateLesson(l.id, values); await touched(L.k, L.ctx.user.id);
         res.json({ lesson: updated, savedAt: updated.updatedAt });
     } catch (e) { return fail(res, e); }
@@ -437,6 +442,7 @@ export const portalCreateResource = async (req, res) => {
         const { values, errors } = sanitizePatch(req.body || {}, RESOURCE_FIELDS);
         if (errors.length) return res.status(400).json({ error: errors[0].message, errors });
         if (!values.url && !values.fileId) return res.status(400).json({ error: 'Un recurso lleva un archivo o un enlace.' });
+        if (values.url) { const c = checkExternalUrl(values.url); if (!c.ok) return res.status(400).json({ error: c.error }); values.url = c.url.slice(0, 600); values.external = externalRecordFor(values.url); }
         if (values.fileId) { const f = await S.getFile(values.fileId); if (!f || f.courseId !== L.k.id || f.status === 'deleted') return res.status(400).json({ error: 'El archivo no es de este curso.' }); if (!values.title) values.title = f.filename; }
         if (values.lessonId) { const l = await S.getLesson(values.lessonId); if (!l || l.courseId !== L.k.id) return res.status(400).json({ error: 'La lección no es de este curso.' }); }
         const r = await S.createResource(L.k.id, { ...values, kind: values.url ? 'link' : 'file' }); await touched(L.k, L.ctx.user.id);
@@ -450,6 +456,10 @@ export const portalPatchResource = async (req, res) => {
         const { values, errors } = sanitizePatch(req.body || {}, RESOURCE_FIELDS);
         if (errors.length) return res.status(400).json({ error: errors[0].message, errors });
         delete values.fileId;
+        if ('url' in values) {
+            if (r.kind !== 'link') delete values.url;
+            else { const c = checkExternalUrl(values.url); if (!c.ok) return res.status(400).json({ error: c.error }); values.url = c.url.slice(0, 600); values.external = externalRecordFor(values.url, r.external); }
+        }
         const updated = await S.updateResource(r.id, values); await touched(L.k, L.ctx.user.id);
         res.json({ resource: updated, savedAt: updated.updatedAt });
     } catch (e) { return fail(res, e); }
@@ -479,6 +489,49 @@ export const portalReorderContent = async (req, res) => {
         if (Array.isArray(b.resources)) await S.reorderChildren('LearningResource', L.k.id, b.resources.map(String).slice(0, 500));
         await touched(L.k, L.ctx.user.id);
         res.json({ ok: true });
+    } catch (e) { return fail(res, e); }
+};
+
+// ─── Contenido externo: verificar la disponibilidad (v4.1382) ─────────
+// Le pregunta al proveedor si cada archivo enlazado se puede ver. NO cambia
+// el contenido ni el estado del curso, y NUNCA quita una lección porque su
+// archivo dejó de estar disponible: sólo anota lo que respondió el proveedor.
+const verifyExternals = async (k, { lessonId = '', resourceId = '', url = '' } = {}) => {
+    const bundle = await S.courseBundle(k.id);
+    const targets = [];
+    for (const l of bundle.lessons) if (l.videoUrl && (!lessonId && !resourceId || l.id === lessonId)) targets.push({ key: `lesson:${l.id}`, type: 'lesson', id: l.id, url: l.videoUrl, prev: l.videoExternal });
+    for (const r of bundle.resources) if (r.url && (!lessonId && !resourceId || r.id === resourceId)) targets.push({ key: `resource:${r.id}`, type: 'resource', id: r.id, url: r.url, prev: r.external });
+    // El editor guarda con retardo: si pide verificar un enlace que el servidor aún no tiene, se le dice.
+    if (url && targets.length === 1 && targets[0].url !== url) return { stale: true };
+    const probeable = targets.filter(t => isProbeable(parseExternal(t.url)));
+    const { results, skipped } = await probeMany(probeable.map(t => ({ key: t.key, url: t.url })));
+    const items = [];
+    for (const t of targets) {
+        const base = externalRecordFor(t.url, t.prev);
+        if (!base) continue;
+        const r = results.get(t.key);
+        const record = r ? { ...base, status: r.status, detail: r.detail, checkedAt: r.checkedAt } : base;
+        if (t.type === 'lesson') await S.setLessonExternal(t.id, k.id, record); else await S.setResourceExternal(t.id, k.id, record);
+        items.push({ type: t.type, id: t.id, external: record });
+    }
+    const count = {}; for (const i of items) count[i.external.status] = (count[i.external.status] || 0) + 1;
+    return { items, skipped, summary: count, checkedAt: new Date().toISOString() };
+};
+export const portalVerifyExternals = async (req, res) => {
+    try {
+        const ctx = await portalContext(req, res); if (!ctx) return;
+        const k = await loadCourse(ctx, req.params.id, res); if (!k) return;
+        const out = await verifyExternals(k, { lessonId: String(req.body?.lessonId || ''), resourceId: String(req.body?.resourceId || ''), url: String(req.body?.url || '') });
+        if (out.stale) return res.status(409).json({ error: 'El enlace todavía se está guardando. Inténtalo de nuevo en un momento.', code: 'NOT_SAVED_YET' });
+        res.json(out);
+    } catch (e) { return fail(res, e); }
+};
+export const adminVerifyExternals = async (req, res) => {
+    try {
+        const ctx = await adminContext(req);
+        const k = await S.getCourse(req.params.id);
+        if (!k || !inScope(ctx.scope, k)) return res.status(404).json({ error: 'Curso no encontrado.' });
+        res.json(await verifyExternals(k, { lessonId: String(req.body?.lessonId || ''), resourceId: String(req.body?.resourceId || '') }));
     } catch (e) { return fail(res, e); }
 };
 
@@ -860,6 +913,13 @@ export const publicCourse = async (req, res) => {
     } catch (e) { return fail(res, e); }
 };
 
+/** Lo que el estudiante necesita saber de un enlace externo: quién lo sirve, si se sabe que no carga y dónde abrir el original. */
+const externalPublic = (url, record) => {
+    const p = url ? parseExternal(url) : null;
+    if (!p) return null;
+    return { provider: p.provider, providerLabel: EXTERNAL_PROVIDERS[p.provider]?.label || '', kind: p.kind, status: record?.status || 'pending', statusLabel: EXTERNAL_STATUSES[record?.status || 'pending']?.label || '', openUrl: p.openUrl || null };
+};
+
 /** El CONTENIDO: lecciones completas, sólo si la modalidad lo permite. */
 export const publicCourseLearn = async (req, res) => {
     try {
@@ -871,10 +931,11 @@ export const publicCourseLearn = async (req, res) => {
         const bundle = await S.courseBundle(k.id);
         const filesById = Object.fromEntries(bundle.files.filter(f => f.status === 'ready').map(f => [f.id, f]));
         const fileRef = (id) => (id && filesById[id]) ? { id, filename: filesById[id].filename, kind: filesById[id].kind, contentType: filesById[id].contentType, bytes: Number(filesById[id].bytes) } : null;
+        const resource = (r) => ({ id: r.id, title: r.title, description: r.description || '', kind: r.kind, url: r.url || '', embed: r.url && shouldEmbed(r.external) ? embedFor(r.url) : null, external: externalPublic(r.url, r.external), file: fileRef(r.fileId) });
         const lesson = (l) => ({
             id: l.id, moduleId: l.moduleId, title: l.title, description: l.description || '', body: l.body || '', durationMinutes: l.durationMinutes || 0,
-            videoUrl: l.videoUrl || '', embed: l.videoUrl ? embedFor(l.videoUrl) : null, videoFile: fileRef(l.videoFileId), audioFile: fileRef(l.audioFileId),
-            resources: bundle.resources.filter(r => r.lessonId === l.id).map(r => ({ id: r.id, title: r.title, description: r.description || '', kind: r.kind, url: r.url || '', file: fileRef(r.fileId) })),
+            videoUrl: l.videoUrl || '', embed: l.videoUrl && shouldEmbed(l.videoExternal) ? embedFor(l.videoUrl) : null, external: externalPublic(l.videoUrl, l.videoExternal), videoFile: fileRef(l.videoFileId), audioFile: fileRef(l.audioFileId),
+            resources: bundle.resources.filter(r => r.lessonId === l.id).map(resource),
             hasContent: lessonHasContent(l, filesById, bundle.resources),
         });
         const modules = bundle.modules.map(m => ({ id: m.id, title: m.title, description: m.description || '', lessons: bundle.lessons.filter(l => l.moduleId === m.id).map(lesson) }));
@@ -884,7 +945,7 @@ export const publicCourseLearn = async (req, res) => {
         res.json({
             course: { id: k.id, slug: k.slug, title: k.title, subtitle: k.subtitle || '', shortDescription: k.shortDescription || '', coverUrl: k.coverUrl || '', instructorName: k.instructorName || '', ownerClubName: k.ownerClubName || '', durationMinutes: durationOf(k, bundle.lessons), features: k.features || {} },
             modules,
-            resources: bundle.resources.filter(r => !r.lessonId).map(r => ({ id: r.id, title: r.title, description: r.description || '', kind: r.kind, url: r.url || '', file: fileRef(r.fileId) })),
+            resources: bundle.resources.filter(r => !r.lessonId).map(resource),
             collection: collection ? { slug: collection.slug, name: collection.name } : null,
             access: { reason: access.reason },
         });
@@ -908,7 +969,7 @@ export const publicFileUrl = async (req, res) => {
     } catch (e) { return fail(res, e); }
 };
 
-export const _internals = { scopeFor, inScope, applyStatus, viewerOf, decide };
+export const _internals = { scopeFor, inScope, applyStatus, viewerOf, decide, verifyExternals };
 
 export default {
     portalOverview, portalCreateCollection, portalGetCollection, portalPatchCollection, portalCollectionStatus, portalReorderCourses, portalCollectionInvite, portalCollectionCoverPresign, portalCollectionCoverComplete,
