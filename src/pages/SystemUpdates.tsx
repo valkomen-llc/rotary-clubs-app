@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1391.0 | 2026-11-30 (Rotario ayuda a Rotario: sin la franja de datos bajo la portada)
+// UI V4.1392.0 | 2026-11-30 (Rotario ayuda a Rotario: sin avisos de vista previa ni bloques vacíos)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1392.0',
+        title: 'Rotario ayuda a Rotario: sin avisos de vista previa ni bloques vacíos',
+        description: 'Se retiraron de la página de la campaña los avisos amarillos de vista previa y la línea suelta «Los aportes deben ser gestionados a través de los tesoreros de los clubes.» bajo los roles de presidentes, secretarios y tesoreros. El bloque «Conoce todos los detalles de la campaña» ya no aparece mientras no haya documentos cargados, tampoco en la vista previa. Cuando los datos bancarios se marquen como validados, la tarjeta de consignaciones sigue mostrándose con su aclaración dentro.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'diseño'],
+        type: 'improvement',
+        impact: 'Baja: limpieza visual de la página.',
+        changes: [
+            { type: 'removed', text: 'Avisos amarillos de vista previa en Información para clubes y en Documentación oficial.' },
+            { type: 'removed', text: 'La línea suelta sobre los tesoreros cuando no hay tarjeta bancaria.' },
+            { type: 'changed', text: 'El bloque de documentos sólo existe cuando hay al menos un documento cargado.' },
+        ],
+    },
     {
         version: '4.1391.0',
         title: 'Rotario ayuda a Rotario: sin la franja de datos bajo la portada',

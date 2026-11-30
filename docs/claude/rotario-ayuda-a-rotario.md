@@ -84,6 +84,13 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   siguen en sus bloques: monto en «Cómo participar», fechas en «Fechas
   importantes». No reponer sin que lo pidan.
 
+- **Sin avisos de vista previa ni bloques vacíos (v4.1392, a pedido del
+  cliente).** No hay franjas amarillas de «Vista previa» en la página. El bloque
+  de documentos NO existe sin documentos (tampoco en la vista previa) y la
+  aclaración sobre los tesoreros sólo se pinta DENTRO de la tarjeta bancaria
+  (cuando los datos están validados), nunca suelta. El estado de cada cosa se
+  consulta en el panel.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú

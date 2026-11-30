@@ -17,7 +17,7 @@
 
 import db from './db.js';
 
-console.log('[solidarity] v4.1391.0 — «Rotario ayuda a Rotario»: la página sólo existe en el sitio del Distrito 4281, publicada; tarjeta social y sitemap en el servidor.');
+console.log('[solidarity] v4.1392.0 — «Rotario ayuda a Rotario»: la página sólo existe en el sitio del Distrito 4281, publicada; tarjeta social y sitemap en el servidor.');
 
 export const SOLIDARITY_PAGE = 'rotario-ayuda-a-rotario';
 export const SOLIDARITY_PATH = '/rotario-ayuda-a-rotario';

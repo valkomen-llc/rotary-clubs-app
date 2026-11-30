@@ -608,14 +608,9 @@ const RotarioAyudaARotario = () => {
                                 );
                             })}
                         </ul>
-                        {banco.validado && banco.numero
-                            ? <BankCard banco={banco} aclaracion={clubes.aclaracion} />
-                            : clubes.aclaracion && <p className="mx-auto mt-10 max-w-3xl text-center font-semibold text-gray-800">{clubes.aclaracion}</p>}
-                        {!banco.validado && !publicada && (
-                            <p className="mx-auto mt-4 max-w-3xl rounded-lg bg-amber-100 px-4 py-3 text-center text-sm text-amber-900">
-                                Vista previa: la tarjeta de consignaciones no se muestra hasta que la administración distrital marque los datos bancarios como validados en el panel.
-                            </p>
-                        )}
+                        {/* v4.1392: sin la línea suelta de aclaración ni el aviso de vista
+                            previa. La aclaración sólo va dentro de la tarjeta bancaria. */}
+                        {banco.validado && banco.numero && <BankCard banco={banco} aclaracion={clubes.aclaracion} />}
                     </div>
                 </section>
 
@@ -641,16 +636,13 @@ const RotarioAyudaARotario = () => {
                     </div>
                 </section>
 
-                {/* 10 · Documentación oficial — sólo con archivos reales publicados */}
-                {(docs.length > 0 || !publicada) && (
+                {/* 10 · Documentación oficial — sólo con archivos reales publicados; sin
+                    documentos el bloque no existe, tampoco en la vista previa (v4.1392) */}
+                {docs.length > 0 && (
                     <section className="bg-rotary-concrete py-16 md:py-20">
                         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
                             <div className="text-center"><Titulo>{documentos.titulo}</Titulo></div>
-                            {docs.length === 0 ? (
-                                <p className="mx-auto mt-6 max-w-2xl rounded-lg bg-amber-100 px-4 py-3 text-center text-sm text-amber-900">
-                                    Vista previa: todavía no hay documentos publicados. Este bloque no se muestra al público hasta que se cargue al menos uno desde el panel.
-                                </p>
-                            ) : (
+                            {(
                                 <ul className="mt-10 grid gap-4">
                                     {docs.map((d, i) => (
                                         <li key={i} className="flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
