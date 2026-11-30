@@ -81,6 +81,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useSiteModulesConfig } from '../../hooks/useSiteModulesConfig';
 import { useProjectFairLink } from '../../lib/useProjectFairLink';
 import { isOnPlatformDomain, isPlatformSuperAdmin } from '../../lib/platformAdmin';
+import { isSolidarityCampaignSite } from '../../lib/solidarityCampaign';
 import { useClub } from '../../contexts/ClubContext';
 import { useLang } from '../../contexts/LanguageContext';
 import { formatMoney } from '../../lib/locale';
@@ -741,6 +742,8 @@ const AdminLayout: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ 
                 { icon: HeartHandshake, label: 'Donaciones Globales', path: '/admin/donaciones', category: 'Management', keywords: ['donacion', 'aportes'] },
                 { icon: Megaphone, label: 'Campañas de Contribución', path: '/admin/campanas-contribucion', category: 'Management', keywords: ['campana', 'campaña', 'contribucion', 'emergencia', 'terremoto', 'donaciones', 'acopio', 'maneras de contribuir'] },
                 { icon: Megaphone, label: 'Campañas de Contenido', path: '/admin/activacion-contenido', category: 'Management', keywords: ['campana', 'campaña', 'contenido', 'activacion', 'segmentar', 'audiencia', 'destinatarios'] },
+                // v4.1387 — La campaña solidaria del Distrito 4281: se escribe siempre en ese sitio.
+                { icon: HeartHandshake, label: 'Rotario ayuda a Rotario', path: '/admin/rotario-ayuda-a-rotario', category: 'Management', keywords: ['rotario ayuda a rotario', 'campaña solidaria', 'campana solidaria', 'solidaridad', 'terremoto', 'aporte solidario', 'distrito 4281', 'landing'] },
                 { icon: HeartHandshake, label: 'Rotary en Acción', path: '/admin/rotary-en-accion', category: 'Management', keywords: ['rotary en accion', 'historias', 'captacion', 'banco', 'testimonios', 'solicitudes', 'contenido', 'buzon', 'evidencias', 'bandeja', 'visitas del gobernador', 'gobernador'], badge: solicitudes.medido && solicitudes.count > 0 ? String(solicitudes.count > 99 ? '99+' : solicitudes.count) : undefined },
                 // v4.1302 — Cursos y capacitaciones (LMS): el comité revisa y publica los cursos de los clubes.
                 { icon: GraduationCap, label: 'Gestión educativa', path: '/admin/gestion-educativa', category: 'Management', keywords: ['gestion educativa', 'cursos', 'capacitaciones', 'lms', 'colecciones', 'lecciones', 'modulos', 'biblioteca educativa', 'seguridad alimentaria', 'educacion'] },
@@ -872,6 +875,12 @@ const AdminLayout: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ 
             if (siteModules.activation_campaigns !== false) {
                 items.push(
                     { icon: Megaphone, label: 'Campañas', path: '/admin/activacion-contenido', category: 'Contenido', keywords: ['campana', 'campaña', 'contenido', 'activacion', 'audiencia', 'email', 'whatsapp'] }
+                );
+            }
+            // v4.1387 — «Rotario ayuda a Rotario»: sólo en el panel del sitio del Distrito 4281.
+            if (isSolidarityCampaignSite(club, window.location.hostname)) {
+                items.push(
+                    { icon: HeartHandshake, label: 'Rotario ayuda a Rotario', path: '/admin/rotario-ayuda-a-rotario', category: 'Contenido', keywords: ['rotario ayuda a rotario', 'campaña solidaria', 'campana solidaria', 'solidaridad', 'terremoto', 'aporte solidario', 'landing'] }
                 );
             }
             if (isSubmissionsAllowed) {

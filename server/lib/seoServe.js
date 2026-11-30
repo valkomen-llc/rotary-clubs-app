@@ -113,6 +113,32 @@ export async function renderPublicDocument({ html, host, path, protocol = 'https
         }
     }
 
+    // v4.1387 — «Rotario ayuda a Rotario», la campaña solidaria del Distrito
+    // 4281. La dirección SÓLO existe en ese sitio y sólo cuando la
+    // administración la publicó: en cualquier otro sitio, o en borrador,
+    // responde 404 y no se indexa (un 200 sería el soft 404 de siempre). Su
+    // tarjeta social se resuelve acá por el mismo motivo que la campaña de
+    // contribución. Lo escrito a mano en SeoPageMeta sigue mandando.
+    if (pathname === '/rotario-ayuda-a-rotario') {
+        try {
+            const { solidarityPageFor } = await import('./solidarityCampaign.js');
+            const solidarity = await solidarityPageFor(club, host);
+            if (!solidarity || !solidarity.published) {
+                page.found = false;
+                page.indexable = false;
+            } else {
+                if (!overrides.title && solidarity.title) overrides.title = solidarity.title;
+                if (!overrides.description && solidarity.description) overrides.description = solidarity.description;
+                if (!overrides.image && solidarity.image) overrides.image = solidarity.image;
+                // La tarjeta social lleva su propio titular y bajada.
+                overrides.socialTitle = solidarity.socialTitle;
+                overrides.socialDescription = solidarity.socialDescription;
+            }
+        } catch {
+            // Esto corre en el catch-all de toda página pública: degradar.
+        }
+    }
+
     // ⚠️ UN SITIO EN CONSTRUCCIÓN NO SE INDEXA, Y ACÁ EL ESTADO MANDA SOBRE
     // LO ESCRITO A MANO — al revés que todo lo demás de este archivo.
     //

@@ -112,6 +112,9 @@ const Rotaract = lazyWithRetry(() => import('./pages/Rotaract'), 'Rotaract');
 const Interact = lazyWithRetry(() => import('./pages/Interact'), 'Interact');
 const Rotex = lazyWithRetry(() => import('./pages/Rotex'), 'Rotex');
 const FundacionRotaria = lazyWithRetry(() => import('./pages/FundacionRotaria'), 'FundacionRotaria');
+// v4.1387 — «Rotario ayuda a Rotario», la campaña solidaria del Distrito 4281.
+const RotarioAyudaARotario = lazyWithRetry(() => import('./pages/RotarioAyudaARotario'), 'RotarioAyudaARotario');
+const RotarioAyudaARotarioAdmin = lazyWithRetry(() => import('./pages/admin/RotarioAyudaARotarioAdmin'), 'RotarioAyudaARotarioAdmin');
 const Involucrate = lazyWithRetry(() => import('./pages/Involucrate'), 'Involucrate');
 const Eventos = lazyWithRetry(() => import('./pages/Eventos'), 'Eventos');
 const EventoDetalle = lazyWithRetry(() => import('./pages/EventoDetalle'), 'EventoDetalle');
@@ -768,6 +771,9 @@ function App() {
                 <Route path="/interact" element={<Interact />} />
                 <Route path="/rotex" element={<Rotex />} />
                 <Route path="/la-fundacion-rotaria" element={<FundacionRotaria />} />
+                {/* v4.1387 — Sólo existe en el sitio del Distrito 4281: en cualquier otro, la
+                    propia página responde «esta dirección no existe». */}
+                <Route path="/rotario-ayuda-a-rotario" element={<RotarioAyudaARotario />} />
                 <Route path="/involucrate" element={<Involucrate />} />
                 <Route path="/eventos" element={<Eventos />} />
                 {/* v4.1247 — El historial de eventos finalizados: la misma página, otra vista. */}
@@ -1481,6 +1487,14 @@ function App() {
                   element={
                     <PrivateRoute>
                       <ContentActivationPage />
+                    </PrivateRoute>
+                  }
+                />
+                <Route
+                  path="/admin/rotario-ayuda-a-rotario"
+                  element={
+                    <PrivateRoute>
+                      <RotarioAyudaARotarioAdmin />
                     </PrivateRoute>
                   }
                 />

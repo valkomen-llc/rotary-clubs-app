@@ -1,0 +1,67 @@
+## «Rotario ayuda a Rotario» — la landing de la campaña solidaria del Distrito 4281 (v4.1387)
+
+Página pública `/rotario-ayuda-a-rotario`, **exclusiva del sitio del Distrito
+4281**. Es el destino de los correos, WhatsApp y redes de la campaña. Toma el
+marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
+`bg-rotary-concrete`, botón de píldora) y el CMS de siempre.
+
+| Archivo | Qué es |
+|---|---|
+| `src/lib/solidarityCampaign.ts` | El CRITERIO, puro: contenido de fábrica, mezcla con lo guardado, a qué sitio pertenece, fase, contador, analítica |
+| `server/lib/solidarityCampaign.js` | Espejo mínimo del servidor: sitio, publicación y tarjeta social (caché de 60 s) |
+| `src/pages/RotarioAyudaARotario.tsx` | La página: once bloques y menú interno |
+| `src/pages/admin/RotarioAyudaARotarioAdmin.tsx` | El editor (`/admin/rotario-ayuda-a-rotario`), dirigido por el esquema `GROUPS` |
+| `public/images/rotario-ayuda-a-rotario-og.jpg` | Tarjeta social de fábrica, 1200 × 630, tipográfica |
+
+**Reglas durables:**
+
+- **No hay tablas nuevas ni endpoints nuevos.** El contenido vive en
+  `ContentSection` (modelo de Prisma), página `rotario-ayuda-a-rotario`, una
+  fila por bloque (`estado`, `hero`, `datos`, `causa`, `proposito`,
+  `participar`, `reconocimiento`, `fechas`, `clubes`, `banco`, `faq`,
+  `documentos`, `cierre`, `seo`). Se lee con `useCMSContent` y se escribe con
+  `/admin/sections/batch-upsert`. Fotos y documentos van a la Biblioteca.
+- **La página es de UN sitio.** `isSolidarityCampaignSite` (dominio o subdominio
+  `rotary4281`, o sitio de tipo distrito que se declara 4281) decide en el
+  navegador y en el servidor. En cualquier otro sitio la ruta pinta
+  `RutaNoEncontrada` y el servidor responde 404. Por eso NO va en
+  `STATIC_ROUTES` ni en `SYSTEM_NAV_SECTIONS`, que son de todos los sitios: el
+  sitemap la suma en `listSitePages` sólo si está publicada.
+- **Nace en BORRADOR.** Sin publicar, sólo la ve quien tiene sesión en el panel
+  (con una franja de vista previa); el servidor responde 404 + `noindex`.
+  Publicarla es una decisión de la administración distrital.
+- **Los datos bancarios nacen SIN VALIDAR** (`banco.validado = false`): la
+  tarjeta de consignaciones y «Copiar número de cuenta» no se montan hasta
+  marcarlos en el panel.
+- **Sin pago ni formulario, a propósito.** El recaudo lo hacen los tesoreros de
+  los clubes. No agregar pasarela, donación ni registro de aportes aquí.
+- **Nada inventado.** Sin foto no se pinta una de banco (la portada se centra
+  sobre el azul); sin documento con URL real no hay botón de descarga y el
+  bloque entero se oculta al público; el bloque de resultado sólo muestra lo
+  que la administración escriba. Sin cifras de recaudo ni beneficiarios.
+- **La fase se DERIVA** (`solidarityPhase`): `auto` pasa de activa a cerrada al
+  vencer `fechas.limite`. «Finalizada» nunca llega sola. El contador es por
+  DÍAS y por fechas de `America/Bogota`: no hay hora de cierre confirmada, así
+  que el día límite entero cuenta como abierto.
+- **Mezcla con lo de fábrica**: campo ausente → fábrica; campo guardado vacío →
+  se respeta; las listas se toman ENTERAS (mezclarlas resucitaría la pregunta
+  que alguien quitó).
+- **SEO**: la tarjeta social la resuelve `seoServe.js` (los rastreadores no
+  ejecutan JavaScript). `overrides.socialTitle` / `socialDescription` en
+  `seoRender.js` son aditivos y los usa sólo esta página. Lo escrito a mano en
+  `SeoPageMeta` sigue mandando. Los metadatos de fábrica están en los DOS
+  archivos del criterio: cambiar uno es cambiar el otro. La canónica sigue la
+  convención del sitio (`siteOrigin`), no se fuerza `www`.
+- **`useSEO` no retira un `noindex` que puso**: por eso mientras carga no se le
+  pasa `noindex`, y al quedar publicada la página reescribe `robots`.
+- **Analítica**: `trackSolidarity` manda a `gtag` (GA4 del sitio) los eventos
+  `solidarity_campaign_*` con los `utm_*` de la visita. En borrador no se
+  cuenta la visita. Ninguno es un aporte confirmado: no marcarlos como
+  conversión de aporte.
+- **El menú de la página** se pega bajo la barra del sitio MIDIENDO su alto
+  (cambia con el aviso de vencimiento); las anclas usan `scrollMarginTop`.
+
+**Pendiente de la administración distrital** (no es código): logotipo oficial,
+fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
+las condiciones de la selección, publicar, y enlazar la página desde el menú
+configurable del sitio.
