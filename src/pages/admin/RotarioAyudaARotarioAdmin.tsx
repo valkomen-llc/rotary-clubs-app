@@ -52,7 +52,7 @@ const TARJETA: FieldDef[] = [
 const GROUPS: GroupDef[] = [
     {
         section: 'estado', title: 'Publicación y ciclo de vida',
-        description: 'En borrador, la página sólo la ve quien tiene sesión en el panel. La fase «Automática» cierra la campaña sola cuando pasa la fecha límite.',
+        description: 'En borrador, la página sólo se abre con el botón «Vista previa» (el público ve «esta dirección no existe»). La fase «Automática» cierra la campaña sola cuando pasa la fecha límite.',
         fields: [
             { key: 'publicacion', label: 'Estado de publicación', type: 'select', options: [
                 { value: 'borrador', label: 'Borrador (no visible al público)' },
@@ -455,7 +455,7 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
                     </div>
                     {siteId && (
                         <div className="flex flex-wrap items-center gap-2">
-                            <a href={publicUrl} target="_blank" rel="noopener noreferrer" className={SMALL_BTN}>
+                            <a href={publicada ? publicUrl : `${publicUrl}?vista-previa=1`} target="_blank" rel="noopener noreferrer" className={SMALL_BTN}>
                                 <ExternalLink className="h-3.5 w-3.5" /> {publicada ? 'Ver página' : 'Vista previa'}
                             </a>
                             <button type="button" onClick={save} disabled={saving || loading || !dirty}

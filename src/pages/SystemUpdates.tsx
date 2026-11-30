@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1387.0 | 2026-11-30 (Rotario ayuda a Rotario: la landing de la campaña solidaria del Distrito 4281)
+// UI V4.1388.0 | 2026-11-30 (Rotario ayuda a Rotario: vista previa del borrador desde el panel)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1388.0',
+        title: 'Rotario ayuda a Rotario: la vista previa del borrador ya se puede abrir 👀',
+        description: 'Mientras la página de la campaña está en borrador, el botón «Vista previa» del panel ahora la abre en el sitio del Distrito con el aviso de borrador. Antes exigía una sesión iniciada en el dominio del sitio, que no existe porque el panel funciona en otro dominio, y el administrador veía «esta dirección no existe». El público sigue sin verla hasta que se publique.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'vista previa'],
+        type: 'fix',
+        impact: 'Media: permite revisar la página antes de publicarla.',
+        changes: [
+            { type: 'fixed', text: 'El botón «Vista previa» abre el borrador con ?vista-previa=1; sin publicar, la página sigue sin indexarse y el público ve «esta dirección no existe».' },
+        ],
+    },
     {
         version: '4.1387.0',
         title: 'Rotario ayuda a Rotario: la página de la campaña solidaria del Distrito 4281 🤝',

@@ -200,7 +200,15 @@ const RotarioAyudaARotario = () => {
     const content = useMemo(() => mergeSolidarityContent(sections), [sections]);
     const esSitio = isSolidarityCampaignSite(club, typeof window !== 'undefined' ? window.location.hostname : '');
     const publicada = content.estado.publicacion === 'publicada';
-    const visible = esSitio && (publicada || isAuthenticated);
+    // v4.1388 — La vista previa del borrador se abre con `?vista-previa=1`. La
+    // sesión del panel NO alcanza: el panel vive en otro dominio
+    // (app.clubplatform.org) y su sesión no existe en el dominio del sitio, así
+    // que «sólo con sesión» dejaba al administrador sin forma de ver su borrador.
+    // El borrador no guarda secretos (los datos bancarios tienen su propia
+    // validación): lo que protege es que no se indexe ni reciba tráfico, y eso
+    // lo sigue garantizando el servidor (404 + noindex mientras no se publique).
+    const pidePrevia = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('vista-previa');
+    const visible = esSitio && (publicada || isAuthenticated || pidePrevia);
 
     // El reloj se refresca cada diez minutos: el contador es por DÍAS, y así una
     // pestaña abierta de un día para otro cierra la campaña sin recargar.
@@ -355,7 +363,7 @@ const RotarioAyudaARotario = () => {
             {!publicada && (
                 <div role="status" className="bg-amber-100 px-4 py-2.5 text-center text-sm font-semibold text-amber-900">
                     <Eye className="mr-2 inline h-4 w-4" aria-hidden="true" />
-                    Vista previa: esta página está en borrador y sólo la ve quien tiene sesión en el panel.
+                    Vista previa: esta página está en borrador. El público no la ve hasta que se publique desde el panel.
                 </div>
             )}
 
