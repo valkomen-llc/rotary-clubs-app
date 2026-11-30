@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1402.0 | 2026-11-30 (Sitio web de Club Platform: «Qué es» con fondo gris con textura)
+// UI V4.1403.0 | 2026-11-30 (Rotario ayuda a Rotario: el enlace del pie lleva a www.rotary4281.org)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1403.0',
+        title: 'Rotario ayuda a Rotario: el enlace lleva al sitio del Distrito',
+        description: 'El enlace «Rotario ayuda a Rotario» del pie de página (menú «Realiza una Acción») ahora lleva siempre a https://www.rotary4281.org/rotario-ayuda-a-rotario. Antes era una dirección relativa y, si el sitio se estaba viendo desde app.clubplatform.org, terminaba en app.clubplatform.org/rotario-ayuda-a-rotario. Lo mismo para el botón «Ver página» del editor y el enlace que se copia o comparte desde la página.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'rotario ayuda a rotario', 'pie de página'],
+        type: 'fix',
+        impact: 'Baja: corrige el destino de un enlace.',
+        changes: [
+            { type: 'fixed', text: 'El enlace del pie, el del editor y el de compartir usan la dirección pública del Distrito (www.rotary4281.org), nunca la del panel.' },
+        ],
+    },
     {
         version: '4.1402.0',
         title: 'Sitio web de Club Platform: «Qué es Club Platform» con fondo de textura',

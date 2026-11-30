@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useClub } from '../contexts/ClubContext';
 import { hasCustomTheme } from '../lib/entityTypes';
 import { SITE_FOOTER_BG } from '../lib/siteChrome';
-import { isSolidarityCampaignSite, SOLIDARITY_PATH } from '../lib/solidarityCampaign';
+import { isSolidarityCampaignSite, SOLIDARITY_PATH, solidarityPublicUrl } from '../lib/solidarityCampaign';
 
 // ── «Rotario ayuda a Rotario» en «Realiza una Acción» (v4.1398 → v4.1400) ──
 //
@@ -13,14 +13,21 @@ import { isSolidarityCampaignSite, SOLIDARITY_PATH } from '../lib/solidarityCamp
 // sólo existe en el del 4281: por eso el enlace no se escribe en el skin, se
 // agrega al pintar y sólo en ese sitio. v4.1400: a pedido del cliente se
 // muestra SIEMPRE en ese sitio (antes, sólo con la página publicada).
-const SOLIDARITY_LINK = { label: 'Rotario ayuda a Rotario', href: SOLIDARITY_PATH };
-
+//
+// v4.1403: el enlace es ABSOLUTO al dominio público del Distrito
+// (https://www.rotary4281.org/rotario-ayuda-a-rotario). Con la ruta relativa,
+// quien veía el sitio desde app.clubplatform.org (vista del panel, «Abrir
+// Sitio») terminaba en app.clubplatform.org/rotario-ayuda-a-rotario.
 /** Agrega el enlace después de «Aporte Voluntario» (o al principio), sin duplicarlo. */
-export const withSolidarityLink = (items: any[] = []) => {
-    if (items.some(i => String(i?.href || '').includes(SOLIDARITY_PATH))) return items;
+export const withSolidarityLink = (items: any[] = [], href: string = solidarityPublicUrl()) => {
+    const link = { label: 'Rotario ayuda a Rotario', href };
+    // Si alguien ya lo escribió en el skin, se respeta su lugar pero se corrige el destino.
+    if (items.some(i => String(i?.href || '').includes(SOLIDARITY_PATH))) {
+        return items.map(i => String(i?.href || '').includes(SOLIDARITY_PATH) ? { ...i, href, external: false } : i);
+    }
     const idx = items.findIndex(i => /aporte|contribu/i.test(String(i?.label || '')));
     const out = [...items];
-    out.splice(idx >= 0 ? idx + 1 : 0, 0, SOLIDARITY_LINK);
+    out.splice(idx >= 0 ? idx + 1 : 0, 0, link);
     return out;
 };
 
@@ -170,7 +177,7 @@ const Footer = () => {
             menu2Items: (fc.menu2Items && fc.menu2Items.length) ? fc.menu2Items : localDefaults.menu2Items,
         }
         : (config || localDefaults);
-    const menu2Items = showSolidarity ? withSolidarityLink(activeConfig.menu2Items) : activeConfig.menu2Items;
+    const menu2Items = showSolidarity ? withSolidarityLink(activeConfig.menu2Items, solidarityPublicUrl(club)) : activeConfig.menu2Items;
     // Un sitio Evento/Convención tiene su propio color configurable y conserva
     // el suyo; el resto usa el del sitio, que sale de `siteChrome.ts` para que
     // la vista previa del panel no se separe del pie de verdad.

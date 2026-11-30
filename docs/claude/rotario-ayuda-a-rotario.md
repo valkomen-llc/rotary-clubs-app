@@ -177,3 +177,17 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú
 configurable del sitio.
+
+## v4.1403 — el enlace lleva al dominio del Distrito, nunca al del panel
+
+El enlace del pie («Realiza una Acción») era la ruta relativa
+`/rotario-ayuda-a-rotario`. Visto el sitio desde `app.clubplatform.org` (vista
+del panel, «Abrir Sitio»), el navegador la resolvía contra ese host y llevaba a
+`app.clubplatform.org/rotario-ayuda-a-rotario`.
+
+Ahora toda dirección pública de la página sale de `solidarityPublicUrl(club)`
+(`src/lib/solidarityCampaign.ts`): `https://www.<dominio del club>` si es el de
+rotary4281, y si no `https://www.rotary4281.org`. La usan el pie
+(`withSolidarityLink`, que también CORRIGE el destino si alguien escribió el
+enlace en el skin), el botón «Ver página» del editor y el botón de compartir.
+**No volver a una ruta relativa para este enlace.**
