@@ -138,6 +138,13 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   el traductor del sitio convertía «Create Lasting Impact» en «Crea un impacto
   duradero» y quedaba la frase repetida.
 
+- **«Conoce la iniciativa» con enlace (v4.1397).** `hero.ctaSecundarioUrl`
+  (campo `file` del editor: sube el PDF a la Biblioteca o acepta un enlace).
+  Si empieza por http(s), el botón abre ese destino en una pestaña nueva
+  (`target=_blank`, `rel=noopener noreferrer`, ícono y texto para lectores de
+  pantalla) y mide `solidarity_campaign_document_download`; vacío, sigue
+  bajando a `#sobre-la-campana`.
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú

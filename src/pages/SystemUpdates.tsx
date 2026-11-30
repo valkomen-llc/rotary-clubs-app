@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1396.0 | 2026-11-30 (Rotario ayuda a Rotario: formulario de contacto que llega a Contactos & Leads)
+// UI V4.1397.0 | 2026-11-30 (Rotario ayuda a Rotario: «Conoce la iniciativa» puede abrir un PDF)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1397.0',
+        title: 'Rotario ayuda a Rotario: «Conoce la iniciativa» puede abrir un PDF 📄',
+        description: 'El botón «Conoce la iniciativa» de la portada de la campaña ahora puede llevar un enlace: se sube el PDF (o se pega cualquier enlace https) en el panel, en «Rotario ayuda a Rotario» → 01 · Portada → «Enlace del botón secundario», y el botón lo abre en una pestaña nueva, con un ícono que lo indica. Sin enlace, el botón sigue bajando a «Nuestra causa».',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'botones', 'documentos'],
+        type: 'improvement',
+        impact: 'Baja: el botón secundario de la portada puede abrir el documento de la campaña.',
+        changes: [
+            { type: 'added', text: 'Campo «Enlace del botón secundario» con subida de PDF o enlace; se abre en una pestaña nueva.' },
+        ],
+    },
     {
         version: '4.1396.0',
         title: 'Rotario ayuda a Rotario: formulario de contacto que llega a «Contactos & Leads» ✉️',
