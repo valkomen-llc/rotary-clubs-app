@@ -5,6 +5,44 @@ import { Button } from '@/components/ui/button';
 import { useClub } from '../contexts/ClubContext';
 import { hasCustomTheme } from '../lib/entityTypes';
 import { SITE_FOOTER_BG } from '../lib/siteChrome';
+import { isSolidarityCampaignSite, SOLIDARITY_PAGE, SOLIDARITY_PATH } from '../lib/solidarityCampaign';
+
+// ── «Rotario ayuda a Rotario» en «Realiza una Acción» (v4.1398) ─────────
+//
+// El skin del pie es COMPARTIDO por todos los sitios de distrito, y la página
+// sólo existe en el del 4281: por eso el enlace no se escribe en el skin, se
+// agrega al pintar y sólo en ese sitio. Y sólo con la página PUBLICADA: en
+// borrador el público vería «esta dirección no existe». Una sola consulta por
+// visita, compartida.
+const SOLIDARITY_LINK = { label: 'Rotario ayuda a Rotario', href: SOLIDARITY_PATH };
+const solidarityPublished = new Map<string, Promise<boolean>>();
+const loadSolidarityPublished = (clubId: string): Promise<boolean> => {
+    const cached = solidarityPublished.get(clubId);
+    if (cached) return cached;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const promise = fetch(`${import.meta.env.VITE_API_URL || '/api'}/clubs/${encodeURIComponent(clubId)}/sections?page=${SOLIDARITY_PAGE}&clubId=${encodeURIComponent(clubId)}`, { signal: controller.signal })
+        .then(res => (res.ok ? res.json() : []))
+        .then((rows: any[]) => {
+            const row = (Array.isArray(rows) ? rows : []).find(r => r?.section === 'estado' && r?.clubId === clubId);
+            if (!row) return false;
+            const content = typeof row.content === 'string' ? JSON.parse(row.content) : row.content;
+            return content?.publicacion === 'publicada';
+        })
+        .catch(() => false)
+        .finally(() => clearTimeout(timer));
+    solidarityPublished.set(clubId, promise);
+    return promise;
+};
+
+/** Agrega el enlace después de «Aporte Voluntario» (o al principio), sin duplicarlo. */
+export const withSolidarityLink = (items: any[] = []) => {
+    if (items.some(i => String(i?.href || '').includes(SOLIDARITY_PATH))) return items;
+    const idx = items.findIndex(i => /aporte|contribu/i.test(String(i?.label || '')));
+    const out = [...items];
+    out.splice(idx >= 0 ? idx + 1 : 0, 0, SOLIDARITY_LINK);
+    return out;
+};
 
 // ── Skin del pie de página, compartido (v4.659) ──────────────────────
 //
@@ -36,6 +74,15 @@ const Footer = () => {
         : typeRaw === 'Feria de Proyectos' ? 'projectfair' : typeRaw;
     
     const [config, setConfig] = useState<any>(null);
+    const [showSolidarity, setShowSolidarity] = useState(false);
+    const solidaritySite = isSolidarityCampaignSite(club, currentHostname);
+    const clubId = (club as any)?.id as string | undefined;
+    useEffect(() => {
+        let vivo = true;
+        if (!solidaritySite || !clubId || clubId === 'loading') { setShowSolidarity(false); return; }
+        loadSolidarityPublished(clubId).then(ok => { if (vivo) setShowSolidarity(ok); });
+        return () => { vivo = false; };
+    }, [solidaritySite, clubId]);
 
     useEffect(() => {
         let vivo = true;
@@ -151,6 +198,7 @@ const Footer = () => {
             menu2Items: (fc.menu2Items && fc.menu2Items.length) ? fc.menu2Items : localDefaults.menu2Items,
         }
         : (config || localDefaults);
+    const menu2Items = showSolidarity ? withSolidarityLink(activeConfig.menu2Items) : activeConfig.menu2Items;
     // Un sitio Evento/Convención tiene su propio color configurable y conserva
     // el suyo; el resto usa el del sitio, que sale de `siteChrome.ts` para que
     // la vista previa del panel no se separe del pie de verdad.
@@ -251,7 +299,7 @@ const Footer = () => {
                              {activeConfig.menu2Title}
                         </h3>
                         <ul className="space-y-3 text-[14px] font-medium text-white/80">
-                             {activeConfig.menu2Items?.map((link: any, idx: number) => (
+                             {menu2Items?.map((link: any, idx: number) => (
                                 <li key={idx} className="flex items-center gap-3">
                                     <div className="w-1.5 h-1.5 rounded-full bg-yellow-500 shadow-[0_0_8px_rgba(250,165,26,0.4)] flex-shrink-0" />
                                     <a 

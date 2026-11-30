@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1397.0 | 2026-11-30 (Rotario ayuda a Rotario: «Conoce la iniciativa» puede abrir un PDF)
+// UI V4.1398.0 | 2026-11-30 (Rotario ayuda a Rotario: enlace en «Realiza una Acción» del pie)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1398.0',
+        title: 'Rotario ayuda a Rotario: enlace en «Realiza una Acción» del pie de página',
+        description: 'El pie de página del sitio del Distrito 4281 suma «Rotario ayuda a Rotario» en la columna «Realiza una Acción», justo debajo de «Aporte Voluntario». Aparece sólo en el sitio del Distrito 4281 y sólo cuando la página de la campaña está publicada; mientras esté en borrador no se muestra, para que nadie llegue a una dirección que todavía no existe. Los demás sitios de distrito, que comparten el mismo pie, no cambian.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'pie de página', 'navegación'],
+        type: 'improvement',
+        impact: 'Baja: la campaña queda enlazada desde todas las páginas del sitio del Distrito.',
+        changes: [
+            { type: 'added', text: '«Rotario ayuda a Rotario» en «Realiza una Acción», después de «Aporte Voluntario», sólo en el sitio del Distrito 4281 y con la página publicada.' },
+        ],
+    },
     {
         version: '4.1397.0',
         title: 'Rotario ayuda a Rotario: «Conoce la iniciativa» puede abrir un PDF 📄',

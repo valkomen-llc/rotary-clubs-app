@@ -145,6 +145,13 @@ marco de La Fundación Rotaria (Navbar, Footer, banda azul `geo-darkblue`,
   pantalla) y mide `solidarity_campaign_document_download`; vacío, sigue
   bajando a `#sobre-la-campana`.
 
+- **Enlace en el pie, «Realiza una Acción» (v4.1398).** El skin del pie es
+  COMPARTIDO por todos los distritos (`/public/footer-skin?type=district`), así
+  que el enlace NO se escribe en el skin: `Footer.tsx` lo agrega al pintar con
+  `withSolidarityLink` (después de «Aporte Voluntario», sin duplicar) sólo si
+  `isSolidarityCampaignSite` y la fila `estado` del sitio dice `publicada` (una
+  consulta por visita, compartida y con tope de 8 s; ante error, no se muestra).
+
 **Pendiente de la administración distrital** (no es código): logotipo oficial,
 fotografías oficiales, presentación en PDF/PPTX, validar los datos bancarios y
 las condiciones de la selección, publicar, y enlazar la página desde el menú
