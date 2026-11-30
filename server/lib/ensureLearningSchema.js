@@ -33,8 +33,8 @@ export const OWNED_COLUMNS = {
     LearningCollection: [],
     LearningCourse: [],
     LearningModule: [],
-    LearningLesson: [],
-    LearningResource: [],
+    LearningLesson: ['videoExternal'],      // v4.1382: proveedor, id y disponibilidad del video externo
+    LearningResource: ['external'],         // v4.1382: lo mismo para un recurso por enlace
     LearningFile: [],
     LearningEvent: [],
     LearningNotification: [],
@@ -173,6 +173,7 @@ export async function ensureLearningSchema() {
         )
     `);
     await db.query(`CREATE INDEX IF NOT EXISTS "LearningLesson_course_idx" ON "LearningLesson" ("courseId", "moduleId", "sortOrder")`);
+    await db.query(`ALTER TABLE "LearningLesson" ADD COLUMN IF NOT EXISTS "videoExternal" JSONB`);
 
     await db.query(`
         CREATE TABLE IF NOT EXISTS "LearningResource" (
@@ -190,6 +191,7 @@ export async function ensureLearningSchema() {
         )
     `);
     await db.query(`CREATE INDEX IF NOT EXISTS "LearningResource_course_idx" ON "LearningResource" ("courseId", "lessonId", "sortOrder")`);
+    await db.query(`ALTER TABLE "LearningResource" ADD COLUMN IF NOT EXISTS "external" JSONB`);
 
     await db.query(`
         CREATE TABLE IF NOT EXISTS "LearningFile" (

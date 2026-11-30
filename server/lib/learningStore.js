@@ -143,8 +143,8 @@ export const deleteModule = async (id, courseId) => {
     await q(`DELETE FROM "LearningModule" WHERE id=$1 AND "courseId"=$2`, [id, courseId]);
 };
 export const createLesson = async (courseId, v = {}) => one(
-    `INSERT INTO "LearningLesson" ("courseId","moduleId",title,description,body,"videoUrl","durationMinutes","sortOrder") VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-    [courseId, v.moduleId || null, v.title || '', v.description || null, v.body || null, v.videoUrl || null, v.durationMinutes ?? null,
+    `INSERT INTO "LearningLesson" ("courseId","moduleId",title,description,body,"videoUrl","durationMinutes","videoExternal","sortOrder") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [courseId, v.moduleId || null, v.title || '', v.description || null, v.body || null, v.videoUrl || null, v.durationMinutes ?? null, v.videoExternal ? JSON.stringify(v.videoExternal) : null,
      await nextOrder('LearningLesson', '"courseId"=$1 AND "moduleId" IS NOT DISTINCT FROM $2', [courseId, v.moduleId || null])]);
 export const getLesson = (id) => one(`SELECT * FROM "LearningLesson" WHERE id=$1`, [String(id || '')]);
 export const updateLesson = (id, values) => update('LearningLesson', id, values);
@@ -153,9 +153,12 @@ export const deleteLesson = async (id, courseId) => {
     await q(`DELETE FROM "LearningLesson" WHERE id=$1 AND "courseId"=$2`, [id, courseId]);
 };
 export const createResource = async (courseId, v = {}) => one(
-    `INSERT INTO "LearningResource" ("courseId","lessonId",kind,"fileId",url,title,description,"sortOrder") VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-    [courseId, v.lessonId || null, v.kind || (v.url ? 'link' : 'file'), v.fileId || null, v.url || null, v.title || '', v.description || null,
+    `INSERT INTO "LearningResource" ("courseId","lessonId",kind,"fileId",url,title,description,"external","sortOrder") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [courseId, v.lessonId || null, v.kind || (v.url ? 'link' : 'file'), v.fileId || null, v.url || null, v.title || '', v.description || null, v.external ? JSON.stringify(v.external) : null,
      await nextOrder('LearningResource', '"courseId"=$1', [courseId])]);
+/** El resultado de una verificación: NO toca `updatedAt` (no es una edición del contenido). */
+export const setLessonExternal = (id, courseId, record) => q(`UPDATE "LearningLesson" SET "videoExternal"=$3 WHERE id=$1 AND "courseId"=$2`, [id, courseId, record ? JSON.stringify(record) : null]);
+export const setResourceExternal = (id, courseId, record) => q(`UPDATE "LearningResource" SET "external"=$3 WHERE id=$1 AND "courseId"=$2`, [id, courseId, record ? JSON.stringify(record) : null]);
 export const getResource = (id) => one(`SELECT * FROM "LearningResource" WHERE id=$1`, [String(id || '')]);
 export const updateResource = (id, values) => update('LearningResource', id, values);
 export const deleteResource = (id, courseId) => q(`DELETE FROM "LearningResource" WHERE id=$1 AND "courseId"=$2`, [id, courseId]);
@@ -292,7 +295,7 @@ export const bumpViews = (courseId) => q(`UPDATE "LearningCourse" SET "viewCount
 export default {
     newToken, uniqueSlug, createCollection, getCollection, getCollectionBySlug, updateCollection, listCollections,
     countCourses, createCourse, getCourse, getCourseBySlug, updateCourse, writeCourseStatus, listCoursesOfCollection, listStandaloneCourses, reorderCourses, courseBundle,
-    createModule, getModule, updateModule, deleteModule, createLesson, getLesson, updateLesson, deleteLesson, createResource, getResource, updateResource, deleteResource, reorderChildren,
+    createModule, getModule, updateModule, deleteModule, createLesson, getLesson, updateLesson, deleteLesson, createResource, getResource, updateResource, deleteResource, setLessonExternal, setResourceExternal, reorderChildren,
     createFile, getFile, markFileReady, markFileDeleted, countFiles, pendingUploadFor, filesOfCourse,
     logEvent, listEvents, listCollectionEvents, claimNotification, finishNotification, getConfig, saveConfig,
     listAdminCourses, adminSummary, listPublishedCourses, listPublishedCollections, bumpViews,

@@ -197,3 +197,147 @@ listo. Nunca un porcentaje: la barra pinta «n de m requisitos» con nombre.
   dentro del editor es una mejora pendiente.
 - **Reordenar**: botones subir/bajar accesibles; arrastrar y soltar queda
   pendiente.
+
+## Contenido externo: Google Drive por referencia (v4.1382)
+
+Pedido: el programa de educación ambiental del Distrito 4281 (Club Rotario
+Cali Pance + Fundación Zoológica de Cali) tiene sus videos y ebooks en Google
+Drive. No se descargan ni se vuelven a subir: **Club Platform guarda la
+referencia y presenta el contenido dentro del curso; el archivo se queda en su
+repositorio.** Es una capacidad del LMS, no del programa ambiental: cualquier
+club o distrito la usa igual.
+
+### Auditoría previa: qué existía y qué se decidió
+
+| Existía | Decisión |
+|---|---|
+| El LMS de v4.1302 completo: colecciones (= programas), cursos, módulos, lecciones, recursos, revisión del comité, biblioteca `/cursos`, ficha, aula, cuatro modalidades de acceso, alcance multitenant en el `WHERE` | **No se construye otro LMS.** Todo lo nuevo cuelga de esas tablas y pantallas. |
+| `LearningLesson.videoUrl` y `LearningResource.url` (enlace externo) + `embedFor` que sólo embebía YouTube/Vimeo | Se AMPLÍA `embedFor` (delegando en `externalContentSpec.js`). Un enlace de Drive ya guardado antes de v4.1382 pasa a verse dentro del curso sin migrar nada. |
+| Tres `<iframe>` escritos a mano (aula, ficha, vista previa) | Un solo componente: `ExternalContentPlayer`. La prueba fija que esas páginas no montan iframes por su cuenta. |
+| «Marcar como vista» en `localStorage`; «Siguiente lección» la marcaba | Pasa a «Marcar como completada» y **sólo** por decisión de la persona. El progreso con cuenta sigue siendo Fase 2. |
+
+### Archivos
+
+| Archivo | Qué es |
+|---|---|
+| `server/lib/externalContentSpec.js` | El CRITERIO, puro: `parseExternal` (proveedor por HOST, identificador, `embedUrl`, `openUrl`), `EMBED_HOSTS`, `isAllowedEmbedUrl`, `externalRecordFor`, `classifyProbe`, `shouldEmbed`, los seis estados con su diagnóstico |
+| `server/lib/externalContentCheck.js` | `probeExternal` / `probeMany`: la consulta al proveedor |
+| `src/lib/externalContent.ts` | ESPEJO del criterio para el navegador. La prueba transpila este archivo y compara su salida con la del servidor, enlace por enlace |
+| `src/components/learning/ExternalContentPlayer.tsx` | El reproductor: host permitido, carga diferida, indicador de carga, estados de error, «Abrir en …» |
+| `CourseEditor.tsx` → `EnlaceExternoInfo`, `BotonVerificar` | Lo que el administrador ve al pegar un enlace |
+
+Rutas nuevas: `POST /mis/cursos/:id/externos/verificar` (el dueño, en
+cualquier estado del curso) y `POST /admin/cursos/:id/externos/verificar`
+(permiso de gestión). Cuerpo opcional `{ lessonId | resourceId, url }`; sin
+cuerpo, verifica todo el curso.
+
+Columnas nuevas (en `OWNED_COLUMNS`): `LearningLesson.videoExternal` y
+`LearningResource.external`, JSONB
+`{ provider, kind, externalId, status, checkedAt, detail }`. Sin tablas nuevas.
+
+### Reglas durables
+
+- **⚠️ NINGÚN ARCHIVO EXTERNO PASA POR LA PLATAFORMA.** Ni se descarga, ni se
+  copia a S3, ni se retransmite. La verificación pide la PÁGINA del visor y
+  suelta el cuerpo. La prueba e2e cuenta cero filas de `LearningFile`.
+- **⚠️ LA URL DEL VISOR LA CONSTRUYE EL SISTEMA, NO EL USUARIO.** Se saca el
+  identificador (`[A-Za-z0-9_-]{10,}`) y se arma
+  `https://drive.google.com/file/d/ID/preview` (o
+  `docs.google.com/{document|presentation|spreadsheets}/d/ID/preview`).
+  El proveedor se decide por el HOST exacto de la URL, nunca por un trozo de
+  texto. `ExternalContentPlayer` vuelve a comprobar `isAllowedEmbedUrl` antes
+  de montar el iframe: no hay forma de embeber un sitio arbitrario.
+- **⚠️ LA REFERENCIA EXTERNA LA ESCRIBE EL SERVIDOR.** `videoExternal` y
+  `external` no están en `LESSON_FIELDS` / `RESOURCE_FIELDS`: un cliente no
+  puede declarar «disponible» un archivo. Se derivan del enlace al guardar.
+- **Guardar NO consulta al proveedor** (el guardado automático no puede
+  depender de Google). El enlace nuevo queda `pending`; la consulta es un acto
+  explícito («Verificar disponibilidad»). El mismo archivo con otra forma de
+  enlace conserva su verificación; otro identificador vuelve a `pending`.
+- **Lo que no se pudo comprobar es `pending`, nunca `available`**: sin
+  respuesta a tiempo, 429, 5xx o una redirección desconocida. `available` =
+  el visor respondió 200 sin sesión. `needs_permission` = redirige a
+  `accounts.google.com` o 401/403. `not_found` = 404/410.
+- **Las redirecciones no se siguen** (`redirect: 'manual'`): adónde redirige
+  ES el dato. Tope de 7 s por consulta, 4 a la vez, 40 s por lote.
+- **⚠️ UNA LECCIÓN NO SE BORRA NI SE OCULTA PORQUE SU ARCHIVO FALTE.** Sigue en
+  el curso con su estado y la salida «Abrir en Google Drive». Sólo con
+  `needs_permission`, `not_found` o `invalid` se deja de intentar el visor.
+- **Cambiar el identificador conserva la lección**: es un PATCH de `videoUrl`
+  sobre la misma fila; orden, recursos y (cuando exista) progreso no se tocan.
+  Si el propietario reemplaza el archivo SIN cambiar el identificador, no hay
+  nada que hacer: el visor muestra la versión vigente.
+- **Una carpeta se reconoce y se rechaza con su explicación**: no se embebe la
+  vista de carpeta (sería el «listado de enlaces» que no se quiere).
+- **El visor es de otro origen: no informa tiempo visto, porcentaje ni fin del
+  video.** Por eso «completada» es un acto explícito. No intentar leer el
+  iframe ni inferir progreso por tiempo en pantalla.
+- **Restringir el curso NO restringe el archivo.** Un curso `rotarians` con un
+  video «cualquier persona con el enlace» sigue siendo abrible por quien tenga
+  el enlace de Drive. El editor lo dice. La plataforma nunca cambia permisos
+  en Drive.
+- **El enlace de un recurso se valida** (`checkExternalUrl`): hasta v4.1381
+  `sanitizePatch` sólo validaba claves terminadas en `Url` y `url` (minúscula)
+  pasaba sin revisar; un `javascript:` llegaba al `href` del aula.
+- **`renderMedia()` es una función, no `<Media />`**: declarado dentro del
+  componente era un tipo nuevo en cada render y el iframe se recargaba al
+  marcar una lección.
+
+### Guía: armar un curso con videos de Google Drive
+
+1. En Drive, el propietario comparte cada archivo (o la carpeta que los
+   contiene) como **«Cualquier persona con el enlace» → Lector**.
+2. `/mis-cursos` → crear la colección (el programa) y el curso.
+3. Pestaña «Contenido»: una lección por video. En «enlace externo» se pega el
+   enlace del ARCHIVO (`…/file/d/ID/view`), no el de la carpeta.
+4. «Verificar disponibilidad» y «Vista previa». Si dice «Requiere permisos»,
+   volver al paso 1.
+5. Ebooks y PDF: pestaña «Recursos» → «Agregar enlace externo» con el enlace
+   del archivo. Se leen con «Ver aquí» en el aula.
+6. Portada, descripción, derechos → «Enviar a revisión». El comité puede
+   volver a verificar los enlaces desde «Gestión educativa» antes de publicar.
+
+### Limitaciones de Google Drive (declaradas)
+
+- No se validó contra Google Drive real desde el entorno de desarrollo (su red
+  no alcanza `drive.google.com`): la lectura de las respuestas está probada
+  con un proveedor simulado. **La primera verificación real es el curso
+  piloto**, y hay que mirarla.
+- `available` dice que el archivo es visible sin sesión; NO garantiza que el
+  video se reproduzca: Drive puede estar procesándolo, o haber alcanzado su
+  límite de reproducciones/descargas del día (videos muy vistos). El visor lo
+  muestra con su propio mensaje; nosotros no lo vemos.
+- Drive no es un servicio de streaming: sin calidad adaptativa garantizada ni
+  SLA. Para un programa masivo conviene YouTube (no listado) o un proveedor de
+  video; el modelo ya es agnóstico del proveedor.
+- Navegadores con bloqueo estricto de cookies de terceros pueden pedir sesión
+  en el visor aun con el archivo público. Para eso está «Abrir en Google
+  Drive».
+- Privacidad: el visor lo sirve Google, que puede registrar la visita. El aula
+  lo dice al pie.
+- No hay `Content-Security-Policy` en el proyecto. La lista de hosts se aplica
+  en el componente y en el servidor. Un `frame-src` global queda pendiente:
+  hay que inventariar antes todos los iframes del producto (mapas, pagos,
+  videos de noticias), no sólo los del LMS.
+
+### Siguientes fases (diseñadas, NO construidas)
+
+- **B · Importar desde repositorio externo**: pegar el enlace de una carpeta y
+  recibir una PROPUESTA editable (subcarpeta → módulo, video → lección, PDF →
+  recurso). Vía Google Drive API con una clave de API de sólo lectura
+  (`GOOGLE_DRIVE_API_KEY`), que alcanza para carpetas «cualquiera con el
+  enlace» y además trae nombre, tipo, duración y miniatura. OAuth sólo si
+  hubiera que leer carpetas privadas. Sin scraping.
+- **C · Progreso con cuenta** (`LearningProgress`, la Fase 2 de v4.1302):
+  lección completada, última visitada, inicio y fin por estudiante
+  identificado; el anónimo sigue en su navegador.
+- **D · Biblioteca digital**: ebooks como entidad propia relacionable con
+  varios cursos sin duplicar el registro; hoy un ebook es un recurso de un
+  curso.
+- **E · Página del programa**: la página pública de la colección como portada
+  institucional (hero, contexto, catálogo, biblioteca, organizaciones con
+  logotipo). Sus textos y logotipos salen del material del programa: no se
+  inventan.
+- **F · Verificación periódica** de enlaces de cursos publicados, con aviso al
+  club cuando uno deja de estar disponible.
+

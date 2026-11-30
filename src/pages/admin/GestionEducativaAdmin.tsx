@@ -11,6 +11,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Clock, ExternalLink, FileText, GraduationCap, Inbox, Layers, Loader2, Play, RefreshCw, Search, Settings, Undo2, Archive, Eye, EyeOff, MessageSquare, RotateCcw, BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
 import AdminLayout from '../../components/admin/AdminLayout';
+import { parseExternal, EXTERNAL_PROVIDERS, EXTERNAL_STATUSES } from '../../lib/externalContent';
 import { adminApi, fmtBytes, fmtDate, fmtMinutes, type Catalogs, type Collection, type CourseSummary, type Course, type Module, type Lesson, type Resource, type LFile, type LEvent } from '../../lib/learningClient';
 import { campo, btnPrimario, btnSecundario, btnPeligro, Campo, StatusChip, Cargando, Vacio, Dialogo, KindIcon } from '../../components/learning/learningUi';
 
@@ -231,6 +232,17 @@ const FichaCurso = ({ id, onClose, onChanged }: { id: string; onClose: () => voi
         if (!v || !comentario.trim()) return;
         try { await adminApi(`/cursos/${v.course.id}/comentarios`, { method: 'POST', body: { text: comentario, internal } }); setComentario(''); await cargar(); } catch (e: any) { toast.error(e?.message); }
     };
+    const [verificando, setVerificando] = useState(false);
+    const verificarExternos = async () => {
+        if (!v) return;
+        setVerificando(true);
+        try {
+            const r = await adminApi<{ summary: Record<string, number>; skipped: number }>(`/cursos/${v.course.id}/externos/verificar`, { method: 'POST', body: {} });
+            const partes = Object.entries(r.summary).map(([st, n]) => `${n} ${(EXTERNAL_STATUSES as any)[st]?.label?.toLowerCase() || st}`);
+            toast.success(partes.length ? `Enlaces externos: ${partes.join(' · ')}${r.skipped ? ` · ${r.skipped} sin alcanzar a verificar` : ''}` : 'Este curso no tiene enlaces externos.');
+            await cargar();
+        } catch (e: any) { toast.error(e?.message); } finally { setVerificando(false); }
+    };
     const verArchivo = async (f: LFile) => {
         if (!v) return;
         try { const r = await adminApi<{ url: string }>(`/cursos/${v.course.id}/archivos/${f.id}/url`); if (f.kind === 'video' || f.kind === 'audio') setMedia({ id: f.id, url: r.url }); else window.open(r.url, '_blank', 'noopener'); } catch (e: any) { toast.error(e?.message); }
@@ -259,7 +271,7 @@ const FichaCurso = ({ id, onClose, onChanged }: { id: string; onClose: () => voi
                         <div className="rounded-xl bg-gray-50 border border-gray-100 p-3 text-xs"><strong>Requisitos:</strong> {v.readiness.done}/{v.readiness.total}{v.readiness.missing?.length ? ` · falta: ${v.readiness.missing.map((m: any) => m.label).join('; ')}` : ' · completos'}{v.readiness.warnings?.length ? <ul className="list-disc pl-5 mt-1 text-gray-500">{v.readiness.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul> : null}</div>
                     </div>
                     <section>
-                        <h3 className="text-xs font-black uppercase tracking-wide text-gray-500 flex items-center gap-1"><Layers className="w-3.5 h-3.5" /> Contenido</h3>
+                        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xs font-black uppercase tracking-wide text-gray-500 flex items-center gap-1"><Layers className="w-3.5 h-3.5" /> Contenido</h3>{v.lessons.some(l => l.videoUrl) || v.resources.some(r => r.url) ? <button type="button" onClick={verificarExternos} disabled={verificando} className={btnSecundario}>{verificando ? 'Consultando al proveedor…' : 'Verificar enlaces externos'}</button> : null}</div>
                         <div className="mt-2 space-y-3">
                             {[...v.modules.map(m => ({ id: m.id, title: m.title, lessons: v.lessons.filter(l => l.moduleId === m.id) })), ...(v.lessons.some(l => !l.moduleId) ? [{ id: 'loose', title: v.modules.length ? 'Sin módulo' : 'Lecciones', lessons: v.lessons.filter(l => !l.moduleId) }] : [])].map(m => (
                                 <div key={m.id} className="rounded-xl border border-gray-100">
@@ -269,7 +281,8 @@ const FichaCurso = ({ id, onClose, onChanged }: { id: string; onClose: () => voi
                                         return <li key={l.id} className="px-3 py-2 text-sm"><div className="flex items-center justify-between gap-2"><span className="font-medium text-gray-800">{l.title}</span><span className="text-xs text-gray-400">{l.durationMinutes ? `${l.durationMinutes} min` : ''}</span></div>
                                             <div className="flex flex-wrap gap-2 mt-1 text-xs">
                                                 {vf ? <button type="button" onClick={() => verArchivo(vf)} className="inline-flex items-center gap-1 text-rotary-blue font-semibold"><Play className="w-3.5 h-3.5" /> {vf.filename} ({fmtBytes(vf.bytes)})</button> : null}
-                                                {l.videoUrl ? <a href={l.videoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-rotary-blue font-semibold"><ExternalLink className="w-3.5 h-3.5" /> video externo</a> : null}
+                                                {l.videoUrl ? <a href={l.videoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-rotary-blue font-semibold"><ExternalLink className="w-3.5 h-3.5" /> video externo{parseExternal(l.videoUrl) ? ` · ${EXTERNAL_PROVIDERS[parseExternal(l.videoUrl)!.provider].label}` : ''}</a> : null}
+                                                {l.videoUrl && l.videoExternal ? <span className={l.videoExternal.status === 'available' ? 'text-emerald-700' : l.videoExternal.status === 'pending' ? 'text-gray-500' : 'text-amber-700 font-semibold'}>{EXTERNAL_STATUSES[l.videoExternal.status]?.label}</span> : null}
                                                 {af ? <button type="button" onClick={() => verArchivo(af)} className="inline-flex items-center gap-1 text-rotary-blue font-semibold"><Play className="w-3.5 h-3.5" /> {af.filename}</button> : null}
                                                 {l.body ? <span className="text-gray-500">texto ({l.body.length} caracteres)</span> : null}
                                                 {rs.map(r => <span key={r.id} className="inline-flex items-center gap-1 text-gray-600">{r.fileId && filesById[r.fileId] ? <button type="button" onClick={() => verArchivo(filesById[r.fileId!])} className="inline-flex items-center gap-1 text-rotary-blue"><KindIcon kind={filesById[r.fileId].kind} className="w-3.5 h-3.5" />{r.title}</button> : <a href={r.url || '#'} target="_blank" rel="noreferrer" className="text-rotary-blue inline-flex items-center gap-1"><ExternalLink className="w-3.5 h-3.5" />{r.title}</a>}</span>)}

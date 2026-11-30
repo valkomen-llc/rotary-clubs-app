@@ -7,12 +7,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Clock, GraduationCap, Loader2, Play, FileText, LogIn, Lock, Layers, Users, Eye } from 'lucide-react';
+import ExternalContentPlayer from '../components/learning/ExternalContentPlayer';
 import { useSEO } from '../hooks/useSEO';
 import { publicApi, fmtMinutes } from '../lib/learningClient';
 import { Shell, AccessIcon } from './CursosBiblioteca';
 
 interface Ficha {
-    course: { id: string; slug: string; title: string; subtitle: string; shortDescription: string; fullDescription: string; learningObjective: string; coverUrl: string; thumbnailUrl: string; levelLabel: string; areaLabel: string; accessMode: string; accessLabel: string; audienceLabels: string[]; tags: string[]; instructorName: string; instructorBio: string; instructorImageUrl: string; organization: string; durationMinutes: number; lessonCount: number; ownerClubName: string; projectRef: string; languageLabel: string; introEmbed: { embedUrl: string } | null; introVideoFileId: string | null; viewCount: number };
+    course: { id: string; slug: string; title: string; subtitle: string; shortDescription: string; fullDescription: string; learningObjective: string; coverUrl: string; thumbnailUrl: string; levelLabel: string; areaLabel: string; accessMode: string; accessLabel: string; audienceLabels: string[]; tags: string[]; instructorName: string; instructorBio: string; instructorImageUrl: string; organization: string; durationMinutes: number; lessonCount: number; ownerClubName: string; projectRef: string; languageLabel: string; introEmbed: { embedUrl: string; provider?: string; openUrl?: string | null } | null; introVideoFileId: string | null; viewCount: number };
     syllabus: { id: string | null; title: string; description: string; lessons: { id: string; title: string; durationMinutes: number; hasVideo: boolean }[] }[];
     resources: { id: string; title: string; description: string; kind: string }[];
     access: { allowed: boolean; reason: string; message: string; accessMode: string; accessLabel: string };
@@ -76,7 +77,7 @@ const CursoPublico = () => {
                         </dl>
                     </div>
                     <div className="rounded-3xl bg-white text-gray-800 shadow-xl overflow-hidden">
-                        {k.introEmbed ? <iframe title="Video introductorio" src={k.introEmbed.embedUrl} className="w-full aspect-video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /> : introUrl ? <video src={introUrl} controls className="w-full aspect-video bg-black" poster={k.coverUrl || undefined} /> : (k.thumbnailUrl || k.coverUrl) ? <img src={k.thumbnailUrl || k.coverUrl} alt="" className="w-full aspect-video object-cover" /> : <div className="w-full aspect-video bg-gradient-to-br from-rotary-blue/90 to-sky-700 flex items-center justify-center"><GraduationCap className="w-12 h-12 text-white/80" /></div>}
+                        {k.introEmbed ? <div className="w-full aspect-video"><ExternalContentPlayer title="Video introductorio" embedUrl={k.introEmbed.embedUrl} provider={k.introEmbed.provider} openUrl={k.introEmbed.openUrl} clickToLoad /></div> : introUrl ? <video src={introUrl} controls className="w-full aspect-video bg-black" poster={k.coverUrl || undefined} /> : (k.thumbnailUrl || k.coverUrl) ? <img src={k.thumbnailUrl || k.coverUrl} alt="" className="w-full aspect-video object-cover" /> : <div className="w-full aspect-video bg-gradient-to-br from-rotary-blue/90 to-sky-700 flex items-center justify-center"><GraduationCap className="w-12 h-12 text-white/80" /></div>}
                         <div className="p-5">
                             {access.allowed ? (
                                 <Link to={aprender} className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-rotary-blue text-white px-4 py-3 text-sm font-bold hover:bg-rotary-navy" data-testid="start-course"><Play className="w-4 h-4" /> Comenzar el curso</Link>

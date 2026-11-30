@@ -6,12 +6,19 @@
  * recursos, orden y preferencias. Los archivos se suben directo a S3 y sólo
  * cuentan cuando el servidor los confirma. «Enviar a revisión» exige lo que
  * `readiness.missing` enumera con su nombre.
+ *
+ * v4.1382: el video de una lección o un recurso puede ser un ENLACE a Google
+ * Drive (o YouTube/Vimeo). El editor reconoce el enlace, muestra el
+ * identificador y la referencia de visualización, lo previsualiza y le
+ * pregunta al proveedor si está disponible. El archivo no se copia.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowDown, ArrowUp, Plus, Trash2, Send, Undo2, Archive, RotateCcw, Link2, Eye, Film, FileText, Clock, Info, Image as ImageIcon, ListChecks, Lock, CheckCircle2, AlertTriangle, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowDown, ArrowUp, Plus, Trash2, Send, Undo2, Archive, RotateCcw, Link2, Eye, Film, FileText, Clock, Info, Image as ImageIcon, ListChecks, Lock, CheckCircle2, AlertTriangle, ExternalLink, Loader2, RefreshCw, Copy, Cloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { misApi, Autosaver, fmtBytes, fmtMinutes, fmtDate, type CourseView, type Course, type Module, type Lesson, type Resource, type LFile, type SaveState } from '../../lib/learningClient';
+import ExternalContentPlayer from './ExternalContentPlayer';
+import { parseExternal, EXTERNAL_PROVIDERS, EXTERNAL_STATUSES, type ExternalRecord } from '../../lib/externalContent';
 import { TARJETA, campo, btnPrimario, btnSecundario, Campo, StatusChip, SaveIndicator, Cargando, Uploader, Dialogo, KindIcon, Progreso } from './learningUi';
 
 type Tab = 'info' | 'portada' | 'contenido' | 'recursos' | 'acceso' | 'preview';
@@ -79,6 +86,21 @@ const CourseEditor = ({ courseId }: { courseId: string }) => {
     const refreshReadiness = async () => {
         if (!k) return;
         try { const r = await misApi<CourseView>(`/cursos/${k.id}`); setData(d => d ? { ...d, readiness: r.readiness, displayStatus: r.displayStatus, durationMinutes: r.durationMinutes, files: r.files } : d); } catch { /* se verá en la próxima carga */ }
+    };
+
+    // ── Contenido externo: preguntar al proveedor si se puede ver ──────
+    const verificarExternos = async (target: { lessonId?: string; resourceId?: string; url?: string } = {}) => {
+        if (!k) return;
+        try {
+            await saver.current?.flush();
+            const r = await misApi<{ items: { type: string; id: string; external: ExternalRecord }[]; skipped: number; summary: Record<string, number> }>(`/cursos/${k.id}/externos/verificar`, { method: 'POST', body: target });
+            const de = (type: string, id: string) => r.items.find(i => i.type === type && i.id === id)?.external;
+            setData(d => d ? { ...d, lessons: d.lessons.map(l => { const e = de('lesson', l.id); return e ? { ...l, videoExternal: e } : l; }), resources: d.resources.map(x => { const e = de('resource', x.id); return e ? { ...x, external: e } : x; }) } : d);
+            if (!target.lessonId && !target.resourceId) {
+                const partes = Object.entries(r.summary).map(([st, n]) => `${n} ${(EXTERNAL_STATUSES as any)[st]?.label?.toLowerCase() || st}`);
+                toast[r.summary.needs_permission || r.summary.not_found || r.summary.invalid ? 'warning' : 'success'](partes.length ? `Enlaces externos: ${partes.join(' · ')}${r.skipped ? ` · ${r.skipped} sin alcanzar a verificar` : ''}` : 'Este curso no tiene enlaces externos.');
+            }
+        } catch (e: any) { toast.error(e?.message || 'No se pudo verificar.'); }
     };
 
     // ── Hijos: crear / borrar / reordenar ─────────────────────────────
@@ -247,7 +269,7 @@ const CourseEditor = ({ courseId }: { courseId: string }) => {
                             <span className="block text-xs font-semibold text-gray-600 mb-1">Video introductorio (opcional)</span>
                             {k.introVideoFileId && filesById[k.introVideoFileId] ? <ArchivoChip f={filesById[k.introVideoFileId]} onRemove={editable ? () => patchCourse({ introVideoFileId: null }) : undefined} /> : null}
                             <Uploader courseId={k.id} purpose="intro_video" catalogs={cat} label={k.introVideoFileId ? 'Reemplazar video introductorio' : 'Subir video introductorio'} onReady={(f) => { setData(d => d ? { ...d, files: [...d.files, f] } : d); patchCourse({ introVideoFileId: f.id }); }} disabled={!editable} compact />
-                            {data.config.allowExternalVideo ? <Campo label="o enlace externo (YouTube / Vimeo)" className="mt-2" error={fieldErrors.introVideoUrl}><input className={campo} value={k.introVideoUrl || ''} onChange={e => patchCourse({ introVideoUrl: e.target.value })} disabled={!editable} placeholder="https://youtu.be/…" /></Campo> : null}
+                            {data.config.allowExternalVideo ? <Campo label="o enlace externo (Google Drive, YouTube o Vimeo)" className="mt-2" error={fieldErrors.introVideoUrl}><input className={campo} value={k.introVideoUrl || ''} onChange={e => patchCourse({ introVideoUrl: e.target.value })} disabled={!editable} placeholder="https://youtu.be/…" /></Campo> : null}
                         </div>
                     </div>
                     <div className={TARJETA}>
@@ -261,7 +283,8 @@ const CourseEditor = ({ courseId }: { courseId: string }) => {
                 <div className="space-y-4">
                     <div className={`${TARJETA} flex flex-wrap items-center justify-between gap-3`}>
                         <div><h2 className="text-base font-black text-gray-800">Estructura educativa</h2><p className="text-xs text-gray-500 mt-1">Módulos → Lecciones → Recursos. Un curso sencillo con una sola lección y un video también es válido: no hace falta crear módulos.</p></div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
+                            {data.lessons.some(l => l.videoUrl) || data.resources.some(r => r.url) ? <BotonVerificar label="Verificar enlaces externos" onVerify={() => verificarExternos()} /> : null}
                             <button type="button" onClick={() => addLesson(null)} className={btnSecundario} disabled={!editable}><Plus className="w-4 h-4" /> Lección sin módulo</button>
                             <button type="button" onClick={addModule} className={btnPrimario} disabled={!editable}><Plus className="w-4 h-4" /> Agregar módulo</button>
                         </div>
@@ -288,7 +311,7 @@ const CourseEditor = ({ courseId }: { courseId: string }) => {
                                 {data.lessons.filter(l => l.moduleId === m.id).map((l, li, arr) => (
                                     <LeccionEditor key={l.id} l={l} index={li} total={arr.length} open={leccionAbierta === l.id} onToggle={() => setLeccionAbierta(leccionAbierta === l.id ? null : l.id)} editable={editable} cat={cat} courseId={k.id} filesById={filesById} resources={data.resources.filter(r => r.lessonId === l.id)} modules={data.modules}
                                         onPatch={(v) => patchLesson(l, v)} onMove={(d) => moveLesson(l, d)} onDelete={() => delLesson(l)} onMoveToModule={(id) => moveLessonToModule(l, id)}
-                                        onFile={(f) => { setData(d => d ? { ...d, files: [...d.files, f] } : d); }} onAddResource={(body) => addResource({ ...body, lessonId: l.id })} onDelResource={delResource} onPatchResource={patchResource} allowExternalVideo={data.config.allowExternalVideo} readyFiles={readyFiles} />
+                                        onFile={(f) => { setData(d => d ? { ...d, files: [...d.files, f] } : d); }} onAddResource={(body) => addResource({ ...body, lessonId: l.id })} onDelResource={delResource} onPatchResource={patchResource} allowExternalVideo={data.config.allowExternalVideo} readyFiles={readyFiles} onVerify={(t) => verificarExternos(t)} />
                                 ))}
                             </ul>
                             <button type="button" onClick={() => addLesson(m.id)} className={`${btnSecundario} mt-3`} disabled={!editable}><Plus className="w-4 h-4" /> Agregar lección a este módulo</button>
@@ -301,7 +324,7 @@ const CourseEditor = ({ courseId }: { courseId: string }) => {
                                 {data.lessons.filter(l => !l.moduleId || !data.modules.some(m => m.id === l.moduleId)).map((l, li, arr) => (
                                     <LeccionEditor key={l.id} l={l} index={li} total={arr.length} open={leccionAbierta === l.id} onToggle={() => setLeccionAbierta(leccionAbierta === l.id ? null : l.id)} editable={editable} cat={cat} courseId={k.id} filesById={filesById} resources={data.resources.filter(r => r.lessonId === l.id)} modules={data.modules}
                                         onPatch={(v) => patchLesson(l, v)} onMove={(d) => moveLesson(l, d)} onDelete={() => delLesson(l)} onMoveToModule={(id) => moveLessonToModule(l, id)}
-                                        onFile={(f) => { setData(d => d ? { ...d, files: [...d.files, f] } : d); }} onAddResource={(body) => addResource({ ...body, lessonId: l.id })} onDelResource={delResource} onPatchResource={patchResource} allowExternalVideo={data.config.allowExternalVideo} readyFiles={readyFiles} />
+                                        onFile={(f) => { setData(d => d ? { ...d, files: [...d.files, f] } : d); }} onAddResource={(body) => addResource({ ...body, lessonId: l.id })} onDelResource={delResource} onPatchResource={patchResource} allowExternalVideo={data.config.allowExternalVideo} readyFiles={readyFiles} onVerify={(t) => verificarExternos(t)} />
                                 ))}
                             </ul>
                         </section>
@@ -314,10 +337,10 @@ const CourseEditor = ({ courseId }: { courseId: string }) => {
                 <div className="grid lg:grid-cols-[1fr_360px] gap-4">
                     <div className={TARJETA}>
                         <h2 className="text-base font-black text-gray-800">Recursos complementarios del curso</h2>
-                        <p className="text-xs text-gray-500 mt-1">Guías de estudio, manuales, presentaciones, enlaces de consulta, actividades prácticas. Los recursos de una lección concreta se agregan desde la lección.</p>
+                        <p className="text-xs text-gray-500 mt-1">Guías de estudio, manuales, presentaciones, ebooks, enlaces de consulta, actividades prácticas. Un PDF o un documento de Google Drive se agrega por su enlace y se lee dentro del curso, sin subirlo. Los recursos de una lección concreta se agregan desde la lección.</p>
                         <ul className="mt-4 space-y-2">
                             {data.resources.filter(r => !r.lessonId).map((r, i, arr) => (
-                                <RecursoFila key={r.id} r={r} f={r.fileId ? filesById[r.fileId] : undefined} editable={editable} first={i === 0} last={i === arr.length - 1} onMove={(d) => moveResource(r, d)} onDelete={() => delResource(r)} onPatch={(v) => patchResource(r, v)} />
+                                <RecursoFila key={r.id} r={r} f={r.fileId ? filesById[r.fileId] : undefined} editable={editable} first={i === 0} last={i === arr.length - 1} onMove={(d) => moveResource(r, d)} onDelete={() => delResource(r)} onPatch={(v) => patchResource(r, v)} onVerify={() => verificarExternos({ resourceId: r.id })} />
                             ))}
                         </ul>
                         {!data.resources.filter(r => !r.lessonId).length ? <p className="text-sm text-gray-400 text-center py-6">Todavía no hay recursos del curso.</p> : null}
@@ -449,6 +472,53 @@ const ArchivoChip = ({ f, onRemove, courseId }: { f: LFile; onRemove?: () => voi
     );
 };
 
+/** Botón «verificar» con su propio estado de espera. */
+const BotonVerificar = ({ onVerify, label = 'Verificar disponibilidad' }: { onVerify: () => Promise<void>; label?: string }) => {
+    const [busy, setBusy] = useState(false);
+    return <button type="button" className={btnSecundario} disabled={busy} onClick={async () => { setBusy(true); try { await onVerify(); } finally { setBusy(false); } }}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} {busy ? 'Consultando al proveedor…' : label}</button>;
+};
+
+/**
+ * Lo que el sistema reconoció de un enlace externo: proveedor, identificador,
+ * referencia de visualización, disponibilidad y vista previa. El estado sólo
+ * se muestra si corresponde al MISMO archivo que hay escrito ahora.
+ */
+const EnlaceExternoInfo = ({ url, record, title, onVerify, compact = false }: { url: string; record?: ExternalRecord | null; title: string; onVerify?: () => Promise<void>; compact?: boolean }) => {
+    const [preview, setPreview] = useState(false);
+    const p = parseExternal(url);
+    if (!p) return compact ? null : <p className="text-[11px] text-gray-500">Enlace común: no es de un proveedor que se pueda mostrar dentro del curso. El estudiante lo abrirá en una pestaña nueva.</p>;
+    const proveedor = EXTERNAL_PROVIDERS[p.provider].label;
+    if (!p.valid) return <p role="alert" className="text-[11px] rounded-xl border border-rose-200 bg-rose-50 text-rose-800 px-3 py-2"><AlertTriangle className="w-3.5 h-3.5 inline mr-1" />Es un enlace de {proveedor}, pero no apunta a un archivo. {EXTERNAL_STATUSES.invalid.help}</p>;
+    if (p.kind === 'folder') return <p role="alert" className="text-[11px] rounded-xl border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2"><AlertTriangle className="w-3.5 h-3.5 inline mr-1" />Este enlace es de una CARPETA de {proveedor}, no de un archivo: no se puede reproducir. Abre el archivo dentro de la carpeta y copia su enlace («Compartir → Copiar enlace»).</p>;
+    const vigente = record && record.provider === p.provider && record.externalId === p.externalId ? record : null;
+    const st = EXTERNAL_STATUSES[vigente?.status || 'pending'];
+    const tono: Record<string, string> = { emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200', gray: 'bg-gray-100 text-gray-700 border-gray-200', amber: 'bg-amber-50 text-amber-800 border-amber-200', rose: 'bg-rose-50 text-rose-800 border-rose-200' };
+    const verificable = p.provider === 'google_drive';
+    return (
+        <div className="rounded-2xl border border-gray-200 bg-gray-50/60 p-3 space-y-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700"><CheckCircle2 className="w-3.5 h-3.5" /> Formato de enlace reconocido · {proveedor}</span>
+                {verificable ? <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${tono[st.tone] || tono.gray}`}>{st.label}</span> : null}
+            </div>
+            {!compact ? (
+                <dl className="grid gap-1">
+                    <div><dt className="text-gray-500">Identificador detectado</dt><dd className="font-mono text-[11px] text-gray-800 break-all">{p.externalId}</dd></div>
+                    <div><dt className="text-gray-500">Referencia de visualización generada</dt><dd className="font-mono text-[11px] text-gray-800 break-all">{p.embedUrl}</dd></div>
+                </dl>
+            ) : null}
+            {verificable && vigente?.status && vigente.status !== 'available' ? <p className="text-[11px] text-gray-600">{st.help}{vigente.detail ? ` (${vigente.detail})` : ''}</p> : null}
+            {verificable && vigente?.checkedAt ? <p className="text-[11px] text-gray-400">Verificado: {fmtDate(vigente.checkedAt)}</p> : null}
+            <div className="flex flex-wrap gap-2">
+                {verificable && onVerify ? <BotonVerificar onVerify={onVerify} label={vigente?.checkedAt ? 'Volver a verificar' : 'Verificar disponibilidad'} /> : null}
+                <button type="button" className={btnSecundario} onClick={() => setPreview(v => !v)} aria-expanded={preview}><Eye className="w-4 h-4" /> {preview ? 'Ocultar vista previa' : 'Vista previa'}</button>
+                {!compact && p.embedUrl ? <button type="button" className={btnSecundario} onClick={() => { navigator.clipboard?.writeText(p.embedUrl || '').then(() => toast.success('Referencia copiada.'), () => toast.error('No se pudo copiar.')); }}><Copy className="w-4 h-4" /> Copiar referencia</button> : null}
+            </div>
+            {preview ? <div className="rounded-xl overflow-hidden bg-black aspect-video"><ExternalContentPlayer title={title || 'Vista previa'} embedUrl={p.embedUrl} provider={p.provider} openUrl={p.openUrl} /></div> : null}
+            {!compact ? <p className="text-[11px] text-gray-500 flex gap-1"><Cloud className="w-3.5 h-3.5 shrink-0 mt-0.5" /><span>Almacenamiento externo: no se sube ninguna copia. Si la vista previa pide iniciar sesión, el propietario debe compartir el archivo como «Cualquier persona con el enlace». Restringir el curso aquí NO restringe el archivo en {proveedor}: quien tenga el enlace original podrá abrirlo.</span></p> : null}
+        </div>
+    );
+};
+
 const EnlaceNuevo = ({ onAdd }: { onAdd: (url: string, title: string) => void }) => {
     const [url, setUrl] = useState(''); const [title, setTitle] = useState('');
     return (
@@ -461,12 +531,13 @@ const EnlaceNuevo = ({ onAdd }: { onAdd: (url: string, title: string) => void })
     );
 };
 
-const RecursoFila = ({ r, f, editable, first, last, onMove, onDelete, onPatch }: { r: Resource; f?: LFile; editable: boolean; first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onDelete: () => void; onPatch: (v: Partial<Resource>) => void }) => (
+const RecursoFila = ({ r, f, editable, first, last, onMove, onDelete, onPatch, onVerify }: { r: Resource; f?: LFile; editable: boolean; first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onDelete: () => void; onPatch: (v: Partial<Resource>) => void; onVerify?: () => Promise<void> }) => (
     <li className="rounded-xl border border-gray-100 p-3 flex flex-col sm:flex-row sm:items-center gap-2">
         <span className="shrink-0 text-rotary-blue">{r.kind === 'link' ? <ExternalLink className="w-4 h-4" /> : <KindIcon kind={f?.kind} />}</span>
         <div className="flex-1 min-w-0 grid sm:grid-cols-2 gap-2">
             <input className={campo} value={r.title} onChange={e => onPatch({ title: e.target.value })} disabled={!editable} placeholder="Título" maxLength={160} />
             <input className={campo} value={r.description || ''} onChange={e => onPatch({ description: e.target.value })} disabled={!editable} placeholder="Descripción breve" maxLength={1000} />
+            {r.kind === 'link' && r.url && parseExternal(r.url) ? <div className="sm:col-span-2"><EnlaceExternoInfo url={r.url} record={r.external} title={r.title} onVerify={onVerify} compact /></div> : null}
             <span className="text-[11px] text-gray-400 truncate sm:col-span-2">{r.kind === 'link' ? r.url : f ? `${f.filename} · ${fmtBytes(f.bytes)}${f.status !== 'ready' ? ' · en carga' : ''}` : 'archivo eliminado'}</span>
         </div>
         {editable ? (
@@ -482,9 +553,9 @@ const RecursoFila = ({ r, f, editable, first, last, onMove, onDelete, onPatch }:
 interface LeccionProps {
     l: Lesson; index: number; total: number; open: boolean; onToggle: () => void; editable: boolean; cat: any; courseId: string; filesById: Record<string, LFile>; resources: Resource[]; modules: Module[];
     onPatch: (v: Partial<Lesson>) => void; onMove: (d: -1 | 1) => void; onDelete: () => void; onMoveToModule: (id: string | null) => void; onFile: (f: LFile) => void;
-    onAddResource: (body: Partial<Resource>) => void; onDelResource: (r: Resource) => void; onPatchResource: (r: Resource, v: Partial<Resource>) => void; allowExternalVideo: boolean; readyFiles: (kind?: string) => LFile[];
+    onAddResource: (body: Partial<Resource>) => void; onDelResource: (r: Resource) => void; onPatchResource: (r: Resource, v: Partial<Resource>) => void; allowExternalVideo: boolean; readyFiles: (kind?: string) => LFile[]; onVerify: (t: { lessonId?: string; resourceId?: string; url?: string }) => Promise<void>;
 }
-const LeccionEditor = ({ l, index, total, open, onToggle, editable, cat, courseId, filesById, resources, modules, onPatch, onMove, onDelete, onMoveToModule, onFile, onAddResource, onDelResource, onPatchResource, allowExternalVideo, readyFiles }: LeccionProps) => {
+const LeccionEditor = ({ l, index, total, open, onToggle, editable, cat, courseId, filesById, resources, modules, onPatch, onMove, onDelete, onMoveToModule, onFile, onAddResource, onDelResource, onPatchResource, allowExternalVideo, readyFiles, onVerify }: LeccionProps) => {
     const video = l.videoFileId ? filesById[l.videoFileId] : undefined;
     const audio = l.audioFileId ? filesById[l.audioFileId] : undefined;
     const tiene = Boolean(l.videoUrl || (video && video.status === 'ready') || (audio && audio.status === 'ready') || (l.body || '').trim().length >= 40 || resources.some(r => r.url || (r.fileId && filesById[r.fileId]?.status === 'ready')));
@@ -493,7 +564,7 @@ const LeccionEditor = ({ l, index, total, open, onToggle, editable, cat, courseI
             <div className="flex items-center gap-2 p-3">
                 <button type="button" onClick={onToggle} className="flex-1 min-w-0 flex items-center gap-3 text-left" aria-expanded={open}>
                     <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${tiene ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>{index + 1}</span>
-                    <span className="min-w-0"><span className="block text-sm font-semibold text-gray-800 truncate">{l.title || 'Lección sin título'}</span><span className="block text-[11px] text-gray-500">{l.videoUrl || video ? 'Video' : audio ? 'Audio' : (l.body || '').trim() ? 'Texto' : 'Sin contenido'}{l.durationMinutes ? ` · ${l.durationMinutes} min` : ''}{resources.length ? ` · ${resources.length} recurso(s)` : ''}</span></span>
+                    <span className="min-w-0"><span className="block text-sm font-semibold text-gray-800 truncate">{l.title || 'Lección sin título'}</span><span className="block text-[11px] text-gray-500">{l.videoUrl ? (EXTERNAL_PROVIDERS[parseExternal(l.videoUrl)?.provider as keyof typeof EXTERNAL_PROVIDERS]?.label ? `Video · ${EXTERNAL_PROVIDERS[parseExternal(l.videoUrl)!.provider].label}` : 'Video') : video ? 'Video' : audio ? 'Audio' : (l.body || '').trim() ? 'Texto' : 'Sin contenido'}{l.durationMinutes ? ` · ${l.durationMinutes} min` : ''}{resources.length ? ` · ${resources.length} recurso(s)` : ''}</span></span>
                 </button>
                 {editable ? (
                     <div className="flex gap-1 shrink-0">
@@ -521,7 +592,8 @@ const LeccionEditor = ({ l, index, total, open, onToggle, editable, cat, courseI
                                     {readyFiles('video').filter(f => f.purpose === 'lesson_video').map(f => <option key={f.id} value={f.id}>{f.filename}</option>)}
                                 </select>
                             ) : null}
-                            {allowExternalVideo ? <Campo label="o enlace externo (YouTube / Vimeo)"><input className={campo} value={l.videoUrl || ''} onChange={e => onPatch({ videoUrl: e.target.value })} disabled={!editable} placeholder="https://youtu.be/…" /></Campo> : null}
+                            {allowExternalVideo ? <Campo label="o enlace externo (Google Drive, YouTube o Vimeo)" hint="Pega el enlace del archivo tal como lo comparte Google Drive. El video se queda en su repositorio: aquí sólo se guarda la referencia."><input className={campo} value={l.videoUrl || ''} onChange={e => onPatch({ videoUrl: e.target.value })} disabled={!editable} placeholder="https://drive.google.com/file/d/…/view" inputMode="url" /></Campo> : null}
+                            {allowExternalVideo && l.videoUrl ? <EnlaceExternoInfo url={l.videoUrl} record={l.videoExternal} title={l.title} onVerify={() => onVerify({ lessonId: l.id, url: l.videoUrl || '' })} /> : null}
                             <span className="block text-xs font-semibold text-gray-600 mt-2">Audio (opcional)</span>
                             {audio ? <ArchivoChip f={audio} courseId={courseId} onRemove={editable ? () => onPatch({ audioFileId: null }) : undefined} /> : null}
                             <Uploader courseId={courseId} purpose="lesson_audio" catalogs={cat} label={audio ? 'Reemplazar audio' : 'Subir audio'} compact disabled={!editable} onReady={(f) => { onFile(f); onPatch({ audioFileId: f.id }); }} />
@@ -533,7 +605,7 @@ const LeccionEditor = ({ l, index, total, open, onToggle, editable, cat, courseI
                     </div>
                     <div>
                         <span className="block text-xs font-semibold text-gray-600 mb-2">Documentos y recursos de esta lección</span>
-                        <ul className="space-y-2">{resources.map((r, i, arr) => <RecursoFila key={r.id} r={r} f={r.fileId ? filesById[r.fileId] : undefined} editable={editable} first={i === 0} last={i === arr.length - 1} onMove={() => {}} onDelete={() => onDelResource(r)} onPatch={(v) => onPatchResource(r, v)} />)}</ul>
+                        <ul className="space-y-2">{resources.map((r, i, arr) => <RecursoFila key={r.id} r={r} f={r.fileId ? filesById[r.fileId] : undefined} editable={editable} first={i === 0} last={i === arr.length - 1} onMove={() => {}} onDelete={() => onDelResource(r)} onPatch={(v) => onPatchResource(r, v)} onVerify={() => onVerify({ resourceId: r.id })} />)}</ul>
                         {editable ? (
                             <div className="mt-2 grid sm:grid-cols-2 gap-3">
                                 <Uploader courseId={courseId} purpose="document" catalogs={cat} multiple compact label="Subir documento (PDF, Word, PowerPoint)" onReady={(f) => { onFile(f); onAddResource({ fileId: f.id, title: f.filename }); }} />
@@ -575,14 +647,15 @@ const VistaPrevia = ({ data }: { data: CourseView }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [l?.id, l?.videoFileId]);
     const groups = [...modules.map(m => ({ id: m.id, title: m.title, lessons: lessons.filter(x => x.moduleId === m.id) })), ...(lessons.some(x => !x.moduleId || !modules.some(m => m.id === x.moduleId)) ? [{ id: 'loose', title: modules.length ? 'Otras lecciones' : 'Lecciones', lessons: lessons.filter(x => !x.moduleId || !modules.some(m => m.id === x.moduleId)) }] : [])];
-    const embed = l?.videoUrl ? embedUrl(l.videoUrl) : null;
+    const ext = l?.videoUrl ? parseExternal(l.videoUrl) : null;
+    const embed = ext?.valid && ext.embeddable ? ext.embedUrl : null;
     return (
         <div className="space-y-4">
             <p className="text-xs text-gray-500">Vista previa con los datos actuales del editor. Es lo que verá el estudiante cuando el curso esté publicado.</p>
             <div className="rounded-3xl overflow-hidden bg-gray-900 text-white">
                 <div className="grid lg:grid-cols-[1fr_320px]">
                     <div className="bg-black aspect-video flex items-center justify-center">
-                        {embed ? <iframe title={l?.title} src={embed} className="w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /> : videoUrl ? <video src={videoUrl} controls className="w-full h-full" /> : <div className="text-center text-sm text-white/60 p-6">{l ? (l.videoFileId ? 'Cargando video…' : 'Esta lección no tiene video: el estudiante verá el texto y los recursos.') : 'Agrega una lección para previsualizar.'}</div>}
+                        {embed ? <ExternalContentPlayer key={l?.id} title={l?.title || 'Lección'} embedUrl={embed} provider={ext?.provider} status={l?.videoExternal?.status} openUrl={ext?.openUrl} /> : videoUrl ? <video src={videoUrl} controls className="w-full h-full" /> : <div className="text-center text-sm text-white/60 p-6">{l ? (l.videoFileId ? 'Cargando video…' : 'Esta lección no tiene video: el estudiante verá el texto y los recursos.') : 'Agrega una lección para previsualizar.'}</div>}
                     </div>
                     <aside className="bg-gray-800 p-4 max-h-[420px] overflow-y-auto">
                         <h3 className="text-sm font-black mb-3">{k.title || 'Curso'}</h3>
@@ -605,12 +678,4 @@ const VistaPrevia = ({ data }: { data: CourseView }) => {
         </div>
     );
 };
-const embedUrl = (url: string) => {
-    let m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/.exec(url);
-    if (m) return `https://www.youtube-nocookie.com/embed/${m[1]}`;
-    m = /vimeo\.com\/(?:video\/)?(\d+)/.exec(url);
-    if (m) return `https://player.vimeo.com/video/${m[1]}`;
-    return null;
-};
-
 export default CourseEditor;
