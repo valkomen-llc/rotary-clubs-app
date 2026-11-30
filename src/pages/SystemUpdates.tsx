@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1384.0 | 2026-11-30 (Sitio web de Club Platform: video institucional en «Qué es Club Platform»)
+// UI V4.1385.0 | 2026-11-30 (Sitio web de Club Platform: el video de «Qué es» siempre en reproducción)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1385.0',
+        title: 'Sitio web de Club Platform: el video de «Qué es» siempre en reproducción 🎞️',
+        description: 'El video institucional de «Qué es Club Platform» ahora se ve como un momento de la vida real: arranca solo, se repite en bucle y no tiene sonido. No muestra la línea de tiempo ni la duración; al pasar el cursor aparece únicamente un botón para activar o quitar el sonido (en celulares y tabletas el botón queda visible). Fuera de la pantalla se pausa solo y vuelve a andar al regresar. El modo anterior, con portada y botón «Reproducir», sigue disponible en el editor como «Reproductor».',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'video', 'qué es'],
+        type: 'improvement',
+        impact: 'Media: el video acompaña la lectura sin pedir una acción.',
+        changes: [
+            { type: 'improved', text: 'Modo «Ambiente» de fábrica: reproducción automática, en bucle y sin sonido, sin línea de tiempo ni duración.' },
+            { type: 'added', text: 'Botón de sonido que aparece al pasar el cursor (visible siempre en pantallas táctiles).' },
+            { type: 'improved', text: 'El video se pausa fuera de la pantalla y vuelve a andar al regresar.' },
+        ],
+    },
     {
         version: '4.1384.0',
         title: 'Sitio web de Club Platform: video institucional en «Qué es Club Platform» 🎬',

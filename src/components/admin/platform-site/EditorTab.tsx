@@ -20,7 +20,7 @@ import { InstitutionalVideoPlayer } from '../../platform-site/InstitutionalVideo
 import MediaPicker from '../content-studio/MediaPicker';
 import { uploadMediaFiles, VIDEO_ACCEPT } from '../../../lib/mediaUpload';
 import { resolveEventVideo } from '../../../lib/eventVideo';
-import { ABOUT_VISUAL_TYPES, ACCENTS, VIDEO_ASPECTS, ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, DEFAULT_VISUAL_AT, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
+import { ABOUT_VISUAL_TYPES, ACCENTS, VIDEO_ASPECTS, VIDEO_MODES, ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, DEFAULT_VISUAL_AT, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
 
 const area = `${campo} min-h-[90px]`;
 const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const a = [...list]; [a[i], a[j]] = [a[j], a[i]]; return a; };
@@ -309,7 +309,7 @@ const ProcessFields = ({ c, set, ro, boton }: { c: any; set: (path: string, v: a
 };
 
 /** El video institucional de «Qué es» (v4.1384): origen, portada, ajustes y vista previa EN VIVO. */
-const EMPTY_VIDEO = { url: '', poster: EMPTY_IMG, title: '', aspect: '16:9', controls: true, autoplay: false, loop: false, startMuted: true, fullscreen: true, captionsUrl: '' };
+const EMPTY_VIDEO = { url: '', mode: 'ambient', poster: EMPTY_IMG, title: '', aspect: '16:9', controls: true, autoplay: false, loop: false, startMuted: true, fullscreen: true, captionsUrl: '' };
 const VideoFields = ({ value, onChange, ro, accentHex }: { value: any; onChange: (v: any) => void; ro: boolean; accentHex: string }) => {
     const v = { ...EMPTY_VIDEO, ...(value || {}) };
     const set = (k: string, x: any) => onChange({ ...v, [k]: x });
@@ -340,23 +340,26 @@ const VideoFields = ({ value, onChange, ro, accentHex }: { value: any; onChange:
                     {v.url ? <p className={`text-[11px] ${resolved ? 'text-emerald-700' : 'text-rose-600'}`}>{resolved ? `Reconocido: ${resolved.provider === 'youtube' ? 'YouTube' : resolved.provider === 'vimeo' ? 'Vimeo' : 'archivo de video'}.` : 'Este enlace no es compatible: usa YouTube, Vimeo o un video de la Biblioteca. Al guardar se descartará.'}</p> : null}
                 </div>
             </Campo>
-            <ImageEditor value={v.poster} onChange={p => set('poster', p)} label="Imagen de portada" hint="Se ve mientras el video está en reposo. Sin portada, un video de YouTube usa su miniatura. El texto alternativo describe la portada." disabled={ro} />
+            <Campo label="Modo de reproducción" hint={v.mode === 'ambient' ? 'Siempre en reproducción, en bucle y sin sonido, sin línea de tiempo ni duración. Al pasar el cursor aparece sólo el botón de sonido (en el móvil queda visible). Fuera de la pantalla se pausa solo.' : 'El video espera en reposo con su portada y un botón «Reproducir»; al pulsarlo se reproduce con los controles que elijas.'}>
+                <select className={campo} value={v.mode} disabled={ro} onChange={e => set('mode', e.target.value)}>{VIDEO_MODES.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
+            </Campo>
+            <ImageEditor value={v.poster} onChange={p => set('poster', p)} label="Imagen de portada" hint="En «Reproductor», se ve mientras el video está en reposo; en «Ambiente», sólo un instante mientras carga. Sin portada, un video de YouTube usa su miniatura. El texto alternativo describe la portada." disabled={ro} />
             <div className="grid sm:grid-cols-2 gap-3">
                 <Campo label="Título accesible" hint="Lo anuncian los lectores de pantalla."><input className={campo} maxLength={120} value={v.title} disabled={ro} placeholder="Video institucional de Club Platform" onChange={e => set('title', e.target.value)} /></Campo>
                 <Campo label="Relación de aspecto"><select className={campo} value={v.aspect} disabled={ro} onChange={e => set('aspect', e.target.value)}>{VIDEO_ASPECTS.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></Campo>
             </div>
-            <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
+            {v.mode !== 'ambient' ? <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
                 <Toggle checked={v.controls} onChange={x => set('controls', x)} label="Mostrar los controles de reproducción" />
                 <Toggle checked={v.fullscreen} onChange={x => set('fullscreen', x)} label="Permitir pantalla completa" />
                 <Toggle checked={v.autoplay} onChange={x => set('autoplay', x)} label="Reproducción automática" hint="Empieza sin sonido al entrar en pantalla (lo exigen los navegadores) y nunca con «Reducir movimiento»." />
                 <Toggle checked={v.loop} onChange={x => set('loop', x)} label="Reproducción en bucle" />
                 <Toggle checked={!v.startMuted} onChange={x => set('startMuted', !x)} label="Empezar con sonido" hint="Sólo al pulsar «Reproducir»; con reproducción automática siempre empieza sin sonido." />
-            </div>
+            </div> : null}
             {resolved?.provider === 'direct' ? <Campo label="Subtítulos (opcional)" hint="Un archivo WebVTT (.vtt) por https. YouTube y Vimeo usan los subtítulos de su propio reproductor."><input className={campo} value={v.captionsUrl} disabled={ro} placeholder="https://…/subtitulos.vtt" onChange={e => set('captionsUrl', e.target.value)} /></Campo> : null}
             <div>
                 <p className="text-xs font-semibold text-gray-600 mb-2">Vista previa del video (como se verá en el sitio)</p>
                 <div className="max-w-md">
-                    {resolved ? <InstitutionalVideoPlayer key={`${v.url}|${v.aspect}`} video={{ ...v, poster: v.poster?.url ? v.poster : null }} accentHex={accentHex} preview /> : <p className="text-xs text-gray-500 rounded-xl border border-dashed border-gray-200 p-4">Sin video todavía: en el sitio público se siguen viendo las tarjetas informativas.</p>}
+                    {resolved ? <InstitutionalVideoPlayer key={`${v.url}|${v.aspect}|${v.mode}`} video={{ ...v, poster: v.poster?.url ? v.poster : null }} accentHex={accentHex} preview /> : <p className="text-xs text-gray-500 rounded-xl border border-dashed border-gray-200 p-4">Sin video todavía: en el sitio público se siguen viendo las tarjetas informativas.</p>}
                 </div>
             </div>
             <MediaPicker isOpen={picker} onClose={() => setPicker(false)} maxSelection={1} mediaType="video" onSelect={(items: any[]) => { if (items[0]?.url) set('url', items[0].url); setPicker(false); }} />

@@ -228,6 +228,16 @@ export const ABOUT_VISUAL_TYPES = [
     { id: 'image', label: 'Imagen institucional' },
     { id: 'video', label: 'Video institucional' },
 ];
+/**
+ * Cómo se reproduce (v4.1385). `ambient`: siempre en reproducción, en bucle, sin
+ * sonido y SIN línea de tiempo ni duración; al pasar el cursor (o con el foco)
+ * aparece sólo el botón de sonido. `player`: portada y botón «Reproducir», con
+ * los controles del reproductor.
+ */
+export const VIDEO_MODES = [
+    { id: 'ambient', label: 'Ambiente: siempre en reproducción, en bucle y sin sonido' },
+    { id: 'player', label: 'Reproductor: portada y botón «Reproducir»' },
+];
 export const VIDEO_ASPECTS = [{ id: '16:9', label: 'Panorámico 16:9' }, { id: '4:3', label: 'Clásico 4:3' }, { id: '1:1', label: 'Cuadrado 1:1' }];
 
 /**
@@ -253,6 +263,8 @@ const shapeVideo = (raw) => {
     const captions = normalizeLink(v.captionsUrl) || '';
     return {
         url,
+        // Sin valor guardado, «ambiente» (v4.1385): el video institucional se ve vivo.
+        mode: oneOf(v.mode, VIDEO_MODES.map(m => m.id), 'ambient'),
         poster: shapeImage(v.poster),
         title: str(v.title, 120),
         aspect: oneOf(v.aspect, VIDEO_ASPECTS.map(a => a.id), '16:9'),
@@ -1168,6 +1180,6 @@ export default {
     normalizeLink, normalizeHost, slugify, shapeSite, shapePage, shapeBlock, validateSite, publishChecklist, defaultSite, newBlock, newPage,
     PLATFORM_TOOLS, toolForUrl, logosFor, NAV_CHILDREN_MAX, contactContent, contactFaq,
     PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_IDENTITY_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, PROCESS_CONTENT_V1378, isFigureLabel,
-    ABOUT_VISUAL_TYPES, VIDEO_ASPECTS, videoKind,
+    ABOUT_VISUAL_TYPES, VIDEO_ASPECTS, VIDEO_MODES, videoKind,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

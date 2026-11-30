@@ -223,6 +223,18 @@ Por eso:
   Páginas y contenido → «Qué es Club Platform» → Tipo de contenido visual: Video
   institucional → «Subir video» / «Biblioteca de medios» / pegar el enlace →
   portada y ajustes → Guardar borrador → Vista previa → Publicar.
+- **Video en modo ambiente (v4.1385).** `video.mode`: `ambient` (de fábrica,
+  también para lo ya guardado) o `player` (`VIDEO_MODES`). Ambiente =
+  `AmbientVideo` en `InstitutionalVideo.tsx`: `<video autoPlay muted loop
+  playsInline>` SIN `controls` (no hay línea de tiempo ni duración), o el
+  iframe de YouTube/Vimeo con `controls=0`, `mute=1`, `loop=1` y
+  `pointer-events: none` (así el proveedor no muestra su barra al pasar el
+  cursor). Sonido: un botón propio que aparece con `group-hover` y con el foco,
+  visible siempre en táctiles (`@media (hover: none)`); en YouTube y Vimeo manda
+  la orden por `postMessage` (`enablejsapi=1`). Se monta cerca de la pantalla y
+  se pausa fuera de ella. Pedido explícito: SIEMPRE en reproducción, también con
+  «Reducir movimiento» (en «Reproductor» sí se respeta). Verificado con un MP4
+  real en Chromium: reproduciendo, sin sonido, en bucle y sin controles.
 - **Open Sans en todo (v4.1381).** El sitio salía en la fuente del sistema: su
   raíz usa `font-sans` y la familia `sans` de Tailwind no estaba definida, así
   que le ganaba al `body` en Open Sans. Ahora `tailwind.config.js` define
