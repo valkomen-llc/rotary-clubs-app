@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1388.0 | 2026-11-30 (Rotario ayuda a Rotario: vista previa del borrador desde el panel)
+// UI V4.1389.0 | 2026-11-30 (Rotario ayuda a Rotario: portada sin franja de vista previa ni menú interno)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1389.0',
+        title: 'Rotario ayuda a Rotario: la portada queda limpia 🧹',
+        description: 'Se retiraron de la página de la campaña la franja amarilla de «Vista previa» y el menú interno de secciones que aparecían sobre la portada. La página empieza ahora directamente con la portada, bajo el menú del sitio. Los enlaces a un bloque concreto (por ejemplo …#como-participar) siguen funcionando, y el estado de borrador o publicada se consulta en el panel.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'campaña solidaria', 'diseño'],
+        type: 'improvement',
+        impact: 'Baja: ajuste visual de la portada.',
+        changes: [
+            { type: 'removed', text: 'Franja de «Vista previa» y menú interno de secciones sobre la portada.' },
+        ],
+    },
     {
         version: '4.1388.0',
         title: 'Rotario ayuda a Rotario: la vista previa del borrador ya se puede abrir 👀',
