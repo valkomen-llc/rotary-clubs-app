@@ -266,3 +266,20 @@ export function PanelIcon({ size = 16, className, style, ...props }: IconProps) 
     </svg>
   );
 }
+
+/* v4.1383: el destello de la IA (copiado de Valkomerce, `SparkleIcon`) y un corazón para los donantes. */
+export function SparkleIcon({ size = 16, className, style, ...props }: IconProps) {
+  return (
+    <svg {...getIconBaseProps(size, className, style)} {...props}>
+      <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.4 2.4M15.3 15.3l2.4 2.4M6.3 17.7l2.4-2.4M15.3 8.7l2.4-2.4" />
+    </svg>
+  );
+}
+
+export function HeartIcon({ size = 16, className, style, ...props }: IconProps) {
+  return (
+    <svg {...getIconBaseProps(size, className, style)} {...props}>
+      <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />
+    </svg>
+  );
+}

@@ -9,7 +9,7 @@
 import { type ProcessMotion } from './motion';
 import { type CSSProperties, useCallback, useRef } from 'react';
 
-import { CheckSquareIcon, DocumentIcon } from './icons';
+import { CheckSquareIcon, DocumentIcon, SparkleIcon } from './icons';
 import {
   type DiagnosisTiming,
   FIRST_FRAME,
@@ -99,10 +99,14 @@ export function DiagnosisList({
     >
       <span className={styles['sheetHead']}>
         <DocumentIcon size={18} />
-        <span className={`${styles['tag']} ${styles['clip']}`}>
-          <span className={styles['heads']}>
-            <span data-on={frame.done ? undefined : ''}>{runningHead}</span>
-            <span data-on={frame.done ? '' : undefined}>{doneHead}</span>
+        {/* Club Platform (v4.1383): la ficha alimenta una memoria que la IA CONSULTA; el destello lo dice, discreto. */}
+        <span className={styles['headRight']}>
+          <SparkleIcon size={13} className={styles['aiMark']} />
+          <span className={`${styles['tag']} ${styles['clip']}`}>
+            <span className={styles['heads']}>
+              <span data-on={frame.done ? undefined : ''}>{runningHead}</span>
+              <span data-on={frame.done ? '' : undefined}>{doneHead}</span>
+            </span>
           </span>
         </span>
       </span>

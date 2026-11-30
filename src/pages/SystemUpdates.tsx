@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1382.0 | 2026-11-30 (Cursos y capacitaciones: videos y documentos de Google Drive dentro del curso, por referencia y sin copiar archivos)
+// UI V4.1383.0 | 2026-11-30 (Sitio web de Club Platform: «Cómo funciona», el recorrido de un club)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1383.0',
+        title: 'Sitio web de Club Platform: «Cómo funciona», el recorrido de un club en cuatro pasos 🧭',
+        description: 'El bloque «Cómo trabajamos» del sitio institucional ahora explica el recorrido de un club: conocemos tu club y organizamos su memoria; activamos tu casa rotaria virtual; conectamos tus proyectos con el mundo; medimos el impacto y evolucionamos con IA. Las ilustraciones se adaptaron: una ficha del club que alimenta una memoria institucional (con una marca discreta de IA), el dominio del club con sus servicios, un proyecto del club en el centro de su red de apoyo (donantes, aliados, voluntarios y aportes) y un panel de alcance, participación y aportes con una recomendación de IA sujeta a revisión del equipo. Los textos se validaron contra los módulos de la plataforma: los correos y el dominio dependen de los servicios habilitados, y no se promete un portal de socios ni financiación garantizada. Un bloque ya personalizado conserva lo editado.',
+        date: new Date().toISOString(),
+        tags: ['plataforma', 'sitio institucional', 'cómo funciona', 'contenido'],
+        type: 'improvement',
+        impact: 'Media: el sitio institucional cuenta el producto como el recorrido de un club.',
+        changes: [
+            { type: 'improved', text: 'Encabezado y cuatro pasos nuevos, con descripciones breves y equilibradas.' },
+            { type: 'added', text: 'Ilustración de la red de apoyo de un proyecto del club (paso 03), editable como las demás.' },
+            { type: 'improved', text: 'Las ilustraciones de los pasos 01, 02 y 04 hablan de la memoria del club, su casa rotaria virtual y sus resultados.' },
+        ],
+    },
     {
         version: '4.1382.0',
         title: 'Cursos y capacitaciones: videos y ebooks de Google Drive dentro del curso, sin copiarlos 🎓',

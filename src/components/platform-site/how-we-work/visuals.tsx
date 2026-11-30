@@ -48,6 +48,11 @@ function Team({ t, motion }: VisualProps) {
     return <TeamCore words={t} motion={motion} />;
 }
 
+/** Club Platform (v4.1383): a project of the club and the network that supports it. */
+function Support({ t, motion }: VisualProps) {
+    return <TeamCore words={t} motion={motion} variant="support" />;
+}
+
 /** What the organisation produces, read on a continuous belt, and the review it leads to. */
 function Improvement({ t, motion }: VisualProps) {
     return <ImprovementBelt words={t} motion={motion} />;
@@ -57,6 +62,7 @@ const VISUALS: Readonly<Record<ProcessVisual, (props: VisualProps) => ReactNode>
     diagnosis: Diagnosis,
     infrastructure: Infrastructure,
     team: Team,
+    support: Support,
     improvement: Improvement,
 };
 

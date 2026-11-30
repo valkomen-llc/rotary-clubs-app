@@ -278,10 +278,10 @@ try {
                 await page.locator('[data-block="process"] ol').scrollIntoViewIfNeeded(); await page.waitForTimeout(1500);
                 const est = () => page.locator('[data-block="process"] [data-visual]').evaluateAll(vs => vs.map(v => [v.getAttribute('data-visual'), v.firstElementChild.getAttribute('data-motion'), v.firstElementChild.hasAttribute('data-running'), v.firstElementChild.getAttribute('data-selected')]));
                 const e1 = await est();
-                ok(e1.length === 4 && e1.every(([, m, r]) => m === 'full' && r) && e1.map(x => x[0]).join() === 'diagnosis,infrastructure,team,improvement', `cómo trabajamos: las cuatro animaciones corren (${e1.map(x => x[0] + ':' + x[1]).join(', ')})`);
+                ok(e1.length === 4 && e1.every(([, m, r]) => m === 'full' && r) && e1.map(x => x[0]).join() === 'diagnosis,infrastructure,support,improvement', `cómo trabajamos: las cuatro animaciones corren (${e1.map(x => x[0] + ':' + x[1]).join(', ')})`);
                 await page.waitForTimeout(2500);
                 ok((await est())[0][3] !== e1[0][3], 'cómo trabajamos: la lista de 01 avanza sola');
-                ok((await page.locator('[data-block="process"] [data-visual="team"]').textContent()).includes('Socios y juntas'), 'cómo trabajamos: las palabras propias llegan al dibujo');
+                ok((await page.locator('[data-block="process"] [data-visual="support"]').textContent()).includes('Socios y juntas') && (await page.locator('[data-block="process"] [data-visual="support"]').textContent()).includes('Proyecto del club'), 'cómo trabajamos: las palabras propias llegan al dibujo');
                 await page.locator('[data-block="process"] [data-visual="diagnosis"]').hover(); const h1s = (await est())[0][2];
                 ok(h1s === false, 'cómo trabajamos: con el puntero encima, el dibujo se detiene');
                 // v4.1381: TODO texto del sitio en Open Sans (regla del proyecto, `check:fonts`).

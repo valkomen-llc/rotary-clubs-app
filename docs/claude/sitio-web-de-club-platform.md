@@ -180,6 +180,28 @@ Por eso:
   el dorado de la configuración de colores: `ACCENTS.gold` #E29C00 en `light` y
   `concrete`, #F7A81B (dorado Rotary) en `geo` y `night`. Sólo `black` conserva
   el verde del original (#7bd93f). Lo comprueba `test:platform-site`.
+- **«Cómo funciona»: el recorrido de un club (v4.1383).** Encabezado «Cómo
+  funciona» y cuatro pasos: memoria del club → casa rotaria virtual → proyectos
+  conectados con su red de apoyo → impacto y mejora con IA
+  (`DEFAULT_PROCESS_CONTENT`). Dibujo NUEVO `support` (`TeamCore` con
+  `variant="support"`): en el centro una tarjeta «Proyecto del club» —último
+  rótulo de sus palabras— en lugar del procesador, y alrededor Donantes, Aliados,
+  Voluntarios y Aportes con tres actividades cada uno; el mismo reloj y los mismos
+  pulsos (salen en azul = difusión; vuelven en dorado = apoyo). 01 suma un
+  destello discreto de IA (`SparkleIcon`) y 04 lleva la IA en el lugar 8 y
+  «Revisión del equipo» como etiqueta inferior. Esquema 6 → 7: campo por campo,
+  sólo lo que todavía dice el texto de fábrica de v4.1378
+  (`PROCESS_CONTENT_V1378`); la etapa 03 de fábrica pasa a `support` si su
+  título y sus palabras no se tocaron. **Afirmaciones ajustadas tras revisar los
+  módulos:** no existe un portal de socios (los socios no entran; el club crea
+  cuentas institucionales para su equipo) → «accesos para tu equipo» / «Accesos
+  por roles»; correos (Resend, requiere el DNS del dominio) y dominio (propio o
+  matriculado por la plataforma) quedan bajo «según los servicios habilitados»;
+  el «Recaudado» de un proyecto se escribe a mano, distinto del aporte
+  CONFIRMADO en la Bóveda → las palabras distinguen «Meta de campaña», «Aporte en
+  línea» y «Aporte confirmado»; la IA CONSULTA la memoria (Cerebros), no se
+  entrena con ella; nada promete recursos ni pagos en todos los países. Lo
+  comprueba `test:platform-site`.
 - **Open Sans en todo (v4.1381).** El sitio salía en la fuente del sistema: su
   raíz usa `font-sans` y la familia `sans` de Tailwind no estaba definida, así
   que le ganaba al `body` en Open Sans. Ahora `tailwind.config.js` define
