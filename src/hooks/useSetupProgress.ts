@@ -36,6 +36,10 @@ export const SETUP_ALLOWED_PATHS = [
     '/admin/miembros',
     '/admin/leads',
     '/admin/crm',
+    // v4.1412 — WhatsApp Inteligente: lo habilita el superadministrador por club
+    // (Gestión de Módulos) y no depende de que el sitio esté configurado al
+    // 100 %: un club atiende su WhatsApp aunque su sitio siga en construcción.
+    '/admin/whatsapp-inteligente',
     '/admin/usuarios',
     '/admin/media',
     '/admin/faqs',

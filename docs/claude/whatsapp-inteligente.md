@@ -226,3 +226,13 @@ Gestión de Módulos (`whatsapp_smart: false`), queda apagado. Es el mismo
 mecanismo de excepción de Origen y del Distrito 4281. Los demás clubes siguen
 igual. El paso 1 del procedimiento del piloto (§5) ya no hace falta.
 
+## v4.1412 — Sin candado mientras el sitio se configura
+
+Con la configuración del sitio incompleta (`setupComplete` falso y sin dominio
+publicado), `AdminLayout` pone candado a toda ruta que no esté en
+`SETUP_ALLOWED_PATHS` (`src/hooks/useSetupProgress.ts`) y redirige si se entra
+por URL. `/admin/whatsapp-inteligente` se agregó a esa lista, igual que
+`/admin/crm`, `/admin/leads` o el Centro de Inteligencia: atender el WhatsApp no
+depende de que el sitio esté publicado. **Toda ruta nueva de un módulo que deba
+funcionar con el sitio en construcción va en esa lista**, o sale con candado.
+

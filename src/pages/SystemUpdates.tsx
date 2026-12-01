@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1411.0 | 2026-12-01 (WhatsApp Inteligente visible en el panel de Tuluá El Lago)
+// UI V4.1412.0 | 2026-12-01 (WhatsApp Inteligente sin candado mientras el sitio se configura)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1412.0',
+        title: 'WhatsApp Inteligente se abre aunque el sitio del club no esté configurado al 100 %',
+        description: 'En el panel de un club con la configuración del sitio incompleta, WhatsApp Inteligente aparecía con candado y al pulsarlo pedía «Completa la configuración del sitio para desbloquear esta sección». Como Comunicaciones CRM, Contactos & Leads o el Centro de Inteligencia, el módulo no depende de que el sitio esté publicado: un club atiende su WhatsApp aunque su sitio siga en construcción. El acceso lo siguen decidiendo la habilitación del módulo por el superadministrador y los permisos de cada persona, validados en el servidor.',
+        date: new Date().toISOString(),
+        tags: ['whatsapp inteligente', 'menú', 'configuración del sitio'],
+        type: 'fix',
+        impact: 'Alta para el piloto: el club ya puede entrar al módulo.',
+        changes: [
+            { type: 'fixed', text: 'WhatsApp Inteligente sin candado durante la configuración del sitio.' },
+        ],
+    },
     {
         version: '4.1411.0',
         title: 'WhatsApp Inteligente aparece en el panel del Club Rotario Tuluá El Lago',
