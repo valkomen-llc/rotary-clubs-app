@@ -3368,3 +3368,92 @@ Pruebas: `npm run test:reels:editing` (80 casos, sin base ni red).
   El orden real del motor no es el del pedido: la dirección (05) se decide con
   el análisis, antes de adaptar, así que puede figurar lista mientras la 03
   trabaja — cada etapa dice su propio estado y eso no es un error.
+
+## Las fotos se procesan por ETAPAS y sólo se anima lo que supera el control — v4.1407
+
+Reporte del 2026-12-01 con capturas de un Reel de Rotary Run: escena 2 con la
+franja de patrocinadores intacta (98 %), escena 3 al 59 % con el borde inferior
+plano, escenas 4 y 5 al 77 % y 76 % por debajo del 82 %, indicadores verdes que
+no correspondían y «Sin versión procesada: se anima la original».
+
+**Causas raíz (código, no las fotos):**
+
+1. La detección de superpuestos iba DENTRO del análisis general del director:
+   en la foto de la escena 2 no vio la franja y la limpieza nunca se pidió.
+2. La conservación se medía con la huella 16×16 + color sobre la región
+   central SUPUESTA (foto centrada y a todo el ancho) e INCLUYENDO la franja
+   limpiada a propósito y el color cambiado por «optimizar»: castigaba lo
+   pedido. Medido con imágenes de prueba: una foto intacta achicada un 6 % por el
+   modelo da < 82 % en el centro supuesto y > 90 % en su región real.
+3. Limpieza + ampliación + optimización eran UNA regeneración completa de la
+   foto: deriva real en rostros, y los reintentos repetían el mismo pedido.
+4. «Logotipos limpiados» se pintaba con la lista PEDIDA, no verificada.
+5. Agotados los reintentos se animaba la original (v4.1029) y la versión
+   rechazada (`rejectedImageUrl`) no se mostraba.
+
+| Archivo | Qué es |
+|---|---|
+| `server/lib/reelImageProtect.js` | Determinista (sharp): `findPlacement` (escala y posición por correlación de BORDES), `compositeProtected`, `compositeCleanup`, `consolidateOverlayBoxes`, `measurePreservation`, `enhancePhoto` |
+| `server/lib/reelImageGate.js` | Puro: etapas, `evaluateImageGate`, `planImageRetry` por causa, `REGEN_OPERATIONS`, `originalCompliance`, `sceneImageBlocksAnimation` |
+| `server/lib/reelOverlayVision.js` | `detectOverlays` (llamada dedicada) y `verifyOverlaysRemoved` (segunda inspección independiente) |
+
+Pruebas: `npm run test:reels:image` (57 casos, imágenes sintéticas, sin red).
+
+**Reglas durables:**
+
+- **Etapas** (estado en `expansionReport.stage` + `stageLog`): analizando →
+  limpiando (`phase: 'cleanup'`) → ampliando (`phase: 'expand'`) → validando →
+  `ready` / `needs_correction` → aprobada. `IMAGE_PIPELINE_VERSION = 2` y
+  `EDIT_PIPELINE_VERSION = 2`: lo procesado antes no se reutiliza.
+- **La limpieza es LOCAL.** El modelo edita la foto entera (Nano Banana no
+  acepta máscara), pero de su salida se toma SÓLO la zona de cada recuadro
+  (`compositeCleanup`, con margen y borde suave); fuera de ellos la foto queda
+  píxel a píxel. Una fila de logotipos en un borde se une en UNA franja.
+  Comprobaciones: el modelo no reencuadró (estructura fuera de los recuadros
+  ≥ 0,5), algo cambió dentro (`changeInRects`), y una SEGUNDA inspección de
+  visión sobre el recorte confirma que no se ve ninguno. Sin esa respuesta NO
+  hay verde: «no verificado» reprueba.
+- **La ampliación protege la foto** (excepción expresa a la Regla #1, ver
+  CLAUDE.md): `findPlacement` halla dónde la dejó el modelo y
+  `compositeProtected` la compone AHÍ con su proporción intacta y una transición
+  del 2,5 % en las bandas; el lienzo sale en las medidas EXACTAS. Componer en el
+  centro supuesto dejaría la escena doble — por eso se busca. Correlación por
+  debajo de `REEL_PROTECT_MIN_ALIGN` (0,6) = el modelo movió/redibujó la foto →
+  reintento con la corrección de escala. `REEL_PROTECT_ORIGINAL=off` apaga la
+  composición.
+- **Optimizar calidad es en PÍXELES** (`enhancePhoto`, la receta de
+  `enhanceOriginal` más suave), sobre la base y antes de ampliar: sin créditos,
+  sin redibujar caras, y aplica también a fotos que no necesitan IA.
+- **La conservación se mide sobre la región REAL** y excluye lo limpiado y la
+  transición (`measurePreservation`: correlación de grises + color). El umbral
+  sigue en 0,82: se corrigió el método, no el número. Se guarda además
+  `modelPreservation` (lo que conservó el modelo solo), informativa.
+- **Control de calidad** (`evaluateImageGate`): archivo, dimensiones (exactas
+  o dentro de la tolerancia del 3 %), lienzo completo sin bordes planos, sin
+  mosaico, sin costura, alineación, personas, conservación y logotipos. «Aprobar»
+  se habilita sólo con todo lo obligatorio en verde, en la pantalla Y en el
+  servidor (409). Continuar exige todas las fotos resueltas.
+- **Reintentos por CAUSA** (`planImageRetry`): borde plano → «llegar hasta el
+  borde X»; logotipos restantes → sólo la limpieza, con recuadros ×1,5 / ×2;
+  costura, mosaico, personas, conservación → su corrección. Topes:
+  `REEL_CLEANUP_MAX_ATTEMPTS` (3), `REEL_EXPAND_MAX_ATTEMPTS` (3) y
+  `REEL_IMAGE_MAX_CREDITS_PER_SCENE` (24).
+- **NUNCA se anima la original en silencio.** Agotados los intentos, la foto
+  queda «Requiere corrección» con su candidato visible (`candidateUrl`) y
+  `sceneImageBlocksAnimation` la frena en `dispatchPendingScene`. Un Reel sin
+  revisión pedida (el de una Solicitud) se detiene igual (`imageReview.forced`).
+- **Desde la revisión**: corregir eligiendo la operación (`REGEN_OPERATIONS`;
+  «eliminar logotipos restantes» limpia la versión YA ampliada sin volver a
+  ampliar), reemplazar, excluir la escena (mínimo 3; renumera y recalcula
+  `config.sceneCount` y la duración), recuperar una versión anterior que pasó
+  el control, o «usar la original» — que devuelve 409 `requiresRuleChange` si
+  incumple el formato o tiene logotipos a quitar, y sólo procede con
+  `overrideRules` explícitos, anotados en el proyecto.
+- **Supersede** dos reglas de v4.1404: «la limpieza va en la misma pasada que
+  la adaptación» (ahora es su propia etapa, antes de ampliar) y «optimizar no
+  manda la foto a un modelo» (ahora no pasa por ningún modelo).
+- **Límites conocidos de los proveedores**: Nano Banana (KIE) no recibe
+  máscaras, así que la protección es nuestra composición; los recuadros de un
+  modelo de visión son aproximados (por eso el margen y la franja unida); la
+  calidad real de la detección y la limpieza sólo se puede medir con fotos
+  reales en producción.

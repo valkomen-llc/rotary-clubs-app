@@ -61,6 +61,8 @@ export const imageStateOf = (scene) => {
     const r = scene?.expansionReport || {};
     if (scene?.status === 'expanding') return 'processing';
     if (r.userChoice === 'original') return 'declined';
+    // v4.1407: una foto que no pasó el control NO se anima: requiere corrección.
+    if (r.stage === 'needs_correction') return 'needs_correction';
     if (r.declined) return 'declined';
     if (scene?.expandedImageUrl && r.reusedFrom) return 'reused';
     if (scene?.expandedImageUrl) return 'processed';
@@ -71,7 +73,20 @@ export const imageStateOf = (scene) => {
 /** ¿Hay algo que una persona tenga que mirar en esta escena? */
 export const sceneNeedsReview = (scene) => {
     const st = imageStateOf(scene);
-    return st === 'processed' || st === 'reused' || st === 'failed' || st === 'processing';
+    return st === 'processed' || st === 'reused' || st === 'failed' || st === 'processing' || st === 'needs_correction';
+};
+
+/**
+ * ¿La foto pasó el control de calidad? Los reportes del pipeline anterior
+ * (sin `gate`) se consideran aprobables como antes; los del pipeline por
+ * etapas, sólo si el control pasó.
+ */
+export const sceneGatePassed = (scene) => {
+    const r = scene?.expansionReport || {};
+    if (r.userChoice === 'original') return true;
+    if (!sceneNeedsReview(scene)) return true;
+    if (r.pipeline >= 2) return r.gate?.passed === true && Boolean(scene?.expandedImageUrl);
+    return imageStateOf(scene) !== 'needs_correction' && imageStateOf(scene) !== 'processing';
 };
 
 export const isSceneImageApproved = (scene) =>
@@ -84,11 +99,13 @@ export const isImageReviewPending = (config) =>
     Boolean(config?.imageReview?.enabled) && !config?.imageReview?.approvedAt;
 
 export const reviewSummary = (scenes = []) => {
-    const out = { total: scenes.length, toReview: 0, approved: 0, processing: 0, failed: 0, untouched: 0, reused: 0 };
+    const out = { total: scenes.length, toReview: 0, approved: 0, processing: 0, failed: 0, untouched: 0, reused: 0, needsCorrection: 0, gatePassed: 0 };
     for (const s of scenes) {
         const st = imageStateOf(s);
         if (st === 'processing') out.processing += 1;
         if (st === 'failed') out.failed += 1;
+        if (st === 'needs_correction') out.needsCorrection += 1;
+        if (sceneNeedsReview(s) && sceneGatePassed(s)) out.gatePassed += 1;
         if (st === 'untouched' || st === 'declined') out.untouched += 1;
         if (st === 'reused') out.reused += 1;
         if (sceneNeedsReview(s)) {
@@ -97,7 +114,9 @@ export const reviewSummary = (scenes = []) => {
         }
     }
     out.allApproved = out.toReview === out.approved;
-    out.canContinue = out.processing === 0;
+    // Se puede continuar sólo sin fotos en proceso ni en corrección: una foto
+    // que no pasó el control no se anima (v4.1407).
+    out.canContinue = out.processing === 0 && out.needsCorrection === 0 && out.gatePassed === out.toReview;
     return out;
 };
 
@@ -162,7 +181,9 @@ export const buildPipelineStages = (project = {}, scenes = []) => {
     } else {
         const failed = scenes.filter(s => imageStateOf(s) === 'failed').length;
         const reused = scenes.filter(s => imageStateOf(s) === 'reused').length;
-        set('adaptation', failed ? 'warning' : 'done',
+        const corr = scenes.filter(s => imageStateOf(s) === 'needs_correction').length;
+        if (corr) { set('adaptation', 'warning', `${corr} foto(s) requieren corrección antes de animar.`, { scenes: sceneImages }); }
+        else set('adaptation', failed ? 'warning' : 'done',
             [`${processed.length - failed > 0 ? processed.length - failed : 0} procesadas`, reused && `${reused} reutilizadas sin costo`, failed && `${failed} sin adaptar (se anima la original)`].filter(Boolean).join(' · '),
             { scenes: sceneImages });
     }

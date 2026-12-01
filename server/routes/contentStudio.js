@@ -93,6 +93,8 @@ import {
     replaceSceneImage,
     useOriginalSceneImage,
     continueAfterImageReview,
+    restoreSceneImage,
+    excludeScene,
     getActiveReels
 } from '../controllers/reelController.js';
 import { generateContainer, listContainers, generatePaymentBlock } from '../controllers/containerStudioController.js';
@@ -285,6 +287,9 @@ router.post('/reels/:id/scenes/:sceneId/image/approve', authMiddleware, requireS
 router.post('/reels/:id/scenes/:sceneId/image/regenerate', authMiddleware, requireStudioTool('video'), regenerateSceneImage);
 router.post('/reels/:id/scenes/:sceneId/image/replace', authMiddleware, requireStudioTool('video'), replaceSceneImage);
 router.post('/reels/:id/scenes/:sceneId/image/original', authMiddleware, requireStudioTool('video'), useOriginalSceneImage);
+// v4.1407: recuperar una versión que pasó el control y excluir una escena del video.
+router.post('/reels/:id/scenes/:sceneId/image/restore', authMiddleware, requireStudioTool('video'), restoreSceneImage);
+router.post('/reels/:id/scenes/:sceneId/exclude', authMiddleware, requireStudioTool('video'), excludeScene);
 router.patch('/reels/:id/scenes/:sceneId', authMiddleware, updateScene);
 router.delete('/reels/:id', authMiddleware, deleteReel);
 

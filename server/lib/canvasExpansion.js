@@ -517,7 +517,10 @@ export const fetchExpandedImage = async (url) => fetchKieImageBuffer(url);
 // distancia de color. Comparar las imágenes ENTERAS daría una nota baja siempre
 // —el lienzo nuevo es contenido nuevo, y debe serlo—, así que la comparación
 // tiene que ser sobre la región del original y sólo sobre ella.
-export const verifyExpansion = async (originalBuffer, expandedBuffer, plan) => {
+// `opts.region` (v4.1407): la región REAL de la foto dentro del lienzo, hallada
+// por `findPlacement`. Sin ella se supone centrada y a todo el ancho, que es lo
+// que hacía caer la conservación cuando el modelo achicaba o corría la foto.
+export const verifyExpansion = async (originalBuffer, expandedBuffer, plan, opts = {}) => {
     const report = {
         preservation: null, structure: null, colour: null,
         width: null, height: null,
@@ -541,7 +544,15 @@ export const verifyExpansion = async (originalBuffer, expandedBuffer, plan) => {
         // Dónde quedó la foto original dentro del lienzo nuevo. El modelo la
         // centra: es lo que se le pide y lo que hacen todos estos motores.
         let region;
-        if (plan.grows === 'vertical') {
+        if (opts.region && opts.region.width > 8 && opts.region.height > 8) {
+            const r = opts.region;
+            const left = Math.max(0, Math.round(r.left)), top = Math.max(0, Math.round(r.top));
+            region = {
+                left, top,
+                width: Math.max(8, Math.min(Math.round(r.width) - Math.max(0, left - Math.round(r.left)), exp.width - left)),
+                height: Math.max(8, Math.min(Math.round(r.height) - Math.max(0, top - Math.round(r.top)), exp.height - top))
+            };
+        } else if (plan.grows === 'vertical') {
             const h = Math.round(exp.width * (orig.height / orig.width));
             region = { left: 0, top: Math.max(0, Math.round((exp.height - h) / 2)), width: exp.width, height: Math.min(h, exp.height) };
         } else {

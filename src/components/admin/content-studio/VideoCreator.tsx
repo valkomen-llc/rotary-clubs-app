@@ -733,27 +733,53 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
     //
     // Cada acción toca SU escena y devuelve la ficha entera: la pantalla pinta
     // lo que dice el servidor, no lo que supone que pasó.
-    const reviewAction = async (scene: ReelScene | null, path: string, body: Record<string, unknown>, okMsg: string) => {
-        if (!reel) return;
+    // Devuelve el cuerpo de un rechazo (409 con `requiresRuleChange`) para que
+    // quien llama pueda pedir la confirmación explícita (v4.1407).
+    const reviewAction = async (scene: ReelScene | null, path: string, body: Record<string, unknown>, okMsg: string): Promise<{ ok: boolean; data: any }> => {
+        if (!reel) return { ok: false, data: null };
         if (scene) setBusyScene(scene.id); else setContinuing(true);
         try {
             const r = await fetch(`${API}/content-studio/reels/${reel.id}/${path}`, {
                 method: 'POST', headers: authHeaders(), body: JSON.stringify(body)
             });
             const data = await r.json().catch(() => ({}));
-            if (!r.ok) { toast.error(data.error || 'No se pudo completar la acción'); return; }
+            if (!r.ok) {
+                if (!data?.requiresRuleChange) toast.error(data.error || 'No se pudo completar la acción', { duration: 9000 });
+                return { ok: false, data };
+            }
             setReel(data);
             toast.success(okMsg);
-        } catch { toast.error('Error de conexión'); } finally {
+            return { ok: true, data };
+        } catch { toast.error('Error de conexión'); return { ok: false, data: null }; } finally {
             if (scene) setBusyScene(null); else setContinuing(false);
         }
     };
     const approveImage = (scene: ReelScene, approved: boolean) =>
         reviewAction(scene, `scenes/${scene.id}/image/approve`, { approved }, approved ? `Foto ${scene.position + 1} aprobada` : 'Aprobación retirada');
-    const regenerateImage = (scene: ReelScene, instructions: string) =>
-        reviewAction(scene, `scenes/${scene.id}/image/regenerate`, { instructions }, `Rehaciendo la foto ${scene.position + 1}…`);
-    const useOriginalImage = (scene: ReelScene) =>
-        reviewAction(scene, `scenes/${scene.id}/image/original`, {}, `La escena ${scene.position + 1} anima la fotografía original`);
+    const regenerateImage = (scene: ReelScene, instructions: string, operations: string[] = []) =>
+        reviewAction(scene, `scenes/${scene.id}/image/regenerate`, { instructions, operations }, `Corrigiendo la foto ${scene.position + 1}…`);
+    const excludeSceneFromVideo = (scene: ReelScene) => {
+        if (!window.confirm(`¿Excluir la escena ${scene.position + 1} del video? La foto no se borra de la Biblioteca; el video se arma con las demás.`)) return;
+        reviewAction(scene, `scenes/${scene.id}/exclude`, {}, `Escena ${scene.position + 1} excluida del video`);
+    };
+    const restoreImage = (scene: ReelScene, index: number) =>
+        reviewAction(scene, `scenes/${scene.id}/image/restore`, { index }, `Se recuperó una versión anterior de la foto ${scene.position + 1}`);
+    // «Usar la original» sin excepciones silenciosas (v4.1407): si la original
+    // incumple una regla activa, el servidor lo dice y aquí se pide confirmar
+    // que esa regla se desactiva para ESTA escena.
+    const useOriginalImage = async (scene: ReelScene) => {
+        const first = await reviewAction(scene, `scenes/${scene.id}/image/original`, {}, `La escena ${scene.position + 1} anima la fotografía original`);
+        const needed = first.data?.requiresRuleChange as { rule: string; message: string }[] | undefined;
+        if (first.ok || !needed?.length) return;
+        const ok = window.confirm(
+            `La fotografía original de la escena ${scene.position + 1} no cumple las reglas de esta pieza:\n\n` +
+            needed.map(v => `• ${v.message}`).join('\n') +
+            `\n\n¿Desactivar ${needed.length === 1 ? 'esa regla' : 'esas reglas'} sólo para esta escena y usar la original?`
+        );
+        if (!ok) return;
+        await reviewAction(scene, `scenes/${scene.id}/image/original`, { overrideRules: needed.map(v => v.rule) },
+            `La escena ${scene.position + 1} usa la original, con las reglas desactivadas a sabiendas`);
+    };
     const continueAfterReview = () =>
         reviewAction(null, 'images/continue', {}, 'Fotografías aprobadas: empieza la animación de las escenas');
 
@@ -781,6 +807,9 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         onRegenerate={regenerateImage}
                         onReplace={setReplacingReviewScene}
                         onUseOriginal={useOriginalImage}
+                        onExclude={excludeSceneFromVideo}
+                        onRestore={restoreImage}
+                        operations={options?.regenOperations}
                         onContinue={continueAfterReview}
                     />
                     : !isTerminal(reel.status)

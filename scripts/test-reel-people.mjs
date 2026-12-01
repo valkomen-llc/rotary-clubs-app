@@ -466,10 +466,12 @@ check('una escena limpia tampoco',
     // venía en ella está en el clip Y en su referencia, y todos los controles
     // de escena dan bien. Es el hombre repetido con otra ropa del reporte.
     check('la expansión se juzga también por PERSONAS, contra la foto original',
-        /judgeExpansionPeople\(\{\s*\n?\s*originalBuffer, expandedBuffer/.test(ctrl));
+        // v4.1407: contra la BASE de la ampliación (la foto normalizada, limpia y optimizada).
+        /judgeExpansionPeople\(\{\s*\n?\s*originalBuffer: base, expandedBuffer: final/.test(ctrl));
     check('...y un duplicado o un agregado la manda a rehacer',
-        /REPITE a una persona de la fotografía/.test(ctrl)
-        && /AGREGA personas que no están en la fotografía/.test(ctrl));
+        // v4.1407: el fallo por personas entra a la escalera de reintentos (`code: 'people'`).
+        /code: 'people', reason: people\.duplicatedPerson \? 'El área ampliada repite a una persona\.'/.test(ctrl)
+        && /agrega personas que no están en la foto/.test(ctrl));
 }
 
 console.log('\n── Texto: la proporción de palabras no descalifica sola (v4.790) ──');

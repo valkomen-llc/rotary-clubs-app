@@ -264,6 +264,25 @@ export interface ExpansionReport {
     reusedFrom?: string | null;
     userChoice?: 'original' | null;
     review?: { approved: boolean; at?: string; by?: string | null } | null;
+    // ── El pipeline por etapas y su control de calidad (v4.1407) ──
+    pipeline?: number;
+    stage?: string;
+    stageLog?: { stage: string; state: string; at: string; detail?: string }[];
+    gate?: ImageGate | null;
+    candidateUrl?: string | null;
+    failureCode?: string | null;
+    credits?: number;
+    targetWidth?: number;
+    targetHeight?: number;
+    finalWidth?: number;
+    finalHeight?: number;
+    detection?: { overlays?: { label: string }[]; physicalLogos?: string[]; source?: string; failed?: boolean } | null;
+    cleanup?: { enabled?: boolean; required?: boolean; attempts?: number; verified?: boolean; removed?: string[]; remaining?: string[] } | null;
+    expansion?: { required?: boolean; attempts?: number; protected?: boolean; placement?: { score: number | null } | null; modelPreservation?: { score: number | null } | null } | null;
+    preservation?: { score: number | null; structure?: number | null; colour?: number | null } | null;
+    history?: { url: string; at: string; gatePassed: boolean; reason?: string }[];
+    ruleOverrides?: string[];
+    rules?: { adaptFormat?: boolean; removeOverlays?: boolean; removeAuthorship?: boolean; enhanceQuality?: boolean } | null;
     ok?: boolean;
     failed?: boolean;
     reason?: string;
@@ -286,7 +305,11 @@ export interface ExpansionReport {
 }
 
 // v4.1404 — qué le pasó a la imagen de una escena antes de animarla.
-export type ImageState = 'untouched' | 'processing' | 'processed' | 'reused' | 'failed' | 'declined';
+export type ImageState = 'untouched' | 'processing' | 'processed' | 'reused' | 'failed' | 'declined' | 'needs_correction';
+export interface ImageGate {
+    passed: boolean;
+    checks: { id: string; label: string; ok: boolean; detail: string; required: boolean }[];
+}
 export type PipelineStageState = 'pending' | 'running' | 'waiting' | 'done' | 'warning' | 'error' | 'skipped';
 export interface PipelineStage {
     id: 'config' | 'analysis' | 'adaptation' | 'validation' | 'direction' | 'animation' | 'post' | 'render';
@@ -300,6 +323,7 @@ export interface PipelineStage {
 export interface ImageReviewSummary {
     total: number; toReview: number; approved: number; processing: number;
     failed: number; untouched: number; reused: number; allApproved: boolean; canContinue: boolean;
+    needsCorrection?: number; gatePassed?: number;
 }
 export interface EditRules {
     adaptFormat: boolean;
@@ -345,6 +369,10 @@ export interface ReelScene {
     imageNeedsReview?: boolean;
     imageApproved?: boolean;
     editInstructions?: string | null;
+    imageStage?: string;
+    imageStageLabel?: string | null;
+    imageGatePassed?: boolean;
+    candidateImageUrl?: string | null;
     style: string | null;
     styleLabel: string | null;
     transitionOut: string | null;
@@ -806,6 +834,7 @@ export interface ReelOptions {
     /** Reglas de edición con IA (v4.1404). */
     editRules?: { id: keyof EditRules; label: string; description: string; default: boolean; locked: boolean }[];
     editInstructionsMaxChars?: number;
+    regenOperations?: { id: string; label: string; stage: string }[];
     videoFormats?: { id: string; label: string; width: number; height: number; uses: string }[];
     formats: { id: string; label: string; isDefault: boolean; tiers: { id: string; label: string; width: number; height: number }[] }[];
     defaultFormat: string;

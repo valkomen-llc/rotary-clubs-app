@@ -42,7 +42,9 @@ import { createHash } from 'crypto';
 // Versión del criterio de edición. Entra en la clave de reutilización: cambiar
 // un prompt de este archivo invalida lo procesado antes, en vez de servir una
 // imagen hecha con instrucciones que ya no son las vigentes.
-export const EDIT_PIPELINE_VERSION = 1;
+// v4.1407 → 2: pipeline por etapas (limpieza local + ampliación protegida +
+// control de calidad). Lo procesado con el pipeline 1 no se reutiliza.
+export const EDIT_PIPELINE_VERSION = 2;
 
 // Tope de las instrucciones del usuario. Van a TRES modelos —el de imagen, el
 // director y el de video— y el de video tiene 2500 caracteres para todo su
@@ -311,10 +313,31 @@ export const buildEditPrompt = ({ overlays = [], enhance = false, instructions =
  * Las cláusulas que se suman al prompt de EXPANSIÓN cuando además hay que
  * limpiar, optimizar o seguir instrucciones. Devuelve `null` si no hay nada.
  */
-export const buildExpansionExtras = ({ overlays = [], enhance = false, instructions = null } = {}) => {
-    const parts = [buildCleanupClause(overlays), buildEnhanceClause(enhance), buildInstructionsClause(instructions)].filter(Boolean);
+export const buildExpansionExtras = ({ overlays = [], enhance = false, instructions = null, corrections = [] } = {}) => {
+    const parts = [
+        buildCleanupClause(overlays), buildEnhanceClause(enhance),
+        // Las correcciones de un reintento (v4.1407): la frase concreta que
+        // describe el resultado que faltó, no el mismo pedido otra vez.
+        ...(Array.isArray(corrections) ? corrections.filter(Boolean) : []),
+        buildInstructionsClause(instructions)
+    ].filter(Boolean);
     return parts.length ? parts.join(' ') : null;
 };
+
+/**
+ * El pedido de la etapa de LIMPIEZA, sola (v4.1407): sin cambiar la proporción
+ * ni el encuadre, quitar los superpuestos nombrados. Del resultado se toma
+ * después SÓLO la región de cada recuadro (`compositeCleanup`): lo demás de la
+ * foto no lo toca el modelo aunque lo redibuje.
+ */
+export const buildCleanupOnlyPrompt = ({ overlays = [], corrections = [], instructions = null } = {}) => [
+    'Edit this photograph while keeping it the same photograph: the same framing, the same aspect ratio and the same moment.',
+    buildCleanupClause(overlays),
+    ...(Array.isArray(corrections) ? corrections.filter(Boolean) : []),
+    'Everything else in the photograph stays exactly as it is.',
+    buildInstructionsClause(instructions),
+    'Output a single natural photograph.'
+].filter(Boolean).join(' ');
 
 /** La nota para el modelo de VIDEO: corta, y sólo si hay instrucciones. */
 export const videoEditorNote = (instructions) => sanitizeEditInstructions(instructions, MAX_VIDEO_NOTE_CHARS);
@@ -357,9 +380,10 @@ export const estimateImageProcessing = ({ plans = [], rules = LEGACY_EDIT_RULES,
     const needAdaptation = rules.adaptFormat ? plans.filter(p => p?.action === 'expand').length : 0;
     const refused = plans.filter(p => p?.action === 'skip' && p?.ok === false).length;
     const declined = rules.adaptFormat ? 0 : plans.filter(p => p?.action === 'expand').length;
-    // Las que podrían pasar por limpieza SIN estar ya en la cuenta de la
-    // adaptación: una foto que se adapta se limpia en la misma pasada.
-    const cleanupCandidates = rules.removeOverlays ? total - needAdaptation : 0;
+    // Las que podrían pasar por limpieza. Desde v4.1407 la limpieza es su
+    // PROPIA etapa (antes de ampliar), así que cualquier foto puede necesitarla
+    // — también las que se amplían.
+    const cleanupCandidates = rules.removeOverlays ? total : 0;
     const minEdits = needAdaptation;
     const maxEdits = needAdaptation + cleanupCandidates;
     return {
