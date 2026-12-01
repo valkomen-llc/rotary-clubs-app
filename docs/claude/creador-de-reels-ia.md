@@ -3588,3 +3588,56 @@ fotos (v4.1407 sigue igual).
 
 Pruebas: `npm run test:reels:identity` (130), más las de recuperación, foto,
 fidelidad, personas y capacidades actualizadas a estos invariantes.
+
+## Sin visión no se gastan créditos; respaldo de visión por KIE; volver a la revisión — v4.1416
+
+Reporte (2026-12-01, Rotary Run): los Reels se quedaban en «Revisión de
+fotografías» al 26 %, las fotos seguían con la franja de logotipos de
+patrocinadores y KIE cobraba créditos.
+
+**Causa raíz (registros de producción)**: `OPENAI_API_KEY` respondía «You have
+no credits remaining» (429) y `GEMINI_API_KEY` «prepayment credits are
+depleted» (402); `ANTHROPIC_API_KEY` no está configurada. TODA la visión del
+pipeline pasa por `generateCopy` (análisis del director, `detectOverlays`,
+`verifyOverlaysRemoved`, control de calidad de la foto y del video). Sin
+visión: el análisis caía a `neutralAnalysis`, la detección devolvía cero
+superpuestos (`failed:true`), la foto se AMPLIABA igual en KIE (créditos) con
+los logotipos puestos, y la compuerta no podía aprobarla → «Requiere
+corrección» y el Reel esperando en `reviewing_images`. El 26 % es el peso
+acumulado de las etapas previas a la revisión; el Reel no estaba trabado: esperaba
+a una persona, pero la tarjeta lo pintaba con spinner y «aprox. 3 min».
+
+**Lo que se cambió**:
+- `copywritingService.js`: proveedor `kie` (credencial `KIE_API_KEY`) con el
+  contrato documentado de KIE para chat con la forma de OpenAI —`POST
+  https://api.kie.ai/<modelo>/v1/chat/completions`, sólo `messages` (content en
+  arreglo de partes `text` / `image_url`) y `stream:false`; HTTP 200 con `code`
+  ≠ 200 es error—. Modelo por defecto `gemini-3-5-flash-openai`, cambiable con
+  `KIE_CHAT_MODEL`. Entra al final de la cadena de respaldo, así que también
+  cubre el copy y los demás módulos que usan `generateCopy`. **No se probó
+  contra la API real desde la sesión** (sin la credencial): validar en
+  producción con el primer Reel.
+- Un proveedor que responde «sin saldo» (`isQuotaError`) se aparta 10 minutos
+  (`quotaCooldown`); si todos están apartados se prueban igual.
+- `startReelProject`: si NINGUNA foto se pudo analizar, el Reel queda en `error`
+  con el motivo y responde 503 ANTES de procesar nada — cero créditos.
+  `REEL_REQUIRE_VISION=off` vuelve al criterio por defecto de antes.
+- `startSceneExpansion`: con «Eliminar logotipos superpuestos» encendida y la
+  detección caída, la foto queda «Requiere corrección» (`code: 'detection'`)
+  ANTES de ampliar. «Corregir» desde la revisión vuelve a buscar.
+- `estimateRemainingSec` devuelve `null` en un estado `awaitsUser`.
+- Biblioteca: «Esperando tu revisión de las fotos» (ámbar, sin spinner ni ETA)
+  y botón «Revisar fotografías» → `onOpenInCreator` →
+  `UnifiedContentLibrary.onOpenReelInCreator` → `ContentStudio.openReel` →
+  `VideoCreator.openReel` (carga `GET /reels/:id`). El aviso de Reels en curso
+  del creador también lo ofrece. Antes, al salir del creador no había forma de
+  volver a la revisión.
+- Los logotipos ESTAMPADOS en la ropa (camisetas, dorsales) NO se quitan: son
+  la escena real (regla de v4.1404). Sólo la franja añadida encima.
+
+Pruebas: `npm run test:reels:vision` (26, con `fetch` simulado del caso exacto
+del reporte).
+
+**Fuera del módulo, mismo origen**: la traducción del sitio (`/api/translate`)
+y todo lo que usa OpenAI/Gemini directamente sigue fallando hasta recargar
+saldo en esas cuentas.

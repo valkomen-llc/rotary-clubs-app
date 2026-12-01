@@ -21,7 +21,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Film, Search, Download, Copy as CopyIcon, Pencil, Trash2, X, Loader2,
     CheckCircle2, AlertTriangle, Clock, Coins, Music, Mic, Image as ImageIcon,
-    Share2, Save, Ban, RotateCcw, RefreshCw, Check, Send, Sparkles
+    Share2, Save, Ban, RotateCcw, RefreshCw, Check, Send, Sparkles, Eye
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Reel, ReelOutro, RemountOutcome } from '../../../lib/reelSpec';
@@ -144,6 +144,16 @@ const fmtMs = (ms: number | null) => {
 // desde v4.670 también están los que se están generando. El estado se ve
 // siempre, para que nadie publique sin saber qué tiene delante.
 const StatusChip: React.FC<{ reel: Reel }> = ({ reel }) => {
+    // «Revisión de fotografías» ESPERA a una persona (v4.1416): sin spinner,
+    // en ámbar y diciendo qué falta. Con el spinner parecía trabado en el 26 %.
+    if (reel.status === 'reviewing_images') {
+        return (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-50 text-amber-800 border-amber-200">
+                <Eye className="w-3 h-3" />
+                Esperando tu revisión de las fotos
+            </span>
+        );
+    }
     const running = !isTerminal(reel.status);
     const tone = running ? 'bg-sky-50 text-sky-700 border-sky-200'
         : reel.status === 'ready' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -165,6 +175,13 @@ const StatusChip: React.FC<{ reel: Reel }> = ({ reel }) => {
 // generando: en un Reel terminado una barra al 100 % no informa de nada.
 const ProgressBar: React.FC<{ reel: Reel }> = ({ reel }) => {
     if (isTerminal(reel.status)) return null;
+    if (reel.status === 'reviewing_images') {
+        return (
+            <p className="text-[10px] text-amber-800 leading-relaxed">
+                Las fotos ya se procesaron. El video no avanza hasta que las revises y apruebes: los créditos de video se gastan después.
+            </p>
+        );
+    }
     const pct = Math.round((reel.progress || 0) * 100);
     const eta = formatEta(reel.etaSec);
     return (
@@ -1402,7 +1419,7 @@ const ReelDetail: React.FC<{
 
 // ─── Listado ───────────────────────────────────────────────────────────────
 
-const ReelLibrary: React.FC<{ onDuplicate?: (prefill: unknown) => void; onPublish?: (reel: Reel) => void; initialReelId?: string | null }> = ({ onDuplicate, onPublish, initialReelId = null }) => {
+const ReelLibrary: React.FC<{ onDuplicate?: (prefill: unknown) => void; onPublish?: (reel: Reel) => void; initialReelId?: string | null; onOpenInCreator?: (reelId: string) => void }> = ({ onDuplicate, onPublish, initialReelId = null, onOpenInCreator }) => {
     const [reels, setReels] = useState<Reel[]>([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -1608,7 +1625,12 @@ const ReelLibrary: React.FC<{ onDuplicate?: (prefill: unknown) => void; onPublis
                                                 <Film className="w-6 h-6 text-gray-600" />
                                             </div>
                                         )}
-                                        {running && (
+                                        {reel.status === 'reviewing_images' ? (
+                                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 px-4 text-center">
+                                                <Eye className="w-6 h-6 text-white" />
+                                                <span className="text-[11px] font-black text-white">Esperando tu revisión</span>
+                                            </div>
+                                        ) : running && (
                                             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/30">
                                                 <Loader2 className="w-6 h-6 text-white animate-spin" />
                                                 <span className="text-[10px] font-black text-white tabular-nums">
@@ -1638,6 +1660,16 @@ const ReelLibrary: React.FC<{ onDuplicate?: (prefill: unknown) => void; onPublis
                                     </div>
                                 </button>
 
+                                {reel.status === 'reviewing_images' && onOpenInCreator && (
+                                    <div className="px-3 pb-2 -mt-1">
+                                        <button
+                                            onClick={() => onOpenInCreator(reel.id)}
+                                            className="w-full flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black hover:bg-amber-600"
+                                        >
+                                            <Eye className="w-3 h-3" /> Revisar fotografías
+                                        </button>
+                                    </div>
+                                )}
                                 {(reel.cancellable || reel.retryable) && (
                                     <div className="px-3 pb-3 -mt-1 flex gap-1.5">
                                         {reel.cancellable && (

@@ -52,6 +52,8 @@ export interface UnifiedContentLibraryProps {
     onEditVideoReport?: (reportId: string) => void;
     onPublishVideo?: (item: { id: string; title: string; videoUrl: string }) => void;
     onDuplicateReel?: (prefill: any) => void;
+    /** Abre un Reel en el creador (p. ej. para revisar sus fotos, v4.1416). */
+    onOpenReelInCreator?: (reelId: string) => void;
     onPublishReel?: (item: { id: string; title: string; videoUrl: string }) => void;
 }
 
@@ -85,6 +87,7 @@ export const UnifiedContentLibrary: React.FC<UnifiedContentLibraryProps> = ({
     onEditVideoReport,
     onPublishVideo,
     onDuplicateReel,
+    onOpenReelInCreator,
     onPublishReel
 }) => {
     const { club } = useClub();
@@ -705,6 +708,7 @@ export const UnifiedContentLibrary: React.FC<UnifiedContentLibraryProps> = ({
                 <div className="animate-in fade-in duration-300">
                     <ReelLibrary
                         initialReelId={initialReelId}
+                        onOpenInCreator={onOpenReelInCreator}
                         onPublish={(r) => {
                             if (onPublishReel) {
                                 onPublishReel({ id: r.id, title: r.title, videoUrl: r.videoUrl || '' });

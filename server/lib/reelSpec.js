@@ -679,6 +679,10 @@ export const STAGE_ETA_SEC = {
 export const estimateRemainingSec = (status, { scenesReady = 0, scenesTotal = SCENE_COUNT } = {}) => {
     const current = REEL_STATUSES[status];
     if (!current || current.terminal) return null;
+    // Esperando a una persona (v4.1416): no hay tiempo que estimar. Mostrar
+    // «aprox. 3 min» sobre un Reel que espera la aprobación de sus fotos hacía
+    // creer que seguía procesando y que se había trabado en el 26 %.
+    if (current.awaitsUser) return null;
 
     let remaining = 0;
     for (const [id, st] of Object.entries(REEL_STATUSES)) {

@@ -113,9 +113,11 @@ export interface ReelPrefill {
 export interface VideoCreatorProps {
     prefill?: ReelPrefill | null;
     initialReportId?: string | null;
+    /** Un Reel ya creado que hay que abrir (revisión de fotos, v4.1416). */
+    openReel?: { id: string; nonce: number } | null;
 }
 
-const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialReportId = null }) => {
+const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialReportId = null, openReel = null }) => {
     const { club } = useClub();
     const [options, setOptions] = useState<ReelOptions | null>(null);
     const [selectedMedia, setSelectedMedia] = useState<MediaItem[]>([]);
@@ -516,6 +518,24 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
         pollRef.current = id;
         return () => window.clearInterval(id);
     }, [reel?.id, reel?.status]);
+
+    // ── Abrir un Reel ya creado (v4.1416) ──
+    //
+    // Un Reel en «Revisión de fotografías» espera a una persona, y hasta acá
+    // sólo se podía revisar desde la sesión que lo había creado: al salir del
+    // creador quedaba en la Biblioteca en «26 %» sin forma de volver a la
+    // revisión. La Biblioteca y el aviso de Reels en curso lo abren por acá.
+    const openExistingReel = useCallback(async (id: string) => {
+        try {
+            const r = await fetch(`${API}/content-studio/reels/${id}`, { headers: authHeaders() });
+            const data = await r.json().catch(() => null);
+            if (!r.ok || !data) { toast.error(data?.error || 'No se pudo abrir el Reel'); return; }
+            setReel(data);
+        } catch { toast.error('Error de conexión al abrir el Reel'); }
+    }, []);
+    useEffect(() => {
+        if (openReel?.id) openExistingReel(openReel.id);
+    }, [openReel?.id, openReel?.nonce, openExistingReel]);
 
     // ── Acciones ──
 
@@ -919,7 +939,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
     if (preset === 'video_informe') {
         return (
             <div className="flex flex-col gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <ActiveReelsBanner />
+                <ActiveReelsBanner onOpen={openExistingReel} />
 
                 {(options?.presets?.length ?? 0) > 1 && (
                     <div className="bg-white rounded-3xl border border-gray-100 p-8 shadow-sm">
@@ -962,7 +982,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                 {/* Aviso de recuperación. Un Reel en curso no depende de que
                     esta pantalla esté abierta, así que al volver hay que
                     ENCONTRARLO — no volver a lanzarlo. */}
-                <ActiveReelsBanner />
+                <ActiveReelsBanner onOpen={openExistingReel} />
 
                 {/* ── Qué clase de pieza (v4.783) ──
                     Va PRIMERO porque decide todo lo de abajo: cuántas fotos se
@@ -1853,7 +1873,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
 // que corresponde no es relanzar nada sino AVISAR de lo que ya está en marcha.
 // Sin este aviso, la reacción natural de quien no ve su Reel es volver a
 // pedirlo — y pagar los créditos dos veces.
-const ActiveReelsBanner: React.FC = () => {
+const ActiveReelsBanner: React.FC<{ onOpen?: (id: string) => void }> = ({ onOpen }) => {
     const [active, setActive] = useState<Reel[]>([]);
 
     useEffect(() => {
@@ -1903,7 +1923,20 @@ const ActiveReelsBanner: React.FC = () => {
                                         style={{ width: `${Math.max(3, Math.round((r.progress || 0) * 100))}%` }}
                                     />
                                 </div>
-                                <p className="text-[10px] text-sky-700/80 mt-1">{r.statusLabel}</p>
+                                <div className="flex items-center justify-between gap-2 mt-1">
+                                    <p className={`text-[10px] ${r.status === 'reviewing_images' ? 'font-bold text-amber-800' : 'text-sky-700/80'}`}>
+                                        {r.status === 'reviewing_images' ? 'Esperando tu revisión de las fotos: el video no avanza hasta que las apruebes.' : r.statusLabel}
+                                    </p>
+                                    {r.status === 'reviewing_images' && onOpen && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onOpen(r.id)}
+                                            className="shrink-0 text-[10px] font-black text-white bg-amber-500 hover:bg-amber-600 rounded-lg px-2.5 py-1"
+                                        >
+                                            Revisar fotografías
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         ))}
                     </div>
