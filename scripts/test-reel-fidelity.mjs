@@ -470,12 +470,14 @@ console.log('\n▸ 4. El clip contaminado no entra al Reel (leído sobre el cont
     // volver a intentar la escena viva — nunca como `ready` ni con «10/10».
     // v4.1029: sin respaldo Ken Burns automático. Los agotados quedan en
     // `error` con `exhausted`, sin clip, con su motivo y su gasto escritos.
-    check('los agotados dicen su motivo y su gasto, y quedan AGOTADOS sin clip (ni ready, ni respaldo)',
+    // v4.1415: agotada la escalera, el PLAN decide — respaldo sin IA (de
+    // fábrica, pedido expreso del cliente) o espera a una persona (con la
+    // regeneración inteligente apagada o REEL_AUTO_STILL_FALLBACK=off).
+    check('los agotados dicen su motivo y su gasto: respaldo sin IA o AGOTADOS sin clip, según el plan',
         /No fue posible animar esta escena conservando la fotografía/.test(src)
         && /Consumió \$\{Number\(scene\.attempts\) \|\| 0\} generación\(es\) de video/.test(src)
-        && /markSceneExhausted\(sc,/.test(src)
-        && !/agotados[\s\S]{0,400}?fallbackSceneSafely\(sc,/.test(src)
-        && !/agotados\.map\(sc =>\s*\n?\s*resolveSceneWithStillMotion/.test(src));
+        && /markSceneExhausted\(sc, motivo\)/.test(src)
+        && /if \(planOf\(sc\)\.action === 'fallback'\) \{\s*\n\s*await fallbackSceneSafely\(sc, motivo\)/.test(src));
     // El contaminado no viaja al montaje por ninguna vía: el respaldo lo
     // REEMPLAZA y, si el respaldo falla, la escena queda en error SIN clip.
     check('...y sin clip: el contaminado no viaja al montaje por ninguna vía',
@@ -485,10 +487,11 @@ console.log('\n▸ 4. El clip contaminado no entra al Reel (leído sobre el cont
     // La distinción de v4.792 sigue viva: sólo la invención humana llega a
     // agotados; marca y texto conservan su clip animado en revisión. Quién
     // decide es UN solo punto (`planSceneRecovery`), no aritmética suelta.
-    check('sólo la INVENCIÓN HUMANA cae al respaldo tras agotar la escalera',
-        /agotados = infidel\.filter\(sc => esInvencionHumana\(sc\) && planOf\(sc\)\.action === 'fallback'\)/.test(src));
+    check('sólo la IDENTIDAD (persona inventada, rostro/anatomía/ropa rechazados, composición) cae al respaldo tras agotar la escalera',
+        /agotados = infidel\.filter\(sc => esIdentidad\(sc\) && planOf\(sc\)\.action !== 'retry_paid'\)/.test(src)
+        && /sc\.fidelity\?\.qa\?\.identityFailed === true/.test(src));
     check('marca y texto agotados CONSERVAN su clip animado',
-        /conservados = infidel\.filter\(sc =>[\s\S]{0,200}!esInvencionHumana\(sc\) && planOf\(sc\)\.action !== 'retry_paid'/.test(src));
+        /conservados = infidel\.filter\(sc =>[\s\S]{0,200}!esIdentidad\(sc\) && planOf\(sc\)\.action !== 'retry_paid'/.test(src));
     check('mientras queden generaciones pagas, marca y texto se siguen regenerando CON OTRA estrategia',
         /descalificados = infidel\.filter\(sc => esDescalificante\(sc\) && planOf\(sc\)\.action === 'retry_paid'\)/.test(src)
         && /strategy: planOf\(sc\)\.strategy/.test(src));

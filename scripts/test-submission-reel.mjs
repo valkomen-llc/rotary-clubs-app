@@ -439,7 +439,8 @@ console.log('\n▸ UN SOLO MOTOR DE REELS (se lee el código, sin comentarios)')
     check('el motor pide el Reel a `startReelProject`, el mismo de la ruta HTTP',
         motor.includes('startReelProject') && ctrl.includes('export const startReelProject'));
     check('`createReel` es una envoltura HTTP sobre ese motor',
-        /export const createReel = async \(req, res\) => \{\s*const r = await startReelProject/.test(ctrl));
+        // El alcance del inquilino se resuelve antes (`resolveTenantScope`).
+        /export const createReel = async \(req, res\) => \{[\s\S]{0,300}?const r = await startReelProject\(req\.body \|\| \{\}, callerUser\)/.test(ctrl));
     check('el motor del workflow no llama a ningún proveedor de video directamente',
         !/createKieVideoTask|createKieImageTask/.test(motor));
 }

@@ -88,6 +88,7 @@ import {
     retryReel,
     resumeReel,
     fallbackScene,
+    approveSceneClip,
     approveSceneImage,
     regenerateSceneImage,
     replaceSceneImage,
@@ -281,6 +282,7 @@ router.post('/reels/:id/narration/:narrationId/apply', authMiddleware, applyNarr
 router.post('/reels/:id/scenes/:sceneId/regenerate', authMiddleware, regenerateScene);
 // «Usar imagen con movimiento cinematográfico» para una escena: sin IA, sin créditos.
 router.post('/reels/:id/scenes/:sceneId/fallback', authMiddleware, fallbackScene);
+router.post('/reels/:id/scenes/:sceneId/approve', authMiddleware, requireStudioTool('video'), approveSceneClip);
 // Revisión de las fotografías procesadas, ANTES de los créditos de video (v4.1404).
 router.post('/reels/:id/images/continue', authMiddleware, requireStudioTool('video'), continueAfterImageReview);
 router.post('/reels/:id/scenes/:sceneId/image/approve', authMiddleware, requireStudioTool('video'), approveSceneImage);

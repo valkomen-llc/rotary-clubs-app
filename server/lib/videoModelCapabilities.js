@@ -39,7 +39,14 @@ const FAMILIES = [
             resolutions: ['1080p'],
             sound: true,                 // `sound` es obligatorio; true enciende el audio nativo
             imageCount: 1,
-            optionalFields: ['negative_prompt'],
+            // SIN `negative_prompt` (auditoría v4.1415): el contrato publicado de
+            // `kling-2.6/image-to-video` (docs.kie.ai/market/kling/image-to-video,
+            // revisado el 2026-12-01) es EXACTAMENTE prompt ≤ 2500, image_urls (1),
+            // sound y duration "5" | "10". Hasta v4.1414 se mandaba igual y la
+            // pasarela lo aceptaba sin error, así que nunca se supo si lo usaba:
+            // mandar lo que el modelo no declara es inventar un parámetro. Las
+            // restricciones viajan dentro del prompt (`FIDELITY_GUARD_CLAUSE`).
+            optionalFields: [],
             promptMaxChars: 2500,
             fields: ['prompt', 'image_urls', 'duration', 'sound']
         }

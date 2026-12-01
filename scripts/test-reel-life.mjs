@@ -210,13 +210,15 @@ console.log('\n▸ El Reel no se queda pegado ni paga dos veces (v4.800, leído 
         && /"nextAttemptAt" = NOW\(\) \+/.test(ctrl));
     check('la finalización de la expansión también reclama la fila',
         /WHERE id = \$1 AND "expansionTaskId" = \$2/.test(ctrl));
-    check('un reclamo de expansión que murió se rescata tras la ventana',
+    // v4.1407: pasada la ventana, el reclamo muerto queda «Requiere
+    // corrección» (nunca se anima solo): ya no se rescata relanzando.
+    check('un reclamo de expansión que murió se resuelve tras la ventana (Requiere corrección)',
         /5 \* 60 \* 1000/.test(ctrl)
-        && /status = 'expanding' AND "expansionTaskId" IS NULL/.test(ctrl));
+        && /if \(!scene\.expansionTaskId\) \{[\s\S]{0,300}?markNeedsCorrection\(scene, report, \{ reason: 'El procesamiento de la fotografía se interrumpió\.'/.test(ctrl));
     check('el relanzamiento por fallo de tarea también reclama',
         /WHERE id = \$1 AND attempts = \$3/.test(ctrl));
     check('el bloque de expansión despacha por la vía reclamada, no a pelo',
-        /ready\.map\(sc =>\s*\n\s*dispatchPendingScene\(/.test(ctrl));
+        /ready\.filter\(sc => !sceneImageBlocksAnimation\(sc\)\)\.map\(sc =>\s*\n\s*dispatchPendingScene\(/.test(ctrl));
 }
 
 console.log('\n▸ El modo sin IA no viaja en silencio (v4.798, leído sobre los archivos)');
@@ -242,7 +244,8 @@ console.log('\n▸ El modo sin IA no viaja en silencio (v4.798, leído sobre los
 
     const studio = readFileSync(path.join(root, 'src/pages/admin/ContentStudio.tsx'), 'utf8');
     check('ContentStudio cablea onDuplicate → prefill del creador',
-        /onDuplicate=\{/.test(studio) && /setReelPrefill\(/.test(studio)
+        // La prop se llama `onDuplicateReel` desde que la Biblioteca la renombró.
+        /onDuplicate(Reel)?=\{/.test(studio) && /setReelPrefill\(/.test(studio)
         && /prefill=\{reelPrefill\}/.test(studio));
     check('...y cambia a la pestaña del creador al duplicar',
         /setTab\('create'\)/.test(studio));

@@ -3463,3 +3463,128 @@ Pruebas: `npm run test:reels:image` (57 casos, imágenes sintéticas, sin red).
   falló NO (`sceneGatePassed`) —, y «Eliminar logotipos restantes» limpia su
   versión ampliada sin volver a ampliar (`legacyOnto`), con el control de
   calidad vuelto a mirar.
+
+## Preservación facial, identidad humana y consistencia visual en el VIDEO — v4.1415
+
+Pedido del cliente con capturas de la **Rotary Run** (Club Rotario Tuluá El
+Lago): rostros que se deforman a mitad del clip, identidades que derivan,
+dorsales que cambian. Toca el paso image-to-video, NO el procesamiento de las
+fotos (v4.1407 sigue igual).
+
+### Auditoría del proveedor (2026-12-01) — no inventar parámetros
+
+- Motor por defecto: KIE.AI → `kling-2.6/image-to-video`. Su contrato publicado
+  (docs.kie.ai/market/kling/image-to-video) es **exactamente** `prompt` (≤ 2500),
+  `image_urls` (1), `sound` y `duration` ("5" | "10"). **No** hay
+  `negative_prompt`, `cfg_scale`, semilla, máscaras regionales, imágenes de
+  referencia de rostro ni controles de cámara/movimiento.
+- Hasta v4.1414 `videoModelCapabilities.js` declaraba `negative_prompt` para
+  Kling y se mandaba; la pasarela lo aceptaba sin error, así que nunca se supo
+  si lo usaba. **Se quitó** (`optionalFields: []`): el normalizador lo omite y
+  lo anota. Las restricciones van DENTRO del prompt (`FIDELITY_GUARD_CLAUSE`).
+- Kling V2.1 Pro en KIE es `kling/v2-1-pro` con `image_url` singular y
+  `cfg_scale` 0–1; el motor `kling21` del registro usa el id
+  `kling-2.1/image-to-video` y la forma de 2.6 — **no verificado**, queda como
+  pendiente (no es el motor por defecto).
+- Consecuencia: la «preservación facial» del motor no es un parámetro. Se
+  obtiene con el prompt, con CUÁNTO se le pide mover a las personas (la
+  estrategia) y con el control de calidad posterior que rechaza y regenera.
+
+### Prompt maestro y negativo (`reelSpec.js`)
+
+- `MASTER_VIDEO_PROMPT` y `MASTER_NEGATIVE_PROMPT` son el texto del cliente
+  palabra por palabra. El maestro íntegro ocupa 1616 de los 2500 caracteres: con
+  el censo de una foto de grupo casi nunca cabe, así que viaja
+  `MASTER_VIDEO_PROMPT_COMPACT` (869), que conserva cada cláusula (la prueba lo
+  comprueba frase por frase). Orden del recorte: ambiente → maestro compacto →
+  mapa de sujetos → inventario → hint → nota → cadencia → audio. Censo,
+  oclusión, interacciones, elementos de identidad, marca y la cláusula de
+  fidelidad NO se recortan nunca.
+- `buildScenePrompt({ mode })`: con modo (todo Reel desde v4.1415, también los
+  anteriores al relanzarse, vía `composeScenePrompt`) se arma sobre el maestro;
+  sin modo queda el prompt de siempre (pruebas de treinta versiones).
+- `buildSceneNegativePrompt({ strategy })`: el negativo del cliente primero; el
+  anti-paneo (v4.787) **sólo** con la estrategia narrativa — en `conservador` y
+  `camara` las personas quedan quietas a propósito. Sólo llega a modelos que
+  declaran el campo (hoy ninguno de los activos).
+
+### Estilo de animación y peldaño de entrada
+
+- `ANIMATION_MODES`: `seguro` («Cinematográfico seguro», **de fábrica y
+  recomendado**, entra por `camara`), `natural` (entra por `conservador`),
+  `dinamico` (entra por `narrativo`). Ningún modo desactiva las reglas de
+  identidad. Se guarda en `config.animationMode`, con `autoControl` y
+  `smartRegeneration` (los dos encendidos de fábrica).
+- Estrategia nueva **`camara`**: dolly / paralaje / profundidad (`CAMERA_MOVES`,
+  alternados por posición) con las personas visualmente quietas. **Supersede
+  para este peldaño** las reglas v4.674 («cámara fija, se mueve la escena») y
+  v4.787 («un paneo no es una escena viva»), por pedido expreso: ahí el
+  movimiento de cámara ES lo pedido. Por eso el rescate de escenas congeladas
+  excluye `isCameraStrategy` y la QA no lo marca como aviso.
+- El análisis del director suma `faceScale`, `imageQuality`, `lighting` e
+  `identityItems` (dorsales, sillas de ruedas, prótesis, equipo, medallas). Un
+  dato ausente NO suma riesgo. `assessSceneMotionRisk` → nivel + `recommendedMode`;
+  `resolveSceneStartStrategy` sólo BAJA el peldaño: riesgo alto con personas →
+  `camara`, medio → `conservador`. El motivo se guarda en
+  `analysis.startStrategy` y se muestra en la escena y en las notas.
+
+### Control de calidad de video (`reelVideoQa.js`)
+
+- Muestreo: `extractDenseFrames` (24 muestras de 64 px en gris, una pasada de
+  FFmpeg) para la estabilidad temporal, y el modelo de visión mira **ocho**
+  fotogramas repartidos (eran cinco, v4.801) **más dos picos de movimiento**
+  del barrido denso (`pickPeakStamps`). `REEL_QA_FRAMES` ajusta los repartidos
+  (5–12). Duplica el gasto de visión por escena frente a v4.801.
+- Criterios (`assessVideoQa`): rostro, identidad, anatomía, personas, vestuario,
+  dorsales/equipo, estabilidad temporal, nitidez, movimiento, formato. Estados
+  `ok / warning / failed / unmeasured / not_applicable / by_construction`.
+- **Calibración**: una bandera de visión en UN fotograma es aviso; rechaza con
+  **dos** fotogramas o con un rostro ≤ 3/10 (desplome). Es la lección de
+  v4.790/v4.794 (caras pequeñas y fotogramas reducidos engañan al modelo).
+  Temporal: destello A→B→A (cambio ≥ 0,06 que vuelve) o corte (≥ 4,5× el ritmo
+  y ≥ 12 % del cuadro); un gesto rápido que se queda NO es inestabilidad (era
+  el falso positivo de mirar sólo el cociente). Nitidez: laplaciano del centro
+  frente a la imagen animada, rechazo < 0,3, aviso < 0,5.
+- Lo no medido se dice («Sin comprobar»): nunca un ✓ por defecto. La foto en
+  movimiento lleva criterios `by_construction` (píxeles originales), dicho así.
+- `checkSceneFidelity` no aprueba con `qa.verdict === 'failed'`;
+  `failureCodeOf` usa `qa.failureCode` (`face_altered`, `anatomy_altered`,
+  `clothing_altered`, `temporal_unstable`, `blurry`).
+
+### Regeneración progresiva — supersede v4.1029
+
+- `STRATEGY_LADDER = narrativo → conservador → camara → fotografico`. El último
+  peldaño (FFmpeg, `renderStillMotion` sobre la imagen validada, misma
+  resolución y formato) vuelve a ser **automático** por pedido expreso del
+  cliente («último recurso: FFmpeg / Ken Burns»). Lo que se conserva de
+  v4.801/v4.1029: estado propio `fallback_ready`, «Movimiento de cámara sin IA
+  (último recurso)» en la ficha, gasto declarado, botón para volver a intentar.
+  `REEL_AUTO_STILL_FALLBACK=off` restituye v4.1029 sin desplegar.
+- `planSceneRecovery` recorre la escalera saltando peldaños ya probados; tope
+  `ABSOLUTE_PAID_CAP` (3). Seguro: 1 generación paga y luego sin IA; natural: 2;
+  dinámico: 3. El desglose previo declara el techo (`breakdown.regeneration`).
+- **IDENTIDAD** (`esIdentidad`: persona inventada/perdida, QA de identidad
+  rechazada, composición) nunca se usa: sube la escalera y, agotada, el
+  respaldo la REEMPLAZA (o queda `exhausted` sin clip si el plan lo dice). Marca,
+  texto y nitidez siguen la regla de v4.792 (se conserva el clip, `needs_review`).
+- «Regeneración inteligente» apagada → `planSceneRecovery({ smart:false })`
+  devuelve `exhausted` y la escena espera a una persona.
+
+### Interfaz
+
+- `ReelFidelityPanels.tsx`: `AnimationFidelityPanel` (estilos, intensidad —se
+  mudó desde la tarjeta «Movimiento»—, las cuatro preservaciones «Siempre
+  activo», control automático, regeneración inteligente) y `SceneFidelityPanel`
+  por escena (veredicto, rostros, anatomía, estrategia, intentos, riesgo,
+  fotogramas con los picos marcados, criterios, comparación original / adaptada
+  / video y acciones: Aprobar escena, Regenerar con menor movimiento, Regenerar
+  en modo cinematográfico seguro, Animar únicamente la cámara (sin IA),
+  Reemplazar fotografía, Comparar con la original).
+- El select viejo «Estilo de animación» (documental, ceremonial…) pasó a
+  llamarse «Estilo visual de la escena» para no confundirse con el nuevo.
+- `POST /reels/:id/scenes/:sceneId/approve` (`approveSceneClip`): deja
+  constancia de la revisión; **409 `QA_IDENTITY_REJECTED`** si la QA rechazó el
+  clip por identidad — lo valida el servidor, no el botón.
+
+Pruebas: `npm run test:reels:identity` (130), más las de recuperación, foto,
+fidelidad, personas y capacidades actualizadas a estos invariantes.

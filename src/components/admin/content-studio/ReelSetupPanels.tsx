@@ -270,6 +270,16 @@ export const PreflightBreakdownCard: React.FC<{
                     {b.costNote ? ` ${b.costNote}` : ''}
                 </span>
             </p>
+            {/* El techo de la regeneración progresiva (v4.1415). */}
+            {b.regeneration && (
+                <p className="text-[10px] text-gray-400 leading-relaxed flex gap-1.5">
+                    <Info className="w-3 h-3 flex-shrink-0 mt-px" />
+                    <span>
+                        {b.regeneration.modeLabel}: {b.regeneration.note}
+                        {b.regeneration.paidGenerationsMaxPerScene > 1 ? ` Peor caso de video: ${b.regeneration.videoCreditsWorstCase} créditos.` : ''}
+                    </span>
+                </p>
+            )}
         </div>
     );
 };

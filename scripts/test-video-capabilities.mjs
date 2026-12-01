@@ -51,7 +51,9 @@ const kling = getModelCapabilities('kling-2.6/image-to-video');
 check('kling-2.6/image-to-video es una familia conocida', kling.known && kling.id === 'kling_i2v');
 check('Kling entrega 5 o 10 segundos y nada más', JSON.stringify(kling.durations) === '[5,10]');
 check('Kling hereda la relación de aspecto de la imagen (no recibe aspect_ratio)', kling.aspectRatios === null && !kling.fields.includes('aspect_ratio'));
-check('Kling exige `sound` y admite `negative_prompt`', kling.fields.includes('sound') && kling.optionalFields.includes('negative_prompt'));
+// v4.1415: el contrato publicado de kling-2.6/image-to-video no declara
+// `negative_prompt` (auditoría contra docs.kie.ai): no se manda.
+check('Kling exige `sound` y NO declara `negative_prompt` (auditoría v4.1415)', kling.fields.includes('sound') && !kling.optionalFields.includes('negative_prompt'));
 check('Kling recibe UNA imagen', kling.imageCount === 1);
 check('un id renombrado de la misma familia se reconoce igual (kling-2.1, kling-3.0)',
     getModelCapabilities('kling-2.1/image-to-video').id === 'kling_i2v' && getModelCapabilities('kling-3.0/image-to-video').id === 'kling_i2v');
@@ -85,7 +87,8 @@ const v = validateGenerationRequest(base);
 check('la petición del reporte (5.04 s) NO es un error: es un aviso con ajuste', v.ok && v.warnings.some(w => /5\.04/.test(w) && /ajusta a 5/.test(w)));
 const n = normalizeGenerationRequest(base);
 check('normalizar devuelve duration = 5 y anota el ajuste', n.request.duration === 5 && n.adjustments.some(a => /5\.04s → 5s/.test(a)));
-check('una petición correcta no se toca ni se anota', normalizeGenerationRequest({ ...base, duration: 5 }).adjustments.length === 0);
+check('una petición correcta no se toca ni se anota', normalizeGenerationRequest({ ...base, duration: 5, negativePrompt: null }).adjustments.length === 0);
+check('un negativo a Kling se omite y se anota (no se inventa un parámetro)', normalizeGenerationRequest({ ...base, duration: 5 }).adjustments.some(a => /negative_prompt omitido/.test(a)));
 check('sin imagen se rechaza ANTES de llamar: GenerationValidationError con kind validation', (() => {
     try { normalizeGenerationRequest({ ...base, imageUrls: [] }); return false; }
     catch (e) { return e instanceof GenerationValidationError && e.kind === 'validation' && /imagen/.test(e.message); }

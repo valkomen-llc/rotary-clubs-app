@@ -212,8 +212,12 @@ check('los términos de composición son un catálogo declarado', COMPOSITION_NE
 // ───────────────────────────────────────────────────────────────────────────
 console.log('\n▸ 5. La escalera NO cae al Ken Burns por su cuenta');
 const now = new Date('2026-09-11T12:00:00Z');
-check('la escalera automática es narrativo → conservador y nada más', JSON.stringify(STRATEGY_LADDER) === JSON.stringify(['narrativo', 'conservador']));
-check('«fotografico» no es automática', SCENE_STRATEGIES.fotografico.automatic === false);
+// v4.1415 (pedido expreso del cliente, preservación facial): la escalera es
+// progresiva y su último peldaño —la foto en movimiento sin IA— es automático.
+// El veto de v4.1029 queda tras `REEL_AUTO_STILL_FALLBACK=off`.
+check('la escalera automática es narrativo → conservador → camara → fotografico (v4.1415)', JSON.stringify(STRATEGY_LADDER) === JSON.stringify(['narrativo', 'conservador', 'camara', 'fotografico']));
+check('«fotografico» es el último peldaño automático (v4.1415)', SCENE_STRATEGIES.fotografico.automatic === true);
+process.env.REEL_AUTO_STILL_FALLBACK = 'off';
 const codes = Object.keys(SCENE_FAILURE_CODES);
 let nuncaFallback = true;
 for (const strategy of ['narrativo', 'conservador', 'fotografico', null]) {
@@ -226,11 +230,14 @@ for (const strategy of ['narrativo', 'conservador', 'fotografico', null]) {
         }
     }
 }
-check('en NINGUNA combinación de estrategia × intentos × código × historial se devuelve `fallback` sin pedirlo', nuncaFallback);
+check('con REEL_AUTO_STILL_FALLBACK=off, en NINGUNA combinación se devuelve `fallback` sin pedirlo (regla v4.1029)', nuncaFallback);
 check('pedido a mano, «fotografico» sigue disponible (elección expresa)',
     planSceneRecovery({ status: 'error', videoUrl: null, attempts: 1 }, { now, forceStrategy: 'fotografico' }).action === 'fallback');
-check('agotada, la escena queda `exhausted` y el motivo dice la salida',
-    /volvé a intentar la escena viva/.test(planSceneRecovery({ status: 'error', videoUrl: null, attempts: ABSOLUTE_PAID_CAP, strategy: 'conservador', errorCode: 'collage' }, { now }).reason));
+check('con el interruptor apagado, agotada queda `exhausted` y el motivo dice la salida',
+    /volvé a intentar la escena/.test(planSceneRecovery({ status: 'error', videoUrl: null, attempts: ABSOLUTE_PAID_CAP, strategy: 'conservador', errorCode: 'collage' }, { now }).reason));
+delete process.env.REEL_AUTO_STILL_FALLBACK;
+check('de fábrica (v4.1415), agotada la escalera el respaldo es la foto en movimiento, sin créditos',
+    planSceneRecovery({ status: 'error', videoUrl: null, attempts: ABSOLUTE_PAID_CAP, strategy: 'conservador', errorCode: 'collage' }, { now }).action === 'fallback');
 
 // ───────────────────────────────────────────────────────────────────────────
 console.log('\n▸ 6. El cableado (leído de los archivos)');
@@ -262,12 +269,14 @@ console.log('\n▸ 6. El cableado (leído de los archivos)');
     check('existe `markSceneExhausted` y deja la escena SIN clip', /const markSceneExhausted = async[\s\S]{0,400}?"errorCode" = 'exhausted', "videoUrl" = NULL/.test(ctrl));
     // Quién llama al respaldo sin IA: sólo por elección expresa.
     const llamadas = [...ctrl.matchAll(/fallbackSceneSafely\(/g)].length;
-    check('`fallbackSceneSafely` se declara y se llama SÓLO por vías expresas (forceStrategy, «Continuar» a mano, botón por escena)',
-        llamadas === 3, `llamadas=${llamadas}`);
-    check('...y ninguna dentro del avance automático (agotados, tope, recuperación auto)',
-        !/for \(const sc of agotados\) \{[\s\S]{0,300}?fallbackSceneSafely/.test(ctrl)
+    // v4.1415: una vía más —el último peldaño automático de los agotados—,
+    // y la recuperación acepta el `fallback` que el plan marca `automatic`.
+    check('`fallbackSceneSafely`: las vías expresas más el último peldaño automático (v4.1415)',
+        llamadas === 4, `llamadas=${llamadas}`);
+    check('...el automático sólo cuando el PLAN lo decide (respeta el interruptor y la regeneración inteligente)',
+        /if \(planOf\(sc\)\.action === 'fallback'\) \{\s*\n\s*await fallbackSceneSafely\(sc, motivo\)/.test(ctrl)
         && !/>= ABSOLUTE_PAID_CAP\) \{\s*return fallbackSceneSafely/.test(ctrl)
-        && /plan\.action === 'fallback' && forceStrategy === 'fotografico'/.test(ctrl)
+        && /plan\.action === 'fallback' && \(forceStrategy === 'fotografico' \|\| plan\.automatic\)/.test(ctrl)
         && /if \(auto\) return \{ scene, plan, did: 'skip' \};/.test(ctrl));
     check('`resolveSceneWithStillMotion` conserva sus DOS vías: la elección expresa y el respaldo pedido',
         [...ctrl.matchAll(/resolveSceneWithStillMotion\(/g)].length === 2);

@@ -47,6 +47,10 @@ Respondes SIEMPRE con un único objeto JSON válido, sin texto alrededor y sin b
   "personCount": 0,
   "peopleDensity": "none" | "sparse" | "dense",
   "occludedPeople": boolean,
+  "faceScale": "none" | "small" | "medium" | "large",
+  "imageQuality": "low" | "medium" | "high",
+  "lighting": "poor" | "adequate" | "good",
+  "identityItems": ["EN INGLÉS: elementos ligados a la identidad de una persona que no pueden cambiar, máximo 4"],
   "subjects": ["una descripción corta EN INGLÉS por persona visible, máximo 8"],
   "hasBrand": boolean,
   "brandRegions": [{ "label": "qué es", "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 }],
@@ -69,6 +73,10 @@ Reglas:
 - "personCount" es cuántas personas se ven, contando también las que aparecen parcialmente (media cara detrás de un hombro, alguien cortado por el borde, alguien de espaldas al fondo). Cuenta con cuidado: este número es el censo de la escena. 0 si no hay ninguna.
 - "peopleDensity": "none" sin personas; "sparse" si están separadas y cada una se ve entera; "dense" si se solapan, se tocan los hombros o hay un grupo apretado.
 - "occludedPeople" es true si alguna persona está parcialmente tapada por otra, por un objeto o por el borde del encuadre. Es el dato más delicado: lo que la fotografía oculta es lo que un modelo generativo tiende a completar inventando.
+- "faceScale" es el tamaño del rostro MÁS GRANDE de la foto: "none" sin rostros visibles; "small" si las caras son pequeñas o lejanas (ocupan menos de una vigésima parte del alto de la imagen, como en una foto de grupo amplia o una carrera vista de lejos); "medium" si se distinguen bien los rasgos pero no dominan el encuadre; "large" si hay un retrato o primer plano. Con caras pequeñas un modelo de video las redibuja: este dato decide cuánto se anima.
+- "imageQuality": "low" si la foto está borrosa, pixelada, muy comprimida o movida; "high" si es nítida y con detalle; "medium" en el resto.
+- "lighting": "poor" si las personas están en penumbra, a contraluz fuerte o con la cara en sombra; "good" si la luz es clara y pareja; "adequate" en el resto.
+- "identityItems": lo que IDENTIFICA a una persona y un video no puede alterar, EN INGLÉS y con su posición: números de dorsal de una carrera ("race bib 1234 on the runner on the left"), sillas de ruedas, prótesis, muletas, uniformes con número, equipo deportivo, medallas. Lista vacía si no hay.
 - "subjects": una descripción corta y distintiva por persona, en inglés, en el orden en que se leen de izquierda a derecha, para poder identificarlas sin ambigüedad: "the woman in the red vest on the left", "the man in the blue shirt behind her". Máximo 8; si hay más personas, describe las 8 más visibles. Lista vacía si no hay personas.
 - "hasBrand" es true si hay logotipos, marcas, uniformes institucionales o packaging identificable.
 - "brandRegions" es DÓNDE está cada logotipo, emblema, escudo o texto institucional que se vea, en coordenadas NORMALIZADAS de 0 a 1 sobre la fotografía completa: "x" e "y" son la esquina superior izquierda, "w" y "h" el ancho y el alto. Incluye los estampados en camisetas y chaquetas (también los de la espalda), los de gorras, las credenciales, los pendones y el material impreso. Sé generoso con el recuadro: es mejor que sobre un poco de tela alrededor a que se corte una letra. Máximo 6, las más grandes y legibles. Lista vacía si no hay ninguno.
@@ -143,6 +151,16 @@ const sanitizeAnalysis = (raw, index) => ({
     peopleDensity: ['none', 'sparse', 'dense'].includes(raw?.peopleDensity)
         ? raw.peopleDensity : (bool(raw?.hasPeople) ? 'sparse' : 'none'),
     occludedPeople: bool(raw?.occludedPeople),
+    // Lo que decide CUÁNTO se anima a las personas (v4.1415): el tamaño de
+    // los rostros, la calidad y la luz. Un valor fuera del catálogo queda
+    // `null` —«no se midió»—, nunca un valor inventado.
+    faceScale: ['none', 'small', 'medium', 'large'].includes(raw?.faceScale)
+        ? raw.faceScale : (bool(raw?.hasPeople) ? null : 'none'),
+    imageQuality: ['low', 'medium', 'high'].includes(raw?.imageQuality) ? raw.imageQuality : null,
+    lighting: ['poor', 'adequate', 'good'].includes(raw?.lighting) ? raw.lighting : null,
+    identityItems: Array.isArray(raw?.identityItems)
+        ? raw.identityItems.filter(s => typeof s === 'string' && s.trim()).slice(0, 4).map(s => s.trim().slice(0, 100))
+        : [],
     subjects: Array.isArray(raw?.subjects)
         ? raw.subjects.filter(s => typeof s === 'string' && s.trim()).slice(0, 8).map(s => s.slice(0, 120))
         : [],
@@ -215,6 +233,7 @@ const neutralAnalysis = (index, reason = null) => ({
     subject: 'abstract',
     hasPeople: false, hasBrand: false, hasText: false,
     personCount: 0, peopleDensity: 'none', occludedPeople: false, subjects: [], interactions: [],
+    faceScale: null, imageQuality: null, lighting: null, identityItems: [],
     brandRegions: [], overlayGraphics: [],
     hasFoodOrLiquid: false, hasNature: false, inventory: [],
     shotSize: 'medium', energy: 3, narrativeRole: 'development', weight: 1,
