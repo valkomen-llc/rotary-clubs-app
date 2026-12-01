@@ -40,6 +40,7 @@
 //   modelo, y así se nombra; no se presenta como OCR clásico.
 // ════════════════════════════════════════════════════════════════════
 
+import { assessVideoQa, measureSharpnessRatio } from './reelVideoQa.js';
 import { REEL_FORMATS, DEFAULT_FORMAT, resolveTier } from './reelSpec.js';
 import { probeMp4 } from './outroQuality.js';
 import { generateCopy } from '../services/copywritingService.js';
@@ -706,6 +707,9 @@ Respondes SIEMPRE con un único objeto JSON válido, sin texto alrededor y sin b
   "anatomyErrors": boolean,
   "collage": boolean,
   "rotated": boolean,
+  "clothingChanged": boolean,
+  "identityItemsAltered": boolean,
+  "blurryFaces": boolean,
   "textLeft": "todo el texto que leas en la mitad izquierda, o cadena vacía",
   "textRight": "todo el texto que leas en la mitad derecha, o cadena vacía",
   "issues": ["descripción breve en español de cada problema real"]
@@ -725,6 +729,10 @@ Respondes SIEMPRE con un único objeto JSON válido, sin texto alrededor y sin b
 - "brandAltered" es true si un logotipo, una marca o un texto institucional cambió de forma, tipografía o color.
 - "collage" es true si la mitad DERECHA no es UNA sola escena continua: contiene más de una fotografía, una pantalla dividida, la misma imagen repetida (arriba y abajo, o lado a lado), un mosaico, una imagen dentro de otra, o una costura recta que parte el cuadro en dos imágenes distintas. Una fotografía apaisada extendida por arriba y por abajo con paisaje que CONTINÚA la escena NO es collage; dos imágenes pegadas sí.
 - "rotated" es true si la mitad derecha está GIRADA 90°, 180° o 270° respecto de la izquierda, o ESPEJADA horizontal o verticalmente: el mismo contenido pero acostado, cabeza abajo o invertido.
+- "clothingChanged" es true si la ropa de alguna persona cambió de prenda, de color o de estampado entre las dos mitades (una camiseta que pasa a ser otra, una falda que cambia). Que la tela se pliegue o se mueva con el cuerpo NO es un cambio.
+- "identityItemsAltered" es true si cambió algo que identifica a una persona: el NÚMERO de un dorsal de carrera, una silla de ruedas, una prótesis, una muleta, un uniforme con número, el equipo deportivo o una medalla — distinto, deformado, desaparecido o duplicado. false si no hay nada de eso.
+- "blurryFaces" es true si los rostros de la derecha están borrosos o embarrados mientras en la izquierda se ven nítidos.
+- "deformation" y "anatomyErrors": true ante rostros deformados o derretidos, ojos asimétricos o distorsionados, bocas o dientes malformados, piel plástica, manos con dedos de más o de menos, extremidades de más, de menos o fundidas, o cuerpos con proporciones imposibles.
 - "issues" vacío si no hay ningún problema. No inventes problemas para justificar la nota.`;
 
 // `generateCopy` devuelve { content, raw, provider, model }, no una cadena.
@@ -843,6 +851,12 @@ const checkFrame = async ({ originalBuffer, frame, analysis }) => {
                 // la fotografía girada o espejada.
                 collage: raw.collage === true,
                 rotated: raw.rotated === true,
+                // Identidad humana (v4.1415): ropa, dorsales/equipo y rostros
+                // borrosos. `null` si el modelo no contestó la clave — no se
+                // afirma haber mirado lo que no se miró.
+                clothingChanged: typeof raw.clothingChanged === 'boolean' ? raw.clothingChanged : null,
+                identityItemsAltered: typeof raw.identityItemsAltered === 'boolean' ? raw.identityItemsAltered : null,
+                blurryFaces: typeof raw.blurryFaces === 'boolean' ? raw.blurryFaces : null,
                 text: compareText(raw.textLeft, raw.textRight),
                 issues: Array.isArray(raw.issues)
                     ? raw.issues.filter(i => typeof i === 'string').slice(0, 4).map(i => i.slice(0, 200))
@@ -1543,7 +1557,7 @@ export const judgeComposition = ({ semantics = [], letterboxes = [], orientation
     };
 };
 
-export const checkSceneFidelity = async ({ originalBuffer, frames = [], analysis = null, legacyFrameUrl = null, clipSize = null }) => {
+export const checkSceneFidelity = async ({ originalBuffer, frames = [], analysis = null, legacyFrameUrl = null, clipSize = null, temporal = null, strategy = null }) => {
     if (!originalBuffer || !frames.length) {
         return {
             state: 'unavailable',
@@ -1689,7 +1703,23 @@ export const checkSceneFidelity = async ({ originalBuffer, frames = [], analysis
     const structuralFloor = semanticScore != null
         ? REEL_THRESHOLDS.minStructuralScoreWithVision
         : REEL_THRESHOLDS.minStructuralScore;
+    // ── AI Video Quality Assurance (v4.1415) ──
+    //
+    // Cada criterio de identidad humana con su propio veredicto, corroborado
+    // entre fotogramas. Un criterio de identidad rechazado descalifica la
+    // escena: nunca se usa un clip con un rostro, un cuerpo o un dorsal
+    // alterados, por buena que sea su nota global.
+    const perFrame = results.map(r => r.semantic ? { at: r.at, ...r.semantic } : null).filter(Boolean);
+    const sharpness = await measureSharpnessRatio(originalBuffer, frames.map(f => f.buffer).filter(Boolean));
+    const qa = assessVideoQa({
+        perFrame, people, composition, temporal, sharpness,
+        lifeScore: (life.score === 0 || life.cameraOnly) ? 0 : (semanticMotion != null ? Math.round(semanticMotion * 10) : null),
+        cameraOnly: life.cameraOnly === true, strategy, analysis
+    });
+    if (qa.verdict === 'failed' && qa.reason) issues.unshift(qa.reason);
+
     const passes = !disqualifying
+        && qa.verdict !== 'failed'
         && score != null
         && score >= REEL_THRESHOLDS.minFidelityScore
         && (structuralScore == null || structuralScore >= structuralFloor);
@@ -1747,15 +1777,28 @@ export const checkSceneFidelity = async ({ originalBuffer, frames = [], analysis
             at, position, frameUrl,
             structural,
             score: semantic?.score ?? null,
+            // Lo que el control de calidad leyó en ESE fotograma (v4.1415).
+            faceConsistency: semantic?.faceConsistency ?? null,
+            identityDrift: semantic?.identityDrift ?? null,
+            anatomyErrors: semantic?.anatomyErrors ?? null,
+            deformation: semantic?.deformation ?? null,
+            peak: Boolean(frames.find(f => f.at === at)?.peak),
             comparisonUrl: semantic?.comparisonUrl || null
         })),
+        qa,
+        temporal,
+        sharpness,
         checkedAt: new Date().toISOString(),
         reason: passes
             ? null
             : (composition.failed
                 ? composition.reason
+                : qa.verdict === 'failed' && qa.identityFailed
+                ? `Control de calidad: ${qa.reason}`
                 : people?.verdict === 'failed'
                 ? people.reason
+                : qa.verdict === 'failed'
+                ? `Control de calidad: ${qa.reason}`
                 : (brand?.state === 'failed'
                     ? brand.reason
                     // Se NOMBRA la puerta que se cerró, con su número. «Alteró

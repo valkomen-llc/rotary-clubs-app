@@ -50,6 +50,7 @@ import { VideoReadyWorkflow, type VideoReadyState, formatDuration } from './Vide
 import { VideoReportWorkflow } from './VideoReportWorkflow';
 import { VideoFormatPicker, EditRulesPanel, PreflightBreakdownCard, DEFAULT_EDIT_RULES } from './ReelSetupPanels';
 import { ImageReviewPanel, PipelineStages } from './ReelImageReview';
+import { AnimationFidelityPanel, SceneFidelityPanel, DEFAULT_FIDELITY_SETTINGS, type FidelitySettings } from './ReelFidelityPanels';
 
 interface MediaItem {
     id: string;
@@ -102,6 +103,10 @@ export interface ReelPrefill {
     /** Reglas de edición e instrucciones del original (v4.1404). */
     editRules?: Partial<EditRules> | null;
     editInstructions?: string | null;
+    /** Fidelidad visual y animación del original (v4.1415). */
+    animationMode?: string | null;
+    autoControl?: boolean;
+    smartRegeneration?: boolean;
     title?: string;
 }
 
@@ -135,6 +140,8 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
     // de «Reglas de edición» escribe en los dos sitios para que no puedan
     // decir cosas distintas.
     const [editRules, setEditRules] = useState<EditRules>(DEFAULT_EDIT_RULES);
+    // Fidelidad visual y animación (v4.1415): «Cinematográfico seguro» de fábrica.
+    const [fidelity, setFidelity] = useState<FidelitySettings>(DEFAULT_FIDELITY_SETTINGS);
     const [editInstructions, setEditInstructions] = useState('');
     // Revisión de la foto: la escena cuya foto se está reemplazando y si se
     // está pasando de la revisión al video.
@@ -326,6 +333,13 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
         if (prefill.emergency) setEmergency(e => ({ ...e, ...prefill.emergency }));
         if (prefill.editRules) setEditRules(r => ({ ...r, ...prefill.editRules, preserveIdentity: true }));
         if (typeof prefill.editInstructions === 'string') setEditInstructions(prefill.editInstructions);
+        if (prefill.animationMode || prefill.autoControl != null || prefill.smartRegeneration != null) {
+            setFidelity(f => ({
+                animationMode: (['seguro', 'natural', 'dinamico'].includes(String(prefill.animationMode)) ? prefill.animationMode : f.animationMode) as FidelitySettings['animationMode'],
+                autoControl: prefill.autoControl !== false,
+                smartRegeneration: prefill.smartRegeneration !== false
+            }));
+        }
     }, [prefill]);
 
     // Outro adjunto (v4.645). Se conserva: es una pieza aparte que ya funciona.
@@ -460,7 +474,9 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         // no reacciona al toggle.
                         motionStyle: config.motionStyle,
                         // Las reglas cambian el desglose: adaptar o no, limpiar o no.
-                        editRules
+                        editRules,
+                        // El estilo de animación fija el techo de regeneración (v4.1415).
+                        animationMode: fidelity.animationMode
                     })
                 });
                 if (!r.ok || cancelled) return;
@@ -471,7 +487,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
             }
         })();
         return () => { cancelled = true; };
-    }, [selectedMedia, countOk, preset, config.format, config.qualityTier, config.engine, config.motionStyle, editRules]);
+    }, [selectedMedia, countOk, preset, config.format, config.qualityTier, config.engine, config.motionStyle, editRules, fidelity.animationMode]);
 
     // ── Sondeo ──
     // El flujo es asíncrono a propósito: cada clip tarda 1-3 minutos y la
@@ -622,6 +638,10 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                     editRules,
                     editInstructions: editInstructions.trim() || undefined,
                     reviewImages: true,
+                    // ── Fidelidad visual y animación (v4.1415) ──
+                    animationMode: fidelity.animationMode,
+                    autoControl: fidelity.autoControl,
+                    smartRegeneration: fidelity.smartRegeneration,
                     // El outro viaja aparte, no entra en `images`: no debe
                     // volver a pasar por la IA.
                     outro
@@ -683,6 +703,23 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
             if (!r.ok) { toast.error(data.error || 'No se pudo resolver la escena'); return; }
             setReel(data);
             toast.success('Escena resuelta con la fotografía en movimiento, sin IA. Las demás no se tocan.');
+        } catch { toast.error('Error de conexión'); } finally { setBusyScene(null); }
+    };
+
+    // «Aprobar escena» (v4.1415): constancia de que alguien miró el clip. El
+    // servidor rechaza aprobar un clip que el control de calidad rechazó por
+    // identidad: esa regla no la decide el botón.
+    const approveScene = async (scene: ReelScene) => {
+        if (!reel) return;
+        setBusyScene(scene.id);
+        try {
+            const r = await fetch(`${API}/content-studio/reels/${reel.id}/scenes/${scene.id}/approve`, {
+                method: 'POST', headers: authHeaders()
+            });
+            const data = await r.json();
+            if (!r.ok) { toast.error(data.error || 'No se pudo aprobar la escena'); return; }
+            setReel(data);
+            toast.success(`Escena ${scene.position + 1} aprobada.`);
         } catch { toast.error('Error de conexión'); } finally { setBusyScene(null); }
     };
 
@@ -823,6 +860,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         onPatchScene={patchScene}
                         onRegenerateScene={regenerateScene}
                         onFallbackScene={fallbackScene}
+                        onApproveScene={approveScene}
                         onSwapImage={setSwappingScene}
                         onChangeMusic={changeMusic}
                         onReRender={reRender}
@@ -1295,6 +1333,17 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                     disabled={isCreating}
                 />
 
+                {/* ── Fidelidad visual y animación (v4.1415) ── */}
+                <AnimationFidelityPanel
+                    settings={fidelity}
+                    onChange={setFidelity}
+                    intensity={config.motionIntensity}
+                    onIntensityChange={v => setConfig(c => ({ ...c, motionIntensity: v }))}
+                    options={options}
+                    disabled={isCreating}
+                    engineless={config.motionStyle === 'fotografico'}
+                />
+
                 {/* Clip de cierre (Outro) */}
                 <div className="bg-white rounded-3xl border border-gray-100 p-8 shadow-sm">
                     <div className="flex justify-between items-start mb-6">
@@ -1480,27 +1529,8 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         </div>
                         <p className="text-[11px] text-gray-400 font-bold mb-6">Opcional. En automático lo elige la IA por escena.</p>
                         <div className="space-y-6">
-                            {/* Intensidad: cuántas acciones se le piden al motor.
-                                Es lo que gobierna la CADENCIA — pedirle muchas
-                                para cinco segundos las comprime y el clip se ve
-                                acelerado. Por eso el control es de intensidad y
-                                no de velocidad: la velocidad no se pide, se
-                                obtiene no pidiendo de más. */}
-                            <div>
-                                <Select
-                                    label="Movimiento natural de la escena"
-                                    value={config.motionIntensity}
-                                    onChange={v => setConfig({ ...config, motionIntensity: v })}
-                                    options={options?.motionIntensities?.map(i => ({ id: i.id, label: i.label }))
-                                        || [{ id: 'natural', label: 'Natural' }]}
-                                    hint={options?.motionIntensities?.find(i => i.id === config.motionIntensity)?.description}
-                                />
-                                <p className="text-[11px] text-gray-500 mt-1.5 leading-relaxed">
-                                    La IA anima a las personas y los elementos de la fotografía. La cámara no se
-                                    mueve: todo el movimiento sale de la escena.
-                                </p>
-                            </div>
-
+                            {/* La intensidad vive en «Fidelidad visual y animación»
+                                desde v4.1415, junto al estilo que la gobierna. */}
                             {/* Preservación estricta de personas (v4.705).
                                 Encendida por defecto en cuanto el análisis ve
                                 personas. Fija el censo de la escena en el prompt,
@@ -1531,7 +1561,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                                 </span>
                             </label>
                             <Select
-                                label="Estilo de animación"
+                                label="Estilo visual de la escena"
                                 value={config.motionStyle}
                                 onChange={v => setConfig({ ...config, motionStyle: v })}
                                 options={[
@@ -2048,6 +2078,7 @@ const PreviewPanel: React.FC<{
     onPatchScene: (s: ReelScene, body: Record<string, unknown>) => void;
     onRegenerateScene: (s: ReelScene, body?: Record<string, unknown>) => void;
     onFallbackScene?: (s: ReelScene) => void;
+    onApproveScene?: (s: ReelScene) => void;
     onSwapImage: (s: ReelScene) => void;
     onChangeMusic: (body: Record<string, unknown>) => void;
     onReRender: () => void;
@@ -2055,7 +2086,7 @@ const PreviewPanel: React.FC<{
     onCopiesChanged: (r: Reel) => void;
 }> = ({
     reel, options, busyScene, savingLibrary, estimatedDuration,
-    onPatchScene, onRegenerateScene, onFallbackScene, onSwapImage, onChangeMusic, onReRender, onSaveLibrary,
+    onPatchScene, onRegenerateScene, onFallbackScene, onApproveScene, onSwapImage, onChangeMusic, onReRender, onSaveLibrary,
     onCopiesChanged
 }) => (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -2230,6 +2261,7 @@ const PreviewPanel: React.FC<{
                             onPatch={onPatchScene}
                             onRegenerate={onRegenerateScene}
                             onFallback={onFallbackScene}
+                            onApprove={onApproveScene}
                             onSwapImage={onSwapImage}
                         />
                     ))}
@@ -2544,8 +2576,9 @@ const SceneRow: React.FC<{
     onPatch: (s: ReelScene, body: Record<string, unknown>) => void;
     onRegenerate: (s: ReelScene, body?: Record<string, unknown>) => void;
     onFallback?: (s: ReelScene) => void;
+    onApprove?: (s: ReelScene) => void;
     onSwapImage: (s: ReelScene) => void;
-}> = ({ scene, options, busy, onPatch, onRegenerate, onFallback, onSwapImage }) => {
+}> = ({ scene, options, busy, onPatch, onRegenerate, onFallback, onApprove, onSwapImage }) => {
     const [duration, setDuration] = useState(scene.durationSec ?? 5);
     useEffect(() => { setDuration(scene.durationSec ?? 5); }, [scene.durationSec]);
 
@@ -2711,6 +2744,16 @@ const SceneRow: React.FC<{
                             {scene.errorLabel && scene.status === 'error' ? ` · ${scene.errorLabel}` : null}
                         </p>
                     )}
+
+                    {/* Fidelidad visual por escena (v4.1415): control de calidad
+                        por criterio, comparación y las acciones de seguridad. */}
+                    <SceneFidelityPanel
+                        scene={scene}
+                        busy={busy}
+                        onApprove={onApprove}
+                        onRegenerate={onRegenerate}
+                        onSwapImage={onSwapImage}
+                    />
 
                     {/* Duración: decisión de montaje, no regenera el clip. */}
                     <div className="flex items-center gap-2 mt-2">

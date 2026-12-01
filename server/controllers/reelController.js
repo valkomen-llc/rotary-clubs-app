@@ -50,7 +50,9 @@ import {
     MAX_PAID_GENERATIONS, ABSOLUTE_PAID_CAP, MAX_TRANSIENT_RETRIES, transientBackoffSec,
     SCENE_FAILURE_CODES, failureCodeOf, classifyProviderFailure,
     assessSceneMotionRisk, planSceneRecovery, sceneIdempotencyKey,
-    isUsableSceneStatus, isResumableReelStatus
+    isUsableSceneStatus, isResumableReelStatus,
+    ANIMATION_MODES, DEFAULT_ANIMATION_MODE, resolveAnimationMode, resolveSceneStartStrategy,
+    cameraMoveFor, isCameraStrategy, MASTER_VIDEO_PROMPT, MASTER_NEGATIVE_PROMPT, autoStillFallbackEnabled
 } from '../lib/reelSpec.js';
 import { ensureReelScenesFolder } from '../lib/submissionFolders.js';
 import { directReel, analyzeImages } from '../lib/reelDirector.js';
@@ -78,7 +80,8 @@ import {
 } from '../lib/reelRenderProviders.js';
 import { normalizeOutroConfig, outroClipFor, outroView, outroSyncState, remountOutcome, OUTRO_TRANSITIONS, OUTRO_TRANSITION_SEC } from '../lib/reelOutro.js';
 import { pickMontagePath, appendOutroToBase, baseRecord, baseMontageKey, fetchBufferWithTimeout, specWithoutOutro } from '../lib/reelOutroAppend.js';
-import { extractFrames, isFfmpegAvailable, checkFfmpegEnvironment, renderStillMotion, renderCardClip } from '../lib/reelFfmpeg.js';
+import { extractFrames, extractDenseFrames, isFfmpegAvailable, checkFfmpegEnvironment, renderStillMotion, renderCardClip } from '../lib/reelFfmpeg.js';
+import { QA_EVEN_FRAMES, QA_DENSE_SAMPLES, measureTemporalStability, evenStamps, pickPeakStamps, qaHeadline } from '../lib/reelVideoQa.js';
 import {
     EXPANSION_PROVIDERS, DEFAULT_EXPANSION_PROVIDER, isExpansionProviderAvailable,
     EXPANSION_SETTINGS, PHOTO_TYPES,
@@ -138,9 +141,9 @@ import {
 } from '../lib/reelImageGate.js';
 import { detectOverlays, verifyOverlaysRemoved } from '../lib/reelOverlayVision.js';
 
-export const REEL_MODULE_VERSION = '4.1408.0';
+export const REEL_MODULE_VERSION = '4.1415.0';
 
-console.log(`[reelController] v${REEL_MODULE_VERSION} cargado — Creador de Reels IA: presets de pieza [${Object.keys(REEL_PRESETS).join(', ')}], ${MIN_SCENE_COUNT}-${MAX_SCENE_COUNT} fotos → una escena por foto, formato 9:16 o 16:9, reglas de edición con IA (adaptar, limpiar logotipos superpuestos, optimizar, instrucciones propias), pipeline de imagen por etapas (detección dedicada de superpuestos → limpieza LOCAL verificada → ampliación con la foto PROTEGIDA donde el modelo la puso → control de calidad independiente; reintentos por causa con tope de créditos; nada sin control se anima y nunca la original en silencio), revisión y aprobación de las fotos procesadas ANTES de los créditos de video, reutilización de fotos ya procesadas, ocho etapas con estado propio (motor ${DEFAULT_ENGINE}), dirección con visión y estructura narrativa, preservación estricta de personas con recuento corroborado, recuperación por escena con escalera automática (${STRATEGY_LADDER.join(' → ')}; tope ${ABSOLUTE_PAID_CAP} generaciones pagadas) SIN respaldo Ken Burns automático, fotografía normalizada (EXIF) antes de gastar, control de composición (una foto, derecha, sin collage ni franjas), escenas guardadas en la Biblioteca al nacer, control de datos en campañas de emergencia, texto en pantalla y cierre institucional, música generativa, voz en off con diagnóstico por proveedor [${availableTtsProviders().join(', ') || 'ninguno'}] y montaje con la cadena [${renderChain().join(' → ') || 'ninguno'}]; el outro se pega sobre el Reel ya montado (base) y, sin base, se remonta en dos pasos`);
+console.log(`[reelController] v${REEL_MODULE_VERSION} cargado — Creador de Reels IA: presets de pieza [${Object.keys(REEL_PRESETS).join(', ')}], ${MIN_SCENE_COUNT}-${MAX_SCENE_COUNT} fotos → una escena por foto, formato 9:16 o 16:9, reglas de edición con IA (adaptar, limpiar logotipos superpuestos, optimizar, instrucciones propias), pipeline de imagen por etapas (detección dedicada de superpuestos → limpieza LOCAL verificada → ampliación con la foto PROTEGIDA donde el modelo la puso → control de calidad independiente; reintentos por causa con tope de créditos; nada sin control se anima y nunca la original en silencio), revisión y aprobación de las fotos procesadas ANTES de los créditos de video, reutilización de fotos ya procesadas, ocho etapas con estado propio (motor ${DEFAULT_ENGINE}), dirección con visión y estructura narrativa, preservación estricta de personas con recuento corroborado, fidelidad visual y animación (estilos ${Object.keys(ANIMATION_MODES).join('/')}, «${DEFAULT_ANIMATION_MODE}» de fábrica; prompt maestro del cliente con el negativo integrado —Kling 2.6 no admite negative_prompt—; control automático por riesgo de rostros; control de calidad por criterio sobre la secuencia completa), regeneración progresiva por escena (${STRATEGY_LADDER.join(' → ')}; tope ${ABSOLUTE_PAID_CAP} generaciones pagadas; último peldaño sin IA ${autoStillFallbackEnabled() ? 'automático' : 'APAGADO por REEL_AUTO_STILL_FALLBACK'}; nunca se usa una escena rechazada), fotografía normalizada (EXIF) antes de gastar, control de composición (una foto, derecha, sin collage ni franjas), escenas guardadas en la Biblioteca al nacer, control de datos en campañas de emergencia, texto en pantalla y cierre institucional, música generativa, voz en off con diagnóstico por proveedor [${availableTtsProviders().join(', ') || 'ninguno'}] y montaje con la cadena [${renderChain().join(' → ') || 'ninguno'}]; el outro se pega sobre el Reel ya montado (base) y, sin base, se remonta en dos pasos`);
 
 // La disponibilidad real de FFmpeg se comprueba una vez al arrancar, sin
 // bloquear la carga del módulo: hasta que responda, el registro lo da por
@@ -287,11 +290,16 @@ const touchLifecycle = async (sceneId, { event = null, strategyTried = null, tra
 // modelo de video. Viaja en `analysis.editorNote` para que TODA llamada —el
 // alta, la escalera de recuperación, la regeneración— la incluya sin tener
 // que pasarla a mano por cada camino.
-const composeScenePrompt = ({ style, durationSec, analysis, musicStyle, intensity, strictPeople, strategy = DEFAULT_SCENE_STRATEGY, editorNote = null }) =>
+// Desde v4.1415 TODO prompt de escena se arma sobre el prompt MAESTRO del
+// cliente (`mode`): también el de un Reel creado antes, al relanzarse. El
+// movimiento de cámara del peldaño `camara` se alterna por posición.
+const composeScenePrompt = ({ style, durationSec, analysis, musicStyle, intensity, strictPeople, strategy = DEFAULT_SCENE_STRATEGY, editorNote = null, mode = null, position = 0 }) =>
     buildScenePrompt({
         style, durationSec, analysis, withAudio: false, musicStyle, intensity, strictPeople,
         strategy: isSceneStrategy(strategy) ? strategy : DEFAULT_SCENE_STRATEGY,
-        editorNote: editorNote || analysis?.editorNote || null
+        editorNote: editorNote || analysis?.editorNote || null,
+        mode: resolveAnimationMode(mode),
+        cameraMove: cameraMoveFor(position)
     });
 
 // ¿Esta escena tiene un clip que el montaje puede usar? Es el ÚNICO criterio
@@ -468,7 +476,20 @@ const sceneToDto = (row) => ({
     usable: hasUsableClip(row),
     fallback: row.status === 'fallback_ready',
     paidGenerations: Number(row.attempts) || 0,
-    recovery: hasUsableClip(row) ? null : planSceneRecovery(row, { now: new Date() })
+    recovery: hasUsableClip(row) ? null : planSceneRecovery(row, { now: new Date() }),
+    // ── Fidelidad visual y animación (v4.1415) ──
+    //
+    // El control de calidad por criterio, por qué la escena entró por su
+    // peldaño y qué recomendó el análisis. Sin control no se inventa uno:
+    // `qa` queda `null` y la ficha dice «sin comprobar».
+    qa: row.fidelity?.qa || null,
+    qaHeadline: qaHeadline(row.fidelity?.qa),
+    startStrategy: row.analysis?.startStrategy || null,
+    preflight: row.analysis?.preflight
+        ? { level: row.analysis.preflight.level, recommendedMode: row.analysis.preflight.recommendedMode || null, reasons: row.analysis.preflight.reasons || [] }
+        : null,
+    cameraOnlyByDesign: isCameraStrategy(row.strategy) || row.status === 'fallback_ready',
+    approvedAt: row.lifecycle?.clipApprovedAt || null
 });
 
 const projectToDto = (row, scenes = [], copies = [], narration = null) => {
@@ -616,6 +637,14 @@ const projectToDto = (row, scenes = [], copies = [], narration = null) => {
         },
         editRules: row.config?.editRules || null,
         editInstructions: row.config?.editInstructions || null,
+        // Fidelidad visual y animación (v4.1415). Un Reel anterior no la
+        // guardó: se dice `null`, no se inventa el modo que tenía.
+        fidelity: {
+            animationMode: row.config?.animationMode || null,
+            animationModeLabel: row.config?.animationMode ? (ANIMATION_MODES[row.config.animationMode]?.label || null) : null,
+            autoControl: row.config?.autoControl !== false,
+            smartRegeneration: row.config?.smartRegeneration !== false
+        },
         copies: copies.map(copyRowToDto),
         narration: narration ? narrationToDto(narration) : null
     };
@@ -693,6 +722,18 @@ export const getReelOptions = async (req, res) => {
             })),
             defaultMotionStyle: AUTO_MOTION_STYLE,
             // Intensidad del movimiento: cuánta actividad se le pide al motor.
+            // ── Fidelidad visual y animación (v4.1415) ──
+            animationModes: Object.values(ANIMATION_MODES)
+                .sort((a, b) => a.order - b.order)
+                .map(m => ({ id: m.id, label: m.label, badge: m.badge || null, risk: m.risk, description: m.description, bullets: m.bullets, isDefault: Boolean(m.isDefault), startStrategy: m.startStrategy })),
+            defaultAnimationMode: DEFAULT_ANIMATION_MODE,
+            fidelityPolicy: {
+                // Lo que el motor de video PUEDE y NO PUEDE hacer, auditado
+                // contra la documentación del proveedor: la UI lo dice tal cual.
+                autoStillFallback: autoStillFallbackEnabled(),
+                ladder: STRATEGY_LADDER.map(id => ({ id, label: SCENE_STRATEGIES[id].label, paid: SCENE_STRATEGIES[id].paid })),
+                maxPaidGenerations: ABSOLUTE_PAID_CAP
+            },
             motionIntensities: Object.values(MOTION_INTENSITY).map(i => ({
                 id: i.id, label: i.label, description: i.description,
                 isDefault: i.id === DEFAULT_MOTION_INTENSITY
@@ -933,6 +974,13 @@ export const preflightReel = async (req, res) => {
             engineDurations: engineless ? null : engine.durations
         });
         const videoCredits = engineless ? 0 : engine.creditEstimatePerScene * n;
+        // El TECHO de la regeneración progresiva (v4.1415): cuántas
+        // generaciones pagas puede llegar a usar una escena según el peldaño
+        // por el que entra su estilo de animación. El último peldaño —la foto
+        // en movimiento sin IA— no cuesta créditos.
+        const animMode = ANIMATION_MODES[resolveAnimationMode(req.body?.animationMode)];
+        const paidRungs = Math.min(ABSOLUTE_PAID_CAP,
+            STRATEGY_LADDER.slice(STRATEGY_LADDER.indexOf(animMode.startStrategy)).filter(id => SCENE_STRATEGIES[id].paid).length);
         const kieRate = RATES().kieCredit;
         const breakdown = {
             photos: n,
@@ -956,7 +1004,16 @@ export const preflightReel = async (req, res) => {
                 ? { min: Number(((videoCredits + images_.imageCredits.min) * kieRate).toFixed(2)), max: Number(((videoCredits + images_.imageCredits.max) * kieRate).toFixed(2)) }
                 : null,
             costNote: kieRate != null ? null : 'El costo en dólares aparece cuando está configurada la tarifa por crédito del proveedor.',
-            reuseNote: 'Las fotos ya procesadas antes con la misma configuración se reutilizan sin volver a gastar créditos.'
+            reuseNote: 'Las fotos ya procesadas antes con la misma configuración se reutilizan sin volver a gastar créditos.',
+            regeneration: engineless ? null : {
+                mode: animMode.id,
+                modeLabel: animMode.label,
+                paidGenerationsMaxPerScene: paidRungs,
+                videoCreditsWorstCase: engine.creditEstimatePerScene * n * paidRungs,
+                note: paidRungs > 1
+                    ? `Si el control de calidad rechaza una escena, se regenera con menos movimiento: hasta ${paidRungs} generaciones por escena en el peor caso, y después movimiento de cámara sin IA (sin créditos).`
+                    : 'Si el control de calidad rechaza una escena, se resuelve con movimiento de cámara sin IA sobre la foto validada, sin más créditos.'
+            }
         };
 
         res.json({
@@ -1813,6 +1870,20 @@ const resolveSceneWithStillMotion = async (scene, { reason = null, markForReview
                 lifeScore: 0,
                 lifeSource: 'still-motion',
                 cameraOnly: true,
+                // El control de calidad de una foto en movimiento (v4.1415):
+                // no hubo modelo que pudiera alterar a nadie. Se dice CÓMO se
+                // sabe —por construcción—, no un «✓» de una medida que no se
+                // tomó.
+                qa: {
+                    verdict: 'passed', method: 'still-motion', identityFailed: false, failed: [], warnings: [],
+                    failureCode: null, reason: null, measuredCount: 0, checkedAt: new Date().toISOString(),
+                    criteria: [
+                        { id: 'face', label: 'Fidelidad facial', identity: true, state: 'by_construction', detail: 'Los rostros son los píxeles de la fotografía: no pasaron por un modelo.' },
+                        { id: 'anatomy', label: 'Proporciones anatómicas', identity: true, state: 'by_construction', detail: 'Sin modelo generativo: la anatomía es la de la fotografía.' },
+                        { id: 'temporal', label: 'Estabilidad temporal', identity: true, state: 'by_construction', detail: 'Un desplazamiento continuo del encuadre: no hay fotogramas inventados.' },
+                        { id: 'format', label: 'Formato y encuadre', identity: false, state: 'by_construction', detail: `Renderizado a ${tier.width}×${tier.height} desde la imagen validada.` }
+                    ]
+                },
                 // La marca que la ficha usa para pintar el aviso ámbar. No se
                 // deduce del `engine`: una elección expresa de «Fotográfico»
                 // también es still_motion y NO es una sustitución.
@@ -1821,14 +1892,14 @@ const resolveSceneWithStillMotion = async (scene, { reason = null, markForReview
                 // Se dice CÓMO se conservó, no una nota inventada: no hubo
                 // modelo que pudiera alterar nada.
                 reason: fallback
-                    ? `Resuelta con la fotografía en movimiento cinematográfico, sin IA y sin gastar más créditos: ${reason || 'el motor no conservó la fotografía tras las generaciones permitidas'}. Podés volver a intentar la escena viva desde la línea de tiempo.`
+                    ? `Movimiento de cámara sin IA sobre la fotografía validada (último recurso), sin gastar más créditos: ${reason || 'ninguna animación conservó la identidad de las personas'}. Podés volver a intentar la escena animada desde su ficha.`
                     : markForReview
                         ? `Sustituida por la fotografía en movimiento: ${reason || 'el motor no conservó la escena tras los reintentos'}. Regenerala desde la línea de tiempo para volver a intentar la escena viva.`
                         : 'La escena es la fotografía en movimiento, sin pasar por un modelo generativo: rostros, manos, insignias y textos son los originales.'
             }),
             fallback ? 'fallback_ready' : (markForReview ? 'needs_review' : 'ready'),
             fallback
-                ? `Foto en movimiento cinematográfico (respaldo sin IA) — ${reason || 'el motor no conservó la fotografía'}`
+                ? `Movimiento de cámara sin IA (último recurso) — ${reason || 'ninguna animación conservó la identidad'}`
                 : markForReview
                     ? `Escena sustituida por foto en movimiento — ${reason || 'el motor no conservó la escena'}`
                     : null,
@@ -2222,6 +2293,16 @@ export const startReelProject = async (input = {}, user = null) => {
         // campo — un cliente viejo que no lo mande sigue protegido. Sólo actúa
         // en escenas donde el análisis vio personas.
         const safeStrictPeople = input?.strictPeople === false ? false : true;
+        // ── Fidelidad visual y animación (v4.1415) ──
+        //
+        // El estilo de animación es el peldaño por el que ENTRA cada escena;
+        // el «Cinematográfico seguro» es el de fábrica (pedido expreso del
+        // cliente). El control automático baja el peldaño de las fotos de
+        // riesgo, y la regeneración inteligente recorre la escalera hasta el
+        // respaldo sin IA. Ninguno apaga las reglas de identidad.
+        const safeAnimationMode = resolveAnimationMode(input?.animationMode);
+        const safeAutoControl = input?.autoControl === false ? false : true;
+        const safeSmartRegeneration = input?.smartRegeneration === false ? false : true;
 
         let engineChoice;
         try {
@@ -2272,6 +2353,9 @@ export const startReelProject = async (input = {}, user = null) => {
                     withMusic: Boolean(withMusic),
                     motionIntensity: safeIntensity,
                     strictPeople: safeStrictPeople,
+                    animationMode: safeAnimationMode,
+                    autoControl: safeAutoControl,
+                    smartRegeneration: safeSmartRegeneration,
                     requestedEngine: requestedEngine || null,
                     sourceImages: images.map(i => ({ id: i.id || null, url: i.url })),
                     copyLocale: input?.copyLocale || 'es',
@@ -2486,13 +2570,20 @@ export const startReelProject = async (input = {}, user = null) => {
             // storyboard: es el storyboard el que se acomoda a lo que la foto
             // puede sostener. `config.preflight === false` lo apaga.
             const preflight = input?.preflight === false ? null : assessSceneMotionRisk(analyses[plan.sourceIndex]);
-            const strategy = preflight?.strategy || DEFAULT_SCENE_STRATEGY;
+            // El peldaño de entrada sale del ESTILO DE ANIMACIÓN y, con el
+            // control automático, del riesgo de esta foto (v4.1415). Sustituye
+            // la regla de v4.1028 «riesgo alto → conservadora»: ahora el
+            // riesgo alto con personas entra por «Sólo cámara».
+            const start = resolveSceneStartStrategy({ mode: safeAnimationMode, risk: preflight, autoControl: safeAutoControl && input?.preflight !== false });
+            const strategy = start.strategy;
             const analysis = {
                 ...analyses[plan.sourceIndex],
                 strictPeople: level.strictPeople,
                 resolvedIntensity: level.intensity,
                 intensityReason: level.reason,
                 preflight,
+                // Por qué esta escena entra por este peldaño (v4.1415).
+                startStrategy: start,
                 // Las instrucciones del usuario para el modelo de VIDEO
                 // (v4.1404), ya recortadas. Viajan con el análisis para que
                 // toda regeneración las conserve.
@@ -2505,7 +2596,9 @@ export const startReelProject = async (input = {}, user = null) => {
                 musicStyle: direction.musicStyle,
                 intensity: level.intensity,
                 strictPeople: safeStrictPeople,
-                strategy
+                strategy,
+                mode: safeAnimationMode,
+                position
             });
 
             const sceneId = randomUUID();
@@ -2526,14 +2619,15 @@ export const startReelProject = async (input = {}, user = null) => {
                     strategy,
                     JSON.stringify({
                         createdAt: new Date().toISOString(),
-                        preflight: preflight ? { level: preflight.level, strategy: preflight.strategy, reasons: preflight.reasons } : null,
+                        preflight: preflight ? { level: preflight.level, strategy, recommendedMode: preflight.recommendedMode, reasons: preflight.reasons } : null,
+                        animationMode: safeAnimationMode,
                         strategiesTried: [],
                         events: []
                     })
                 ]
             );
-            if (preflight?.level === 'alto') {
-                presetNotes.push(`Escena ${position + 1}: arranca con la estrategia conservadora — ${preflight.reasons[0] || 'riesgo alto de que el motor no sostenga la acción'}`);
+            if (start.downgraded) {
+                presetNotes.push(`Escena ${position + 1}: ${start.reason}`);
             }
             sceneRows.push(rows[0]);
         }
@@ -2759,13 +2853,26 @@ const runSceneFidelity = async (scene, videoBuffer, probe, providerPosterUrl) =>
         const durationSec = probe.durationSec || Number(scene.durationSec) || 5;
 
         let frames = [];
+        let temporal = null;
         if (await isFfmpegAvailable()) {
-            // CINCO fotogramas repartidos (v4.801, regla de consistencia
-            // temporal del cliente): con tres, una persona que desaparece a
-            // mitad del clip y vuelve cerca del final podía caer entre los
-            // muestreos. Cinco cubren inicio, cuartos y fin; la corroboración
-            // de dos fotogramas no cambia.
-            const raw = await extractFrames(videoBuffer, { durationSec, count: 5 });
+            // ── Control de consistencia temporal (v4.1415) ──
+            //
+            // Primero la secuencia COMPLETA: 24 muestras diminutas en una sola
+            // pasada de FFmpeg, para medir saltos y parpadeo de punta a punta
+            // (determinista, sin modelo). Después, el modelo de visión mira
+            // OCHO fotogramas repartidos (eran cinco desde v4.801) MÁS los dos
+            // instantes de mayor movimiento que reveló el barrido: es ahí donde
+            // un rostro tiene más ocasiones de deformarse, y un muestreo fijo
+            // podía caer justo antes y justo después del defecto.
+            let dense = [];
+            try { dense = await extractDenseFrames(videoBuffer, { durationSec, samples: QA_DENSE_SAMPLES }); }
+            catch (e) { console.warn(`[REEL] escena ${scene.id}: sin muestreo denso (${e.message}).`); }
+            temporal = await measureTemporalStability(dense);
+            const even = evenStamps(durationSec, QA_EVEN_FRAMES);
+            const peaks = temporal?.checked ? pickPeakStamps(temporal.peaks, even) : [];
+            const stamps = [...even, ...peaks].sort((a, b) => a - b);
+            const raw = (await extractFrames(videoBuffer, { durationSec, stamps }))
+                .map(f => ({ ...f, peak: peaks.some(p => Math.abs(p - f.at) < 0.05) }));
             // Cada fotograma se sube: el modelo de visión los pide por URL, y
             // además quedan en el historial técnico de la escena.
             frames = await Promise.all(raw.map(async (f, i) => {
@@ -2877,7 +2984,11 @@ const runSceneFidelity = async (scene, videoBuffer, probe, providerPosterUrl) =>
             analysis: analysisForCheck,
             // El tamaño del clip contra el de la imagen animada: una
             // proporción traspuesta es la fotografía girada 90° (v4.1029).
-            clipSize: { width: probe?.width, height: probe?.height }
+            clipSize: { width: probe?.width, height: probe?.height },
+            // La secuencia densa y el peldaño (v4.1415): en `camara` un clip
+            // «sólo cámara» es lo pedido, no un defecto de movimiento.
+            temporal,
+            strategy: scene.strategy || null
         });
     } catch (e) {
         console.error(`[REEL] fidelidad de la escena ${scene.id}:`, e.message);
@@ -3067,7 +3178,9 @@ const relaunchScene = async (scene, { auto = false, reason = null, strategy = nu
             musicStyle: proj.direction?.musicStyle || DEFAULT_MUSIC_STYLE,
             intensity: scene.analysis?.resolvedIntensity || proj.config?.motionIntensity || DEFAULT_MOTION_INTENSITY,
             strictPeople: proj.config?.strictPeople === false ? false : true,
-            strategy: nextStrat
+            strategy: nextStrat,
+            mode: proj.config?.animationMode,
+            position: scene.position
         });
     }
 
@@ -3116,7 +3229,13 @@ const relaunchScene = async (scene, { auto = false, reason = null, strategy = nu
 // escalera o caen al respaldo, según el plan.
 const recoverScene = async (scene, { auto = true, reason = null, forceStrategy = null } = {}) => {
     const technical = SCENE_FAILURE_CODES[scene.errorCode]?.kind === 'technical';
-    const plan = planSceneRecovery(scene, { now: new Date(), forceStrategy });
+    // La regeneración inteligente es del Reel (v4.1415).
+    let smart = true;
+    try {
+        const { rows: pc } = await db.query('SELECT config FROM "ReelProject" WHERE id = $1', [scene.projectId]);
+        smart = pc[0]?.config?.smartRegeneration !== false;
+    } catch { /* sin config se asume la de fábrica */ }
+    const plan = planSceneRecovery(scene, { now: new Date(), forceStrategy, smart: auto ? smart : true });
 
     if (plan.action === 'skip') return { scene, plan, did: 'skip' };
 
@@ -3164,7 +3283,9 @@ const recoverScene = async (scene, { auto = true, reason = null, forceStrategy =
 
     // `fallback` SÓLO llega con `forceStrategy: 'fotografico'`: es la elección
     // expresa de una persona, no un respaldo del motor.
-    if (plan.action === 'fallback' && forceStrategy === 'fotografico') {
+    // Desde v4.1415 también llega SOLO, como último peldaño de la escalera
+    // (`plan.automatic`).
+    if (plan.action === 'fallback' && (forceStrategy === 'fotografico' || plan.automatic)) {
         const next = await fallbackSceneSafely(scene, reason || plan.reason);
         return { scene: next, plan, did: 'fallback' };
     }
@@ -4372,6 +4493,9 @@ const advance = async (project) => {
         && sc.fidelity?.lifeScore != null
         && sc.fidelity.lifeScore < FROZEN_LIFE_SCORE
         && sc.engine !== 'still_motion'
+        // En «Sólo cámara» las personas quedan quietas A PROPÓSITO (v4.1415):
+        // poca vida interna es lo pedido, no un defecto que se regenere.
+        && !isCameraStrategy(sc.strategy)
         && sc.attempts < MAX_PAID_GENERATIONS
     );
     if (frozen.length) {
@@ -4438,9 +4562,24 @@ const advance = async (project) => {
         // escena igual que un logotipo redibujado. No es una cuestión de nota
         // —el clip puede estar impecable— sino de que una pieza institucional
         // no puede mostrar a alguien que no estuvo ahí.
+        // ── Identidad humana: nunca se usa una escena rechazada (v4.1415) ──
+        //
+        // El control de calidad de video separa lo que es IDENTIDAD —un rostro
+        // deformado o que deriva, anatomía rota, ropa o dorsal cambiados, una
+        // persona inventada o perdida, saltos entre fotogramas, un cuadro que
+        // no es la foto— de lo que es calidad de una parte (marca, texto,
+        // nitidez). Lo primero se rechaza sin apelación y sube la escalera;
+        // agotada, el respaldo sin IA lo REEMPLAZA. El clip rechazado no
+        // viaja al montaje por ninguna vía.
+        const esIdentidad = (sc) =>
+            sc.fidelity?.people?.invented === true
+            || sc.fidelity?.qa?.identityFailed === true
+            || sc.fidelity?.composition?.failed === true;
         const esDescalificante = (sc) =>
-            sc.fidelity?.composition?.failed
-            || sc.fidelity?.brandAltered || sc.fidelity?.textIllegible || sc.fidelity?.people?.verdict === 'failed';
+            esIdentidad(sc)
+            || sc.fidelity?.brandAltered || sc.fidelity?.textIllegible || sc.fidelity?.people?.verdict === 'failed'
+            || sc.fidelity?.qa?.verdict === 'failed';
+        const smartRegeneration = project.config?.smartRegeneration !== false;
 
         // ── Quién decide es la ESCALERA (v4.1028) ──
         //
@@ -4451,7 +4590,7 @@ const advance = async (project) => {
         // —la pose se sostiene—, y sólo si tampoco así se resuelve sin IA.
         // `ignoreClip` porque acá la escena TIENE clip y se está decidiendo si
         // ese clip sirve.
-        const planOf = (sc) => planSceneRecovery(sc, { now: new Date(), ignoreClip: true });
+        const planOf = (sc) => planSceneRecovery(sc, { now: new Date(), ignoreClip: true, smart: smartRegeneration });
         const descalificados = infidel.filter(sc => esDescalificante(sc) && planOf(sc).action === 'retry_paid');
 
         // ── Agotados los reintentos, el clip contaminado NO entra al Reel (v4.785) ──
@@ -4514,11 +4653,14 @@ const advance = async (project) => {
         // caras diminutas en una composición reducida, que es la misma
         // limitación de medición que ya se corrigió para el logotipo y para el
         // texto. La consistencia de rostros es calidad: se conserva el clip.
-        const esInvencionHumana = (sc) => sc.fidelity?.people?.invented === true;
-        const agotados = infidel.filter(sc => esInvencionHumana(sc) && planOf(sc).action === 'fallback');
+        // v4.1415: «invención humana» pasa a ser IDENTIDAD (`esIdentidad`):
+        // también un rostro deformado, una anatomía rota o un dorsal cambiado
+        // corroborados por el control de calidad. Y agotada la escalera, el
+        // plan decide: respaldo sin IA (lo de fábrica) o espera a una persona.
+        const agotados = infidel.filter(sc => esIdentidad(sc) && planOf(sc).action !== 'retry_paid');
         const conservados = infidel.filter(sc =>
             !esDescalificante(sc)
-            || (!esInvencionHumana(sc) && planOf(sc).action !== 'retry_paid'));
+            || (!esIdentidad(sc) && planOf(sc).action !== 'retry_paid'));
 
         if (agotados.length) {
             // ── AGOTADA LA ESCALERA, EL RESPALDO SIN IA (v4.1028) ──
@@ -4541,16 +4683,31 @@ const advance = async (project) => {
             // v4.1029: ya NO se sustituyen por la foto en movimiento. Quedan
             // `exhausted`, sin clip, y el Reel sigue con las demás hasta
             // `incomplete`. El gasto se DICE igual.
+            // v4.1415: el último peldaño automático es la foto en movimiento
+            // sin IA (pedido expreso del cliente), con su propio estado y su
+            // aviso. Con la regeneración inteligente apagada o
+            // `REEL_AUTO_STILL_FALLBACK=off`, queda como en v4.1029.
+            let respaldadas = 0;
             for (const sc of agotados) {
-                await markSceneExhausted(sc,
-                    sc.fidelity?.composition?.reason
+                const motivo = sc.fidelity?.composition?.reason
+                    || (sc.fidelity?.qa?.identityFailed ? sc.fidelity.qa.reason : null)
                     || sc.fidelity?.people?.reason
-                    || 'el motor insistió en mostrar personas que no están en la fotografía');
+                    || 'el motor no conservó la identidad de las personas de la fotografía';
+                if (planOf(sc).action === 'fallback') {
+                    await fallbackSceneSafely(sc, motivo);
+                    respaldadas++;
+                } else {
+                    await markSceneExhausted(sc, motivo);
+                }
             }
-            await appendNote(project.id,
-                `${agotados.length} escena(s) no conservaron la fotografía con ninguna estrategia y quedan sin clip: ` +
-                `no se genera más sola ni se sustituye por la foto en movimiento. Las demás escenas están guardadas y no ` +
-                `vuelven a consumir créditos; desde la ficha se puede volver a intentar cada una, cambiar la foto o pedir expresamente la foto en movimiento.`);
+            await appendNote(project.id, [
+                respaldadas
+                    ? `${respaldadas} escena(s) no conservaron la identidad de las personas con ninguna animación: se resolvieron con movimiento de cámara sin IA sobre la fotografía validada (último recurso), sin gastar más créditos. Se ven marcadas como tales en la ficha y se pueden volver a intentar.`
+                    : '',
+                agotados.length - respaldadas
+                    ? `${agotados.length - respaldadas} escena(s) no conservaron la fotografía y quedan sin clip a la espera de tu decisión: el clip rechazado no entra al Reel.`
+                    : ''
+            ].filter(Boolean).join(' '));
 
             // La pasada TERMINA acá: `finalScenes` se leyó antes de marcar y
             // sus filas todavía apuntan al clip contaminado. El siguiente
@@ -4567,14 +4724,16 @@ const advance = async (project) => {
                 relaunchScene(sc, {
                     auto: true,
                     strategy: planOf(sc).strategy,
-                    reason: sc.fidelity?.people?.verdict === 'failed'
+                    reason: sc.fidelity?.qa?.verdict === 'failed'
+                        ? `control de calidad: ${sc.fidelity.qa.reason || 'la escena no conservó la identidad'}`
+                        : sc.fidelity?.people?.verdict === 'failed'
                         ? (sc.fidelity.people.reason || 'aparecieron personas que no están en la fotografía')
                         : 'la marca o el texto quedaron alterados'
                 })));
-            const humanas = descalificados.filter(sc => sc.fidelity?.people?.verdict === 'failed').length;
+            const humanas = descalificados.filter(sc => sc.fidelity?.people?.verdict === 'failed' || sc.fidelity?.qa?.verdict === 'failed').length;
             const marca = descalificados.length - humanas;
             await appendNote(project.id, [
-                humanas ? `Se regeneraron ${humanas} escena(s) con la estrategia siguiente de la escalera: el clip mostró personas que no están en la fotografía.` : '',
+                humanas ? `Se regeneraron ${humanas} escena(s) con el peldaño siguiente de la escalera (menos movimiento, más fidelidad): el control de calidad rechazó el clip anterior.` : '',
                 marca ? `Se regeneraron ${marca} escena(s) con la estrategia siguiente: un logotipo o un texto quedó alterado.` : ''
             ].filter(Boolean).join(' '));
         }
@@ -4883,7 +5042,13 @@ export const regenerateReelScene = async (projectId, sceneId, body = {}, { actor
     // en vez de pagar por repetir lo que ya se midió.
     const preflight = project.config?.preflight === false ? null : assessSceneMotionRisk(analysis);
     const tried = Array.isArray(scene.lifecycle?.strategiesTried) ? scene.lifecycle.strategiesTried : [];
-    let strategy = isSceneStrategy(requestedStrategy) ? requestedStrategy : (preflight?.strategy || DEFAULT_SCENE_STRATEGY);
+    // Sin estrategia pedida, el peldaño de entrada del estilo de animación del
+    // Reel, acotado por el riesgo (v4.1415) — el mismo criterio que al crear.
+    const start = resolveSceneStartStrategy({
+        mode: project.config?.animationMode, risk: preflight,
+        autoControl: project.config?.autoControl !== false && project.config?.preflight !== false
+    });
+    let strategy = isSceneStrategy(requestedStrategy) ? requestedStrategy : start.strategy;
     if (!isSceneStrategy(requestedStrategy) && strategy === 'narrativo'
         && tried.includes('narrativo') && SCENE_FAILURE_CODES[scene.errorCode]?.kind === 'semantic') {
         strategy = 'conservador';
@@ -4899,7 +5064,9 @@ export const regenerateReelScene = async (projectId, sceneId, body = {}, { actor
         strategy,
         // Con otra foto el análisis se descarta, pero las instrucciones del
         // usuario siguen valiendo (v4.1404).
-        editorNote: analysis?.editorNote || videoEditorNote(project.config?.editInstructions)
+        editorNote: analysis?.editorNote || videoEditorNote(project.config?.editInstructions),
+        mode: project.config?.animationMode,
+        position: scene.position
     });
 
     // El ciclo se reinicia (`attempts = 0`): regenerar a mano es la ÚNICA vía
@@ -5129,11 +5296,17 @@ export const replaceSceneImage = async (req, res) => {
             strictPeople: level.strictPeople, resolvedIntensity: level.intensity, intensityReason: level.reason,
             preflight, editorNote: videoEditorNote(project.config?.editInstructions)
         };
-        const strategy = preflight?.strategy || DEFAULT_SCENE_STRATEGY;
+        const start = resolveSceneStartStrategy({
+            mode: project.config?.animationMode, risk: preflight,
+            autoControl: project.config?.autoControl !== false && project.config?.preflight !== false
+        });
+        analysis.startStrategy = start;
+        const strategy = start.strategy;
         const prompt = composeScenePrompt({
             style: scene.style, durationSec: scene.generatedDurationSec || scene.durationSec, analysis,
             musicStyle: project.direction?.musicStyle || DEFAULT_MUSIC_STYLE,
-            intensity: level.intensity, strictPeople, strategy
+            intensity: level.intensity, strictPeople, strategy,
+            mode: project.config?.animationMode, position: scene.position
         });
 
         const { rows: claimed } = await db.query(
@@ -5368,6 +5541,47 @@ export const continueAfterImageReview = async (req, res) => {
         await respondProject(res, advanced);
     } catch (e) {
         console.error('[REEL] continuar tras revisión:', e);
+        res.status(500).json({ error: e.message });
+    }
+};
+
+// ── «Aprobar escena» (v4.1415) ──
+//
+// Deja constancia de que una persona MIRÓ el clip y lo acepta: una escena en
+// «Revisar» pasa a «Lista». No sirve para colar un clip que el control de
+// calidad rechazó por IDENTIDAD —un rostro, un cuerpo o un dorsal alterados,
+// una persona inventada—: ése no se usa nunca, se regenera o se resuelve sin
+// IA. Es la regla del cliente, y la valida el servidor, no el botón.
+export const approveSceneClip = async (req, res) => {
+    try {
+        await ensureReelSchema();
+        const project = await fetchProject(req.params.id, req.user);
+        if (!project) return res.status(404).json({ error: 'Reel no encontrado' });
+        const scene = await fetchSceneOf(project.id, req.params.sceneId);
+        if (!scene) return res.status(404).json({ error: 'Escena no encontrada' });
+        if (!scene.videoUrl || !isUsableSceneStatus(scene.status)) {
+            return res.status(409).json({ error: 'La escena todavía no tiene un clip que se pueda aprobar.' });
+        }
+        const f = scene.fidelity || {};
+        if (f.qa?.identityFailed || f.people?.invented === true || f.composition?.failed) {
+            return res.status(409).json({
+                error: 'El control de calidad rechazó este clip por identidad (rostros, anatomía, personas o encuadre): no se puede aprobar. Regenerá con menos movimiento, en modo cinematográfico seguro o animando sólo la cámara.',
+                code: 'QA_IDENTITY_REJECTED'
+            });
+        }
+        const actor = req.user?.email || null;
+        await db.query(
+            `UPDATE "ReelScene" SET status = CASE WHEN status = 'needs_review' THEN 'ready' ELSE status END,
+                    "statusDetail" = CASE WHEN status = 'needs_review' THEN $2 ELSE "statusDetail" END, "updatedAt" = NOW()
+              WHERE id = $1`,
+            [scene.id, `Aprobada a mano${actor ? ` por ${actor}` : ''} tras revisar el clip.`]
+        );
+        await touchLifecycle(scene.id, { extra: { clipApprovedAt: new Date().toISOString(), clipApprovedBy: actor }, event: { type: 'clip_approved', actor } });
+        await appendNote(project.id, `Escena ${scene.position + 1}: aprobada a mano tras revisar el clip.`);
+        const fresh = await fetchProject(project.id, req.user);
+        await respondProject(res, fresh || project);
+    } catch (e) {
+        console.error('[REEL] aprobar escena:', e);
         res.status(500).json({ error: e.message });
     }
 };
@@ -7391,6 +7605,10 @@ export const duplicateReel = async (req, res) => {
                 // se procesa igual que el original.
                 editRules: project.config?.editRules || null,
                 editInstructions: project.config?.editInstructions || null,
+                // Fidelidad visual y animación (v4.1415).
+                animationMode: project.config?.animationMode || null,
+                autoControl: project.config?.autoControl !== false,
+                smartRegeneration: project.config?.smartRegeneration !== false,
                 title: `${project.title} (copia)`
             },
             from: { id: project.id, title: project.title }

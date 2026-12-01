@@ -28,7 +28,27 @@ export type SceneStatus =
     | 'ready' | 'needs_review' | 'fallback_ready' | 'error';
 
 // v4.1028 — la recuperación por escena, resuelta en el SERVIDOR y pintada acá.
-export type SceneStrategy = 'narrativo' | 'conservador' | 'fotografico';
+export type SceneStrategy = 'narrativo' | 'conservador' | 'camara' | 'fotografico';
+
+// ── Fidelidad visual y animación (v4.1415) ──
+export type AnimationMode = 'seguro' | 'natural' | 'dinamico';
+export interface AnimationModeOption {
+    id: AnimationMode; label: string; badge: string | null; risk: string;
+    description: string; bullets: string[]; isDefault: boolean; startStrategy: SceneStrategy;
+}
+export type QaState = 'ok' | 'warning' | 'failed' | 'unmeasured' | 'not_applicable' | 'by_construction';
+export interface QaCriterion {
+    id: string; label: string; identity: boolean; state: QaState;
+    value?: number | null; threshold?: number | null; detail?: string | null; frames?: number[] | null;
+}
+export interface VideoQa {
+    verdict: 'passed' | 'passed_with_warnings' | 'failed' | 'unmeasured';
+    criteria: QaCriterion[]; failed: string[]; warnings: string[];
+    identityFailed: boolean; failureCode: string | null; reason: string | null;
+    measuredCount: number; method?: string; checkedAt?: string;
+}
+export interface SceneStartStrategy { strategy: SceneStrategy; downgraded: boolean; reason: string | null; mode: AnimationMode }
+
 export type SceneFailureKind = 'technical' | 'semantic' | 'quality';
 export interface SceneRecoveryPlan {
     action: 'skip' | 'wait' | 'retry_paid' | 'exhausted' | 'fallback';
@@ -73,6 +93,13 @@ export interface FrameCheck {
     comparisonUrl?: string | null;
     score?: number | null;
     structural?: { structure: number | null; colour: number | null; score: number | null } | null;
+    /** v4.1415: lo que el control de calidad leyó en ESE fotograma. */
+    faceConsistency?: number | null;
+    identityDrift?: boolean | null;
+    anatomyErrors?: boolean | null;
+    deformation?: boolean | null;
+    /** Fotograma tomado en un pico de movimiento del clip. */
+    peak?: boolean;
 }
 
 // El control de fidelidad tiene TRES estados, no dos. `unavailable` significa
@@ -218,12 +245,21 @@ export interface FidelityReport {
     anatomyErrors?: boolean;
     people?: PeopleFidelity | null;
     brand?: BrandFidelity | null;
+    /** v4.1415: AI Video Quality Assurance, por criterio. */
+    qa?: VideoQa | null;
+    temporal?: { checked: boolean; samples?: number; spikeRatio?: number; stable?: boolean | null; reason?: string | null } | null;
+    sharpness?: { checked: boolean; ratio: number | null; reason?: string } | null;
 }
 
 export interface SceneAnalysis {
     summary: string;
     subject: string;
     hasPeople: boolean;
+    /** v4.1415: lo que decide cuánto se anima a las personas. */
+    faceScale?: 'none' | 'small' | 'medium' | 'large' | null;
+    imageQuality?: 'low' | 'medium' | 'high' | null;
+    lighting?: 'poor' | 'adequate' | 'good' | null;
+    identityItems?: string[];
     /** Censo de la fotografía (v4.705): contra esto se contrasta el clip. */
     personCount?: number;
     peopleDensity?: 'none' | 'sparse' | 'dense';
@@ -348,6 +384,8 @@ export interface PreflightBreakdown {
     costUsd: { min: number; max: number } | null;
     costNote: string | null;
     reuseNote: string;
+    /** v4.1415: techo de la regeneración progresiva según el estilo de animación. */
+    regeneration?: { mode: AnimationMode; modeLabel: string; paidGenerationsMaxPerScene: number; videoCreditsWorstCase: number; note: string } | null;
 }
 
 export interface ReelScene {
@@ -413,6 +451,13 @@ export interface ReelScene {
     fallback?: boolean;
     paidGenerations?: number;
     recovery?: SceneRecoveryPlan | null;
+    // v4.1415 — fidelidad visual y animación.
+    qa?: VideoQa | null;
+    qaHeadline?: { face: QaState; anatomy: QaState; verdict: VideoQa['verdict'] } | null;
+    startStrategy?: SceneStartStrategy | null;
+    preflight?: { level: 'bajo' | 'medio' | 'alto'; recommendedMode: AnimationMode | null; reasons: string[] } | null;
+    cameraOnlyByDesign?: boolean;
+    approvedAt?: string | null;
 }
 
 // Un copy de publicación, en su versión vigente. El historial son filas con
@@ -844,6 +889,10 @@ export interface ReelOptions {
     motionStyles: { id: string; label: string; description: string; intensity: number }[];
     defaultMotionStyle: string;
     motionIntensities?: { id: string; label: string; description: string; isDefault: boolean }[];
+    /** v4.1415: estilo de animación y política de fidelidad. */
+    animationModes?: AnimationModeOption[];
+    defaultAnimationMode?: AnimationMode;
+    fidelityPolicy?: { autoStillFallback: boolean; ladder: { id: SceneStrategy; label: string; paid: boolean }[]; maxPaidGenerations: number };
     defaultMotionIntensity?: string;
     transitions: { id: string; label: string; description: string; overlap: number }[];
     defaultTransition: string;

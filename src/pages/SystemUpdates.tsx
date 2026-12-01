@@ -34,13 +34,30 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1414.0 | 2026-12-01 (WhatsApp Inteligente: el «Unauthorized» del servidor de vinculación, explicado)
+// UI V4.1415.0 | 2026-12-01 (Creador de Reels: preservación facial, identidad humana y consistencia visual en el video)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1415.0',
+        title: 'Creador de Reels: los videos conservan los rostros, la identidad y los dorsales de las personas',
+        description: 'Nueva sección «Fidelidad visual y animación» en el Creador de Reels, a partir de los clips de la Rotary Run del Club Rotario Tuluá El Lago. Tres estilos de animación: «Cinematográfico seguro» (de fábrica y recomendado: movimientos de cámara suaves, profundidad y paralaje, sin animar rostros ni cuerpos), «Movimiento natural» (respiración, parpadeo y expresiones suaves) y «Animación dinámica» (más movimiento, sólo para rostros grandes y nítidos). Ninguno desactiva las reglas de identidad: preservación de rostros, anatomía, consistencia temporal y vestuario están siempre activas. Cada video se genera con el prompt maestro de preservación del cliente, y sus restricciones negativas van integradas en el prompt porque el modelo actual (Kling 2.6 en KIE) no admite un campo negativo — la auditoría del proveedor confirmó que sólo recibe prompt, imagen, duración y sonido. El análisis de cada foto mide personas, tamaño de los rostros, nitidez, luz y elementos de identidad (dorsales, sillas de ruedas) y, con el control automático, anima las fotos de riesgo con un estilo más seguro. Después de generar, un control de calidad revisa la secuencia completa (24 muestras para saltos y parpadeos, más diez fotogramas con visión, incluidos los de mayor movimiento) y rechaza la escena si un rostro, la anatomía, la ropa o un dorsal cambian en dos fotogramas, o si aparece, se duplica o desaparece una persona. Una escena rechazada nunca se usa: se regenera con menos movimiento, luego sólo con la cámara y, como último recurso, con movimiento de cámara sin IA sobre la foto validada, sin créditos. Cada escena muestra su control por criterio, el estado de rostros y anatomía, intentos y estrategia, y permite aprobarla, regenerarla con menos movimiento o en modo seguro, animar sólo la cámara, reemplazar la foto y compararla con la original.',
+        date: new Date().toISOString(),
+        tags: ['reels', 'video ia', 'preservación facial', 'control de calidad'],
+        type: 'feature',
+        impact: 'Alta: los videos dejan de deformar rostros y de cambiar a las personas de las fotos.',
+        changes: [
+            { type: 'added', text: 'Sección «Fidelidad visual y animación»: tres estilos, intensidad, controles de identidad siempre activos, control automático y regeneración inteligente.' },
+            { type: 'added', text: 'Estrategia «Sólo cámara»: dolly, paralaje y profundidad con las personas quietas, como en la fotografía.' },
+            { type: 'added', text: 'Control de calidad de video por criterio: rostros, identidad, anatomía, personas, vestuario, dorsales y equipo, estabilidad temporal, nitidez, movimiento y formato.' },
+            { type: 'added', text: 'Panel por escena con comparación original / adaptada / video y las acciones de seguridad, incluida «Aprobar escena».' },
+            { type: 'changed', text: 'Regeneración progresiva: menos movimiento → sólo cámara → movimiento de cámara sin IA (último recurso, sin créditos), por pedido expreso del cliente.' },
+            { type: 'changed', text: 'El prompt negativo ya no se envía a Kling 2.6 (no está en su contrato): sus restricciones viajan dentro del prompt.' },
+        ],
+    },
     {
         version: '4.1414.0',
         title: 'WhatsApp Inteligente: el «Unauthorized» al generar el QR ahora dice qué falta',

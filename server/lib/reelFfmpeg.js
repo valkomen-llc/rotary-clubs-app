@@ -253,7 +253,7 @@ export const withTempDir = async (fn) => {
 //
 // `-ss` va ANTES de `-i` a propósito: así ffmpeg busca por keyframe sin
 // decodificar todo lo anterior, que es lo que hace la operación barata.
-export const extractFrames = async (videoBuffer, { durationSec = 5, count = 3 } = {}) =>
+export const extractFrames = async (videoBuffer, { durationSec = 5, count = 3, stamps: explicit = null } = {}) =>
     withTempDir(async (dir) => {
         const input = path.join(dir, 'clip.mp4');
         await writeFile(input, videoBuffer);
@@ -261,7 +261,11 @@ export const extractFrames = async (videoBuffer, { durationSec = 5, count = 3 } 
         // Márgenes de 0,2 s: pedir exactamente el segundo 0 o el último puede
         // caer fuera del rango y devolver un fotograma vacío.
         const span = Math.max(0.5, durationSec - 0.4);
-        const stamps = count === 1
+        // `stamps` explícitos (v4.1415): el control de calidad pide, además de
+        // los repartidos, los instantes de MÁS movimiento del clip.
+        const stamps = Array.isArray(explicit) && explicit.length
+            ? explicit.map(t => Number(Math.min(Math.max(0.2, Number(t) || 0), 0.2 + span).toFixed(2)))
+            : count === 1
             ? [span / 2]
             : Array.from({ length: count }, (_, i) => Number((0.2 + (span * i) / (count - 1)).toFixed(2)));
 
@@ -284,6 +288,31 @@ export const extractFrames = async (videoBuffer, { durationSec = 5, count = 3 } 
             }
         }
         return frames;
+    });
+
+// ─── Muestreo DENSO del clip (v4.1415) ──────────────────────────────────────
+//
+// El control de estabilidad temporal mira la secuencia COMPLETA, no cinco
+// fotogramas: una sola pasada de FFmpeg que entrega `samples` fotogramas
+// diminutos (64 px de ancho, en gris) repartidos por todo el clip. Pesan unos
+// cientos de bytes cada uno: alcanzan para medir saltos y parpadeo, y son
+// los que dicen DÓNDE se mueve más el clip para mirar ahí de cerca.
+export const extractDenseFrames = async (videoBuffer, { durationSec = 5, samples = 24, width = 64 } = {}) =>
+    withTempDir(async (dir) => {
+        const input = path.join(dir, 'clip.mp4');
+        await writeFile(input, videoBuffer);
+        const dur = Math.max(0.5, Number(durationSec) || 5);
+        const fps = Math.max(1, samples / dur);
+        await runFfmpeg(
+            ['-y', '-i', input, '-vf', `fps=${fps.toFixed(3)},scale=${width}:-2,format=gray`, '-frames:v', String(samples), path.join(dir, 'd%03d.png')],
+            { timeoutMs: 30_000, label: 'muestreo denso del clip' }
+        );
+        const out = [];
+        for (let i = 1; i <= samples; i++) {
+            try { out.push({ at: Number(((i - 1) / fps).toFixed(3)), buffer: await readFile(path.join(dir, `d${String(i).padStart(3, '0')}.png`)) }); }
+            catch { break; }
+        }
+        return out;
     });
 
 // ─── Medición de audio ─────────────────────────────────────────────────────

@@ -445,8 +445,10 @@ check('una escena limpia tampoco',
 // El controlador tiene que decidir por `invented`, no por el veredicto entero.
 {
     const ctrl = readFileSync(path.join(root, 'server/controllers/reelController.js'), 'utf8');
-    check('la sustitución se decide por `invented`, no por `people.verdict`',
-        /esInvencionHumana = \(sc\) => sc\.fidelity\?\.people\?\.invented === true/.test(ctrl));
+    // v4.1415: `esIdentidad` amplía la invención humana con los rechazos de
+    // identidad del control de calidad; sigue sin tomar `people.verdict` entero.
+    check('la sustitución se decide por `invented` (y la QA de identidad), no por `people.verdict`',
+        /const esIdentidad = \(sc\) =>\s*\n\s*sc\.fidelity\?\.people\?\.invented === true/.test(ctrl));
 
     // v4.798: un análisis anterior a v4.797 no trae `interactions`, así que la
     // protección contra la acción invertida quedaba MUDA al regenerar una
