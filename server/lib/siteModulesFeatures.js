@@ -12,6 +12,7 @@ import {
     ORIGEN_CLUB_ID,
     FOUNDATIONAL_CLUB_EXCEPTIONS,
     resolveClubModulesConfig,
+    isWhatsappSmartPilotClub,
     SITE_MODULES_CATALOG
 } from './siteModulesSpec.js';
 
@@ -134,6 +135,12 @@ export async function getClubSiteModules(clubId) {
             globalMods,
             isOrigen ? ORIGEN_CLUB_ID : cleanClubId
         );
+
+        // v4.1411 — Piloto de WhatsApp Inteligente (Tuluá El Lago): habilitado de
+        // fábrica, salvo que el superadministrador lo haya apagado y guardado.
+        if (isWhatsappSmartPilotClub(club) && savedClubConfig?.whatsapp_smart !== false) {
+            resolved.whatsapp_smart = true;
+        }
 
         const result = {
             clubId: cleanClubId,

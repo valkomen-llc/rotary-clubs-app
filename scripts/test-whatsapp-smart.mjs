@@ -15,6 +15,7 @@ import {
   SESSION_STATES, PURPOSES, ROLES, PERMISSIONS, SOURCE_TYPES, ENTRY_SECTIONS, MAX_GROUP_WINDOW_SECONDS,
 } from '../server/lib/whatsappSmart.js';
 import { sendGuard, shapeConnection, validateConnection, isReplyOnly } from '../server/lib/whatsappConnections.js';
+import { isWhatsappSmartPilotClub, resolveClubModulesConfig, DEFAULT_SITE_MODULES_CONFIG } from '../server/lib/siteModulesSpec.js';
 
 let pass = 0; let fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); } };
@@ -189,6 +190,16 @@ const qrRoutes = leer('server/routes/whatsapp-qr.js');
 ok('el diagnóstico de la Pasarela QR ya no es público', /debug-community', authMiddleware, superAdminMiddleware/.test(qrRoutes));
 const crmRoutes = leer('server/routes/crm.js');
 ok('/crm/fix-colombia-phones ya no es público', /fix-colombia-phones', authMiddleware/.test(crmRoutes));
+
+console.log('\n── v4.1411: habilitado de fábrica para el club piloto ──');
+ok('el módulo sigue apagado de fábrica para los demás clubes', DEFAULT_SITE_MODULES_CONFIG.whatsapp_smart === false);
+ok('el piloto se reconoce por su nombre, con o sin tilde', isWhatsappSmartPilotClub({ name: 'Club Rotario Tuluá El Lago' }) && isWhatsappSmartPilotClub({ name: 'Rotary Tulua el Lago' }));
+ok('…por su subdominio o su dominio', isWhatsappSmartPilotClub({ subdomain: 'tulua-el-lago' }) && isWhatsappSmartPilotClub({ domain: 'https://www.rotarytuluaellago.org/' }));
+ok('otro club de Tuluá no es el piloto', !isWhatsappSmartPilotClub({ name: 'Club Rotario Tuluá' }));
+ok('por subdominio queda encendido', resolveClubModulesConfig(null, null, 'tulua-el-lago').whatsapp_smart === true);
+ok('si el superadministrador lo apaga y guarda, manda lo guardado', resolveClubModulesConfig({ whatsapp_smart: false }, null, 'tulua-el-lago').whatsapp_smart === false);
+const feat = leer('server/lib/siteModulesFeatures.js');
+ok('el servidor lo enciende por el registro del club salvo que esté guardado en false', /isWhatsappSmartPilotClub\(club\) && savedClubConfig\?\.whatsapp_smart !== false/.test(feat));
 
 console.log(`\n${'─'.repeat(60)}\n${pass} comprobaciones pasaron, ${fail} fallaron.`);
 if (fail) process.exit(1);

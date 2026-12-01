@@ -34,13 +34,25 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1410.0 | 2026-12-01 (WhatsApp Inteligente: líneas y asistentes de IA de los clubes)
+// UI V4.1411.0 | 2026-12-01 (WhatsApp Inteligente visible en el panel de Tuluá El Lago)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1411.0',
+        title: 'WhatsApp Inteligente aparece en el panel del Club Rotario Tuluá El Lago',
+        description: 'El módulo WhatsApp Inteligente nace deshabilitado para todos los sitios y se activa en Gestión de Módulos. El Club Rotario Tuluá El Lago es el caso piloto, así que ahora lo tiene habilitado de fábrica: aparece en su menú entre «Contactos & Leads» y «Bandeja de Entrada». Se reconoce al club por su nombre, subdominio o dominio. Si el superadministrador lo apaga en Gestión de Módulos, prevalece lo guardado. Para los demás clubes no cambia nada.',
+        date: new Date().toISOString(),
+        tags: ['whatsapp inteligente', 'gestión de módulos', 'piloto'],
+        type: 'fix',
+        impact: 'Media: el club piloto ya ve el módulo sin pasar por Gestión de Módulos.',
+        changes: [
+            { type: 'fixed', text: 'WhatsApp Inteligente visible para el Club Rotario Tuluá El Lago.' },
+        ],
+    },
     {
         version: '4.1410.0',
         title: 'WhatsApp Inteligente: cada club conecta sus propias líneas de WhatsApp con un asistente virtual',

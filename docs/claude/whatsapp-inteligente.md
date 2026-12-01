@@ -213,3 +213,16 @@ línea autorizada.
 - La versión de Evolution del servidor no se conoce: el adaptador usa el formato
   v2 y cae al v1 para el webhook; si `sendText` o el webhook difieren, ajustar
   `evolutionGateway.js`.
+
+## v4.1411 — Habilitado de fábrica para el club piloto
+
+El módulo nace APAGADO (`defaultEnabled: false`), y el club piloto no lo veía en
+su menú. Ahora el Club Rotario Tuluá El Lago lo tiene encendido de fábrica:
+`FOUNDATIONAL_CLUB_EXCEPTIONS` (por subdominio `tulua-el-lago` o el dominio
+`rotarytuluaellago.org`) y, en el servidor, `isWhatsappSmartPilotClub(club)`
+sobre el registro del club (nombre, subdominio o dominio: desde el código no se
+conoce su id). **Lo guardado manda**: si el superadministrador lo apaga en
+Gestión de Módulos (`whatsapp_smart: false`), queda apagado. Es el mismo
+mecanismo de excepción de Origen y del Distrito 4281. Los demás clubes siguen
+igual. El paso 1 del procedimiento del piloto (§5) ya no hace falta.
+
