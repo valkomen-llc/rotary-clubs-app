@@ -47,7 +47,7 @@ export async function ensureWhatsAppConnectionSchema() {
   // `IF NOT EXISTS` es de la columna, no de la tabla—.
   await ensureAutomationSchema();
 
-  const [tablesR, colsR] = await Promise.all([
+  const [tablesR, colsR, legacyIdxR] = await Promise.all([
     db.query(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = current_schema() AND table_name = ANY($1)`,
@@ -58,12 +58,16 @@ export async function ensureWhatsAppConnectionSchema() {
        WHERE table_schema = current_schema() AND table_name = ANY($1)`,
       [[...new Set(EXPECTED_COLUMNS.map(([t]) => t))]]
     ),
+    db.query(
+      `SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'CrmConversation_open_key' LIMIT 1`
+    ).catch(() => ({ rows: [] })),
   ]);
   const haveTables = new Set(tablesR.rows.map((r) => r.table_name));
   const haveCols = new Set(colsR.rows.map((r) => `${r.table_name}.${r.column_name}`));
   const tablesOk = EXPECTED_TABLES.every((t) => haveTables.has(t));
   const colsOk = EXPECTED_COLUMNS.every(([t, c]) => haveCols.has(`${t}.${c}`));
-  if (tablesOk && colsOk) { _ready = true; return; }
+  const legacyGone = legacyIdxR.rows.length === 0;
+  if (tablesOk && colsOk && legacyGone) { _ready = true; return; }
 
   await db.query(`
     -- ═══════════════════════════════════════════════════════════════════════

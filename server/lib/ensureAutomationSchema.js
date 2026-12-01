@@ -288,13 +288,10 @@ export async function ensureAutomationSchema() {
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-    -- Un solo hilo ABIERTO por contacto. El índice único es PARCIAL: al cerrarse
-    -- la conversación deja de ocupar el lugar y un mensaje nuevo abre otra, con
-    -- lo cual el historial queda separado por episodio en vez de ser un hilo
-    -- eterno. OJO: por ser parcial, cualquier ON CONFLICT contra él tiene que
-    -- repetir el predicado (mismo error que costó una corrección en v4.648).
-    CREATE UNIQUE INDEX IF NOT EXISTS "CrmConversation_open_key"
-      ON "CrmConversation"("clubId","contactId") WHERE "closedAt" IS NULL;
+    -- El índice único por contacto + línea ("CrmConversation_open_conn_key")
+    -- vive en ensureWhatsAppConnectionSchema.js (multi-línea). No recrear aquí
+    -- el índice heredado CrmConversation_open_key (clubId, contactId), porque
+    -- impide abrir un segundo hilo cuando el mismo contacto escribe a otra línea.
     CREATE INDEX IF NOT EXISTS "CrmConversation_state_idx" ON "CrmConversation"(state,"lastInboundAt");
     CREATE INDEX IF NOT EXISTS "CrmConversation_assignee_idx" ON "CrmConversation"("assignedTo",state);
     CREATE INDEX IF NOT EXISTS "CrmConversation_site_idx" ON "CrmConversation"("siteId");

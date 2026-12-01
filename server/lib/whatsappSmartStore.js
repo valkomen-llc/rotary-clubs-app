@@ -11,7 +11,7 @@ import { ensureWhatsAppSmartSchema } from './ensureWhatsAppSmartSchema.js';
 import {
   PURPOSES, CONNECTION_TYPES, SESSION_STATES, shapePolicy, effectiveRole,
   mapEvolutionState, sessionTransitionAlert, normalizeEvolutionUpsert,
-  normalizeEvolutionStatusUpdate, addressFromKey,
+  normalizeEvolutionStatusUpdate, extractEvolutionText, addressFromKey,
   evolutionRecipient, safeEqual, clampGroupWindow, DEFAULT_GROUP_WINDOW_SECONDS,
   ENTRY_SECTIONS, suggestedSources, classifyIntent, INTENTS,
   QR_PLACEHOLDER_NAME, autoLineName, isReusablePendingQrLine,
@@ -773,14 +773,21 @@ export async function handleEvolutionEvent(instanceName, key, payload) {
   if (event !== 'messages.upsert') return { status: 200, body: { ok: true, ignored: event || 'sin_evento' } };
 
   // Si una persona responde manualmente desde el teléfono vinculado (`fromMe: true`),
-  // respetamos la pausa humana para ese contacto si el mensaje NO es un eco de
-  // nuestra propia respuesta automática.
+  // respetamos la pausa humana para ese contacto SÓLO si es un mensaje real
+  // reciente (texto/media, nunca protocolo/sync) y NO es un eco de nuestra propia
+  // respuesta automática.
   const rawItems = Array.isArray(payload?.data) ? payload.data : payload?.data ? [payload.data] : [];
+  const HUMAN_OUTBOUND_TYPES = new Set(['text', 'image', 'video', 'audio', 'document']);
   for (const item of rawItems) {
     const k = item?.key || {};
     if (!k.fromMe || !k.id) continue;
     const remote = String(k.remoteJid || '');
     if (!remote || remote.endsWith('@g.us') || remote.endsWith('@broadcast')) continue;
+    const { type } = extractEvolutionText(item?.message);
+    if (!HUMAN_OUTBOUND_TYPES.has(type)) continue;
+    const tsRaw = Number(item?.messageTimestamp || 0);
+    const tsMs = tsRaw > 1e12 ? tsRaw : tsRaw * 1000;
+    if (tsMs && Date.now() - tsMs > 2 * 60 * 1000) continue; // ignorar sincronización vieja
     const evoId = `evo:${k.id}`;
     const alreadyBot = await db.query(
       `SELECT 1 FROM "WhatsAppMessageLog" WHERE "messageId"=$1 AND "connectionId"=$2 LIMIT 1`,

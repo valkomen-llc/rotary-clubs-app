@@ -254,6 +254,9 @@ ok('el controlador separa mensaje amigable del técnico (solo operador)', /if \(
 ok('las nuevas columnas multi-servidor/token están enumeradas en EXPECTED_COLUMNS', ['serverId', 'serverUrl', 'instanceTokenEnc', 'webhookConfiguredAt', 'lastQrAt'].every((col) => ensure.includes(`'${col}'`)));
 ok('rutas de reconciliación y diagnóstico van antes de rutas paramétricas', routes.indexOf("'/admin/reconcile'") > 0 && routes.indexOf("'/admin/diagnostics'") > 0 && routes.indexOf("'/admin/diagnostics'") < routes.indexOf("'/admin/orgs/:clubId/policy'"));
 ok('política por defecto usa sólo modelos Gemini (alineada con v4.1417)', shapePolicy({}).allowedModels.every((m) => m.startsWith('gemini-')));
+const autoSchema = leer('server/lib/ensureAutomationSchema.js');
+ok('ensureAutomationSchema no recrea el índice legado CrmConversation_open_key que bloquea hilos multi-línea', !/CREATE UNIQUE INDEX[^;]*CrmConversation_open_key/.test(autoSchema));
+ok('la pausa por fromMe sólo aplica a mensajes humanos reales (nunca protocolo/sync)', /HUMAN_OUTBOUND_TYPES\.has\(type\)/.test(st14));
 
 console.log(`\n${'─'.repeat(60)}\n${pass} comprobaciones pasaron, ${fail} fallaron.`);
 if (fail) process.exit(1);
