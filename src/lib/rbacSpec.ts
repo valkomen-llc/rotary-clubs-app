@@ -507,7 +507,8 @@ export const MODULES: ModuleSpec[] = [
         ],
         "routes": [
             "/admin/crm",
-            "/admin/whatsapp-qr"
+            "/admin/whatsapp-qr",
+            "/admin/whatsapp-inteligente"
         ],
         "legacy": "contacts",
         "sensitive": false,

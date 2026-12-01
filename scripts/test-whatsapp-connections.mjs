@@ -75,7 +75,11 @@ ok('sólo «activa» puede enviar',
   STATUS_IDS.filter((s) => STATUSES[s].canSend).join() === 'active');
 ok('cada estado explica qué implica', STATUS_IDS.every((s) => STATUSES[s].help?.length > 10));
 
-eq('un solo proveedor declarado, el que tiene adaptador', WEBHOOK_PROVIDER_IDS, ['meta_cloud']);
+// v4.1410 — Dos proveedores, los dos CON adaptador: la Cloud API de Meta y la
+// vinculación por QR de WhatsApp Inteligente (Evolution). El QR sólo responde.
+eq('dos proveedores declarados, cada uno con su adaptador', WEBHOOK_PROVIDER_IDS, ['meta_cloud', 'evolution_qr']);
+ok('el proveedor QR sólo puede RESPONDER y no es oficial',
+  WEBHOOK_PROVIDERS.evolution_qr.replyOnly === true && WEBHOOK_PROVIDERS.evolution_qr.official === false);
 eq('por defecto, la Cloud API de Meta', DEFAULT_WEBHOOK_PROVIDER, 'meta_cloud');
 ok('Meta comparte un webhook entre WABAs de la misma App',
   WEBHOOK_PROVIDERS.meta_cloud.sharedWebhook === true);

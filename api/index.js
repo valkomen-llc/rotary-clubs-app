@@ -234,6 +234,9 @@ const getScoutGrants = async () => _scoutGrants || (({ default: _scoutGrants } =
 const getDocuments = async () => _documents || (({ default: _documents } = await import('../server/routes/documents.js')), _documents);
 const getSystem = async () => _system || (({ default: _system } = await import('../server/routes/system.js')), _system);
 const getWhatsappQr = async () => _whatsappQr || (({ default: _whatsappQr } = await import('../server/routes/whatsapp-qr.js')), _whatsappQr);
+// v4.1410 — WhatsApp Inteligente. Ruta LITERAL en el import(): Vercel sólo empaqueta lo que ve escrito.
+let _whatsappSmart;
+const getWhatsappSmart = async () => _whatsappSmart || (({ default: _whatsappSmart } = await import('../server/routes/whatsapp-smart.js')), _whatsappSmart);
 const getContentStudio = async () => _contentStudio || (({ default: _contentStudio } = await import('../server/routes/contentStudio.js')), _contentStudio);
 let _videoEditor;
 const getVideoEditor = async () => _videoEditor || (({ default: _videoEditor } = await import('../server/routes/videoEditor.js')), _videoEditor);
@@ -368,6 +371,7 @@ app.use('/api/platform-config', async (req, res, next) => { try { return (await 
 app.use('/api/documents', async (req, res, next) => { try { return (await getDocuments())(req, res, next); } catch (e) { console.error('API Error [documents]:', e); res.status(500).json({ error: e.message }); } });
 app.use('/api/system', async (req, res, next) => { try { return (await getSystem())(req, res, next); } catch (e) { console.error('API Error [system]:', e); res.status(500).json({ error: e.message }); } });
 app.use('/api/whatsapp-qr', async (req, res, next) => { try { return (await getWhatsappQr())(req, res, next); } catch (e) { console.error('API Error [whatsapp-qr]:', e); res.status(500).json({ error: e.message }); } });
+app.use('/api/whatsapp-smart', async (req, res, next) => { try { return (await getWhatsappSmart())(req, res, next); } catch (e) { console.error('API Error [whatsapp-smart]:', e); res.status(500).json({ error: e.message }); } });
 app.use('/api/content-studio', async (req, res, next) => { try { return (await getContentStudio())(req, res, next); } catch (e) { console.error('API Error [content-studio]:', e); res.status(500).json({ error: e.message }); } });
 app.use('/api/video-editor', async (req, res, next) => { try { return (await getVideoEditor())(req, res, next); } catch (e) { console.error('API Error [video-editor]:', e); res.status(500).json({ error: e.message }); } });
 app.use('/api/domains', async (req, res, next) => { try { return (await getDomains())(req, res, next); } catch (e) { console.error('API Error [domains]:', e); res.status(500).json({ error: e.message }); } });

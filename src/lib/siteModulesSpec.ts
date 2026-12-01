@@ -147,6 +147,19 @@ export const SITE_MODULES_CATALOG: SiteModuleItem[] = [
         defaultEnabled: true,
     },
     {
+        // v4.1410 — WhatsApp Inteligente: líneas, asistentes IA, conversaciones y
+        // conocimiento del club. Deshabilitado por defecto: lo habilita el
+        // superadministrador por organización (y fija sus límites en el módulo).
+        key: 'whatsapp_smart',
+        label: 'WhatsApp Inteligente',
+        group: 'General',
+        routes: ['/admin/whatsapp-inteligente'],
+        icon: 'MessageCircle',
+        description: 'Líneas de WhatsApp del club con asistentes virtuales de IA, conversaciones, base de conocimiento y analíticas.',
+        tier: 'pro',
+        defaultEnabled: false,
+    },
+    {
         key: 'inbox_email',
         label: 'Bandeja de Entrada',
         group: 'General',

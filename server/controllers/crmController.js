@@ -253,13 +253,23 @@ export async function sendWhatsAppTextMessage({
     let token = null;
 
     if (conn) {
-        const guard = sendGuard(conn);
+        // Los tres caminos que llegan acá —agente, chatbot y bandeja— son
+        // RESPUESTAS a un entrante: es lo único que una línea QR puede enviar.
+        const guard = sendGuard(conn, { purpose: 'reply' });
         if (!guard.ok) {
             // Marcado para que quien llama no lo reintente ni lo confunda con un
             // rechazo de Meta: la línea NO PUEDE enviar y el motivo es nuestro.
             const e = new Error(guard.message);
             e.sendGuard = guard.code;
             throw e;
+        }
+        // v4.1410 — Línea vinculada por QR (WhatsApp Inteligente): la respuesta
+        // sale por SU sesión de Evolution, nunca por la Cloud API ni por otra
+        // línea. Mismo registro, misma traza, mismo contador.
+        const { isReplyOnly } = await import('../lib/whatsappConnections.js');
+        if (isReplyOnly(conn)) {
+            const { sendSmartQrReply } = await import('../lib/whatsappSmartStore.js');
+            return sendSmartQrReply({ clubId, contact, text, connection: conn });
         }
         const opened = openToken(conn.accessTokenEnc);
         if (!opened.token) throw new Error(opened.detail || 'La conexión no tiene un token utilizable.');
@@ -2875,7 +2885,7 @@ async function reportUnrouted({ phoneNumberId, wabaId, changes, signature, audit
 }
 
 /** Los mensajes entrantes de un cambio ya encaminado a su línea. */
-async function handleInboundMessages({ changes, connection, clubId, clubToken, phoneNumberId, wabaId, signature, auditId }) {
+export async function handleInboundMessages({ changes, connection, clubId, clubToken, phoneNumberId, wabaId, signature, auditId }) {
     const connectionId = connection.id;
     const { claimInbound, updateTrace, finishTrace } = await import('../lib/whatsappInboundStore.js');
 

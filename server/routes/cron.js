@@ -625,6 +625,17 @@ router.get('/crm-automation-tick', async (req, res) => {
             console.error('[CRON crm-automation] reintento de entrantes:', e.message);
         }
 
+        // v4.1410 — WhatsApp Inteligente: el estado REAL de las sesiones QR. El
+        // webhook avisa los cambios, pero uno perdido no puede dejar una línea
+        // pintada «Conectada» mientras está caída. Nunca tumba el resto.
+        let smartSessions = { checked: 0 };
+        try {
+            const { monitorSessions } = await import('../lib/whatsappSmartStore.js');
+            smartSessions = await monitorSessions({ limit: 40 });
+        } catch (e) {
+            console.error('[CRON crm-automation] sesiones de WhatsApp Inteligente:', e.message);
+        }
+
         // La observación corre SIEMPRE, haya o no cuenta de WhatsApp: el tablero
         // de ciclo de vida es útil por sí solo, y separar las dos cosas evita que
         // una integración a medias deje al panel sin datos.
@@ -653,7 +664,7 @@ router.get('/crm-automation-tick', async (req, res) => {
                 `eventos=${lifecycle.eventsCreated} inscripciones=${enrollment.enrolled} enviados=${delivery.sent} ` +
                 `alertas=${alerts.created} entrantes-retomados=${inboundRetry.retried}/${inboundRetry.found} en ${elapsedMs}ms`);
         }
-        res.json({ ok: true, clubId, inboundRetry, lifecycle, seeds, enrollment, delivery, alerts, elapsedMs });
+        res.json({ ok: true, clubId, inboundRetry, smartSessions, lifecycle, seeds, enrollment, delivery, alerts, elapsedMs });
     } catch (e) {
         console.error('[CRON crm-automation] error:', e);
         res.status(500).json({ error: e.message });

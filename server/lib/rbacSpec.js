@@ -265,7 +265,7 @@ export const MODULES = [
     {
         key: 'crm', label: 'Comunicaciones CRM', group: 'Comunicación', scope: 'site',
         actions: ['view', 'create', 'edit', 'manage'],
-        routes: ['/admin/crm', '/admin/whatsapp-qr'], legacy: 'contacts',
+        routes: ['/admin/crm', '/admin/whatsapp-qr', '/admin/whatsapp-inteligente'], legacy: 'contacts',
         help: 'WhatsApp, recorridos, plantillas y la bandeja de conversaciones.',
     },
     {

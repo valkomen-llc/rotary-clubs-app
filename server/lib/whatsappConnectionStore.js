@@ -133,8 +133,10 @@ export async function getDefaultConnection(clubId) {
   // Sin principal marcada: la que pueda enviar, la verificada más recientemente.
   // Determinista, terminando en el id — dos llamadas seguidas tienen que dar la
   // misma línea o el mismo mensaje saldría por números distintos.
+  // Una línea QR (WhatsApp Inteligente, v4.1410) nunca es la principal: sólo
+  // responde, y los caminos que usan la principal también inician envíos.
   const any = await db.query(
-    `SELECT ${COLS} FROM "WhatsAppConnection" WHERE "clubId"=$1
+    `SELECT ${COLS} FROM "WhatsAppConnection" WHERE "clubId"=$1 AND "webhookProvider" <> 'evolution_qr'
      ORDER BY (status='active') DESC, "lastVerifiedAt" DESC NULLS LAST, id ASC LIMIT 1`,
     [clubId]
   );
@@ -291,7 +293,7 @@ export async function adoptLegacyConfig(legacy) {
 export async function insertConnection(data) {
   await ensureWhatsAppConnectionSchema();
 
-  const wantsDefault = await (async () => {
+  const wantsDefault = data.webhookProvider === 'evolution_qr' ? false : await (async () => {
     const r = await db.query(
       `SELECT 1 FROM "WhatsAppConnection" WHERE "clubId"=$1 AND "isDefault" LIMIT 1`,
       [data.clubId]
@@ -380,6 +382,7 @@ export async function setDefaultConnection(id, clubId) {
   await ensureWhatsAppConnectionSchema();
   const target = await getConnection(id, { clubId });
   if (!target) return null;
+  if (target.webhookProvider === 'evolution_qr') return null; // sólo responde: no puede ser la principal
   await db.query(
     `UPDATE "WhatsAppConnection" SET "isDefault"=false,"updatedAt"=NOW()
      WHERE "clubId"=$1 AND "isDefault"`,
@@ -417,7 +420,7 @@ export async function deleteConnection(id, { clubId = null } = {}) {
   // caminos heredados no sabrían por dónde enviar.
   if (target.isDefault) {
     const next = await db.query(
-      `SELECT id FROM "WhatsAppConnection" WHERE "clubId"=$1
+      `SELECT id FROM "WhatsAppConnection" WHERE "clubId"=$1 AND "webhookProvider" <> 'evolution_qr'
        ORDER BY (status='active') DESC, "lastVerifiedAt" DESC NULLS LAST, id ASC LIMIT 1`,
       [target.clubId]
     );

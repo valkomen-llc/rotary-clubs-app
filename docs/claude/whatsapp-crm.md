@@ -981,3 +981,14 @@ contacto de Canadá. Se le pasa `errorCode` + `errorMessage` juntos.
 - **Sin `failedAt`, un límite de marketing NO se reintenta** (prudente).
 
 Prueba: `test:whatsapp:campaign-failure` (27, en `prebuild`).
+
+### WhatsApp Inteligente (v4.1410) — las líneas de los clubes
+
+Las líneas que los clubes conectan desde su panel son `WhatsAppConnection` de
+este mismo motor, con un perfil propio (`WhatsAppSmartLine`). Se suma el
+proveedor `evolution_qr` (sólo responde, nunca es la principal, nace bloqueado),
+el parámetro `purpose` de `sendGuard`, y dos enganches en el camino de entrada
+(prueba real del asistente guiado y ventana de agrupación) y uno en el agente
+(transferencia, horario, topes, instrucción compuesta) que **sólo actúan sobre
+líneas con perfil del módulo**. Todo en `docs/claude/whatsapp-inteligente.md`.
+
