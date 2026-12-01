@@ -2053,7 +2053,7 @@ export const debugCommunity = async (req, res) => {
         const infoRes = await evo.get(`/group/findGroupInfos/${EVO_INSTANCE_PATH}`, { params: { groupJid: communityJid } }).catch(e => ({ error: e.message }));
         
         res.json({
-            url: EVO_URL,
+            // v4.1410 — Sin la URL del servidor de Evolution: es infraestructura.
             instance: EVO_INSTANCE,
             groupsLength: Array.isArray(groupsRes.data) ? groupsRes.data.length : null,
             groupsSample: Array.isArray(groupsRes.data) ? groupsRes.data.slice(0, 20) : groupsRes,

@@ -116,7 +116,27 @@ export const WEBHOOK_PROVIDERS = {
     requiresPerWabaSubscription: true,
     verifiesSignature: true,
   },
+  // v4.1410 — WhatsApp Inteligente: una línea vinculada como DISPOSITIVO por
+  // código QR, a través de Evolution API (Baileys). Tiene adaptador de entrada
+  // (`/api/whatsapp-smart/evolution/webhook/...`, llave HMAC por instancia) y
+  // de salida (`evolutionGateway.sendText`).
+  //
+  // ⚠️ NO ES UN CANAL OFICIAL DE META. Por eso `replyOnly`: una línea QR sólo
+  // RESPONDE conversaciones entrantes —nunca campañas, plantillas, recorridos
+  // ni envíos masivos— y `sendGuard` lo exige con `purpose: 'reply'`. Y nace
+  // bloqueada: la autoriza el superadministrador por organización.
+  evolution_qr: {
+    label: 'WhatsApp por código QR (Evolution API)',
+    sharedWebhook: false,
+    requiresPerWabaSubscription: false,
+    verifiesSignature: false,
+    replyOnly: true,
+    official: false,
+  },
 };
+
+/** ¿La línea es de un proveedor que sólo puede responder? */
+export const isReplyOnly = (connection) => !!WEBHOOK_PROVIDERS[connection?.webhookProvider]?.replyOnly;
 
 export const WEBHOOK_PROVIDER_IDS = Object.keys(WEBHOOK_PROVIDERS);
 export const DEFAULT_WEBHOOK_PROVIDER = 'meta_cloud';
@@ -190,6 +210,11 @@ export function shapeConnection(raw = {}) {
 
     if (key === 'webhookProvider') {
       const p = str(v, 40);
+      // Una línea QR sólo la crea el módulo WhatsApp Inteligente, que exige la
+      // autorización del superadministrador. Desde el formulario del CRM el
+      // campo se DESCARTA (no se convierte en meta_cloud: una edición que lo
+      // reenvíe tal cual no puede cambiarle el proveedor a una línea QR).
+      if (p === 'evolution_qr') { dropped.push(key); continue; }
       out[key] = p && WEBHOOK_PROVIDER_IDS.includes(p) ? p : DEFAULT_WEBHOOK_PROVIDER;
       continue;
     }
@@ -231,6 +256,12 @@ export function validateConnection(data = {}, { existing = null } = {}) {
     // Obligatorio porque es lo que se lee en el selector «Enviar desde: …».
     // Una línea sin nombre convierte ese control en una lista de números.
     errors.push({ field: 'displayName', message: 'La conexión necesita un nombre. Es lo que se lee al elegir desde qué línea se responde (ej. «WhatsApp Feria de Proyectos»).' });
+  }
+
+  // Una línea QR no tiene identificadores ni token de Meta: su identidad es la
+  // instancia de la sesión, que crea y guarda el módulo WhatsApp Inteligente.
+  if (val('webhookProvider') === 'evolution_qr') {
+    return { ok: errors.length === 0, errors, warnings };
   }
 
   const pnid = val('phoneNumberId');
@@ -434,13 +465,35 @@ export function resolveAgent({ connectionAgent = null, siteAgent = null } = {}) 
  * SIEMPRE que diga que no: «no se pudo enviar» a secas obliga a diagnosticar a
  * ciegas, y acá las causas se corrigen en cuatro sitios distintos.
  */
-export function sendGuard(connection, { requireAgent = false, agentSource = null } = {}) {
+export function sendGuard(connection, { requireAgent = false, agentSource = null, purpose = null } = {}) {
   if (!connection) {
     return {
       ok: false,
       code: 'sin_conexion',
       message: 'No se indicó desde qué línea de WhatsApp enviar. La credencial no se deduce del sitio a propósito: con varias líneas, deducirla es responder desde el número equivocado.',
     };
+  }
+  // ⚠️ UNA LÍNEA QR SÓLO RESPONDE (v4.1410). Cualquier camino que no declare
+  // expresamente que es la respuesta a un entrante —campañas, plantillas desde
+  // el Chat, recorridos, envíos masivos— se rechaza acá. No es un detalle de
+  // pantalla: es lo que impide usar la vinculación por QR para eludir los
+  // requisitos de Meta (consentimiento, plantillas aprobadas, límites).
+  if (isReplyOnly(connection)) {
+    if (purpose !== 'reply') {
+      return {
+        ok: false,
+        code: 'qr_solo_responde',
+        message: `«${connection.displayName || connection.id}» está vinculada por código QR y sólo responde conversaciones que la persona inició. Las campañas, plantillas y envíos masivos salen por una línea de WhatsApp Business Platform.`,
+      };
+    }
+    const st = STATUSES[connection.status] || STATUSES[DEFAULT_STATUS];
+    if (!st.canSend) {
+      return { ok: false, code: `estado_${connection.status}`, message: `«${connection.displayName || connection.id}» está en estado «${st.label}»: ${st.help}` };
+    }
+    if (requireAgent && (!agentSource || agentSource === 'none' || agentSource === 'connection_disabled')) {
+      return { ok: false, code: 'sin_agente', message: `«${connection.displayName || connection.id}» no tiene asistente activo.` };
+    }
+    return { ok: true, code: null, message: null };
   }
   if (!connection.accessTokenEnc && !connection.accessToken) {
     return {

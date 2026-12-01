@@ -34,13 +34,32 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1409.0 | 2026-12-01 (Configuración: un club del Distrito 4281 ya puede guardar su identidad)
+// UI V4.1410.0 | 2026-12-01 (WhatsApp Inteligente: líneas y asistentes de IA de los clubes)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1410.0',
+        title: 'WhatsApp Inteligente: cada club conecta sus propias líneas de WhatsApp con un asistente virtual',
+        description: 'Nuevo módulo en el panel de los clubes (después de Contactos & Leads), habilitado por el superadministrador para cada organización. Un club puede conectar líneas independientes para el club, un proyecto, un programa, un evento o una campaña, y configurar en cinco pasos su asistente virtual: crear la conexión, vincular WhatsApp, configurar el asistente, alimentar su conocimiento y probar y activar. No es una infraestructura paralela: cada línea es una conexión del motor de Comunicaciones CRM —el mismo que atiende la Feria de Proyectos—, con su agente, su bandeja, su traza y su pausa tras la respuesta humana. Se suman dos modalidades de conexión detrás de la misma capa: WhatsApp Business Platform (oficial, verificada contra Meta) y la vinculación por código QR sobre el servidor de Evolution que ya usaba la Pasarela QR, ahora con una sesión independiente por línea, webhook firmado por instancia y vigilancia del estado. La vinculación por QR NO es un canal oficial de Meta: nace bloqueada, la autoriza el superadministrador por organización y una línea QR sólo responde a quien le escribe, nunca envía campañas. El asistente lee su conocimiento en vivo y por niveles —fichas aprobadas de la línea, el evento o proyecto asociado, el club y Rotary—, sólo lo publicado, y cierra siempre con reglas de seguridad contra instrucciones recibidas por WhatsApp.',
+        date: new Date().toISOString(),
+        tags: ['whatsapp', 'whatsapp inteligente', 'asistente virtual', 'inteligencia artificial', 'clubes', 'crm'],
+        type: 'major',
+        impact: 'Alta: los clubes pueden atender a su comunidad por su propio WhatsApp con un asistente de IA, sin conocer proveedores, webhooks ni modelos.',
+        changes: [
+            { type: 'added', text: 'Módulo «WhatsApp Inteligente» con Resumen, Conexiones, Asistentes IA, Conversaciones, Conocimiento, Automatizaciones, Analíticas y Configuración.' },
+            { type: 'added', text: 'Asistente guiado de cinco pasos; la vinculación no deja avanzar sin una sesión verificada y todo se guarda como borrador.' },
+            { type: 'added', text: 'Vinculación por QR con código dinámico, expiración, estado real, número, última actividad, desconectar y volver a vincular; diez estados de sesión vigilados por el cron y con avisos.' },
+            { type: 'added', text: 'Instrucción maestra con versiones recuperables, «Generar instrucciones con IA», horario de atención, transferencia a una persona, agrupación de mensajes seguidos y topes diarios de IA.' },
+            { type: 'added', text: 'Conocimiento por niveles leído al responder (sin reconstruir la instrucción) y fichas oficiales que sólo se usan aprobadas.' },
+            { type: 'added', text: 'Bandeja del club acotada por sitio y línea: tomar, asignar, responder (pausa al asistente), notas, etiquetas, resolver y reactivar.' },
+            { type: 'added', text: 'Permisos por persona (administrador, comunicaciones, responsable del evento, operador, consulta) validados en el servidor; política por organización y administración central para el superadministrador.' },
+            { type: 'fixed', text: 'El diagnóstico de comunidades de la Pasarela QR y una ruta del CRM que modificaba teléfonos ya no son públicos.' },
+        ],
+    },
     {
         version: '4.1409.0',
         title: 'Configuración: los clubes del Distrito 4281 ya pueden guardar su identidad (logo y demás)',

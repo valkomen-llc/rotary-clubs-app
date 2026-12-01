@@ -38,7 +38,12 @@ router.use(clubCatalogWarm);
 router.get('/webhook', verifyWebhook);
 router.post('/webhook', handleWebhook);
 
-router.get('/fix-colombia-phones', async (req, res) => {
+// v4.1410 — Era PÚBLICA (estaba antes del authMiddleware) y MODIFICA teléfonos
+// de contactos. Ahora exige sesión de superadministrador.
+router.get('/fix-colombia-phones', authMiddleware, async (req, res, next) => {
+    if (!['administrator', 'superadmin'].includes(req.user?.role)) return res.status(403).json({ error: 'Sólo el superadministrador.' });
+    next();
+}, async (req, res) => {
     try {
         const db = (await import('../lib/prisma.js')).default;
         const allContacts = await db.crmContact.findMany();

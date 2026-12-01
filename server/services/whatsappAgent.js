@@ -135,7 +135,7 @@ async function send(clubId, contact, text, connection = null, onStage = null) {
  * Devuelve `{ text, usedFallback, aiError, aiMs }`; `text` nulo = no hay qué
  * enviar (el modelo falló y no hay respaldo configurado).
  */
-async function generateAgentReply({ clubId, contact, messageText, agent, connectionId = null }) {
+async function generateAgentReply({ clubId, contact, messageText, agent, connectionId = null, smartLine = null, connection = null }) {
     const t0 = Date.now();
     // ── Historial reciente de la conversación ──────────────────────────────
     const limit = Math.max(2, Math.min(agent.historyLimit || 12, 40));
@@ -172,6 +172,30 @@ async function generateAgentReply({ clubId, contact, messageText, agent, connect
     }
     // Normalizar a alternancia estricta user/assistant (Gemini rechaza lo contrario).
     const { history, userPrompt } = buildAlternatingHistory(rawHistory, messageText);
+
+    // ── v4.1410 — Línea de WhatsApp Inteligente ───────────────────────────
+    //
+    // La instrucción se COMPONE: la del club + personalidad/tono + el
+    // conocimiento por niveles leído en este momento (lo publicado y lo que el
+    // club aprobó) + las reglas de seguridad al final. El consumo se atribuye a
+    // la LÍNEA (`whatsapp.line:<id>`) para que el club vea cuánto gasta cada una.
+    if (smartLine && connection) {
+        const { buildSmartSystemPrompt } = await import('./whatsappSmartRuntime.js');
+        const built = await buildSmartSystemPrompt({ clubId, connection, line: smartLine, agent, messageText });
+        const fallbackS = (agent.fallbackMessage || '').trim() || null;
+        try {
+            const reply = await withTimeout(
+                routeToModel(agent.modelSlug || 'gemini-2.5-flash', built.systemPrompt, userPrompt, history, { feature: `whatsapp.line:${connection.id}`, siteId: clubId }),
+                25000, 'agente'
+            );
+            const text = (reply || '').trim();
+            if (!text) return { text: fallbackS, usedFallback: !!fallbackS, aiError: 'El modelo devolvió una respuesta vacía.', aiMs: Date.now() - t0 };
+            return { text: text.slice(0, 3500), usedFallback: false, aiError: null, aiMs: Date.now() - t0 };
+        } catch (e) {
+            console.error('[WA-Smart] LLM error:', e.message);
+            return { text: fallbackS, usedFallback: !!fallbackS, aiError: e.message, aiMs: Date.now() - t0 };
+        }
+    }
 
     // ── RAG: contexto del cerebro del club ─────────────────────────────────
     let knowledge = '';
@@ -338,11 +362,34 @@ export async function runWhatsAppAutomation({
         agentSource, agentName: agent?.name || null, modelSlug: agent?.modelSlug || null,
     });
 
+    // v4.1410 — WhatsApp Inteligente: transferencia a una persona, horario de
+    // atención y topes de consumo, ANTES de gastar una llamada al modelo. Sólo
+    // para las líneas con perfil del módulo; las demás no pasan por acá.
+    let smartLine = null;
+    if (connection && agent && agent.enabled) {
+        try {
+            const { smartLineFor, smartPreChecks } = await import('./whatsappSmartRuntime.js');
+            smartLine = await smartLineFor(connection);
+            if (smartLine) {
+                const pre = await smartPreChecks({ clubId, connection, line: smartLine, contactId, messageText, agent });
+                if (pre?.text) {
+                    return deliver(pre.text, { action: pre.kind, agentSource, agentName: agent.name || null, modelSlug: agent.modelSlug || null });
+                }
+                if (pre) {
+                    return { replied: false, reason: pre.reason || 'limite_consumo', detail: pre.detail || null, agentSource, agentName: agent.name || null, modelSlug: agent.modelSlug || null };
+                }
+            }
+        } catch (smartErr) {
+            console.warn('[WA-Smart] Comprobaciones previas no disponibles:', smartErr.message);
+        }
+    }
+
     let agentProblem = null;
     if (agent && agent.enabled && (agent.systemPrompt || '').trim()) {
         await stage('processing', {});
         const gen = await generateAgentReply({
             clubId, contact, messageText, agent, connectionId: connection?.id || null,
+            smartLine, connection,
         });
         if (gen.text) {
             return deliver(gen.text, {

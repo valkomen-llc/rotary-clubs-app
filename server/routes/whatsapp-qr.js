@@ -7,7 +7,10 @@ const superAdminMiddleware = roleMiddleware(['administrator']);
 
 // Public webhook route (called by Evolution API)
 router.post('/webhook', whatsappQrController.handleQrWebhook);
-router.get('/debug-community', whatsappQrController.debugCommunity);
+// v4.1410 — Era PÚBLICA con un código fijo en el código fuente («rotary4281»)
+// y devolvía la URL del servidor de Evolution y los grupos del Distrito. Ahora
+// exige sesión de superadministrador (el código se sigue pidiendo).
+router.get('/debug-community', authMiddleware, superAdminMiddleware, whatsappQrController.debugCommunity);
 
 // Protected routes (SuperAdmin only)
 router.get('/status', authMiddleware, superAdminMiddleware, whatsappQrController.getStatus);

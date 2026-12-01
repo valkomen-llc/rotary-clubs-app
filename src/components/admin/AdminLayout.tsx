@@ -73,7 +73,7 @@ import {
     Landmark,
     Clapperboard,
     PanelLeftClose,
-    PanelLeftOpen, AppWindow
+    PanelLeftOpen, AppWindow, MessageCircle
 } from 'lucide-react';
 // v4.1333 — Minimizar / maximizar la barra lateral (todos los sitios).
 import { useSidebarCollapse, useNavTooltip, SidebarTooltip } from './sidebarCollapse';
@@ -652,6 +652,8 @@ const AdminLayout: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ 
                 { icon: Layout, label: 'Sistema Footer', path: '/admin/sistema-footer', category: 'General', keywords: ['footer', 'skin', 'logo', 'pie de pagina'] },
                 { icon: QrCode, label: 'WhatsApp QR Gateway', path: '/admin/whatsapp-qr', category: 'Comunicaciones y CRM', keywords: ['whatsapp', 'qr', 'web', 'grupos'] },
                 { icon: MessageSquare, label: 'WhatsApp CRM', path: '/admin/crm?tab=wa-chat', category: 'Comunicaciones y CRM', keywords: ['crm', 'whatsapp', 'api', 'mensajes', 'campañas'] },
+                // v4.1410 — WhatsApp Inteligente: administración central (organizaciones, límites, QR autorizado, sesiones).
+                { icon: MessageCircle, label: 'WhatsApp Inteligente', path: '/admin/whatsapp-inteligente?tab=admin', category: 'Comunicaciones y CRM', keywords: ['whatsapp inteligente', 'asistente virtual', 'agente', 'qr', 'lineas', 'clubes', 'limites', 'sesiones'] },
                 { icon: ShieldCheck, label: 'System Updates', path: '/admin/system-updates', category: 'General', keywords: ['updates', 'versiones', 'changelog', 'sistema'] },
                 { icon: FileBarChart2, label: 'Informes Ejecutivos', path: '/admin/informes-ejecutivos', category: 'Management', keywords: ['informes', 'ejecutivos', 'insights', 'reportes', 'kpi', 'pdf', 'madurez', 'ecosistema', 'analitica'], badge: 'ia' },
                 { icon: GraduationCap, label: 'Capacitaciones y Soporte', path: '/admin/capacitaciones', category: 'Management', keywords: ['capacitacion', 'soporte', 'agenda', 'calendario', 'reservas', 'citas', 'entrenamiento', 'acompañamiento', 'disponibilidad'] },
@@ -799,6 +801,14 @@ const AdminLayout: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ 
             if (siteModules.contacts_leads !== false) {
                 items.push(
                     { icon: UserPlus, label: 'Contactos & Leads', path: '/admin/leads', category: 'General', keywords: ['contacto', 'lead', 'formulario'] }
+                );
+            }
+            // v4.1410 — WhatsApp Inteligente: después de Contactos & Leads y antes de
+            // Bandeja de Entrada. Sólo si el superadministrador lo habilitó para el
+            // sitio (por defecto NO): el servidor lo exige igual (requireSiteModule).
+            if (siteModules.whatsapp_smart === true) {
+                items.push(
+                    { icon: MessageCircle, label: 'WhatsApp Inteligente', path: '/admin/whatsapp-inteligente', category: 'General', keywords: ['whatsapp', 'whatsapp inteligente', 'asistente virtual', 'chat', 'conversaciones', 'bot', 'ia', 'mensajes'] }
                 );
             }
             if (siteModules.inbox_email !== false) {

@@ -384,8 +384,10 @@ const bandeja = leer('server/controllers/crm/inbox.controller.js');
 // respaldo) pasan por `deliver`, que es el ÚNICO que llama a `send`, y `send`
 // lleva la conexión. Contar las dos cosas: si alguien agrega un quinto camino
 // que llame a `send` sin pasar por `deliver`, o le quita la conexión, falla.
-eq('el agente responde por CUATRO caminos, todos por `deliver`',
-  (agente.match(/return deliver\(/g) || []).length, 4);
+// v4.1410 — Quinto camino: la transferencia a una persona / el horario de las
+// líneas de WhatsApp Inteligente. También por `deliver`.
+eq('el agente responde por CINCO caminos, todos por `deliver`',
+  (agente.match(/return deliver\(/g) || []).length, 5);
 eq('y `deliver` es el único que envía, con la conexión',
   (agente.match(/await send\([^)]*connection[^)]*\)/g) || []).length, 1);
 const procesador = leer('server/services/whatsappInboundProcessor.js');

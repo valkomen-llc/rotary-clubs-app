@@ -214,6 +214,13 @@
 // Y la de los Usuarios de la Feria (v4.1342): FairUserAccessLog — quién asignó
 // una contraseña o generó un enlace de restablecimiento a qué cuenta (nunca la
 // contraseña).
+// Y las siete de WhatsApp Inteligente (v4.1410): WhatsAppSmartPolicy (límites
+// y autorización del QR por organización), WhatsAppSmartMember (roles por
+// persona), WhatsAppSmartLine (perfil de cada línea del club),
+// WhatsAppSmartSession (qué instancia QR es de qué línea y su estado),
+// WhatsAppAgentVersion (cada versión de la instrucción maestra),
+// WhatsAppKnowledgeEntry (las fichas oficiales aprobadas por el club) y
+// WhatsAppSmartAudit (la bitácora).
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 

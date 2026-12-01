@@ -137,6 +137,17 @@ export const REASONS = {
     fix: 'No es un fallo.',
     human: true,
   },
+  // v4.1410 — WhatsApp Inteligente.
+  agrupado: {
+    title: 'Agrupado con el mensaje siguiente de la misma persona',
+    fix: 'No es un fallo: la persona siguió escribiendo y el asistente respondió el último mensaje considerando todos. La ventana se ajusta en WhatsApp Inteligente → Asistentes IA.',
+    human: true,
+  },
+  limite_consumo: {
+    title: 'Se alcanzó el tope de respuestas de IA',
+    fix: 'El mensaje quedó en la bandeja para atención humana. El tope de la línea se cambia en Asistentes IA; el de la organización lo amplía el superadministrador.',
+    human: true,
+  },
 };
 
 export function describeReason(code, detail = null) {

@@ -55,6 +55,21 @@ export async function processInbound({
     const agentText = probe.code ? probe.text : bodyText;
     if (probe.code) await updateTrace(trace, { probeCode: probe.code });
 
+    // v4.1410 — La prueba real del asistente guiado de WhatsApp Inteligente:
+    // si el código es el pendiente de ESTA línea, se confirma con un texto fijo
+    // (sin IA) y la prueba queda superada. Cualquier otro código sigue el camino
+    // de siempre (la «Prueba real por WhatsApp» del CRM la contesta el agente).
+    if (probe.code && connection) {
+      try {
+        const { handleSmartProbe } = await import('../lib/whatsappSmartStore.js');
+        const ack = await handleSmartProbe({ connection, code: probe.code, clubId, contactId });
+        if (ack?.handled) {
+          if (ack.ok) await stage('meta_accepted', { replyMessageId: ack.messageId || null });
+          return finish(ack.ok ? 'replied' : 'failed', ack.ok ? null : 'error_interno', ack.detail, { action: 'smart_probe', replyMessageId: ack.messageId || null });
+        }
+      } catch (_) { /* sin módulo: el camino de siempre */ }
+    }
+
     // ── Bandeja, intención y enrutamiento (v4.696) ──────────────────────
     //
     // Corre ANTES del agente y, por defecto, NO manda nada: abre la
@@ -110,6 +125,22 @@ export async function processInbound({
       return finish('skipped', 'no_es_texto', `Mensaje de tipo «${msgType}»: queda en la bandeja para una persona.`);
     }
 
+    // v4.1410 — Ventana de agrupación (sólo líneas de WhatsApp Inteligente con
+    // ventana configurada, y nunca en el reintento del cron): si la persona
+    // sigue escribiendo, responde el ÚLTIMO mensaje, con todo el contexto.
+    if (connection && !skipInbox) {
+      try {
+        const { smartLineFor, groupingSuperseded } = await import('./whatsappSmartRuntime.js');
+        const line = await smartLineFor(connection);
+        if (line) {
+          const g = await groupingSuperseded({ connection, line, contactId, receivedAt: timestamp });
+          if (g.superseded) {
+            return finish('skipped', 'agrupado', `Llegó otro mensaje de la misma persona dentro de la ventana de ${line.assistant?.groupWindowSeconds}s: lo responde el último, con este incluido.`);
+          }
+        }
+      } catch (_) { /* sin agrupación: se responde como siempre */ }
+    }
+
     const { runWhatsAppAutomation } = await import('./whatsappAgent.js');
     console.log(`[WA-Auto] Procesando entrante club=${clubId} línea=${connection?.id || '—'} traza=${trace?.id || '—'}`);
     const result = await runWhatsAppAutomation({
@@ -137,7 +168,7 @@ export async function processInbound({
     }
 
     const humanReasons = new Set(['pausa_humana', 'contacto_silenciado']);
-    return finish(humanReasons.has(result.reason) ? 'skipped' : (['sin_agente', 'agente_apagado', 'agente_sin_instruccion'].includes(result.reason) ? 'skipped' : 'failed'),
+    return finish(humanReasons.has(result.reason) ? 'skipped' : (['sin_agente', 'agente_apagado', 'agente_sin_instruccion', 'limite_consumo'].includes(result.reason) ? 'skipped' : 'failed'),
       result.reason || 'error_interno', result.detail || null, {
         ...common,
         metaErrorCode: result.metaCode != null ? String(result.metaCode) : null,

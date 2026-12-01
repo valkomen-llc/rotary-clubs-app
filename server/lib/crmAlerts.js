@@ -33,6 +33,12 @@ export const ALERT_TYPES = [
   { type: 'no_activity',          label: 'Club sin actividad',                  severity: 'info' },
   { type: 'budget_threshold',     label: 'Presupuesto mensual',                 severity: 'warning' },
   { type: 'webhook_unrouted',     label: 'Webhook sin sitio que lo reciba',     severity: 'error' },
+  // v4.1410 — WhatsApp Inteligente (líneas de los clubes).
+  { type: 'wa_line_disconnected', label: 'Línea de WhatsApp desconectada',       severity: 'error' },
+  { type: 'wa_line_relink',       label: 'Hay que volver a escanear el QR',      severity: 'error' },
+  { type: 'wa_line_error',        label: 'Línea de WhatsApp con error',          severity: 'error' },
+  { type: 'wa_human_needed',      label: 'Conversación que pide atención humana', severity: 'warning' },
+  { type: 'wa_ai_limit',          label: 'Tope de respuestas de IA alcanzado',   severity: 'warning' },
 ];
 
 const BY_TYPE = Object.fromEntries(ALERT_TYPES.map(a => [a.type, a]));

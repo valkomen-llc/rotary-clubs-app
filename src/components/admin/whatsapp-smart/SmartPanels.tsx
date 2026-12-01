@@ -1,0 +1,457 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+    Plus, QrCode, Settings2, Trash2, Loader2, Phone, Bot, BookOpen, Zap, MessageSquare, Users, Clock,
+    Cpu, AlertTriangle, Radio, Hand, Play, Pause, ShieldCheck, Activity,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useSmartApi, fmtDateTime, fmtMs, TONE_CLASSES } from './smartApi';
+import type { SmartLine, SmartCatalog, LineMetrics } from './types';
+
+// ── Tarjeta de indicador ──────────────────────────────────────────────────
+
+function Kpi({ icon: Icon, label, value, hint }: { icon: any; label: string; value: string | number; hint?: string }) {
+    return (
+        <div className="rounded-2xl border border-gray-200 bg-white p-4">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-gray-500"><Icon className="w-3.5 h-3.5" /> {label}</p>
+            <p className="mt-1 text-2xl font-bold text-gray-900">{value}</p>
+            {hint && <p className="text-[11px] text-gray-400">{hint}</p>}
+        </div>
+    );
+}
+
+function lineStatus(line: SmartLine): { label: string; cls: string } {
+    if (line.type === 'evolution_qr') {
+        const s = line.session;
+        return { label: s?.stateLabel || 'Pendiente de configuración', cls: TONE_CLASSES[s?.tone || 'gray'] };
+    }
+    if (line.lastVerifiedAt && line.status === 'active') return { label: 'Conectada', cls: TONE_CLASSES.green };
+    if (line.status === 'error') return { label: 'Con error', cls: TONE_CLASSES.red };
+    if (line.status === 'paused') return { label: 'Pausada', cls: TONE_CLASSES.gray };
+    return { label: 'Pendiente de conexión', cls: TONE_CLASSES.amber };
+}
+
+// ── Resumen ───────────────────────────────────────────────────────────────
+
+export function SmartOverview({ onOpenLine }: { onOpenLine: (id: string, step?: number) => void }) {
+    const { call } = useSmartApi();
+    const [data, setData] = useState<any | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [days, setDays] = useState(30);
+
+    useEffect(() => {
+        setData(null);
+        call<any>('GET', `/overview?days=${days}`).then(setData).catch((e) => setError(e.message));
+    }, [call, days]);
+
+    if (error) return <p className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>;
+    if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Cargando resumen…</div>;
+    const t = data.totals || {};
+    return (
+        <div className="space-y-6">
+            <div className="flex items-center justify-end">
+                <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm">
+                    <option value={7}>Últimos 7 días</option><option value={30}>Últimos 30 días</option><option value={90}>Últimos 90 días</option>
+                </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Kpi icon={Phone} label="Líneas registradas" value={data.counts.lines} hint={`de ${data.limits.maxConnections} del plan`} />
+                <Kpi icon={Radio} label="Líneas conectadas" value={data.counts.connected} />
+                <Kpi icon={Bot} label="Asistentes activos" value={data.counts.assistantsActive} hint={`de ${data.limits.maxAssistants} del plan`} />
+                <Kpi icon={MessageSquare} label="Conversaciones recibidas" value={t.conversations ?? 0} />
+                <Kpi icon={Zap} label="Atendidas por IA" value={t.aiReplies ?? 0} hint="respuestas del asistente" />
+                <Kpi icon={Hand} label="Pendientes de atención humana" value={t.pendingHuman ?? 0} />
+                <Kpi icon={Clock} label="Tiempo promedio de respuesta" value={fmtMs(t.avgReplyMs)} />
+                <Kpi icon={Cpu} label="Consumo de IA" value={t.aiCostUsd != null ? `US$ ${Number(t.aiCostUsd).toFixed(2)}` : `${t.aiCalls ?? 0} llamadas`} hint={`${(t.aiTokens || 0).toLocaleString('es-CO')} tokens · hoy ${data.aiRepliesToday}/${data.limits.dailyAiReplies}`} />
+            </div>
+            <div className="rounded-2xl border border-gray-200 bg-white">
+                <h4 className="border-b border-gray-100 px-5 py-3 font-bold text-gray-900">Estado de las conexiones</h4>
+                {data.lines.length === 0 && <p className="px-5 py-6 text-sm text-gray-500">Todavía no hay líneas. Crea la primera desde «Conexiones».</p>}
+                <ul className="divide-y divide-gray-100">
+                    {data.lines.map((l: SmartLine) => {
+                        const st = lineStatus(l);
+                        const m: LineMetrics | undefined = data.perLine[l.id];
+                        return (
+                            <li key={l.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                <button onClick={() => onOpenLine(l.id)} className="min-w-0 text-left">
+                                    <p className="truncate text-sm font-semibold text-gray-900">{l.displayName}</p>
+                                    <p className="text-xs text-gray-500">{l.typeLabel} · {l.purposeLabel}{l.entityName ? ` · ${l.entityName}` : ''}</p>
+                                </button>
+                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                    {m && <span className="text-gray-500">{m.received} recibidos · {m.aiReplies} por IA</span>}
+                                    <span className={`rounded-full border px-2 py-0.5 font-semibold ${st.cls}`}>{st.label}</span>
+                                    <span className={`rounded-full border px-2 py-0.5 font-semibold ${l.agentConfig?.enabled ? TONE_CLASSES.green : TONE_CLASSES.gray}`}>{l.agentConfig?.enabled ? 'Asistente activo' : 'Asistente inactivo'}</span>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </div>
+        </div>
+    );
+}
+
+// ── Conexiones (tarjetas) ─────────────────────────────────────────────────
+
+export function SmartConnections({ catalog, onOpenWizard }: { catalog: SmartCatalog; onOpenWizard: (id: string | null, step?: number) => void }) {
+    const { call } = useSmartApi();
+    const [lines, setLines] = useState<SmartLine[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    const load = useCallback(() => {
+        call<SmartLine[]>('GET', '/lines').then(setLines).catch((e) => setError(e.message));
+    }, [call]);
+    useEffect(() => { load(); }, [load]);
+
+    const remove = async (l: SmartLine) => {
+        if (!window.confirm(`¿Eliminar la conexión «${l.displayName}»? ${l.type === 'evolution_qr' ? 'Se cerrará la sesión de WhatsApp vinculada. ' : ''}El historial de mensajes y conversaciones se conserva.`)) return;
+        try { await call('DELETE', `/lines/${l.id}`); toast.success('Conexión eliminada.'); load(); } catch (e: any) { toast.error(e.message); }
+    };
+
+    if (error) return <p className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>;
+    if (!lines) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Cargando conexiones…</div>;
+    const atLimit = lines.length >= catalog.policy.maxConnections;
+    return (
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg font-bold text-gray-900">Mis conexiones</h3>
+                {catalog.permissions.manage_connections && (
+                    <button onClick={() => onOpenWizard(null, 1)} disabled={atLimit || catalog.policy.suspended} title={atLimit ? 'Se alcanzó el límite de líneas del plan' : undefined} className="inline-flex items-center gap-2 rounded-xl bg-[#17458f] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#123a78] disabled:opacity-50">
+                        <Plus className="w-4 h-4" /> Nueva conexión
+                    </button>
+                )}
+            </div>
+            {catalog.policy.suspended && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">El módulo está suspendido para esta organización. Las líneas no responden automáticamente; los mensajes siguen llegando a la bandeja.</p>}
+            {lines.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center">
+                    <MessageSquare className="mx-auto w-10 h-10 text-gray-300" />
+                    <p className="mt-2 font-semibold text-gray-800">Aún no hay conexiones</p>
+                    <p className="text-sm text-gray-500">Conecta el WhatsApp del club, de un proyecto, programa, evento o campaña, y configura su asistente virtual en cinco pasos.</p>
+                </div>
+            )}
+            <div className="grid gap-4 lg:grid-cols-2">
+                {lines.map((l) => {
+                    const st = lineStatus(l);
+                    const linked = l.type === 'evolution_qr' ? l.session?.state === 'connected' : !!l.lastVerifiedAt;
+                    return (
+                        <div key={l.id} className="rounded-2xl border border-gray-200 bg-white p-5">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="flex min-w-0 items-start gap-3">
+                                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gray-900 text-white">{l.type === 'evolution_qr' ? <QrCode className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}</div>
+                                    <div className="min-w-0">
+                                        <p className="truncate font-bold text-gray-900">{l.displayName}</p>
+                                        <p className="truncate text-sm text-gray-500">{l.purposeLabel}{l.entityName ? ` · ${l.entityName}` : ''}</p>
+                                        <p className="truncate text-xs text-gray-400">{l.session?.phone || l.phoneNumber || 'Número pendiente'}</p>
+                                    </div>
+                                </div>
+                                <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${st.cls}`}>{st.label}</span>
+                            </div>
+                            <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-gray-100 pt-4 text-sm">
+                                <div><dt className="text-gray-500">Tipo de conexión</dt><dd className="font-semibold text-gray-900">{l.typeLabel}</dd></div>
+                                <div><dt className="text-gray-500">Asistente virtual</dt><dd className="truncate font-semibold text-gray-900">{l.agentConfig?.name || 'Sin configurar'}</dd></div>
+                                <div><dt className="text-gray-500">Base de conocimiento</dt><dd className="truncate font-semibold text-gray-900">{l.entityName || l.purposeLabel} · {l.sources.length} fuentes</dd></div>
+                                <div><dt className="text-gray-500">Atención automática</dt><dd className="font-semibold text-gray-900">{l.agentConfig?.enabled ? 'Activa' : 'Pendiente de activación'}</dd></div>
+                            </dl>
+                            {l.lastError && !linked && <p className="mt-3 flex items-start gap-1.5 text-xs text-rose-600"><AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {l.lastError}</p>}
+                            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                                <button onClick={() => onOpenWizard(l.id, 2)} className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold ${linked ? 'border border-gray-200 text-gray-800 hover:bg-gray-50' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
+                                    {l.type === 'evolution_qr' ? <QrCode className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />} {linked ? 'Ver conexión' : 'Conectar WhatsApp'}
+                                </button>
+                                <button onClick={() => onOpenWizard(l.id, linked ? 3 : 1)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                                    <Settings2 className="w-4 h-4" /> Configurar asistente
+                                </button>
+                            </div>
+                            {catalog.permissions.manage_connections && (
+                                <button onClick={() => remove(l)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline"><Trash2 className="w-3.5 h-3.5" /> Eliminar conexión</button>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+// ── Conversaciones que piden a una persona ────────────────────────────────
+
+export function NeedsHumanList() {
+    const { call } = useSmartApi();
+    const [rows, setRows] = useState<any[] | null>(null);
+    const load = useCallback(() => { call<any[]>('GET', '/conversations/needs-human').then(setRows).catch(() => setRows([])); }, [call]);
+    useEffect(() => { load(); }, [load]);
+    const act = async (contactId: string, action: 'pause' | 'resume') => {
+        try {
+            await call('POST', `/contacts/${contactId}/assistant`, { action, minutes: 240 });
+            toast.success(action === 'pause' ? 'Asistente en pausa para este contacto (4 h).' : 'Asistente reactivado para este contacto.');
+            load();
+        } catch (e: any) { toast.error(e.message); }
+    };
+    if (!rows) return null;
+    return (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/50">
+            <h4 className="flex items-center gap-2 border-b border-amber-100 px-5 py-3 font-bold text-gray-900"><Hand className="w-4 h-4 text-amber-600" /> Piden atención humana ({rows.length})</h4>
+            {rows.length === 0 && <p className="px-5 py-4 text-sm text-gray-500">Ninguna conversación pendiente de una persona.</p>}
+            <ul className="divide-y divide-amber-100">
+                {rows.map((r) => {
+                    const paused = r.autoReplyPausedUntil && new Date(r.autoReplyPausedUntil) > new Date();
+                    return (
+                        <li key={r.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0 text-sm">
+                                <p className="font-semibold text-gray-900">{r.contactName || r.phone}</p>
+                                <p className="text-xs text-gray-500">{r.lineName || 'Línea'} · desde {fmtDateTime(r.escalatedAt)} · asistente {paused ? `en pausa hasta ${fmtDateTime(r.autoReplyPausedUntil)}` : 'activo'}</p>
+                            </div>
+                            <button onClick={() => act(r.contactId, paused ? 'resume' : 'pause')} className="inline-flex items-center gap-1.5 self-start rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                                {paused ? <><Play className="w-3.5 h-3.5" /> Reactivar asistente</> : <><Pause className="w-3.5 h-3.5" /> Pausar asistente</>}
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
+    );
+}
+
+// ── Analíticas ────────────────────────────────────────────────────────────
+
+export function SmartAnalytics() {
+    const { call } = useSmartApi();
+    const [days, setDays] = useState(30);
+    const [data, setData] = useState<any | null>(null);
+    useEffect(() => { setData(null); call<any>('GET', `/analytics?days=${days}`).then(setData).catch((e) => toast.error(e.message)); }, [call, days]);
+    if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Cargando analíticas…</div>;
+    const maxIntent = Math.max(1, ...data.intents.map((i: any) => i.n));
+    const cols: [keyof LineMetrics, string][] = [
+        ['received', 'Recibidos'], ['sent', 'Enviados'], ['contacts', 'Contactos únicos'], ['conversations', 'Conversaciones'],
+        ['aiReplies', 'Respuestas IA'], ['otherReplies', 'Reglas'], ['escalated', 'Transferidas'], ['resolved', 'Resueltas'],
+        ['failed', 'Fallidas'], ['avgReplyMs', 'T. respuesta'], ['aiTokens', 'Tokens'], ['aiCostUsd', 'Costo IA'],
+    ];
+    return (
+        <div className="space-y-6">
+            <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-gray-500">Datos registrados por la plataforma; nada se estima. Los clics y conversiones de enlaces sólo aparecen donde hay medición habilitada.</p>
+                <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm">
+                    <option value={7}>7 días</option><option value={30}>30 días</option><option value={90}>90 días</option>
+                </select>
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
+                <table className="min-w-full text-sm">
+                    <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-4 py-2 text-left">Línea</th>{cols.map(([, l]) => <th key={l} className="px-3 py-2 text-right whitespace-nowrap">{l}</th>)}</tr></thead>
+                    <tbody className="divide-y divide-gray-100">
+                        {data.lines.map((l: any) => {
+                            const m = data.perLine[l.id] || {};
+                            return (
+                                <tr key={l.id}>
+                                    <td className="px-4 py-2 font-semibold text-gray-900 whitespace-nowrap">{l.displayName}</td>
+                                    {cols.map(([k]) => <td key={String(k)} className="px-3 py-2 text-right tabular-nums">{k === 'avgReplyMs' ? fmtMs(m[k]) : k === 'aiCostUsd' ? (m[k] != null ? `US$ ${Number(m[k]).toFixed(3)}` : '—') : (m[k] ?? 0).toLocaleString('es-CO')}</td>)}
+                                </tr>
+                            );
+                        })}
+                        {data.lines.length === 0 && <tr><td colSpan={cols.length + 1} className="px-4 py-6 text-center text-gray-500">Sin líneas todavía.</td></tr>}
+                    </tbody>
+                </table>
+            </div>
+            <div className="rounded-2xl border border-gray-200 bg-white p-5">
+                <h4 className="mb-1 flex items-center gap-2 font-bold text-gray-900"><Activity className="w-4 h-4 text-emerald-600" /> Qué pregunta la comunidad</h4>
+                <p className="mb-4 text-xs text-gray-500">Clasificación por temas de los mensajes recibidos (inscripciones, tarifas, preventa, puntos de venta, logística…). Sin IA ni costo.</p>
+                {data.intents.length === 0 && <p className="text-sm text-gray-500">Sin mensajes en el período.</p>}
+                <div className="space-y-2">
+                    {data.intents.map((i: any) => (
+                        <div key={i.key} className="flex items-center gap-3 text-sm">
+                            <span className="w-44 shrink-0 truncate text-gray-700">{i.label}</span>
+                            <div className="h-3 flex-1 rounded-full bg-gray-100"><div className="h-3 rounded-full bg-emerald-500" style={{ width: `${(i.n / maxIntent) * 100}%` }} /></div>
+                            <span className="w-12 text-right tabular-nums text-gray-600">{i.n}</span>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── Configuración: miembros y bitácora ────────────────────────────────────
+
+export function SmartSettings({ catalog }: { catalog: SmartCatalog }) {
+    const { call } = useSmartApi();
+    const [data, setData] = useState<any | null>(null);
+    const [audit, setAudit] = useState<any[]>([]);
+    const [userId, setUserId] = useState('');
+    const [role, setRole] = useState('operator');
+    const load = useCallback(() => {
+        call<any>('GET', '/members').then(setData).catch((e) => toast.error(e.message));
+        if (catalog.permissions.manage_settings) call<any[]>('GET', '/audit?limit=60').then(setAudit).catch(() => setAudit([]));
+    }, [call, catalog.permissions.manage_settings]);
+    useEffect(() => { load(); }, [load]);
+    const add = async () => {
+        if (!userId) return;
+        try { await call('PUT', '/members', { userId, role }); toast.success('Permiso asignado.'); setUserId(''); load(); } catch (e: any) { toast.error(e.message); }
+    };
+    const removeMember = async (id: string) => {
+        try { await call('DELETE', `/members/${id}`); load(); } catch (e: any) { toast.error(e.message); }
+    };
+    if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Cargando…</div>;
+    const p = data.policy;
+    return (
+        <div className="space-y-6">
+            <div className="rounded-2xl border border-gray-200 bg-white p-5">
+                <h4 className="mb-3 flex items-center gap-2 font-bold text-gray-900"><Users className="w-4 h-4 text-emerald-600" /> Permisos del equipo</h4>
+                <p className="mb-3 text-sm text-gray-500">El administrador del sitio lo puede todo. Las demás personas sólo ven lo que su rol permite; sin rol asignado no ven conversaciones (son datos personales de terceros).</p>
+                {catalog.permissions.manage_members && (
+                    <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+                        <select value={userId} onChange={(e) => setUserId(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm">
+                            <option value="">— Persona del sitio —</option>
+                            {data.users.map((u: any) => <option key={u.id} value={u.id}>{u.name || u.email} ({u.email})</option>)}
+                        </select>
+                        <select value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-2 text-sm">
+                            {Object.entries(catalog.roles).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}
+                        </select>
+                        <button onClick={add} disabled={!userId} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Asignar</button>
+                    </div>
+                )}
+                <ul className="divide-y divide-gray-100">
+                    {data.members.length === 0 && <li className="py-3 text-sm text-gray-500">Sin roles asignados todavía.</li>}
+                    {data.members.map((m: any) => (
+                        <li key={m.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
+                            <span><b>{m.name || m.email}</b> · {catalog.roles[m.role]?.label || m.role}</span>
+                            {catalog.permissions.manage_members && <button onClick={() => removeMember(m.id)} className="text-xs font-semibold text-rose-600 hover:underline">Quitar</button>}
+                        </li>
+                    ))}
+                </ul>
+            </div>
+            <div className="rounded-2xl border border-gray-200 bg-white p-5">
+                <h4 className="mb-3 font-bold text-gray-900">Límites y políticas de la organización</h4>
+                <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
+                    <div><dt className="text-gray-500">Líneas</dt><dd className="font-semibold">{p.maxConnections}</dd></div>
+                    <div><dt className="text-gray-500">Asistentes activos</dt><dd className="font-semibold">{p.maxAssistants}</dd></div>
+                    <div><dt className="text-gray-500">Respuestas IA / día</dt><dd className="font-semibold">{p.dailyAiReplies}</dd></div>
+                    <div><dt className="text-gray-500">Retención</dt><dd className="font-semibold">{p.retentionDays} días</dd></div>
+                    <div><dt className="text-gray-500">Vinculación por QR</dt><dd className="font-semibold">{p.qrAuthorized ? 'Autorizada' : 'No autorizada'}</dd></div>
+                    <div className="col-span-2 md:col-span-3"><dt className="text-gray-500">Modelos permitidos</dt><dd className="font-semibold">{p.allowedModels.join(', ')}</dd></div>
+                </dl>
+                <p className="mt-3 text-xs text-gray-500">Los fija el superadministrador de Club Platform. Las campañas salientes sólo salen por líneas de WhatsApp Business Platform, con plantillas aprobadas y consentimiento.</p>
+            </div>
+            {catalog.permissions.manage_settings && (
+                <div className="rounded-2xl border border-gray-200 bg-white p-5">
+                    <h4 className="mb-3 font-bold text-gray-900">Bitácora</h4>
+                    <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto text-sm">
+                        {audit.length === 0 && <li className="py-2 text-gray-500">Sin registros.</li>}
+                        {audit.map((a) => <li key={a.id} className="py-2"><span className="text-gray-500">{fmtDateTime(a.createdAt)}</span> · <b>{a.actorName || 'Sistema'}</b> · {a.action}</li>)}
+                    </ul>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ── Administración central (superadministrador) ───────────────────────────
+
+const POLICY_FIELDS: [string, string, 'number' | 'bool' | 'list'][] = [
+    ['maxConnections', 'Líneas máximas', 'number'],
+    ['maxAssistants', 'Asistentes activos máximos', 'number'],
+    ['dailyAiReplies', 'Respuestas de IA por día', 'number'],
+    ['retentionDays', 'Retención (días)', 'number'],
+    ['allowedModels', 'Modelos permitidos (coma)', 'list'],
+    ['metaAllowed', 'Permitir Business Platform', 'bool'],
+    ['qrAuthorized', 'Autorizar vinculación por QR (no oficial)', 'bool'],
+    ['suspended', 'Suspender el módulo', 'bool'],
+];
+
+export function SmartAdmin() {
+    const { call } = useSmartApi();
+    const [data, setData] = useState<any | null>(null);
+    const [q, setQ] = useState('');
+    const [found, setFound] = useState<any[]>([]);
+    const [editing, setEditing] = useState<{ clubId: string; name: string; policy: any } | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    const load = useCallback(() => { call<any>('GET', '/admin/orgs').then(setData).catch((e) => toast.error(e.message)); }, [call]);
+    useEffect(() => { load(); }, [load]);
+    useEffect(() => {
+        if (q.trim().length < 2) { setFound([]); return; }
+        const t = window.setTimeout(() => call<any[]>('GET', `/admin/clubs?q=${encodeURIComponent(q)}`).then(setFound).catch(() => setFound([])), 300);
+        return () => window.clearTimeout(t);
+    }, [q, call]);
+
+    const savePolicy = async () => {
+        if (!editing) return;
+        if (editing.policy.qrAuthorized && !window.confirm('La vinculación por QR NO es un canal oficial de Meta (usa el protocolo de WhatsApp Web). El número puede ser restringido por WhatsApp. La línea sólo podrá RESPONDER mensajes entrantes, nunca campañas. ¿Autorizarla para esta organización?')) return;
+        setBusy(true);
+        try {
+            await call('PUT', `/admin/orgs/${editing.clubId}/policy`, editing.policy);
+            toast.success('Política guardada.');
+            setEditing(null);
+            load();
+        } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+    };
+    const monitor = async () => {
+        try { const r = await call<any>('POST', '/admin/monitor'); toast.success(`Sesiones revisadas: ${r.checked ?? 0}${r.changed ? `, ${r.changed} cambiaron` : ''}.`); load(); } catch (e: any) { toast.error(e.message); }
+    };
+
+    if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Cargando administración…</div>;
+    return (
+        <div className="space-y-6">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Kpi icon={Users} label="Organizaciones con el módulo" value={data.orgs.length} />
+                <Kpi icon={Radio} label="Sesiones conectadas" value={data.sessionsByState.find((s: any) => s.state === 'connected')?.n || 0} />
+                <Kpi icon={AlertTriangle} label="Sesiones con incidencias" value={data.sessionsByState.filter((s: any) => ['disconnected', 'expired', 'auth_required', 'error'].includes(s.state)).reduce((a: number, s: any) => a + s.n, 0)} />
+                <Kpi icon={QrCode} label="Servidor de vinculación QR" value={data.evolutionConfigured ? 'Configurado' : 'Sin configurar'} />
+            </div>
+            <div className="rounded-2xl border border-gray-200 bg-white p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-bold text-gray-900">Organizaciones</h4>
+                    <button onClick={monitor} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Activity className="w-3.5 h-3.5" /> Revisar sesiones ahora</button>
+                </div>
+                <p className="text-xs text-gray-500">Para que un club vea el módulo: habilita «WhatsApp Inteligente» en <b>Gestión de Módulos</b> y fija aquí su política (si no la fijas, aplica la de fábrica: {data.defaults.maxConnections} líneas, QR no autorizado).</p>
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar un club para fijar su política…" className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm" />
+                {found.length > 0 && (
+                    <ul className="rounded-xl border border-gray-100">
+                        {found.map((c) => <li key={c.id}><button onClick={() => { setEditing({ clubId: c.id, name: c.name, policy: { ...data.defaults } }); setQ(''); }} className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50">{c.name} <span className="text-xs text-gray-400">{c.city || ''}</span></button></li>)}
+                    </ul>
+                )}
+                <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm">
+                        <thead className="text-xs text-gray-500"><tr><th className="py-2 text-left">Organización</th><th className="text-right">Líneas</th><th className="text-right">Conectadas</th><th className="text-right">Incidencias</th><th className="text-left pl-4">QR</th><th /></tr></thead>
+                        <tbody className="divide-y divide-gray-100">
+                            {data.orgs.map((o: any) => (
+                                <tr key={o.id}>
+                                    <td className="py-2 font-semibold text-gray-900">{o.name}{o.policy.suspended && <span className="ml-2 rounded bg-rose-100 px-1.5 text-[10px] font-bold text-rose-700">suspendida</span>}</td>
+                                    <td className="text-right tabular-nums">{o.lines}/{o.policy.maxConnections}</td>
+                                    <td className="text-right tabular-nums">{o.connected}</td>
+                                    <td className="text-right tabular-nums">{o.needsAttention}</td>
+                                    <td className="pl-4">{o.policy.qrAuthorized ? 'Autorizada' : '—'}</td>
+                                    <td className="text-right whitespace-nowrap">
+                                        <button onClick={() => setEditing({ clubId: o.id, name: o.name, policy: { ...o.policy } })} className="text-xs font-semibold text-emerald-700 hover:underline">Política</button>
+                                        {' · '}
+                                        <a href={`/admin/whatsapp-inteligente?clubId=${o.id}`} className="text-xs font-semibold text-sky-700 hover:underline">Supervisar</a>
+                                    </td>
+                                </tr>
+                            ))}
+                            {data.orgs.length === 0 && <tr><td colSpan={6} className="py-4 text-center text-gray-500">Ninguna organización con política todavía.</td></tr>}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {editing && (
+                <div className="rounded-2xl border-2 border-emerald-200 bg-white p-5 space-y-3">
+                    <h4 className="font-bold text-gray-900">Política de {editing.name}</h4>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        {POLICY_FIELDS.map(([k, l, t]) => (
+                            <label key={k} className={`text-sm ${t === 'bool' ? 'flex items-center gap-2 font-semibold text-gray-800' : 'block text-xs font-semibold text-gray-600'}`}>
+                                {t === 'bool' ? (
+                                    <><input type="checkbox" checked={!!editing.policy[k]} onChange={(e) => setEditing({ ...editing, policy: { ...editing.policy, [k]: e.target.checked } })} /> {l}</>
+                                ) : (
+                                    <>{l}<input className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm" type={t === 'number' ? 'number' : 'text'}
+                                        value={t === 'list' ? (editing.policy[k] || []).join(', ') : editing.policy[k]}
+                                        onChange={(e) => setEditing({ ...editing, policy: { ...editing.policy, [k]: t === 'list' ? e.target.value.split(',').map((x) => x.trim()).filter(Boolean) : Number(e.target.value) } })} /></>
+                                )}
+                            </label>
+                        ))}
+                    </div>
+                    <div className="flex justify-end gap-2">
+                        <button onClick={() => setEditing(null)} className="rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold">Cancelar</button>
+                        <button onClick={savePolicy} disabled={busy} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar política'}</button>
+                    </div>
+                </div>
+            )}
+            <p className="flex items-start gap-2 rounded-xl bg-gray-50 p-3 text-xs text-gray-600"><BookOpen className="w-4 h-4 shrink-0" /> Procedimiento para habilitar un club nuevo: (1) Gestión de Módulos → habilitar «WhatsApp Inteligente» en su sitio; (2) aquí, fijar su política; (3) el administrador del club crea la conexión con el asistente guiado de cinco pasos.</p>
+        </div>
+    );
+}

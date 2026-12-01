@@ -224,6 +224,7 @@ const NGSEPage = lazyWithRetry(() => import('./pages/admin/NGSEPage'), 'NGSEPage
 const RotexPage = lazyWithRetry(() => import('./pages/admin/RotexPage'), 'RotexPage');
 const EventsManagement = lazyWithRetry(() => import('./pages/admin/Events'), 'Events');
 const WhatsAppQR = lazyWithRetry(() => import('./pages/admin/WhatsAppQR'), 'WhatsAppQR');
+const WhatsAppSmart = lazyWithRetry(() => import('./pages/admin/WhatsAppSmart'), 'WhatsAppSmart');
 const SuperAssistantChat = lazyWithRetry(() => import('./pages/admin/SuperAssistantChat'), 'SuperAssistantChat');
 const ContentStudio = lazyWithRetry(() => import('./pages/admin/ContentStudio'), 'ContentStudio');
 const VideoEditorWorkspacePage = lazyWithRetry(() => import('./pages/admin/VideoEditorWorkspacePage'), 'VideoEditorWorkspacePage');
@@ -1516,6 +1517,14 @@ function App() {
                   element={
                     <PrivateRoute>
                       <WhatsAppQR />
+                    </PrivateRoute>
+                  }
+                />
+                <Route
+                  path="/admin/whatsapp-inteligente"
+                  element={
+                    <PrivateRoute>
+                      <WhatsAppSmart />
                     </PrivateRoute>
                   }
                 />

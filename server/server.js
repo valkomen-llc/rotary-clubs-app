@@ -163,6 +163,7 @@ import leadsRoutes from './routes/leads.js';
 import payoutsRoutes from './routes/payouts.js';
 import siteProgressRoutes from './routes/site-progress.js';
 import whatsappQrRoutes from './routes/whatsapp-qr.js';
+import whatsappSmartRoutes from './routes/whatsapp-smart.js';
 import grantsRoutes from './routes/grants.js';
 import systemRoutes from './routes/system.js';
 import domainsRoutes from './routes/domains.js';
@@ -214,6 +215,8 @@ app.use('/api/seo', seoRoutes);
 
 // REORDER WHATSAPP-QR FIRST TO AVOID PREFIX CONFLICT WITH '/api/whatsapp'
 app.use('/api/whatsapp-qr', whatsappQrRoutes);
+// v4.1410 — WhatsApp Inteligente (líneas y asistentes de los clubes).
+app.use('/api/whatsapp-smart', whatsappSmartRoutes);
 app.use('/api/whatsapp', crmRoutes);
 app.use('/api/crm', crmRoutes);
 
