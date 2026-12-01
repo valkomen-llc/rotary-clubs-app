@@ -21,7 +21,7 @@ import {
 } from '../lib/whatsappConnectionStore.js';
 import { looksLikeMetaId } from '../lib/whatsappConnections.js';
 
-console.log('[whatsapp-smart] v4.1411.0 — habilitado de fábrica para el club piloto; WhatsApp Inteligente: líneas de los clubes (Business Platform o QR autorizado), asistentes con conocimiento por niveles, sesiones vigiladas y permisos por persona.');
+console.log('[whatsapp-smart] v4.1412.0 — sin candado durante la configuración del sitio; habilitado de fábrica para el club piloto; WhatsApp Inteligente: líneas de los clubes (Business Platform o QR autorizado), asistentes con conocimiento por niveles, sesiones vigiladas y permisos por persona.');
 
 const WA_API = `https://graph.facebook.com/${process.env.WA_API_VERSION || 'v21.0'}`;
 
