@@ -251,6 +251,9 @@ let _reports;
 const getReports = async () => _reports || (({ default: _reports } = await import('../server/routes/reports.js')), _reports);
 let _social;
 const getSocial = async () => _social || (({ default: _social } = await import('../server/routes/social.js')), _social);
+// v4.1419 — Compositor Integral de Redes Sociales (ruta LITERAL para Vercel).
+let _socialComposer;
+const getSocialComposer = async () => _socialComposer || (({ default: _socialComposer } = await import('../server/routes/socialComposer.js')), _socialComposer);
 let _financial;
 const getFinancial = async () => _financial || (({ default: _financial } = await import('../server/routes/financial.js')), _financial);
 let _payouts;
@@ -396,6 +399,7 @@ app.use('/api/reports', async (req, res, next) => { try { return (await getRepor
 
 // Social Publishing Engine — Phase 1 (Meta OAuth + accounts management)
 app.use('/api/social', async (req, res, next) => { try { return (await getSocial())(req, res, next); } catch (e) { console.error('API Error [social]:', e); res.status(500).json({ error: e.message }); } });
+app.use('/api/social-composer', async (req, res, next) => { try { return (await getSocialComposer())(req, res, next); } catch (e) { console.error('API Error [social-composer]:', e); res.status(500).json({ error: e.message }); } });
 app.use('/api/distribution', async (req, res, next) => { try { return (await getDistribution())(req, res, next); } catch (e) { console.error('API Error [distribution]:', e); res.status(500).json({ error: e.message }); } });
 app.use('/api/trainings', async (req, res, next) => { try { return (await getTrainings())(req, res, next); } catch (e) { console.error('API Error [trainings]:', e); res.status(500).json({ error: e.message, detail: e.message?.slice(0, 200) }); } });
 

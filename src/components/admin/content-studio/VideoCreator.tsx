@@ -29,6 +29,7 @@ import {
 import { Reorder } from 'framer-motion';
 import MediaPicker from './MediaPicker';
 import { useClub } from '../../../contexts/ClubContext';
+import type { ComposerPrefill } from './composer/types';
 import ScenePeopleCheck from './ScenePeopleCheck';
 import SceneBrandCheck from './SceneBrandCheck';
 import SceneLifeCheck from './SceneLifeCheck';
@@ -115,9 +116,10 @@ export interface VideoCreatorProps {
     initialReportId?: string | null;
     /** Un Reel ya creado que hay que abrir (revisión de fotos, v4.1416). */
     openReel?: { id: string; nonce: number } | null;
+    onCreatePublication?: (prefill: ComposerPrefill) => void;
 }
 
-const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialReportId = null, openReel = null }) => {
+const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialReportId = null, openReel = null, onCreatePublication }) => {
     const { club } = useClub();
     const [options, setOptions] = useState<ReelOptions | null>(null);
     const [selectedMedia, setSelectedMedia] = useState<MediaItem[]>([]);
@@ -886,6 +888,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         onReRender={reRender}
                         onSaveLibrary={saveToLibrary}
                         onCopiesChanged={setReel}
+                        onCreatePublication={onCreatePublication}
                     />}
 
                 {/* Las ocho etapas también en la ficha terminada (v4.1404): es
@@ -2115,10 +2118,11 @@ const PreviewPanel: React.FC<{
     onReRender: () => void;
     onSaveLibrary: () => void;
     onCopiesChanged: (r: Reel) => void;
+    onCreatePublication?: (prefill: ComposerPrefill) => void;
 }> = ({
     reel, options, busyScene, savingLibrary, estimatedDuration,
     onPatchScene, onRegenerateScene, onFallbackScene, onApproveScene, onSwapImage, onChangeMusic, onReRender, onSaveLibrary,
-    onCopiesChanged
+    onCopiesChanged, onCreatePublication
 }) => (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Reproductor */}
@@ -2177,6 +2181,39 @@ const PreviewPanel: React.FC<{
                 </div>
 
                 <div className="mt-5 space-y-2">
+                    {reel.videoUrl && onCreatePublication && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const firstCopy = (reel as any).copies?.[0]?.text || (reel as any).copies?.[0]?.caption || '';
+                                onCreatePublication({
+                                    title: reel.title || 'Reel IA',
+                                    format: 'reel',
+                                    generalCopy: firstCopy,
+                                    media: [{
+                                        url: reel.videoUrl!,
+                                        originalUrl: reel.videoUrl!,
+                                        thumbUrl: reel.posterUrl || null,
+                                        coverUrl: reel.posterUrl || null,
+                                        filename: `${reel.title || 'reel-ia'}.mp4`,
+                                        mediaType: 'video',
+                                        width: 1080,
+                                        height: 1920,
+                                        aspectRatio: 9 / 16,
+                                        durationSec: reel.durationSec || estimatedDuration || null,
+                                        sizeBytes: reel.sizeBytes || null,
+                                        sourceType: 'reels',
+                                        sourceLabel: 'Reel IA',
+                                    }],
+                                    sourceOrigin: { from: 'reel_creator', sourceId: reel.id },
+                                    nonce: Date.now(),
+                                });
+                            }}
+                            className="w-full bg-[#013388] text-white py-3.5 rounded-2xl font-black text-sm hover:bg-[#00286d] transition-all flex items-center justify-center gap-2 shadow-lg"
+                        >
+                            <Sparkles className="w-4 h-4 text-amber-300" /> Crear publicación
+                        </button>
+                    )}
                     {reel.videoUrl && (
                         <a
                             href={reel.videoUrl}

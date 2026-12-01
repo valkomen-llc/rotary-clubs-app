@@ -195,6 +195,8 @@ import programRoutes from './routes/programs.js';
 import platformSiteRoutes from './routes/platform-site.js';
 // Cursos y capacitaciones (LMS, v4.1302): biblioteca pública, portal del club y revisión.
 import learningRoutes from './routes/learning.js';
+// Compositor Integral de Redes Sociales (v4.1419.0)
+import socialComposerRoutes from './routes/socialComposer.js';
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
@@ -258,6 +260,7 @@ app.use('/api/club-catalog', clubCatalogRoutes);
 app.use('/api/programas', programRoutes);
 app.use('/api/platform-site', platformSiteRoutes);
 app.use('/api/cursos', learningRoutes);
+app.use('/api/social-composer', socialComposerRoutes);
 
 // DIAGNOSTIC PING - Direct route to bypass potential file-loading/middleware issues
 app.post('/api/ping-footer', (req, res) => {

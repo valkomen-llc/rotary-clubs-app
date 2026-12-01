@@ -29,6 +29,7 @@ import {
     Clock
 } from 'lucide-react';
 import MediaPicker from './MediaPicker';
+import type { ComposerPrefill } from './composer/types';
 import { toast } from 'sonner';
 import { useClub } from '../../../contexts/ClubContext';
 import { useAuth } from '../../../hooks/useAuth';
@@ -142,7 +143,7 @@ export interface PostPrefill {
     submissionId?: string;
 }
 
-const PostGenerator: React.FC<{ prefill?: PostPrefill | null }> = ({ prefill = null }) => {
+const PostGenerator: React.FC<{ prefill?: PostPrefill | null; onCreatePublication?: (prefill: ComposerPrefill) => void }> = ({ prefill = null, onCreatePublication }) => {
     const { club: currentClub } = useClub();
     const { user } = useAuth();
     const isPlatform = isOnPlatformDomain();
@@ -705,7 +706,7 @@ const PostGenerator: React.FC<{ prefill?: PostPrefill | null }> = ({ prefill = n
                 </div>
             </div>
 
-            {esCampana && <CampaignPostPanel />}
+            {esCampana && <CampaignPostPanel onCreatePublication={onCreatePublication} />}
 
             {!esCampana && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -1016,6 +1017,37 @@ const PostGenerator: React.FC<{ prefill?: PostPrefill | null }> = ({ prefill = n
                                     ) : null}
 
                                     <div className="absolute top-4 right-4 flex gap-2">
+                                        {onCreatePublication && generatedImageUrl && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const fbText = [generatedContent?.facebook?.copy, generatedContent?.facebook?.hashtags, generatedContent?.facebook?.cta].filter(Boolean).join('\n\n');
+                                                    const igText = [generatedContent?.instagram?.copy, generatedContent?.instagram?.hashtags, generatedContent?.instagram?.cta].filter(Boolean).join('\n\n');
+                                                    onCreatePublication({
+                                                        title: 'Pieza generada con IA',
+                                                        format: 'image',
+                                                        generalCopy: fbText || igText || '',
+                                                        facebookCopy: fbText || undefined,
+                                                        instagramCopy: igText || undefined,
+                                                        media: [{
+                                                            url: generatedImageUrl,
+                                                            originalUrl: generatedImageUrl,
+                                                            thumbUrl: generatedImageUrl,
+                                                            mediaType: 'image',
+                                                            filename: 'pieza-ia.png',
+                                                            sourceType: 'ai_posts',
+                                                            sourceLabel: 'Generador IA',
+                                                        }],
+                                                        sourceOrigin: { from: 'post_generator' },
+                                                        nonce: Date.now(),
+                                                    });
+                                                }}
+                                                className="bg-[#013388] text-white px-3.5 py-2.5 rounded-2xl shadow-2xl hover:bg-[#00286d] transition-all flex items-center gap-1.5 text-xs font-bold"
+                                                title="Abrir en el Compositor de Publicaciones"
+                                            >
+                                                <Send className="w-4 h-4" /> Crear publicación
+                                            </button>
+                                        )}
                                         <button
                                             onClick={downloadImage}
                                             className="bg-white/90 backdrop-blur-md text-gray-900 p-3 rounded-2xl shadow-2xl hover:scale-110 active:scale-95 transition-all"

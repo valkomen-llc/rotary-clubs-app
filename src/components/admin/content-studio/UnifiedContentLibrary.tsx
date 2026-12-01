@@ -41,6 +41,7 @@ import ProjectLibrary from './ProjectLibrary';
 import type { ContentStudioToolsConfig } from '../../../lib/contentStudioFeatures';
 import { useClub } from '../../../contexts/ClubContext';
 import { isOnPlatformDomain } from '../../../lib/platformAdmin';
+import type { ComposerPrefill } from './composer/types';
 
 export type AssetTabType = 'all' | 'images' | 'reels' | 'videos';
 
@@ -55,6 +56,7 @@ export interface UnifiedContentLibraryProps {
     /** Abre un Reel en el creador (p. ej. para revisar sus fotos, v4.1416). */
     onOpenReelInCreator?: (reelId: string) => void;
     onPublishReel?: (item: { id: string; title: string; videoUrl: string }) => void;
+    onCreatePublication?: (prefill: ComposerPrefill) => void;
 }
 
 interface UnifiedItem {
@@ -88,7 +90,8 @@ export const UnifiedContentLibrary: React.FC<UnifiedContentLibraryProps> = ({
     onPublishVideo,
     onDuplicateReel,
     onOpenReelInCreator,
-    onPublishReel
+    onPublishReel,
+    onCreatePublication
 }) => {
     const { club } = useClub();
     const isPlatform = isOnPlatformDomain();
@@ -691,6 +694,39 @@ export const UnifiedContentLibrary: React.FC<UnifiedContentLibraryProps> = ({
                                                                 Abrir
                                                             </button>
                                                         </>
+                                                    )}
+                                                    {onCreatePublication && item.url && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const rawCopy = item.raw?.caption || item.raw?.platformCopies?.facebook?.copy || item.raw?.platformCopies?.instagram?.copy || '';
+                                                                const isVid = item.type === 'reel' || item.type === 'video';
+                                                                onCreatePublication({
+                                                                    title: item.title || 'Publicación desde Biblioteca',
+                                                                    format: item.type === 'reel' ? 'reel' : (isVid ? 'video' : 'image'),
+                                                                    generalCopy: rawCopy,
+                                                                    media: [{
+                                                                        url: item.url!,
+                                                                        originalUrl: item.url!,
+                                                                        thumbUrl: item.thumbUrl || null,
+                                                                        coverUrl: item.thumbUrl || null,
+                                                                        filename: item.title || (isVid ? 'video.mp4' : 'imagen.png'),
+                                                                        mediaType: isVid ? 'video' : 'image',
+                                                                        width: item.type === 'reel' ? 1080 : null,
+                                                                        height: item.type === 'reel' ? 1920 : null,
+                                                                        aspectRatio: item.type === 'reel' ? 9 / 16 : null,
+                                                                        sourceType: 'library',
+                                                                        sourceLabel: 'Biblioteca',
+                                                                    }],
+                                                                    sourceOrigin: { from: 'library', sourceId: item.id },
+                                                                    nonce: Date.now(),
+                                                                });
+                                                            }}
+                                                            className="px-2 py-1 text-[10px] font-bold text-white bg-[#013388] hover:bg-[#00286d] rounded-lg transition-colors"
+                                                            title="Crear publicación en el compositor sin descargar"
+                                                        >
+                                                            Crear publicación
+                                                        </button>
                                                     )}
                                                 </div>
                                             </div>
