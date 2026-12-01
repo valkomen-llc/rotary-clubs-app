@@ -355,7 +355,9 @@ export async function qrStatus(req, res) {
     const opts = store.sessionCallOpts(raw.session);
     const st = await evo.connectionState(raw.session.instanceName, opts).catch((e) => ({ error: e.userMessage || e.message, code: e.code, correlationId: e.correlationId }));
     if (st.error) return res.json({ state: raw.session.state, qr: null, error: st.error, code: st.code, correlationId: st.correlationId });
-    let next = st.exists ? mapEvolutionState(st.state, { previous: raw.session.state }) : raw.session.state;
+    let next = st.exists
+      ? mapEvolutionState(st.state, { hasQr: raw.session.state === 'awaiting_link', previous: raw.session.state })
+      : raw.session.state;
     let qr = null;
     let info = {};
     if (next === 'connected') {

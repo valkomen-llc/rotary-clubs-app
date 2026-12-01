@@ -80,10 +80,8 @@ export default function QuickQrModal({ lineId = null, qrTtlSeconds, onClose, onC
             }
             if (r.state === 'connected') {
                 await finishConnected(lid);
-            } else if (r.state === 'connecting') {
-                setPhase('linking');
             } else if (r.state === 'reconnecting') {
-                setPhase('reconnecting');
+                setPhase((cur) => (cur === 'scan' ? 'scan' : 'reconnecting'));
             } else if (r.state === 'expired') {
                 stop();
                 setQr(null);

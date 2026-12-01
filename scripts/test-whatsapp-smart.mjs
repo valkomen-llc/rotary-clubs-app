@@ -248,7 +248,7 @@ ok('permiso granular: sólo club_admin elimina conexiones; comms desconecta pero
 ok('soporta servidor dedicado WA_SMART_EVOLUTION_URL sin tocar la Pasarela', /process\.env\.WA_SMART_EVOLUTION_URL/.test(gw14));
 ok('las operaciones administrativas no caen a un token individual de instancia', /authScope === 'instance' && instanceToken \? instanceToken : c\.key/.test(gw14));
 ok('listModuleInstances filtra estrictamente por prefijo cpwa-*', /MODULE_INSTANCE_RE\.test\(name\)/.test(gw14));
-ok('quickQrLine usa advisory lock para idempotencia ante clics simultáneos', /pg_advisory_lock\(hashtext\(\$1\)\)/.test(st14) && /pg_advisory_unlock/.test(st14));
+ok('quickQrLine usa advisory lock transaccional para idempotencia segura en Neon/PgBouncer', /pg_advisory_xact_lock\(hashtext\(\$1\)\)/.test(st14) && /client\.release\(\)/.test(st14));
 ok('reconcileSessions no elimina instancias huérfanas automáticamente', /export async function reconcileSessions/.test(st14) && /orphanRemote\.push/.test(st14) && !/reconcileSessions[\s\S]*deleteInstance/.test(st14));
 ok('el controlador separa mensaje amigable del técnico (solo operador)', /if \(isOperatorReq\(req\) && err\.technicalMessage\)/.test(ctl));
 ok('las nuevas columnas multi-servidor/token están enumeradas en EXPECTED_COLUMNS', ['serverId', 'serverUrl', 'instanceTokenEnc', 'webhookConfiguredAt', 'lastQrAt'].every((col) => ensure.includes(`'${col}'`)));

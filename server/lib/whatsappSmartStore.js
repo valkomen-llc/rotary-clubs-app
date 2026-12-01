@@ -734,7 +734,7 @@ export async function handleEvolutionEvent(instanceName, key, payload) {
   const data = payload?.data || {};
 
   if (event === 'connection.update') {
-    const next = mapEvolutionState(data.state, { statusReason: data.statusReason, previous: session.state });
+    const next = mapEvolutionState(data.state, { hasQr: session.state === 'awaiting_link', statusReason: data.statusReason, previous: session.state });
     let info = {};
     if (next === 'connected') {
       try { const { instanceInfo } = await import('./evolutionGateway.js'); info = await instanceInfo(instanceName, { serverUrl: session.serverUrl || null }); } catch { info = {}; }
@@ -986,14 +986,9 @@ export async function reconcileSessions({ limit = 100, repairWebhooks = false } 
  */
 export async function quickQrLine(clubId, user, { allowCreate = true } = {}) {
   await ensureWhatsAppSmartSchema();
-  const lockKey = `wa-smart-quick-qr:${clubId}`;
-  let locked = false;
-  try {
-    await db.query(`SELECT pg_advisory_lock(hashtext($1))`, [lockKey]);
-    locked = true;
-  } catch { /* sin advisory lock (ej. entorno stub): sigue sin fallar */ }
-  try {
-    const r = await db.query(
+  const lockKey = `wa-smart-quick-qr-v2:${clubId}`;
+  const findReusable = async (q) => {
+    const r = await q(
       `SELECT c.id, c."displayName", c."webhookProvider", s.state AS "sessionState", COALESCE(a.enabled,false) AS "agentEnabled"
        FROM "WhatsAppConnection" c
        JOIN "WhatsAppSmartLine" l ON l."connectionId"=c.id
@@ -1003,14 +998,45 @@ export async function quickQrLine(clubId, user, { allowCreate = true } = {}) {
        ORDER BY c."createdAt" DESC LIMIT 5`,
       [clubId, QR_PLACEHOLDER_NAME]
     );
-    const reusable = r.rows.find((x) => isReusablePendingQrLine(x));
+    return r.rows.find((x) => isReusablePendingQrLine(x)) || null;
+  };
+
+  // Lock transaccional (pg_advisory_xact_lock) sobre un cliente dedicado:
+  // compatible con Neon/PgBouncer, se libera SIEMPRE al hacer COMMIT/ROLLBACK
+  // y jamás queda retenido en una conexión ociosa del pool.
+  const client = db.pool?.connect ? await db.pool.connect().catch(() => null) : null;
+  if (!client) {
+    const reusable = await findReusable((sql, params) => db.query(sql, params));
     if (reusable) return { line: await getLine(clubId, reusable.id), reused: true };
     if (!allowCreate) return { line: null, reused: false };
     const line = await createLine(clubId, { type: 'evolution_qr', purpose: 'club' }, user);
     return { line, reused: false };
-  } finally {
-    if (locked) await db.query(`SELECT pg_advisory_unlock(hashtext($1))`, [lockKey]).catch(() => {});
   }
+
+  let reusableId = null;
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL lock_timeout = '4000'`);
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [lockKey]);
+    const reusable = await findReusable((sql, params) => client.query(sql, params));
+    if (reusable) {
+      reusableId = reusable.id;
+      await client.query('COMMIT');
+    } else if (!allowCreate) {
+      await client.query('COMMIT');
+      return { line: null, reused: false };
+    } else {
+      const line = await createLine(clubId, { type: 'evolution_qr', purpose: 'club' }, user);
+      await client.query('COMMIT');
+      return { line, reused: false };
+    }
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  return { line: await getLine(clubId, reusableId), reused: true };
 }
 
 // ── La prueba real (paso 5) ────────────────────────────────────────────────
