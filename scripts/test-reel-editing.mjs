@@ -146,7 +146,8 @@ section('ESTIMACIÓN PREVIA');
 {
     const e = estimateImageProcessing({ plans: [wide, inFormat, tooWide, wide], rules: R, expansionCredits: 4 });
     check('cuenta las que necesitan adaptación', e.needAdaptation === 2 && e.refused === 1);
-    check('la limpieza se da como MÁXIMO (no se sabe sin mirar)', e.imageCredits.min === 8 && e.imageCredits.max === 16);
+    // v4.1407: la limpieza es su propia etapa y puede tocar las cuatro fotos.
+    check('la limpieza se da como MÁXIMO (no se sabe sin mirar)', e.imageCredits.min === 8 && e.imageCredits.max === 24 && e.cleanupCandidates === 4);
     const off = estimateImageProcessing({ plans: [wide, inFormat], rules: { ...R, adaptFormat: false, removeOverlays: false } });
     check('con adaptación apagada, 0 créditos de imagen y se cuentan las que se recortan', off.imageCredits.max === 0 && off.declined === 1);
 }
@@ -203,14 +204,14 @@ section('LAS OCHO ETAPAS');
 section('EL CABLEADO (se lee el código)');
 {
     const ctrl = read('server/controllers/reelController.js');
-    check('con la revisión pendiente, `advance` no despacha video', /if \(!reviewPending\) await Promise\.allSettled\(ready\.map/.test(ctrl));
+    check('con la revisión pendiente, `advance` no despacha video', /if \(!reviewPending\) await Promise\.allSettled\(ready\.filter\(sc => !sceneImageBlocksAnimation\(sc\)\)\.map/.test(ctrl));
     check('con la revisión pendiente, no arrancan música, voz ni copies', /if \(!reviewPending\) await advanceSideTracks\(project\)/.test(ctrl));
     check('`advance` no toca un Reel que espera a una persona', /if \(project\.status === 'reviewing_images'\) return project;/.test(ctrl));
     check('el barrido del cron excluye lo que espera a una persona', /st\.terminal \|\| st\.awaitsUser/.test(ctrl));
     check('al crear, con revisión pendiente no se despacha nada', /const readyToAnimate = holdForReview \? \[\] :/.test(ctrl));
     check('continuar reclama el proyecto antes de despachar', /WHERE id = \$1 AND status IN \('reviewing_images', 'expanding'\) RETURNING \*/.test(ctrl));
     check('regenerar el VIDEO de una escena se bloquea durante la revisión', /Las fotografías están en revisión/.test(ctrl));
-    check('la reutilización no se adueña del archivo (expandedS3Key NULL)', /"expandedImageUrl" = \$2, "expandedS3Key" = NULL/.test(ctrl));
+    check('la reutilización no se adueña del archivo (expandedS3Key NULL)', /expanded: \{ url: reusable\.expandedImageUrl, key: null \}/.test(ctrl));
     const routes = read('server/routes/contentStudio.js');
     for (const r of ['images/continue', 'image/approve', 'image/regenerate', 'image/replace', 'image/original']) {
         check(`ruta ${r}`, routes.includes(r));

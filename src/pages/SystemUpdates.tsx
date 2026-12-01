@@ -34,13 +34,31 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1406.0 | 2026-12-01 (El panel avisa cuando la sesión venció y deja renovarla sin perder lo que hay en pantalla)
+// UI V4.1407.0 | 2026-12-01 (Creador de Reels: procesamiento de fotos por etapas con control de calidad; ninguna foto sin control se anima)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1407.0',
+        title: 'Creador de Reels: las fotos se procesan por etapas y sólo se anima lo que supera el control de calidad',
+        description: 'Corrección de fondo del procesamiento de fotografías antes de animarlas. Antes, la limpieza de logotipos y la ampliación del lienzo eran una sola regeneración completa de la foto, y la conservación se medía como si el modelo hubiera dejado la foto exactamente centrada, contando además como «pérdida» lo que se limpió a propósito: por eso fotos bien adaptadas daban 59-77 %, la franja de patrocinadores quedaba sin quitar con una marca verde y, agotados los intentos, se animaba la original. Ahora cada foto pasa por etapas independientes: detección dedicada de los logotipos superpuestos (distinguiendo los físicos de camisetas, dorsales y pendones), limpieza sólo en su zona —el resto de la foto queda píxel a píxel— con una segunda inspección que confirma que desaparecieron, optimización de calidad en los píxeles sin IA, y ampliación con la foto PROTEGIDA en el lugar donde el modelo la puso. Un control de calidad independiente comprueba dimensiones, lienzo completo hasta los cuatro bordes, costuras, personas, conservación (sobre la región real de la foto, sin bajar el 82 %) y logotipos; si algo falla, se rehace sólo esa etapa con una corrección según la causa, con tope de créditos por escena. Una foto que no lo supera queda «Requiere corrección», se muestra con su advertencia y no se anima: se puede corregir eligiendo qué arreglar, reemplazar, excluir del video, recuperar una versión anterior aprobada o usar la original desactivando las reglas a sabiendas.',
+        date: new Date().toISOString(),
+        tags: ['estudio de contenido', 'reels', 'inteligencia artificial', 'calidad'],
+        type: 'fix',
+        impact: 'Alta: el video sólo recibe fotos que cumplen las reglas elegidas.',
+        changes: [
+            { type: 'fixed', text: 'La conservación se mide donde el modelo dejó la foto (escala y posición halladas) y sin contar lo limpiado a propósito ni la transición.' },
+            { type: 'fixed', text: '«Logotipos limpiados» sólo aparece si una segunda inspección lo confirma; si no, la foto requiere corrección.' },
+            { type: 'fixed', text: 'Ya no se anima la fotografía original cuando se agotan los reintentos: la foto queda «Requiere corrección».' },
+            { type: 'added', text: 'Limpieza local de logotipos superpuestos y ampliación con la fotografía protegida (sus píxeles vuelven intactos).' },
+            { type: 'added', text: 'Control de calidad independiente: «Aprobar» se habilita sólo si lo supera.' },
+            { type: 'added', text: 'Reintentos por causa (borde sin completar, logotipos restantes, costura, personas, conservación) con tope de créditos por escena.' },
+            { type: 'added', text: 'Corregir eligiendo la operación, excluir una escena, recuperar una versión anterior y usar la original sólo desactivando las reglas incumplidas.' },
+        ],
+    },
     {
         version: '4.1406.0',
         title: 'El panel avisa cuando la sesión venció y deja renovarla sin perder el trabajo',

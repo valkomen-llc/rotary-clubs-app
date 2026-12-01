@@ -242,14 +242,17 @@ console.log('\n▸ 6. El cableado (leído de los archivos)');
     check('la adaptación se planifica sobre la foto NORMALIZADA (ensureNormalizedSource en startSceneExpansion)',
         /const startSceneExpansion = async[\s\S]{0,1200}?ensureNormalizedSource\(scene\)/.test(ctrl));
     check('...y se manda a adaptar y se compara contra la normalizada, nunca la cruda',
-        /startExpansion\(\{[\s\S]{0,400}?imageUrl: preparedSourceOf\(scene\)/.test(ctrl)
-        && /const originalResp = await fetch\(preparedSourceOf\(scene\)\)/.test(ctrl)
+        // v4.1407: la base de las etapas nace de la normalizada (o de su versión optimizada).
+        /report\.base = \{ url: preparedSourceOf\(scene\)/.test(ctrl)
+        && /imageUrl: report\.base\.url/.test(ctrl)
         && !/startExpansion\(\{[\s\S]{0,400}?imageUrl: scene\.sourceImageUrl/.test(ctrl));
     check('el despacho al motor de video también normaliza si nadie lo hizo',
         /const dispatchScene = async[\s\S]{0,1500}?ensureNormalizedSource\(scene\)/.test(ctrl));
     check('la normalización va en la fila, no en un metadato', /"normalizedImageUrl" = COALESCE\(\$2, "normalizedImageUrl"\)/.test(ctrl));
     check('UNA adaptación reprobada NO se anima: `expandedImageUrl` queda NULL',
-        /if \(judgement\.verdict === 'failed'\) \{[\s\S]{0,600}?"expandedImageUrl" = NULL, "expandedS3Key" = NULL/.test(ctrl));
+        // v4.1407: queda «Requiere corrección» sin imagen animable, y el despacho la bloquea.
+        /const markNeedsCorrection[\s\S]{0,1800}?expanded: null/.test(ctrl)
+        && /if \(sceneImageBlocksAnimation\(scene\)\) return scene;/.test(ctrl));
     check('el despacho manda UNA imagen por escena (imageUrl singular, nunca una lista)',
         /createKieVideoTask\(\{[\s\S]{0,900}?imageUrl: animationSourceOf\(scene\)/.test(ctrl)
         && !/createKieVideoTask\(\{[\s\S]{0,900}?imageUrls:/.test(ctrl));

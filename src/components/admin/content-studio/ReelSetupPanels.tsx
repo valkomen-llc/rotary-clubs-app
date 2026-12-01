@@ -165,7 +165,7 @@ export const EditRulesPanel: React.FC<{
                                     )}
                                     {rule.id === 'enhanceQuality' && checked && (
                                         <span className="block text-[11px] text-gray-400 mt-1">
-                                            Se aplica a las fotos que la IA adapta o limpia. Las que ya cumplen no se envían a un modelo sólo para esto.
+                                            Se aplica en los píxeles de la foto, sin IA generativa y sin créditos: no redibuja rostros ni personas.
                                         </span>
                                     )}
                                 </span>
@@ -173,8 +173,9 @@ export const EditRulesPanel: React.FC<{
                             {rule.id === 'removeOverlays' && checked && (
                                 <div className="ml-7 mt-2 space-y-1.5">
                                     <p className="text-[11px] text-gray-400 leading-snug">
-                                        Se conservan los logotipos que forman parte física de la foto (camisetas, uniformes, pendones,
-                                        instalaciones). La identidad institucional se agrega después, en la posproducción.
+                                        Se detectan aparte y se borran sólo en su zona: el resto de la foto queda intacto. Un segundo control
+                                        verifica que desaparecieron. Se conservan los logotipos que forman parte física de la foto (camisetas,
+                                        uniformes, dorsales, pendones, instalaciones). La identidad institucional se agrega después, en la posproducción.
                                     </p>
                                     <label className="flex items-start gap-2 cursor-pointer">
                                         <input
@@ -264,6 +265,7 @@ export const PreflightBreakdownCard: React.FC<{
                 <Info className="w-3 h-3 flex-shrink-0 mt-px" />
                 <span>
                     Antes de animar podrás revisar y aprobar cada foto procesada: los créditos de video sólo se gastan después.
+                    Los reintentos automáticos de una foto tienen tope de créditos por escena.
                     {' '}{b.reuseNote}
                     {b.costNote ? ` ${b.costNote}` : ''}
                 </span>
