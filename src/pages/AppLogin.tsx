@@ -11,6 +11,8 @@ export default function AppLogin() {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const reauth = (() => { try { return new URLSearchParams(window.location.search).get('reauth') === '1'; } catch { return false; } })();
+    const [reauthDone, setReauthDone] = useState(false);
     const LOGO_CACHE_KEY = 'cp_platform_logo';
     const cached = (() => { try { return JSON.parse(localStorage.getItem(LOGO_CACHE_KEY) || 'null'); } catch { return null; } })();
     const [platformLogo, setPlatformLogo] = useState<string | null>(cached?.url || null);
@@ -55,6 +57,17 @@ export default function AppLogin() {
                 return;
             }
             login(data.token, data.user);
+            // ── Reingreso desde una sesión vencida (v4.1406) ──
+            //
+            // La pestaña que se quedó sin sesión abrió ésta con `?reauth=1`.
+            // El token nuevo ya está en `localStorage` y aquélla lo toma sola
+            // (evento `storage`), así que acá no se navega al panel: se dice
+            // que puede volver y se intenta cerrar esta pestaña.
+            if (reauth) {
+                setReauthDone(true);
+                try { window.close(); } catch { /* el navegador puede negarse */ }
+                return;
+            }
             // ⚠️ EL DESTINO LO DECIDE EL SERVIDOR (v4.1093). Acá vivía un
             // `if (data.user?.role === 'editor')`, o sea una segunda verdad
             // sobre a dónde entra cada rol: la puerta del encabezado
@@ -94,10 +107,22 @@ export default function AppLogin() {
                 {/* Card */}
                 <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden">
                     <div className="bg-gradient-to-r from-gray-50 to-gray-50/50 px-8 py-5 border-b border-gray-100">
-                        <h2 className="text-lg font-black text-gray-900">Iniciar Sesión</h2>
-                        <p className="text-xs text-gray-400 mt-0.5">Ingresa tus credenciales para continuar</p>
+                        <h2 className="text-lg font-black text-gray-900">{reauth ? 'Renueva tu sesión' : 'Iniciar Sesión'}</h2>
+                        <p className="text-xs text-gray-400 mt-0.5">
+                            {reauth
+                                ? 'Tu sesión venció. Al ingresar, la pestaña donde estabas sigue con lo que tenías en pantalla.'
+                                : 'Ingresa tus credenciales para continuar'}
+                        </p>
                     </div>
 
+                    {reauthDone ? (
+                        <div className="p-8 text-center space-y-2">
+                            <p className="text-base font-black text-emerald-600">Sesión renovada</p>
+                            <p className="text-sm text-gray-500">
+                                Vuelve a la pestaña donde estabas y reintenta lo que falló. Esta pestaña ya se puede cerrar.
+                            </p>
+                        </div>
+                    ) : (
                     <form onSubmit={handleSubmit} className="p-8 space-y-5">
                         <div>
                             <label className="block text-sm font-bold text-gray-700 mb-2">
@@ -158,6 +183,7 @@ export default function AppLogin() {
                             </p>
                         </div>
                     </form>
+                    )}
                 </div>
 
                 <p className="text-center text-gray-400 text-[11px] mt-6">

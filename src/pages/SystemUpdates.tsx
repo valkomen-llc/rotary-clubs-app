@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1404.0 | 2026-11-30 (Creador de Reels: de 3 a 6 fotos, formato 9:16 o 16:9, reglas de edición con IA y revisión de fotos antes de animar)
+// UI V4.1406.0 | 2026-12-01 (El panel avisa cuando la sesión venció y deja renovarla sin perder lo que hay en pantalla)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1406.0',
+        title: 'El panel avisa cuando la sesión venció y deja renovarla sin perder el trabajo',
+        description: 'La sesión del panel vence (a las 12 horas, o al día con «Mantener la sesión iniciada»). Hasta ahora el panel no se enteraba: seguía abierto y cada acción fallaba con un mensaje críptico, como «no se pudo preparar la subida (401)» al subir fotos en el Creador de Reels. Ahora, en cuanto el servidor rechaza la sesión, aparece el aviso «Tu sesión venció» con el botón «Ingresar de nuevo», que abre el ingreso en otra pestaña. Al ingresar, la pestaña donde se estaba trabajando toma la sesión nueva sola y conserva lo que tenía en pantalla (fotos elegidas, textos escritos): basta reintentar. La subida de archivos también lo dice con esas palabras en vez de mostrar el código 401.',
+        date: new Date().toISOString(),
+        tags: ['panel', 'sesión', 'estudio de contenido', 'biblioteca'],
+        type: 'fix',
+        impact: 'Media: un vencimiento de sesión deja de verse como un fallo de la herramienta.',
+        changes: [
+            { type: 'fixed', text: 'El panel detecta la sesión vencida en cualquier petición y lo dice una sola vez, con el botón para volver a ingresar.' },
+            { type: 'fixed', text: 'Volver a ingresar en otra pestaña renueva la sesión de la pestaña de trabajo sin recargarla ni perder lo que había en pantalla.' },
+            { type: 'fixed', text: 'Subir fotos con la sesión vencida dice «tu sesión venció» en lugar de «no se pudo preparar la subida (401)».' },
+        ],
+    },
     {
         version: '4.1405.0',
         title: 'Feria de Proyectos: código QR permanente y ficha pública bilingüe de cada proyecto',

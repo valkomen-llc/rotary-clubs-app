@@ -458,4 +458,4 @@ es **rotar la credencial en Neon**, no sólo borrar el archivo.
 | Disponibilidad: ninguna dependencia lenta deja un sitio en blanco — v4.1180 | `docs/claude/disponibilidad-ninguna-dependencia-lenta-deja-un-sitio-en-bl.md` |
 | Rendimiento de carga — v4.659 | `docs/claude/rendimiento-de-carga.md` |
 | Botones configurables (CTA) — v4.657 | `docs/claude/botones-configurables.md` |
-| Acceso e identidades (v4.655) | `docs/claude/acceso-e-identidades.md` |
+| Acceso e identidades (v4.655) (**la sesión del panel vencida se detecta en cualquier petición —`sessionExpiry.ts` envuelve `fetch` y sólo mira—, se avisa UNA vez y se renueva en otra pestaña sin perder lo que hay en pantalla —`/login?reauth=1` + evento `storage`—: v4.1406**) | `docs/claude/acceso-e-identidades.md` |

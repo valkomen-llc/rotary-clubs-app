@@ -220,3 +220,32 @@ su token al montar escucha también `useSiteSessions` y lo recoge en cuanto su
 identidad aparece. Verificado en un recorrido completo con Playwright contra
 una base local (asistente con contraseña distinta a la del proyecto, enlace de
 confirmación, segundo ingreso automático).
+
+### La sesión del panel vencida se DICE y se renueva sin perder el trabajo (v4.1406)
+
+Reporte: «No se pudo subir …: no se pudo preparar la subida (401)» al subir
+fotos al Creador de Reels. El registro de producción decía `jwt expired` en las
+llamadas del panel y `jwt malformed` en las del Estudio: la sesión había
+vencido (12 h, o 1 día con «Mantener la sesión iniciada») y OTRA pestaña, al
+abrirse, la detectó y borró `rotary_token`, así que ésta mandaba `Bearer null`.
+`useAuth` escuchaba `auth:401` pero **nadie lo emitía**: el panel seguía
+abierto y cada acción fallaba con un código.
+
+- **`src/lib/sessionExpiry.ts` envuelve `fetch` una vez** (se instala al cargar
+  `useAuth`) y sólo MIRA la respuesta: un 401 de la API de este sitio, con el
+  token de la PLATAFORMA (o `null`/vacío) y con el cuerpo exacto del
+  `authMiddleware` («Invalid token» / «No token provided»), emite
+  `rotary:session-expired` UNA vez. Un 401 de otra causa (contraseña
+  equivocada) o con el token del portal de la Feria / del asistente NO cuenta:
+  son otras identidades con su propio ingreso.
+- **El aviso NO cierra la sesión ni redirige**: eso se llevaría lo que hay en
+  pantalla. «Ingresar de nuevo» abre `/login?reauth=1` en OTRA pestaña; al
+  ingresar, `AppLogin` no navega al panel (dice «Sesión renovada» e intenta
+  cerrarse) y `useAuth` toma el token nuevo por el evento `storage`. La
+  pestaña de trabajo sigue donde estaba: basta reintentar.
+- **`storage` sólo se sigue cuando se ESCRIBE un token**, nunca cuando otra
+  pestaña lo borra: vaciar el estado echaría a la persona a la portada con el
+  trabajo a medias; el vigilante ya le avisa.
+- `mediaUpload.ts` dice «tu sesión venció» ante un 401, no el código.
+
+Pruebas: `npm run test:session-expiry`.
