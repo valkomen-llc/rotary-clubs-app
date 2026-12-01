@@ -763,10 +763,9 @@ router.patch('/onboarding', authMiddleware, async (req, res) => {
 router.post('/suggest', authMiddleware, async (req, res) => {
     const { month, year } = req.body;
 
-    if (!process.env.OPENAI_API_KEY) {
-        return res.status(503).json({ error: 'Configuración de IA no disponible. Por favor agregue OPENAI_API_KEY al .env' });
-    }
-
+    // v4.1417: hasta acá era SÓLO OpenAI (gpt-4-turbo-preview) y sin su
+    // credencial respondía 503. Ahora va por el enrutador de modelos, que usa
+    // el predeterminado de la plataforma (Gemini) con su cadena de respaldo.
     try {
         const knowledge = await db.query(
             `SELECT * FROM "KnowledgeSource" WHERE "clubId" = $1 OR "clubId" IS NULL`,
@@ -774,39 +773,34 @@ router.post('/suggest', authMiddleware, async (req, res) => {
         );
 
         const context = knowledge.rows.map(k => `${k.title}: ${k.content}`).join('\n\n');
-        const prompt = `Actúa como un experto en Imagen Pública de Rotary International. 
-        Basado en el siguiente conocimiento institucional:
+        const systemPrompt = 'Actúa como un experto en Imagen Pública de Rotary International. Respondes SIEMPRE con JSON válido, sin texto alrededor ni bloques de código.';
+        const prompt = `Basado en el siguiente conocimiento institucional:
         ${context}
-        
-        Sugiere 4 ideas de publicaciones para redes sociales para el mes de ${month}/${year}. 
+
+        Sugiere 4 ideas de publicaciones para redes sociales para el mes de ${month}/${year}.
         Cada sugerencia debe incluir:
         - Título
         - Texto sugerido (Copy)
         - Plataforma recomendada
         - Fecha sugerida
-        
-        Formato JSON: [{"title": "...", "content": "...", "platform": "...", "date": "..."}]`;
 
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
-            },
-            body: JSON.stringify({
-                model: "gpt-4-turbo-preview",
-                messages: [{ role: "user", content: prompt }],
-                response_format: { type: "json_object" }
-            })
-        });
+        Formato JSON: {"suggestions": [{"title": "...", "content": "...", "platform": "...", "date": "..."}]}`;
 
-        const data = await response.json();
-        const suggestions = JSON.parse(data.choices[0].message.content);
-
-        res.json(suggestions);
+        const slug = await getDefaultModel();
+        const raw = await routeToModel(slug, systemPrompt, prompt, [], { maxTokens: 2000, feature: 'ai.suggest' });
+        const text = String(raw || '').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+        let parsed;
+        try { parsed = JSON.parse(text); }
+        catch {
+            const m = text.match(/[\[{][\s\S]*[\]}]/);
+            parsed = m ? JSON.parse(m[0]) : null;
+        }
+        if (!parsed) throw new Error('el modelo no devolvió JSON');
+        // Se conserva la forma de siempre: un arreglo o el objeto que trajera.
+        res.json(Array.isArray(parsed) ? parsed : (parsed.suggestions || parsed));
     } catch (error) {
         console.error('AI Suggestion Error:', error);
-        res.status(500).json({ error: 'Error al generar sugerencias con IA' });
+        res.status(500).json({ error: `Error al generar sugerencias con IA: ${error.message}` });
     }
 });
 

@@ -123,8 +123,31 @@ Prompts largos con listas negras son contraproducentes — el modelo se obsesion
 ### Variables de entorno
 
 - `KIE_API_KEY` — para todos los modelos via KIE.AI gateway (Nano Banana, Flux Kontext, Seedream, etc.).
-- `OPENAI_API_KEY` — gpt-image-1 directo + GPT-4o para copy.
+- `OPENAI_API_KEY` — gpt-image-1 directo + GPT-4o para copy. **DESHABILITADO desde v4.1417** (ver «Proveedores de IA»).
 - `HIGGSFIELD_API_KEY` — pendiente, se usará cuando implementemos ese engine.
+
+## Proveedores de IA — OpenAI deshabilitado (v4.1417)
+
+**Decisión del cliente (2026-12-01): todo el TEXTO —visión/lecturas de
+imágenes, copys, traducciones, asistentes, agentes— va por GEMINI; la IMAGEN y
+el VIDEO, por KIE. OpenAI no se usa.**
+
+- Interruptor central `server/lib/aiProviderPolicy.js`: al arrancar retira
+  `OPENAI_API_KEY` del entorno del proceso (se importa en `api/index.js` y
+  `server/server.js` antes que cualquier módulo, y se reaplica tras
+  `dotenv.config()`). Así los 19 archivos que decidían «¿hay OpenAI?» por la
+  variable usan su alternativa sin tocarlos uno por uno.
+- Lo que no pasa por el entorno lo cubre `isOpenAIAllowed()`: modelos de
+  OpenAI guardados con credencial propia en `ai_model_configs` (`ai-router.js`
+  los bloquea y `routeToModel` los REEMPLAZA por `gemini-2.5-flash`, incluso
+  elegidos a mano; `agentGateway.js` igual), el motor `openai` del Generador de
+  Publicaciones (`available` es un getter).
+- **Código nuevo**: no llamar a `api.openai.com` sin pasar por
+  `isOpenAIAllowed()`; para texto usar `routeToModel` o `generateCopy`.
+- `OPENAI_ENABLED=true` lo revierte sin desplegar (la credencial no se borra).
+- Respaldo de texto/visión en `generateCopy`: Gemini por KIE
+  (`gemini-3-5-flash-openai`, v4.1416). Un proveedor sin saldo se aparta 10 min.
+- Pruebas: `npm run test:ai:policy`.
 
 ## Base de datos y despliegue — CAUSA DEL INCIDENTE DEL 2026-07-13
 

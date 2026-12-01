@@ -4,6 +4,7 @@
  * Las API keys se leen desde la tabla ai_model_configs (cifradas) o desde .env como fallback.
  */
 
+import { isOpenAIAllowed, POLICY_TEXT_MODEL } from './aiProviderPolicy.js';
 import db from './db.js';
 import { recordAiUsage, usageFromResponse } from './aiUsage.js';
 
@@ -361,6 +362,12 @@ const HANDLERS = {
 };
 
 // ── Modelos pre-registrados (fallback si la BD aún no tiene registros) ────────
+/** ¿El slug es de un modelo de OpenAI? Por el catálogo o por su forma. */
+export function isOpenAISlug(slug) {
+    const s = String(slug || '');
+    return BUILTIN_MODELS.find(m => m.slug === s)?.provider === 'openai' || /^(gpt-|chatgpt|o[1-9](-|$))/i.test(s);
+}
+
 export const BUILTIN_MODELS = [
     { slug: 'gemini-2.5-flash',      provider: 'google',    display_name: 'Gemini 2.5 Flash',      model_id: 'gemini-2.5-flash',           is_default: true,  description: 'El más rápido y avanzado de Google — verificado disponible',   speed: 'fast',   cost_tier: 1 },
     { slug: 'gemini-2.5-pro',        provider: 'google',    display_name: 'Gemini 2.5 Pro',        model_id: 'gemini-2.5-pro',             is_default: false, description: 'Máxima capacidad de razonamiento de Google',                speed: 'medium', cost_tier: 3 },
@@ -420,7 +427,18 @@ export async function routeToModel(slug, systemPrompt, userPrompt, history = [],
     // Un modelo pedido A MANO no tiene respaldo: quien lo eligió eligió, y
     // silenciarlo con otro motor sería desobedecerlo. Es la misma regla que el
     // montaje y la música del Creador de Reels.
-    const cadena = options.explicit ? [slug] : [slug, ...buildFallbackChain(slug)];
+    let cadena = options.explicit ? [slug] : [slug, ...buildFallbackChain(slug)];
+    // ── OpenAI deshabilitado (v4.1417) ──
+    // Un modelo de OpenAI —elegido a mano, guardado como predeterminado o de
+    // un agente— se REEMPLAZA por Gemini: es la política de la plataforma, y
+    // manda también sobre la elección explícita. Lo que se cambió se anota.
+    if (!isOpenAIAllowed()) {
+        const antes = cadena.slice();
+        cadena = [...new Set(cadena.map(s => (isOpenAISlug(s) ? POLICY_TEXT_MODEL : s)))];
+        if (antes.some(isOpenAISlug)) {
+            (Array.isArray(options.notes) ? options.notes : []).push(`OpenAI está deshabilitado en la plataforma: se usó ${POLICY_TEXT_MODEL} en lugar de ${antes.filter(isOpenAISlug).join(', ')}.`);
+        }
+    }
     const notas = Array.isArray(options.notes) ? options.notes : [];
     const fallos = [];
 
@@ -473,6 +491,11 @@ async function callModel(slug, systemPrompt, userPrompt, history, options) {
 
     const handler = HANDLERS[config.provider];
     if (!handler) throw new Error(`Proveedor '${config.provider}' no soportado`);
+    // Un modelo personalizado de OpenAI guardado en la base trae su PROPIA
+    // credencial: retirar la del entorno no lo alcanza (v4.1417).
+    if (config.provider === 'openai' && !isOpenAIAllowed()) {
+        throw new Error(`OpenAI está deshabilitado en la plataforma (modelo «${slug}»): el texto va por Gemini.`);
+    }
 
     // Descifrar API key si está guardada en BD
     const apiKey = config.api_key_enc ? decryptKey(config.api_key_enc) : null;
@@ -513,9 +536,14 @@ async function callModel(slug, systemPrompt, userPrompt, history, options) {
 export async function getDefaultModel() {
     try {
         const result = await db.query(
-            `SELECT slug FROM ai_model_configs WHERE is_default = TRUE AND is_active = TRUE LIMIT 1`
+            `SELECT slug, provider FROM ai_model_configs WHERE is_default = TRUE AND is_active = TRUE LIMIT 1`
         );
-        if (result.rows.length > 0) return result.rows[0].slug;
+        if (result.rows.length > 0) {
+            const row = result.rows[0];
+            // Un predeterminado de OpenAI con OpenAI deshabilitado → Gemini (v4.1417).
+            if (!isOpenAIAllowed() && (row.provider === 'openai' || isOpenAISlug(row.slug))) return POLICY_TEXT_MODEL;
+            return row.slug;
+        }
     } catch (_) { }
     // Fallback: primer modelo builtin marcado como default
     return BUILTIN_MODELS.find(m => m.is_default)?.slug || 'gemini-2.5-flash';

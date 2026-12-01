@@ -14,6 +14,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import db from './db.js';
 import { BUILTIN_MODELS, buildFallbackChain, describeProviderFailure, decryptKey, getDefaultModel } from './ai-router.js';
+import { isOpenAIAllowed, POLICY_TEXT_MODEL } from './aiProviderPolicy.js';
 import { recordAiUsage, usageFromResponse } from './aiUsage.js';
 
 // ── Esquemas de herramientas ───────────────────────────────────────────
@@ -125,6 +126,11 @@ export async function resolveModelConfig(slug) {
         const b = BUILTIN_MODELS.find(m => m.slug === slug);
         if (!b) throw new Error(`Modelo '${slug}' no encontrado. Configúralo en Integraciones → Modelos IA.`);
         config = { ...b, api_key_enc: null, base_url: null };
+    }
+    // OpenAI deshabilitado (v4.1417): un agente configurado con un modelo de
+    // OpenAI —aun con credencial propia guardada— trabaja con Gemini.
+    if (config.provider === 'openai' && !isOpenAIAllowed() && slug !== POLICY_TEXT_MODEL) {
+        return resolveModelConfig(POLICY_TEXT_MODEL);
     }
     const envKey = { google: process.env.GEMINI_API_KEY, openai: process.env.OPENAI_API_KEY, anthropic: process.env.ANTHROPIC_API_KEY, mistral: process.env.MISTRAL_API_KEY }[config.provider];
     return { slug, provider: config.provider, modelId: config.model_id, apiKey: config.api_key_enc ? decryptKey(config.api_key_enc) : envKey, baseUrl: config.base_url };

@@ -34,13 +34,28 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1416.0 | 2026-12-01 (Creador de Reels: sin visión no se gastan créditos de KIE; respaldo de visión por KIE; volver a la revisión de fotos)
+// UI V4.1417.0 | 2026-12-01 (Proveedores de IA: OpenAI deshabilitado; texto y visión por Gemini, imagen y video por KIE)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1417.0',
+        title: 'Proveedores de IA: OpenAI deshabilitado; todo el texto por Gemini, imagen y video por KIE',
+        description: 'Por decisión de la administración, OpenAI queda deshabilitado en toda la plataforma. Las lecturas de imágenes, la generación de textos, los copys, las traducciones, los asistentes y los agentes trabajan con Gemini; la imagen y el video, con KIE. El cambio es central: al arrancar, la plataforma deja de usar la credencial de OpenAI, así que ningún módulo puede recurrir a ella, tampoco los que se agreguen después. Un modelo de OpenAI elegido a mano, guardado como predeterminado, asignado a un agente o configurado con su propia credencial en Integraciones → Modelos IA se reemplaza por Gemini 2.5 Flash, y el reemplazo se anota. Las sugerencias de publicaciones del Calendario de Contenidos, que sólo funcionaban con OpenAI, ahora van por Gemini. En el Generador de Publicaciones el motor de imagen de OpenAI aparece deshabilitado (la imagen va por KIE) y el Video Informe ya no ofrece la voz de OpenAI. La credencial no se borra del despliegue: la variable OPENAI_ENABLED=true lo vuelve a habilitar sin desplegar.',
+        date: new Date().toISOString(),
+        tags: ['ia', 'gemini', 'kie', 'openai', 'proveedores'],
+        type: 'improved',
+        impact: 'Alta: toda la IA de texto de la plataforma usa un solo proveedor, Gemini.',
+        changes: [
+            { type: 'changed', text: 'OpenAI deshabilitado en toda la plataforma (interruptor central; OPENAI_ENABLED=true lo revierte).' },
+            { type: 'changed', text: 'Los modelos de OpenAI elegidos, predeterminados o de agentes se reemplazan por Gemini 2.5 Flash.' },
+            { type: 'fixed', text: 'Las sugerencias del Calendario de Contenidos ya no dependen de OpenAI.' },
+            { type: 'changed', text: 'Generador de Publicaciones: motor de imagen de OpenAI deshabilitado; Video Informe sin voz de OpenAI.' },
+        ],
+    },
     {
         version: '4.1416.0',
         title: 'Creador de Reels: ya no se queda en el 26 % con los logotipos puestos ni gasta créditos sin poder terminar',
