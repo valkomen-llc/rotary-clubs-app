@@ -34,13 +34,29 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1415.0 | 2026-12-01 (Creador de Reels: preservación facial, identidad humana y consistencia visual en el video)
+// UI V4.1416.0 | 2026-12-01 (Creador de Reels: sin visión no se gastan créditos de KIE; respaldo de visión por KIE; volver a la revisión de fotos)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1416.0',
+        title: 'Creador de Reels: ya no se queda en el 26 % con los logotipos puestos ni gasta créditos sin poder terminar',
+        description: 'Los Reels se quedaban en «Revisión de fotografías» al 26 %, con las fotos todavía con los logotipos superpuestos, mientras se consumían créditos de KIE. La causa: los dos servicios de visión configurados (OpenAI y Gemini) se quedaron sin saldo, y toda la «vista» del proceso —análisis de la foto, detección de logotipos, segunda inspección y control de calidad— depende de ellos. Sin visión, nadie buscaba los logotipos, la foto se ampliaba igual en KIE (créditos gastados) y el control de calidad no podía aprobarla. Ahora la visión tiene un respaldo por KIE (la misma cuenta que paga imágenes y videos, con su modelo Gemini 3.5 Flash), y un servicio sin saldo se aparta 10 minutos para no demorar cada análisis. Si ningún servicio de visión responde, el Reel se detiene ANTES de procesar las fotos y lo dice, sin gastar créditos; y una foto en la que no se pudieron buscar logotipos ya no se amplía. Además, un Reel que espera la revisión de sus fotos se ve como tal en la Biblioteca («Esperando tu revisión», sin cuenta regresiva) y tiene el botón «Revisar fotografías», que lo abre en el creador; antes, al salir del creador, no había forma de volver a la revisión.',
+        date: new Date().toISOString(),
+        tags: ['reels', 'visión', 'créditos', 'kie'],
+        type: 'fix',
+        impact: 'Alta: los Reels vuelven a limpiar logotipos y avanzar, y no se gastan créditos sin poder terminar.',
+        changes: [
+            { type: 'fixed', text: 'La visión del Creador de Reels tiene respaldo por KIE cuando OpenAI y Gemini no tienen saldo.' },
+            { type: 'fixed', text: 'Sin visión, el Reel se detiene antes de gastar créditos y explica el motivo.' },
+            { type: 'fixed', text: 'Una foto en la que no se pudieron buscar logotipos ya no se amplía (no se pagan ampliaciones inútiles).' },
+            { type: 'improved', text: '«Esperando tu revisión» en la Biblioteca, sin cuenta regresiva, con «Revisar fotografías» para volver a la revisión.' },
+            { type: 'improved', text: 'Un servicio de IA sin saldo se aparta 10 minutos en vez de reintentarse en cada llamada.' },
+        ],
+    },
     {
         version: '4.1415.0',
         title: 'Creador de Reels: los videos conservan los rostros, la identidad y los dorsales de las personas',

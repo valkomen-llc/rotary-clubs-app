@@ -50,6 +50,9 @@ const ContentStudio: React.FC = () => {
     // por `onDuplicate` y NADIE la escuchaba: el aviso «Ajustes copiados al
     // creador» era falso y el creador se abría vacío.
     const [reelPrefill, setReelPrefill] = useState<ReelPrefill | null>(null);
+    // Reel que el creador debe abrir (p. ej. «Revisar fotografías» desde la
+    // Biblioteca, v4.1416). El nonce permite reabrir el mismo.
+    const [openReel, setOpenReel] = useState<{ id: string; nonce: number } | null>(null);
 
     // ── Lo que llega desde «Promocionar» de una solicitud (v4.968) ──
     //
@@ -320,7 +323,7 @@ const ContentStudio: React.FC = () => {
 
                     {isTabAllowed('create') && (
                         <TabsContent value="create" className="mt-0 focus-visible:outline-none">
-                            <VideoCreator prefill={reelPrefill} initialReportId={videoReportId} />
+                            <VideoCreator prefill={reelPrefill} initialReportId={videoReportId} openReel={openReel} />
                         </TabsContent>
                     )}
 
@@ -388,6 +391,10 @@ const ContentStudio: React.FC = () => {
                                 }}
                                 onDuplicateReel={(p) => {
                                     setReelPrefill(p as ReelPrefill);
+                                    setTab('create');
+                                }}
+                                onOpenReelInCreator={(id) => {
+                                    setOpenReel({ id, nonce: Date.now() });
                                     setTab('create');
                                 }}
                                 onPublishReel={(item) => {

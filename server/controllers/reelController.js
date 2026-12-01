@@ -141,9 +141,9 @@ import {
 } from '../lib/reelImageGate.js';
 import { detectOverlays, verifyOverlaysRemoved } from '../lib/reelOverlayVision.js';
 
-export const REEL_MODULE_VERSION = '4.1415.0';
+export const REEL_MODULE_VERSION = '4.1416.0';
 
-console.log(`[reelController] v${REEL_MODULE_VERSION} cargado — Creador de Reels IA: presets de pieza [${Object.keys(REEL_PRESETS).join(', ')}], ${MIN_SCENE_COUNT}-${MAX_SCENE_COUNT} fotos → una escena por foto, formato 9:16 o 16:9, reglas de edición con IA (adaptar, limpiar logotipos superpuestos, optimizar, instrucciones propias), pipeline de imagen por etapas (detección dedicada de superpuestos → limpieza LOCAL verificada → ampliación con la foto PROTEGIDA donde el modelo la puso → control de calidad independiente; reintentos por causa con tope de créditos; nada sin control se anima y nunca la original en silencio), revisión y aprobación de las fotos procesadas ANTES de los créditos de video, reutilización de fotos ya procesadas, ocho etapas con estado propio (motor ${DEFAULT_ENGINE}), dirección con visión y estructura narrativa, preservación estricta de personas con recuento corroborado, fidelidad visual y animación (estilos ${Object.keys(ANIMATION_MODES).join('/')}, «${DEFAULT_ANIMATION_MODE}» de fábrica; prompt maestro del cliente con el negativo integrado —Kling 2.6 no admite negative_prompt—; control automático por riesgo de rostros; control de calidad por criterio sobre la secuencia completa), regeneración progresiva por escena (${STRATEGY_LADDER.join(' → ')}; tope ${ABSOLUTE_PAID_CAP} generaciones pagadas; último peldaño sin IA ${autoStillFallbackEnabled() ? 'automático' : 'APAGADO por REEL_AUTO_STILL_FALLBACK'}; nunca se usa una escena rechazada), fotografía normalizada (EXIF) antes de gastar, control de composición (una foto, derecha, sin collage ni franjas), escenas guardadas en la Biblioteca al nacer, control de datos en campañas de emergencia, texto en pantalla y cierre institucional, música generativa, voz en off con diagnóstico por proveedor [${availableTtsProviders().join(', ') || 'ninguno'}] y montaje con la cadena [${renderChain().join(' → ') || 'ninguno'}]; el outro se pega sobre el Reel ya montado (base) y, sin base, se remonta en dos pasos`);
+console.log(`[reelController] v${REEL_MODULE_VERSION} cargado — Creador de Reels IA: presets de pieza [${Object.keys(REEL_PRESETS).join(', ')}], ${MIN_SCENE_COUNT}-${MAX_SCENE_COUNT} fotos → una escena por foto, formato 9:16 o 16:9, reglas de edición con IA (adaptar, limpiar logotipos superpuestos, optimizar, instrucciones propias), pipeline de imagen por etapas (detección dedicada de superpuestos → limpieza LOCAL verificada → ampliación con la foto PROTEGIDA donde el modelo la puso → control de calidad independiente; reintentos por causa con tope de créditos; nada sin control se anima y nunca la original en silencio), revisión y aprobación de las fotos procesadas ANTES de los créditos de video, reutilización de fotos ya procesadas, ocho etapas con estado propio (motor ${DEFAULT_ENGINE}), dirección con visión y estructura narrativa, preservación estricta de personas con recuento corroborado, visión con respaldo por KIE y sin gastar créditos si no hay visión, fidelidad visual y animación (estilos ${Object.keys(ANIMATION_MODES).join('/')}, «${DEFAULT_ANIMATION_MODE}» de fábrica; prompt maestro del cliente con el negativo integrado —Kling 2.6 no admite negative_prompt—; control automático por riesgo de rostros; control de calidad por criterio sobre la secuencia completa), regeneración progresiva por escena (${STRATEGY_LADDER.join(' → ')}; tope ${ABSOLUTE_PAID_CAP} generaciones pagadas; último peldaño sin IA ${autoStillFallbackEnabled() ? 'automático' : 'APAGADO por REEL_AUTO_STILL_FALLBACK'}; nunca se usa una escena rechazada), fotografía normalizada (EXIF) antes de gastar, control de composición (una foto, derecha, sin collage ni franjas), escenas guardadas en la Biblioteca al nacer, control de datos en campañas de emergencia, texto en pantalla y cierre institucional, música generativa, voz en off con diagnóstico por proveedor [${availableTtsProviders().join(', ') || 'ninguno'}] y montaje con la cadena [${renderChain().join(' → ') || 'ninguno'}]; el outro se pega sobre el Reel ya montado (base) y, sin base, se remonta en dos pasos`);
 
 // La disponibilidad real de FFmpeg se comprueba una vez al arrancar, sin
 // bloquear la carga del módulo: hasta que responda, el registro lo da por
@@ -1510,6 +1510,21 @@ const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings,
         }
     }
 
+    // ── Sin detección, NO se amplía (v4.1416) ──
+    //
+    // Si la regla de limpiar logotipos está encendida y la visión no pudo
+    // mirar la foto, ampliarla igual gastaba créditos de KIE en una imagen que
+    // el control de calidad después no puede aprobar (los logotipos siguen
+    // ahí, nadie los buscó). Se detiene ANTES de gastar, con el motivo; desde
+    // la revisión, «Corregir» vuelve a buscar cuando la visión responda.
+    if (report.cleanup.enabled && report.detection?.failed && !removable.length) {
+        logStage(report, 'analyzing', 'failed', 'No se pudo inspeccionar la fotografía: el servicio de visión no respondió.');
+        return markNeedsCorrection(scene, report, {
+            reason: `No se pudo buscar logotipos superpuestos porque el servicio de visión no respondió (${String(report.detection.reason || 'sin respuesta').slice(0, 200)}). No se gastaron créditos de imagen en esta foto.`,
+            code: 'detection'
+        });
+    }
+
     // 2. ¿Hace falta algo?
     const needsCleanup = report.cleanup.required;
     const enhance = Boolean(rules.enhanceQuality);
@@ -2492,6 +2507,30 @@ export const startReelProject = async (input = {}, user = null) => {
         // funcionar. En v4.663.0 eso escondió un fallo propio durante todo un
         // despliegue. Se dice arriba del todo, no sólo foto por foto.
         if (analyses.every(a => a.failed)) {
+            // ── Sin visión NO se gasta un crédito de KIE (v4.1416) ──
+            //
+            // Desde v4.1407 el pipeline NO puede terminar sin visión: la
+            // detección de logotipos, su segunda inspección, el control de
+            // calidad de la foto y el del video son de un modelo de visión. Con
+            // los proveedores caídos (el 2026-12-01: OpenAI y Gemini sin saldo)
+            // el Reel seguía, ampliaba las fotos en KIE con los logotipos
+            // puestos, y se quedaba en «Revisión de fotografías» sin poder
+            // aprobarse: créditos gastados para nada. Ahora se detiene ACÁ,
+            // antes de procesar nada, y dice por qué. `REEL_REQUIRE_VISION=off`
+            // vuelve al comportamiento anterior (seguir con el criterio por
+            // defecto) — sólo tiene sentido sin reglas de edición.
+            const motivo = analyses.flatMap(a => a.riskNotes || []).find(n => /No se pudo analizar/.test(n)) || '';
+            if (String(process.env.REEL_REQUIRE_VISION || '').toLowerCase() !== 'off' && !isEngineless(safeMotion)) {
+                const detail = `El servicio de visión de la plataforma no respondió para ninguna de las ${sceneCount} fotos, así que no se puede detectar logotipos ni controlar la calidad. ` +
+                    `El Reel se detuvo ANTES de procesar las fotos: no se gastaron créditos de imagen ni de video. ${motivo ? `Detalle: ${motivo.replace(/^No se pudo analizar esta imagen: /, '').slice(0, 300)}` : ''}`.trim();
+                console.error(`[REEL] ${projectId}: visión no disponible, se detiene antes de gastar. ${motivo}`);
+                await db.query(
+                    `UPDATE "ReelProject" SET status = 'error', "statusDetail" = $2, "updatedAt" = NOW() WHERE id = $1`,
+                    [projectId, detail]
+                );
+                const { rows } = await db.query('SELECT * FROM "ReelProject" WHERE id = $1', [projectId]);
+                return { ok: false, status: 503, project: rows[0], error: detail };
+            }
             notes.push(
                 `No se pudo analizar ninguna de las ${sceneCount} fotos: el Reel se armó con el criterio por defecto (abre la toma más abierta, cierra la que lleva la marca) y los prompts van sin refuerzo de marca ni de personas. Revisar las credenciales del proveedor de copy.`
             );
@@ -2751,7 +2790,9 @@ export const createReel = async (req, res) => {
         clubId: tenantScope.primaryClubId || req.user?.clubId || null
     };
     const r = await startReelProject(req.body || {}, callerUser);
-    if (r.project) return respondProject(res, r.project, r.status);
+    // Un Reel que se detuvo al crearse (p. ej. visión no disponible, v4.1416)
+    // viaja con su motivo en `error`: la pantalla lo muestra tal cual.
+    if (r.project) return respondProject(res, r.project, r.status, r.ok === false && r.error ? { error: r.error } : null);
     if (r.ok) return res.status(r.status || 200).json(r);
     const cuerpo = { error: r.error };
     if (r.usage) cuerpo.usage = r.usage;

@@ -50,6 +50,25 @@ export const COPY_PROVIDERS = {
         envKey: 'GEMINI_API_KEY',
         vision: true,
         defaultModel: GEMINI_MODEL
+    },
+    // ── KIE.AI como RESPALDO de visión y texto (v4.1416) ──
+    //
+    // El 2026-12-01 los Reels se quedaban en «Revisión de fotografías» con los
+    // logotipos intactos: OpenAI respondía «You have no credits remaining» y
+    // Gemini «prepayment credits are depleted», y TODA la visión del pipeline
+    // (análisis, detección de logotipos, segunda inspección, control de
+    // calidad) dependía de esos dos. La cuenta de KIE —la misma que paga las
+    // imágenes y los videos— sí tenía saldo. KIE expone sus modelos de chat
+    // con la forma de OpenAI (docs.kie.ai/market/gemini/gemini-3-5-flash-openai):
+    // POST https://api.kie.ai/<modelo>/v1/chat/completions con `messages` cuyo
+    // `content` es un arreglo de partes `text` / `image_url`. Sólo se envía lo
+    // documentado: `messages` y `stream:false`.
+    kie: {
+        id: 'kie',
+        label: 'KIE.AI · Gemini 3.5 Flash',
+        envKey: 'KIE_API_KEY',
+        vision: true,
+        defaultModel: 'gemini-3-5-flash-openai'
     }
 };
 
@@ -219,11 +238,82 @@ const generateWithGemini = async ({ system, userText, imageUrl, temperature, max
     return { content, raw: data, provider: 'gemini', model: m };
 };
 
+// KIE.AI con la forma de OpenAI. El modelo va en la RUTA, no en el cuerpo.
+// `KIE_CHAT_MODEL` lo cambia sin desplegar (otro modelo de chat de KIE con la
+// misma forma, p. ej. `gemini-3-8-flash-openai`).
+const KIE_CHAT_TIMEOUT_MS = 60_000;
+const kieChatModel = (model) => {
+    const m = String(model || process.env.KIE_CHAT_MODEL || COPY_PROVIDERS.kie.defaultModel).trim();
+    return /^[a-z0-9][a-z0-9.-]{2,80}$/i.test(m) ? m : COPY_PROVIDERS.kie.defaultModel;
+};
+const generateWithKie = async ({ system, userText, imageUrl, jsonMode, model }) => {
+    const path = kieChatModel(model && /-openai$/.test(model) ? model : null);
+    const safeUserText = (userText && String(userText).trim()) ? String(userText) : 'Generar contenido';
+    // Sin `response_format` documentado: el modo JSON se pide en el texto, y
+    // quien llama ya parsea con tolerancia (bloques de código, texto alrededor).
+    const text = jsonMode
+        ? `${safeUserText}\n\nResponde ÚNICAMENTE con un objeto JSON válido, sin texto alrededor ni bloques de código.`
+        : safeUserText;
+    const messages = [];
+    if (system && String(system).trim()) messages.push({ role: 'system', content: [{ type: 'text', text: String(system) }] });
+    messages.push({
+        role: 'user',
+        content: imageUrl
+            ? [{ type: 'text', text }, { type: 'image_url', image_url: { url: imageUrl } }]
+            : [{ type: 'text', text }]
+    });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), KIE_CHAT_TIMEOUT_MS);
+    let resp, raw;
+    try {
+        resp = await fetch(`https://api.kie.ai/${path}/v1/chat/completions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.KIE_API_KEY}` },
+            body: JSON.stringify({ messages, stream: false }),
+            signal: ctrl.signal
+        });
+        raw = await resp.text();
+    } catch (e) {
+        throw new Error(`KIE ${path}: ${e.name === 'AbortError' ? `sin respuesta en ${KIE_CHAT_TIMEOUT_MS / 1000} s` : e.message}`);
+    } finally {
+        clearTimeout(timer);
+    }
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : null; } catch { /* no era JSON */ }
+    // KIE contesta HTTP 200 con `code` distinto de 200 cuando falla.
+    if (!resp.ok || !data || (data.code && Number(data.code) !== 200)) {
+        const reason = data?.msg || data?.error?.message || data?.message || `HTTP ${resp.status}${raw && !data ? `: ${raw.slice(0, 160)}` : ''}`;
+        throw new Error(`KIE ${path}: ${reason}`);
+    }
+    const msg = data?.choices?.[0]?.message?.content;
+    const content = Array.isArray(msg)
+        ? msg.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
+        : (typeof msg === 'string' ? msg : '');
+    if (!content.trim()) {
+        throw new Error(`KIE ${path} sin contenido (finish_reason: ${data?.choices?.[0]?.finish_reason || 'unknown'})`);
+    }
+    return { content, raw: data, provider: 'kie', model: path };
+};
+
 const ADAPTERS = {
     openai: generateWithOpenAI,
     anthropic: generateWithAnthropic,
-    gemini: generateWithGemini
+    gemini: generateWithGemini,
+    kie: generateWithKie
 };
+
+// ── Proveedores SIN SALDO se apartan un rato (v4.1416) ──
+//
+// Un proveedor que contesta «sin créditos» va a contestar lo mismo en la
+// llamada siguiente: insistir sólo suma segundos a cada análisis (un Reel de
+// seis fotos hace decenas de llamadas de visión). Se aparta 10 minutos y la
+// cadena pasa directo al siguiente. Si TODOS están apartados se prueban igual:
+// nunca se falla sin intentar.
+const QUOTA_COOLDOWN_MS = 10 * 60 * 1000;
+const quotaCooldown = new Map();
+export const isQuotaError = (message) =>
+    /no credits remaining|credits are depleted|insufficient[_ ]quota|exceeded your current quota|billing|HTTP 402|\b402\b|insufficient (balance|credits)|credit balance is too low/i.test(String(message || ''));
+const coolingDown = (p) => (quotaCooldown.get(p) || 0) > Date.now();
 
 // ─── Public API ────────────────────────────────────────────────────────────
 
@@ -252,9 +342,11 @@ export const generateCopy = async ({
     // Build the providers to try: requested first, then platform default, then
     // every other configured provider as a safety net. Dedup keeps order.
     const allAvailable = Object.keys(COPY_PROVIDERS).filter(isProviderAvailable);
-    const chain = (fallbackChain || [provider, DEFAULT_COPY_PROVIDER, ...allAvailable])
+    const fullChain = (fallbackChain || [provider, DEFAULT_COPY_PROVIDER, ...allAvailable])
         .filter((p, i, a) => p && a.indexOf(p) === i)
         .filter(p => COPY_PROVIDERS[p] && isProviderAvailable(p));
+    const warm = fullChain.filter(p => !coolingDown(p));
+    const chain = warm.length ? warm : fullChain;
 
     if (chain.length === 0) {
         throw new Error(`Ningún proveedor de copy disponible (revisar env vars: ${Object.values(COPY_PROVIDERS).map(p => p.envKey).join(', ')})`);
@@ -282,6 +374,10 @@ export const generateCopy = async ({
         } catch (e) {
             console.error(`[copywriting] ${p} falló:`, e.message);
             errors.push(`${p}: ${e.message}`);
+            if (isQuotaError(e.message)) {
+                quotaCooldown.set(p, Date.now() + QUOTA_COOLDOWN_MS);
+                console.warn(`[copywriting] ${p} sin saldo: se aparta ${QUOTA_COOLDOWN_MS / 60000} min.`);
+            }
         }
     }
     throw new Error(`Todos los proveedores de copy fallaron — ${errors.join(' | ')}`);
