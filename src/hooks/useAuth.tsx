@@ -1,4 +1,13 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { toast } from 'sonner';
+import { installSessionExpiryWatcher, onSessionExpired, resetSessionExpiryNotice } from '../lib/sessionExpiry';
+
+// El vigilante de la sesión vencida (v4.1406) se instala al cargar el módulo,
+// antes de que ningún componente pida nada: así ve también las primeras
+// peticiones de la pantalla.
+installSessionExpiryWatcher();
+
+const SESSION_TOAST_ID = 'session-expired';
 
 interface User {
     id: string;
@@ -73,6 +82,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
     }, []);
 
+    // ── Sesión vencida mientras se trabaja (v4.1406) ──
+    //
+    // NO se cierra la sesión ni se redirige: eso se llevaría lo que la persona
+    // tiene en pantalla. Se le dice qué pasó y se le ofrece volver a entrar en
+    // OTRA pestaña; el token nuevo llega acá por el evento `storage`.
+    useEffect(() => onSessionExpired(() => {
+        toast.error('Tu sesión venció', {
+            id: SESSION_TOAST_ID,
+            description: 'Por eso las acciones fallan con «401». Vuelve a ingresar en otra pestaña: lo que tienes en esta pantalla se conserva y podrás reintentar.',
+            duration: Infinity,
+            action: {
+                label: 'Ingresar de nuevo',
+                onClick: () => { window.open('/login?reauth=1', '_blank', 'noopener'); }
+            }
+        });
+    }), []);
+
+    // ── El token renovado en otra pestaña llega a esta (v4.1406) ──
+    //
+    // Sólo cuando se ESCRIBE un token nuevo. Si otra pestaña lo BORRA (porque
+    // detectó el vencimiento) no se vacía esta: echaría a la persona a la
+    // portada con el trabajo a medias; el vigilante ya le avisa.
+    useEffect(() => {
+        const onStorage = (e: StorageEvent) => {
+            if (e.key !== 'rotary_token' || !e.newValue || e.newValue === e.oldValue) return;
+            setToken(e.newValue);
+            try {
+                const savedUser = localStorage.getItem('rotary_user');
+                if (savedUser) setUser(JSON.parse(savedUser));
+            } catch { /* el usuario anterior sigue valiendo para pintar */ }
+            resetSessionExpiryNotice();
+            toast.dismiss(SESSION_TOAST_ID);
+            toast.success('Sesión renovada: ya puedes reintentar lo que falló.');
+        };
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
+    }, []);
+
     // Listen for 401 events from any API call to auto-logout
     useEffect(() => {
         const handle401 = () => {
@@ -86,6 +133,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, []);
 
     const login = (newToken: string, newUser: User) => {
+        resetSessionExpiryNotice();
+        toast.dismiss(SESSION_TOAST_ID);
         setToken(newToken);
         setUser(newUser);
         localStorage.setItem('rotary_token', newToken);

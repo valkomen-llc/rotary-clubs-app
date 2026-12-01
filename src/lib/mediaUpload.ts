@@ -95,7 +95,12 @@ const uploadOne = async (file: File, opts: UploadOptions): Promise<UploadedMedia
         { headers: authHeaders() }
     );
     if (!presignRes.ok) {
-        throw new Error(`no se pudo preparar la subida (${presignRes.status})`);
+        // Un 401 acá es la sesión del panel vencida (v4.1406), no un fallo de
+        // la subida: se dice con esas palabras. El aviso con «Ingresar de
+        // nuevo» lo levanta el vigilante de `sessionExpiry.ts`.
+        throw new Error(presignRes.status === 401
+            ? 'tu sesión venció. Vuelve a ingresar y reintenta la subida'
+            : `no se pudo preparar la subida (${presignRes.status})`);
     }
     const { uploadUrl, fileUrl, key } = await presignRes.json();
 
@@ -125,7 +130,9 @@ const uploadOne = async (file: File, opts: UploadOptions): Promise<UploadedMedia
         // El objeto ya está en S3 pero sin fila. Se dice con esas palabras: el
         // archivo no se perdió, simplemente no aparece en la Biblioteca, y eso
         // se arregla volviendo a subirlo.
-        throw new Error(`se subió pero no se pudo registrar en la Biblioteca (${saveRes.status})`);
+        throw new Error(saveRes.status === 401
+            ? 'tu sesión venció antes de registrar el archivo. Vuelve a ingresar y súbelo de nuevo'
+            : `se subió pero no se pudo registrar en la Biblioteca (${saveRes.status})`);
     }
 
     const row = await saveRes.json();
