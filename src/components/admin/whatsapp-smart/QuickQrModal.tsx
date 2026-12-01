@@ -159,7 +159,7 @@ export default function QuickQrModal({ lineId = null, qrTtlSeconds, onClose, onC
                             ) : phase === 'expired' ? (
                                 <span className="flex flex-col items-center gap-2 px-4 text-center text-sm text-gray-500"><Clock className="w-8 h-8 text-gray-300" /> El código venció.</span>
                             ) : (
-                                <span className="flex flex-col items-center gap-2 px-4 text-center text-sm text-rose-700"><AlertTriangle className="w-8 h-8" /> {error}</span>
+                                <span className="flex flex-col items-center gap-2 px-4 text-center text-sm text-rose-700"><AlertTriangle className="w-8 h-8" /> No se pudo generar el código</span>
                             )}
                         </div>
                         <div className="text-center">
@@ -175,6 +175,9 @@ export default function QuickQrModal({ lineId = null, qrTtlSeconds, onClose, onC
                             <li>Selecciona <b>Vincular un dispositivo</b>.</li>
                             <li>Escanea el código QR.</li>
                         </ol>
+                        {phase === 'error' && error && (
+                            <p className="rounded-xl bg-rose-50 p-3 text-xs text-rose-800">{error}</p>
+                        )}
                         {(phase === 'expired' || phase === 'error') && (
                             <button onClick={() => { renewals.current = 0; issue(); }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700"><RefreshCw className="w-4 h-4" /> Generar un código nuevo</button>
                         )}

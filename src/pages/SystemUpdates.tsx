@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1413.0 | 2026-12-01 (WhatsApp Inteligente: Conectar → Escanear → Listo)
+// UI V4.1414.0 | 2026-12-01 (WhatsApp Inteligente: el «Unauthorized» del servidor de vinculación, explicado)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1414.0',
+        title: 'WhatsApp Inteligente: el «Unauthorized» al generar el QR ahora dice qué falta',
+        description: 'Al generar el código QR, el servidor de vinculación (Evolution API) respondía «Unauthorized» y la ventana mostraba sólo eso. La causa es la LLAVE con la que la plataforma habla con ese servidor: crear una sesión nueva por club exige la llave global del servidor Evolution, y la configurada sirve para la instancia de la Pasarela QR del Distrito. Ahora el error dice en qué paso falló y qué llave hace falta; la plataforma acepta una llave global aparte (EVOLUTION_GLOBAL_API_KEY) sin tocar la de la Pasarela; y Administración central tiene «Probar servidor de vinculación», que dice si el servidor responde, su versión y si la llave alcanza para crear sesiones. Un rechazo de la llave ya no se confunde con una sesión de WhatsApp cerrada.',
+        date: new Date().toISOString(),
+        tags: ['whatsapp inteligente', 'qr', 'evolution', 'diagnóstico'],
+        type: 'fix',
+        impact: 'Alta para el piloto: dice exactamente qué configurar para que salga el QR.',
+        changes: [
+            { type: 'fixed', text: 'El rechazo de la llave del servidor de vinculación se explica con el paso y la salida.' },
+            { type: 'added', text: 'Variable EVOLUTION_GLOBAL_API_KEY para la llave global, con prioridad sobre EVOLUTION_API_KEY.' },
+            { type: 'added', text: '«Probar servidor de vinculación» en Administración central.' },
+        ],
+    },
     {
         version: '4.1413.0',
         title: 'WhatsApp Inteligente: conectar un WhatsApp por código QR es Conectar → Escanear → Listo',

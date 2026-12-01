@@ -215,6 +215,15 @@ const modal = leer('src/components/admin/whatsapp-smart/QuickQrModal.tsx');
 ok('el QR se renueva solo al vencer', /MAX_AUTO_RENEW/.test(modal) && /remaining > 0/.test(modal));
 ok('la confirmación ofrece Finalizar, Ver conversaciones y Configurar asistente IA', /¡Tu WhatsApp está conectado!/.test(modal) && /Ver conversaciones/.test(modal) && /Configurar asistente IA/.test(modal) && />Finalizar</.test(modal));
 
+console.log('\n── v4.1414: la llave global de Evolution ──');
+const gw14 = leer('server/lib/evolutionGateway.js');
+ok('un 401/403 de Evolution se dice con el paso y la salida (no «Unauthorized» a secas)', /res\.status === 401 \|\| res\.status === 403\) throw keyRejected\(step/.test(gw14) && /EVOLUTION_GLOBAL_API_KEY/.test(gw14));
+ok('la llave global tiene prioridad sobre la de la Pasarela', /process\.env\.EVOLUTION_GLOBAL_API_KEY \|\| process\.env\.EVOLUTION_API_KEY/.test(gw14));
+ok('crear la sesión dice su paso', /'crear la sesión de la línea'/.test(gw14));
+const st14 = leer('server/lib/whatsappSmartStore.js');
+ok('un 401 de la llave NO marca la sesión de WhatsApp como cerrada', !/err\.httpStatus === 401 \? 'auth_required'/.test(st14));
+ok('el diagnóstico no devuelve la URL ni la llave', !/out\.(url|key)\s*=/.test(gw14));
+
 console.log('\n── v4.1411: habilitado de fábrica para el club piloto ──');
 ok('el módulo sigue apagado de fábrica para los demás clubes', DEFAULT_SITE_MODULES_CONFIG.whatsapp_smart === false);
 ok('el piloto se reconoce por su nombre, con o sin tilde', isWhatsappSmartPilotClub({ name: 'Club Rotario Tuluá El Lago' }) && isWhatsappSmartPilotClub({ name: 'Rotary Tulua el Lago' }));

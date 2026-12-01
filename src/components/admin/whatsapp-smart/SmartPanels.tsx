@@ -458,6 +458,12 @@ export function SmartAdmin() {
             load();
         } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
     };
+    const [evoCheck, setEvoCheck] = useState<any | null>(null);
+    const [checking, setChecking] = useState(false);
+    const checkEvolution = async () => {
+        setChecking(true);
+        try { setEvoCheck(await call<any>('GET', '/admin/evolution-check')); } catch (e: any) { toast.error(e.message); } finally { setChecking(false); }
+    };
     const monitor = async () => {
         try { const r = await call<any>('POST', '/admin/monitor'); toast.success(`Sesiones revisadas: ${r.checked ?? 0}${r.changed ? `, ${r.changed} cambiaron` : ''}.`); load(); } catch (e: any) { toast.error(e.message); }
     };
@@ -474,8 +480,18 @@ export function SmartAdmin() {
             <div className="rounded-2xl border border-gray-200 bg-white p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-bold text-gray-900">Organizaciones</h4>
-                    <button onClick={monitor} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Activity className="w-3.5 h-3.5" /> Revisar sesiones ahora</button>
+                    <div className="flex flex-wrap gap-2">
+                        <button onClick={checkEvolution} disabled={checking} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">{checking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <QrCode className="w-3.5 h-3.5" />} Probar servidor de vinculación</button>
+                        <button onClick={monitor} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Activity className="w-3.5 h-3.5" /> Revisar sesiones ahora</button>
+                    </div>
                 </div>
+                {evoCheck && (
+                    <div className={`rounded-xl p-3 text-xs ${evoCheck.globalKey ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
+                        <p><b>Servidor:</b> {evoCheck.reachable ? `responde${evoCheck.version ? ` (Evolution ${evoCheck.version})` : ''}` : 'no responde'} · <b>Llave usada:</b> {evoCheck.keySource} · <b>Aceptada:</b> {evoCheck.keyAccepted == null ? '—' : evoCheck.keyAccepted ? 'sí' : 'no'} · <b>Llave global:</b> {evoCheck.globalKey == null ? 'no se puede confirmar (sólo se ve la instancia de la Pasarela)' : evoCheck.globalKey ? 'sí' : 'no'}{evoCheck.instances != null ? ` · ${evoCheck.instances} instancias (${evoCheck.moduleInstances} de WhatsApp Inteligente)` : ''}</p>
+                        {evoCheck.globalKey !== true && <p className="mt-1">Para crear sesiones por club hace falta la llave GLOBAL del servidor Evolution (AUTHENTICATION_API_KEY). Cárgala en Vercel como <b>EVOLUTION_GLOBAL_API_KEY</b> y vuelve a desplegar.</p>}
+                        {evoCheck.error && <p className="mt-1">{evoCheck.error}</p>}
+                    </div>
+                )}
                 <p className="text-xs text-gray-500">Para que un club vea el módulo: habilita «WhatsApp Inteligente» en <b>Gestión de Módulos</b> y fija aquí su política (si no la fijas, aplica la de fábrica: {data.defaults.maxConnections} líneas, QR no autorizado).</p>
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar un club para fijar su política…" className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm" />
                 {found.length > 0 && (

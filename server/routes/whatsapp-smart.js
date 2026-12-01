@@ -21,6 +21,7 @@ router.use(authMiddleware);
 router.get('/admin/orgs', c.adminOrgs);
 router.get('/admin/clubs', c.adminSearchClubs);
 router.post('/admin/monitor', c.adminMonitor);
+router.get('/admin/evolution-check', c.adminEvolutionCheck);
 router.get('/admin/orgs/:clubId/policy', c.adminGetPolicy);
 router.put('/admin/orgs/:clubId/policy', c.adminSavePolicy);
 router.post('/admin/lines/:id/suspend', c.adminSuspendLine);

@@ -620,8 +620,10 @@ export async function sendSmartQrReply({ clubId, contact, text, connection }) {
     if (err instanceof EvolutionError) {
       err.metaNetwork = !!err.evoNetwork;
       err.metaTimeout = !!err.evoTimeout;
-      if ([401, 404].includes(err.httpStatus)) {
-        await setSessionState(connection.id, err.httpStatus === 401 ? 'auth_required' : 'disconnected', { error: err.message }).catch(() => {});
+      // 401/403 es la LLAVE de la plataforma, no la sesión de WhatsApp: no
+      // se toca el estado de la línea. 404 = la instancia ya no existe.
+      if (err.httpStatus === 404) {
+        await setSessionState(connection.id, 'disconnected', { error: err.message }).catch(() => {});
       }
     }
     await markError(connection.id, err.message, { degrade: false }).catch(() => {});
