@@ -28,9 +28,13 @@ export function useSmartApi() {
         const { data, crudo, esJson } = await leerJson<any>(res);
         if (!esJson) throw new Error(describirNoJson(res, crudo));
         if (!res.ok) {
-            const err = new Error(data?.error || `Error HTTP ${res.status}`) as Error & { code?: string; status?: number };
+            const err = new Error(data?.error || `Error HTTP ${res.status}`) as Error & {
+                code?: string; status?: number; correlationId?: string; technicalDetail?: string;
+            };
             err.code = data?.code;
             err.status = res.status;
+            err.correlationId = data?.correlationId;
+            err.technicalDetail = data?.technicalDetail;
             throw err;
         }
         return data as T;

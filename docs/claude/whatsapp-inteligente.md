@@ -295,3 +295,49 @@ variables sensibles y los registros de Vercel no conservaban la petición).
   se puede distinguir una llave de instancia de una global sin crear nada: se
   dice «no se puede confirmar». Nunca devuelve la URL ni la llave.
 
+## v4.1420 — Infraestructura QR multitenant dedicada, diagnóstico sin fugas y reconciliación
+
+- **Servidor dedicado sin tocar la Pasarela QR heredada ni otros clientes:**
+  `WA_SMART_EVOLUTION_URL` + `EVOLUTION_GLOBAL_API_KEY` + `WA_SMART_EVOLUTION_SERVER_ID`
+  permiten operar WhatsApp Inteligente contra un servicio Evolution API v2.3.7
+  dedicado en HTTPS (ej. EasyPanel en el VPS de Hostinger `31.97.142.237` bajo
+  `https://evo.clubplatform.org`) sin alterar `EVOLUTION_API_URL` ni
+  `EVOLUTION_API_KEY` de la Pasarela heredada ni tocar instancias de terceros.
+- **Separación estricta de credenciales:** las operaciones administrativas
+  (`fetchInstances`, `create`, `delete`, `webhook/set`, `webhook/find`,
+  `reconcile`) exigen `authScope: 'global'` y nunca caen a tokens de instancia.
+  Cuando Evolution entrega un token individual al crear la instancia, se guarda
+  cifrado con `sealToken` en `WhatsAppSmartSession.instanceTokenEnc` y se usa en
+  operaciones de la instancia (`connect`, `connectionState`, `restart`, `logout`,
+  `sendText`).
+- **Errores amigables para clubes vs diagnóstico técnico central:** `EvolutionError`
+  asigna un `correlationId` (`wa-...`) y `userMessage` limpio (sin nombres de
+  variables de entorno, URLs ni detalles de infraestructura). El detalle técnico
+  se registra en `WhatsAppSmartAudit` (`action: 'diagnostic.evolution_error'`) y
+  sólo es visible para el superadministrador (`GET /admin/diagnostics`).
+- **Idempotencia ante concurrencia:** `quickQrLine` serializa por organización
+  mediante `pg_advisory_lock(hashtext('wa-smart-quick-qr:' || clubId))` para
+  evitar líneas o instancias duplicadas por doble clic simultáneo.
+- **Compatibilidad Evolution API v2.3.7 y `@lid`:** `ensureInstance` aprovecha
+  el `qrcode.base64` del `POST /instance/create`, registra `MESSAGES_UPDATE`
+  (estados de entrega) y `connectInstance` reintenta brevemente si Baileys aún
+  inicializa (`count: 0`). Se corrigió el bug en `crmController.js` que anteponía
+  `+` a identificadores `@lid` entrantes, y se detectan respuestas manuales desde
+  el teléfono (`fromMe: true` no originadas por el bot) para activar la pausa humana.
+- **Reconciliación bidireccional segura:** `POST /admin/reconcile` compara
+  sesiones locales con instancias remotas filtradas estrictamente a `cpwa-*`
+  (`listModuleInstances`), sincroniza estados, detecta conexiones sin instancia
+  remota, teléfonos duplicados, webhooks faltantes (reparables con
+  `repairWebhooks: true`) e instancias `cpwa-*` huérfanas (sólo reporte, nunca
+  eliminación automática).
+- **Permisos granulares:** `delete_connections` reservado a `club_admin` /
+  operador; `disconnect_connections` para `club_admin` y `comms`; la pestaña
+  «Configuración → Permisos del equipo» permite acotar miembros a líneas
+  específicas (`connectionIds`).
+- **Recuperación y rollback:** en caso de incidente con el servidor Evolution
+  dedicado, basta quitar `WA_SMART_EVOLUTION_URL` en Vercel (o apuntarlo a otro
+  nodo) y redesplegar; las sesiones locales y el historial de conversaciones en
+  PostgreSQL permanecen intactos. Las columnas nuevas de `WhatsAppSmartSession`
+  (`serverId`, `serverUrl`, `instanceTokenEnc`, `webhookConfiguredAt`, `lastQrAt`)
+  son aditivas y retrocompatibles.
+

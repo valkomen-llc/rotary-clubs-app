@@ -28,8 +28,15 @@ const EXPECTED_TABLES = [
 ];
 
 // v4.1413 — la foto del perfil de WhatsApp de una línea QR.
+// v4.1420 — multi-servidor (serverId, serverUrl), credencial individual cifrada
+// (instanceTokenEnc), registro de webhook (webhookConfiguredAt) y último QR.
 const EXPECTED_COLUMNS = [
   ['WhatsAppSmartSession', 'profilePicUrl'],
+  ['WhatsAppSmartSession', 'serverId'],
+  ['WhatsAppSmartSession', 'serverUrl'],
+  ['WhatsAppSmartSession', 'instanceTokenEnc'],
+  ['WhatsAppSmartSession', 'webhookConfiguredAt'],
+  ['WhatsAppSmartSession', 'lastQrAt'],
 ];
 
 export async function ensureWhatsAppSmartSchema() {
@@ -193,6 +200,13 @@ export async function ensureWhatsAppSmartSchema() {
     -- v4.1413: la foto del perfil de WhatsApp (URL del CDN de WhatsApp; vence
     -- y se refresca al reconectar o cuando la vigilancia la encuentra vacía).
     ALTER TABLE "WhatsAppSmartSession" ADD COLUMN IF NOT EXISTS "profilePicUrl" TEXT;
+    -- v4.1420: soporte multi-servidor Evolution, token individual de instancia
+    -- cifrado (sealToken), marca de webhook configurado y último QR emitido.
+    ALTER TABLE "WhatsAppSmartSession" ADD COLUMN IF NOT EXISTS "serverId" TEXT NOT NULL DEFAULT 'default';
+    ALTER TABLE "WhatsAppSmartSession" ADD COLUMN IF NOT EXISTS "serverUrl" TEXT;
+    ALTER TABLE "WhatsAppSmartSession" ADD COLUMN IF NOT EXISTS "instanceTokenEnc" TEXT;
+    ALTER TABLE "WhatsAppSmartSession" ADD COLUMN IF NOT EXISTS "webhookConfiguredAt" TIMESTAMP(3);
+    ALTER TABLE "WhatsAppSmartSession" ADD COLUMN IF NOT EXISTS "lastQrAt" TIMESTAMP(3);
   `);
   _ready = true;
 }

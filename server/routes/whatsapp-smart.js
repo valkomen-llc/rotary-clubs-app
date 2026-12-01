@@ -21,6 +21,8 @@ router.use(authMiddleware);
 router.get('/admin/orgs', c.adminOrgs);
 router.get('/admin/clubs', c.adminSearchClubs);
 router.post('/admin/monitor', c.adminMonitor);
+router.post('/admin/reconcile', c.adminReconcile);
+router.get('/admin/diagnostics', c.adminDiagnostics);
 router.get('/admin/evolution-check', c.adminEvolutionCheck);
 router.get('/admin/orgs/:clubId/policy', c.adminGetPolicy);
 router.put('/admin/orgs/:clubId/policy', c.adminSavePolicy);
@@ -56,6 +58,7 @@ router.get('/lines/:id/readiness', c.readiness);
 router.post('/lines/:id/meta', c.linkMeta);
 router.post('/lines/:id/qr/start', c.qrStart);
 router.get('/lines/:id/qr/status', c.qrStatus);
+router.post('/lines/:id/qr/restart', c.qrRestart);
 router.post('/lines/:id/qr/logout', c.qrLogout);
 
 router.get('/lines/:id/assistant', c.getAssistant);

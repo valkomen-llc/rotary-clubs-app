@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import crypto from 'node:crypto';
 import {
   mapEvolutionState, sessionTransitionAlert, instanceNameFor, webhookKeyFor, safeEqual,
-  normalizeEvolutionUpsert, addressFromKey, evolutionRecipient, effectiveRole, can,
+  normalizeEvolutionUpsert, normalizeEvolutionStatusUpdate, addressFromKey, evolutionRecipient,
+  friendlyEvolutionError, effectiveRole, can,
   canReachConnection, shapePolicy, canCreateConnection, wizardBlockers, nextWizardStep,
   composeKnowledge, entryIsLive, buildBaseInstruction, securityRules, withinBusinessHours,
   supersededByNewer, asksForHuman, classifyIntent, clampGroupWindow, suggestedSources,
@@ -233,6 +234,26 @@ ok('por subdominio queda encendido', resolveClubModulesConfig(null, null, 'tulua
 ok('si el superadministrador lo apaga y guarda, manda lo guardado', resolveClubModulesConfig({ whatsapp_smart: false }, null, 'tulua-el-lago').whatsapp_smart === false);
 const feat = leer('server/lib/siteModulesFeatures.js');
 ok('el servidor lo enciende por el registro del club salvo que esté guardado en false', /isWhatsappSmartPilotClub\(club\) && savedClubConfig\?\.whatsapp_smart !== false/.test(feat));
+
+console.log('\n── v4.1420: infraestructura multitenant, seguridad de errores, @lid, idempotencia y reconciliación ──');
+eq('destinatario @lid con + accidental se limpia sin prefijo +', evolutionRecipient('+99999@lid'), '99999@lid');
+ok('crmController no antepone + a un JID @lid entrante', /from\.includes\('@'\) \? from/.test(crm));
+const friendly401 = friendlyEvolutionError({ code: 'EVOLUTION_LLAVE_RECHAZADA', httpStatus: 401, correlationId: 'wa-1234abcd' });
+ok('el mensaje amigable al club NO expone variables de entorno ni infraestructura', !/EVOLUTION|AUTHENTICATION_API_KEY|VERCEL|HTTP/i.test(friendly401) && /wa-1234abcd/.test(friendly401));
+const friendly503 = friendlyEvolutionError({ timeout: true, correlationId: 'wa-deadbeef' });
+ok('el timeout devuelve mensaje de servicio temporalmente no disponible', /temporalmente no disponible/.test(friendly503));
+const upd = normalizeEvolutionStatusUpdate({ event: 'MESSAGES_UPDATE', data: [{ key: { id: 'M1' }, update: { status: 3 } }, { key: { id: 'M2' }, status: 'READ' }] });
+eq('messages.update normaliza estados de entrega (delivered, read)', upd, [{ messageId: 'evo:M1', status: 'delivered' }, { messageId: 'evo:M2', status: 'read' }]);
+ok('permiso granular: sólo club_admin elimina conexiones; comms desconecta pero no elimina', can('club_admin', 'delete_connections') && !can('comms', 'delete_connections') && can('comms', 'disconnect_connections'));
+ok('soporta servidor dedicado WA_SMART_EVOLUTION_URL sin tocar la Pasarela', /process\.env\.WA_SMART_EVOLUTION_URL/.test(gw14));
+ok('las operaciones administrativas no caen a un token individual de instancia', /authScope === 'instance' && instanceToken \? instanceToken : c\.key/.test(gw14));
+ok('listModuleInstances filtra estrictamente por prefijo cpwa-*', /MODULE_INSTANCE_RE\.test\(name\)/.test(gw14));
+ok('quickQrLine usa advisory lock para idempotencia ante clics simultáneos', /pg_advisory_lock\(hashtext\(\$1\)\)/.test(st14) && /pg_advisory_unlock/.test(st14));
+ok('reconcileSessions no elimina instancias huérfanas automáticamente', /export async function reconcileSessions/.test(st14) && /orphanRemote\.push/.test(st14) && !/reconcileSessions[\s\S]*deleteInstance/.test(st14));
+ok('el controlador separa mensaje amigable del técnico (solo operador)', /if \(isOperatorReq\(req\) && err\.technicalMessage\)/.test(ctl));
+ok('las nuevas columnas multi-servidor/token están enumeradas en EXPECTED_COLUMNS', ['serverId', 'serverUrl', 'instanceTokenEnc', 'webhookConfiguredAt', 'lastQrAt'].every((col) => ensure.includes(`'${col}'`)));
+ok('rutas de reconciliación y diagnóstico van antes de rutas paramétricas', routes.indexOf("'/admin/reconcile'") > 0 && routes.indexOf("'/admin/diagnostics'") > 0 && routes.indexOf("'/admin/diagnostics'") < routes.indexOf("'/admin/orgs/:clubId/policy'"));
+ok('política por defecto usa sólo modelos Gemini (alineada con v4.1417)', shapePolicy({}).allowedModels.every((m) => m.startsWith('gemini-')));
 
 console.log(`\n${'─'.repeat(60)}\n${pass} comprobaciones pasaron, ${fail} fallaron.`);
 if (fail) process.exit(1);

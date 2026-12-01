@@ -137,6 +137,8 @@ export function SmartConnections({ catalog, onOpenWizard, onConfigureAssistant, 
     const atLimit = lines.length >= catalog.policy.maxConnections && !pendingPlaceholder;
     const qrOk = catalog.policy.qrAuthorized && catalog.evolutionConfigured;
     const canManage = !!catalog.permissions.manage_connections;
+    const canDisconnect = catalog.permissions.disconnect_connections ?? canManage;
+    const canDelete = catalog.permissions.delete_connections ?? canManage;
 
     return (
         <div className="space-y-4">
@@ -195,14 +197,14 @@ export function SmartConnections({ catalog, onOpenWizard, onConfigureAssistant, 
                                 )}
                                 <button onClick={() => onViewConversations(l.id)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50"><MessageSquare className="w-4 h-4" /> Ver conversaciones</button>
                             </div>
-                            {canManage && (
+                            {(canManage || canDisconnect || canDelete) && (
                                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold">
-                                    <button onClick={() => setEditing({ line: l, mode: 'edit' })} className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"><Pencil className="w-3.5 h-3.5" /> Editar conexión</button>
-                                    <button onClick={() => setEditing({ line: l, mode: 'associate' })} className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"><Link2 className="w-3.5 h-3.5" /> Asociar</button>
-                                    {isQr && linked && <button onClick={() => setQrModal({ lineId: l.id })} className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"><RefreshCw className="w-3.5 h-3.5" /> Reconectar</button>}
-                                    {isQr && linked && <button onClick={() => disconnect(l)} className="inline-flex items-center gap-1 text-rose-600 hover:underline"><Unplug className="w-3.5 h-3.5" /> Desconectar</button>}
-                                    {!isQr && <button onClick={() => onOpenWizard(l.id, 2)} className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"><Settings2 className="w-3.5 h-3.5" /> Credenciales</button>}
-                                    <button onClick={() => remove(l)} className="inline-flex items-center gap-1 text-rose-600 hover:underline"><Trash2 className="w-3.5 h-3.5" /> Eliminar</button>
+                                    {canManage && <button onClick={() => setEditing({ line: l, mode: 'edit' })} className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"><Pencil className="w-3.5 h-3.5" /> Editar conexión</button>}
+                                    {canManage && <button onClick={() => setEditing({ line: l, mode: 'associate' })} className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"><Link2 className="w-3.5 h-3.5" /> Asociar</button>}
+                                    {canManage && isQr && linked && <button onClick={() => setQrModal({ lineId: l.id })} className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"><RefreshCw className="w-3.5 h-3.5" /> Reconectar</button>}
+                                    {canDisconnect && isQr && linked && <button onClick={() => disconnect(l)} className="inline-flex items-center gap-1 text-rose-600 hover:underline"><Unplug className="w-3.5 h-3.5" /> Desconectar</button>}
+                                    {canManage && !isQr && <button onClick={() => onOpenWizard(l.id, 2)} className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"><Settings2 className="w-3.5 h-3.5" /> Credenciales</button>}
+                                    {canDelete && <button onClick={() => remove(l)} className="inline-flex items-center gap-1 text-rose-600 hover:underline"><Trash2 className="w-3.5 h-3.5" /> Eliminar</button>}
                                 </div>
                             )}
                         </div>
@@ -349,45 +351,70 @@ export function SmartAnalytics() {
 export function SmartSettings({ catalog }: { catalog: SmartCatalog }) {
     const { call } = useSmartApi();
     const [data, setData] = useState<any | null>(null);
+    const [lines, setLines] = useState<SmartLine[]>([]);
     const [audit, setAudit] = useState<any[]>([]);
     const [userId, setUserId] = useState('');
     const [role, setRole] = useState('operator');
+    const [selectedLines, setSelectedLines] = useState<string[]>([]);
     const load = useCallback(() => {
         call<any>('GET', '/members').then(setData).catch((e) => toast.error(e.message));
+        call<SmartLine[]>('GET', '/lines').then(setLines).catch(() => setLines([]));
         if (catalog.permissions.manage_settings) call<any[]>('GET', '/audit?limit=60').then(setAudit).catch(() => setAudit([]));
     }, [call, catalog.permissions.manage_settings]);
     useEffect(() => { load(); }, [load]);
+    const toggleLine = (lid: string) => setSelectedLines((prev) => (prev.includes(lid) ? prev.filter((x) => x !== lid) : [...prev, lid]));
     const add = async () => {
         if (!userId) return;
-        try { await call('PUT', '/members', { userId, role }); toast.success('Permiso asignado.'); setUserId(''); load(); } catch (e: any) { toast.error(e.message); }
+        try { await call('PUT', '/members', { userId, role, connectionIds: selectedLines }); toast.success('Permiso asignado.'); setUserId(''); setSelectedLines([]); load(); } catch (e: any) { toast.error(e.message); }
     };
     const removeMember = async (id: string) => {
         try { await call('DELETE', `/members/${id}`); load(); } catch (e: any) { toast.error(e.message); }
     };
     if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Cargando…</div>;
     const p = data.policy;
+    const lineName = (lid: string) => lines.find((l) => l.id === lid)?.displayName || lid.slice(0, 8);
     return (
         <div className="space-y-6">
             <div className="rounded-2xl border border-gray-200 bg-white p-5">
                 <h4 className="mb-3 flex items-center gap-2 font-bold text-gray-900"><Users className="w-4 h-4 text-emerald-600" /> Permisos del equipo</h4>
-                <p className="mb-3 text-sm text-gray-500">El administrador del sitio lo puede todo. Las demás personas sólo ven lo que su rol permite; sin rol asignado no ven conversaciones (son datos personales de terceros).</p>
+                <p className="mb-3 text-sm text-gray-500">El administrador del sitio lo puede todo. Las demás personas sólo ven lo que su rol y las líneas asignadas permitan; sin rol asignado no ven conversaciones (son datos personales de terceros).</p>
                 {catalog.permissions.manage_members && (
-                    <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-                        <select value={userId} onChange={(e) => setUserId(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm">
-                            <option value="">— Persona del sitio —</option>
-                            {data.users.map((u: any) => <option key={u.id} value={u.id}>{u.name || u.email} ({u.email})</option>)}
-                        </select>
-                        <select value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-2 text-sm">
-                            {Object.entries(catalog.roles).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}
-                        </select>
-                        <button onClick={add} disabled={!userId} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Asignar</button>
+                    <div className="mb-4 space-y-2">
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                            <select value={userId} onChange={(e) => setUserId(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm">
+                                <option value="">— Persona del sitio —</option>
+                                {data.users.map((u: any) => <option key={u.id} value={u.id}>{u.name || u.email} ({u.email})</option>)}
+                            </select>
+                            <select value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-2 text-sm">
+                                {Object.entries(catalog.roles).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}
+                            </select>
+                            <button onClick={add} disabled={!userId} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Asignar</button>
+                        </div>
+                        {lines.length > 0 && role !== 'club_admin' && (
+                            <div className="rounded-xl bg-gray-50 p-3 text-xs">
+                                <p className="mb-1.5 font-semibold text-gray-700">Alcance de conexiones (opcional — sin marcar = todas las líneas del club):</p>
+                                <div className="flex flex-wrap gap-2">
+                                    {lines.map((l) => (
+                                        <label key={l.id} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-gray-700">
+                                            <input type="checkbox" checked={selectedLines.includes(l.id)} onChange={() => toggleLine(l.id)} />
+                                            <span>{l.displayName}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 )}
                 <ul className="divide-y divide-gray-100">
                     {data.members.length === 0 && <li className="py-3 text-sm text-gray-500">Sin roles asignados todavía.</li>}
                     {data.members.map((m: any) => (
                         <li key={m.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
-                            <span><b>{m.name || m.email}</b> · {catalog.roles[m.role]?.label || m.role}</span>
+                            <span>
+                                <b>{m.name || m.email}</b> · {catalog.roles[m.role]?.label || m.role}
+                                <span className="ml-2 text-xs text-gray-500">
+                                    {Array.isArray(m.connectionIds) && m.connectionIds.length > 0 ? `(${m.connectionIds.map(lineName).join(', ')})` : '(todas las líneas)'}
+                                </span>
+                            </span>
                             {catalog.permissions.manage_members && <button onClick={() => removeMember(m.id)} className="text-xs font-semibold text-rose-600 hover:underline">Quitar</button>}
                         </li>
                     ))}
@@ -434,12 +461,18 @@ const POLICY_FIELDS: [string, string, 'number' | 'bool' | 'list'][] = [
 export function SmartAdmin() {
     const { call } = useSmartApi();
     const [data, setData] = useState<any | null>(null);
+    const [diagnostics, setDiagnostics] = useState<any[]>([]);
+    const [reconcile, setReconcile] = useState<any | null>(null);
+    const [reconciling, setReconciling] = useState(false);
     const [q, setQ] = useState('');
     const [found, setFound] = useState<any[]>([]);
     const [editing, setEditing] = useState<{ clubId: string; name: string; policy: any } | null>(null);
     const [busy, setBusy] = useState(false);
 
-    const load = useCallback(() => { call<any>('GET', '/admin/orgs').then(setData).catch((e) => toast.error(e.message)); }, [call]);
+    const load = useCallback(() => {
+        call<any>('GET', '/admin/orgs').then(setData).catch((e) => toast.error(e.message));
+        call<any[]>('GET', '/admin/diagnostics?limit=25').then(setDiagnostics).catch(() => setDiagnostics([]));
+    }, [call]);
     useEffect(() => { load(); }, [load]);
     useEffect(() => {
         if (q.trim().length < 2) { setFound([]); return; }
@@ -467,29 +500,66 @@ export function SmartAdmin() {
     const monitor = async () => {
         try { const r = await call<any>('POST', '/admin/monitor'); toast.success(`Sesiones revisadas: ${r.checked ?? 0}${r.changed ? `, ${r.changed} cambiaron` : ''}.`); load(); } catch (e: any) { toast.error(e.message); }
     };
+    const runReconcile = async (repairWebhooks = false) => {
+        setReconciling(true);
+        try {
+            const r = await call<any>('POST', '/admin/reconcile', { repairWebhooks });
+            setReconcile(r);
+            toast.success(`Reconciliación completada (${r.checkedLocal ?? 0} locales · ${r.checkedRemoteModule ?? 0} remotas del módulo).`);
+            load();
+        } catch (e: any) { toast.error(e.message); } finally { setReconciling(false); }
+    };
 
     if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Cargando administración…</div>;
+    const countState = (states: string[]) => data.sessionsByState.filter((s: any) => states.includes(s.state)).reduce((a: number, s: any) => a + s.n, 0);
+    const sm = data.serverMeta || {};
     return (
         <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <Kpi icon={Users} label="Organizaciones con el módulo" value={data.orgs.length} />
-                <Kpi icon={Radio} label="Sesiones conectadas" value={data.sessionsByState.find((s: any) => s.state === 'connected')?.n || 0} />
-                <Kpi icon={AlertTriangle} label="Sesiones con incidencias" value={data.sessionsByState.filter((s: any) => ['disconnected', 'expired', 'auth_required', 'error'].includes(s.state)).reduce((a: number, s: any) => a + s.n, 0)} />
-                <Kpi icon={QrCode} label="Servidor de vinculación QR" value={data.evolutionConfigured ? 'Configurado' : 'Sin configurar'} />
+            {sm.httpsWarning && (
+                <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                    <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                    <span><b>Advertencia de seguridad:</b> El servidor Evolution configurado usa HTTP sin cifrar. Para producción, despliega Evolution detrás de un subdominio HTTPS con TLS y configúralo en <b>WA_SMART_EVOLUTION_URL</b>.</span>
+                </div>
+            )}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+                <Kpi icon={Users} label="Organizaciones" value={data.orgs.length} />
+                <Kpi icon={Radio} label="Conectadas" value={countState(['connected'])} />
+                <Kpi icon={Clock} label="Pendientes QR" value={countState(['pending_config', 'awaiting_link', 'connecting'])} />
+                <Kpi icon={AlertTriangle} label="Con incidencias" value={countState(['disconnected', 'expired', 'auth_required', 'error'])} />
+                <Kpi icon={Bot} label="Asistentes activos" value={data.assistantsActive ?? 0} />
+                <Kpi icon={QrCode} label="Servidor Evolution" value={data.evolutionConfigured ? (sm.dedicatedServer ? 'Dedicado' : 'Compartido') : 'Sin configurar'} hint={data.evolutionConfigured ? `${String(sm.protocol || '').toUpperCase()} · ${data.diagnosticErrors24h ?? 0} errores 24h` : undefined} />
             </div>
             <div className="rounded-2xl border border-gray-200 bg-white p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-bold text-gray-900">Organizaciones</h4>
+                    <h4 className="font-bold text-gray-900">Infraestructura y organizaciones</h4>
                     <div className="flex flex-wrap gap-2">
                         <button onClick={checkEvolution} disabled={checking} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">{checking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <QrCode className="w-3.5 h-3.5" />} Probar servidor de vinculación</button>
+                        <button onClick={() => runReconcile(false)} disabled={reconciling} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">{reconciling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Reconciliar instancias</button>
                         <button onClick={monitor} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"><Activity className="w-3.5 h-3.5" /> Revisar sesiones ahora</button>
                     </div>
                 </div>
                 {evoCheck && (
                     <div className={`rounded-xl p-3 text-xs ${evoCheck.globalKey ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
-                        <p><b>Servidor:</b> {evoCheck.reachable ? `responde${evoCheck.version ? ` (Evolution ${evoCheck.version})` : ''}` : 'no responde'} · <b>Llave usada:</b> {evoCheck.keySource} · <b>Aceptada:</b> {evoCheck.keyAccepted == null ? '—' : evoCheck.keyAccepted ? 'sí' : 'no'} · <b>Llave global:</b> {evoCheck.globalKey == null ? 'no se puede confirmar (sólo se ve la instancia de la Pasarela)' : evoCheck.globalKey ? 'sí' : 'no'}{evoCheck.instances != null ? ` · ${evoCheck.instances} instancias (${evoCheck.moduleInstances} de WhatsApp Inteligente)` : ''}</p>
+                        <p><b>Servidor:</b> {evoCheck.reachable ? `responde${evoCheck.version ? ` (Evolution ${evoCheck.version})` : ''}` : 'no responde'} · <b>Protocolo:</b> {String(evoCheck.protocol || '—').toUpperCase()} ({evoCheck.dedicatedServer ? 'dedicado' : 'compartido'}) · <b>Llave usada:</b> {evoCheck.keySource} · <b>Aceptada:</b> {evoCheck.keyAccepted == null ? '—' : evoCheck.keyAccepted ? 'sí' : 'no'} · <b>Llave global:</b> {evoCheck.globalKey == null ? 'no se puede confirmar (sólo se ve la instancia de la Pasarela)' : evoCheck.globalKey ? 'sí' : 'no'}{evoCheck.instances != null ? ` · ${evoCheck.instances} instancias (${evoCheck.moduleInstances} de WhatsApp Inteligente)` : ''}</p>
+                        {!evoCheck.webhookSecretDedicated && <p className="mt-1">Recomendación: configura un secreto dedicado <b>WA_SMART_WEBHOOK_SECRET</b> en Vercel para desacoplar las firmas de webhook de JWT_SECRET.</p>}
                         {evoCheck.globalKey !== true && <p className="mt-1">Para crear sesiones por club hace falta la llave GLOBAL del servidor Evolution (AUTHENTICATION_API_KEY). Cárgala en Vercel como <b>EVOLUTION_GLOBAL_API_KEY</b> y vuelve a desplegar.</p>}
-                        {evoCheck.error && <p className="mt-1">{evoCheck.error}</p>}
+                        {evoCheck.error && <p className="mt-1">{evoCheck.error}{evoCheck.correlationId ? ` (ref: ${evoCheck.correlationId})` : ''}</p>}
+                    </div>
+                )}
+                {reconcile && (
+                    <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs text-sky-950 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-semibold">Reconciliación: {reconcile.checkedLocal} sesiones locales · {reconcile.checkedRemoteModule} instancias del módulo (`cpwa-*`)</p>
+                            {reconcile.webhookIssues?.length > 0 && (
+                                <button onClick={() => runReconcile(true)} disabled={reconciling} className="rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-800 disabled:opacity-50">Reparar {reconcile.webhookIssues.length} webhook(s)</button>
+                            )}
+                        </div>
+                        <p>
+                            Sincronizadas: <b>{reconcile.staleStatesSynced?.length || 0}</b> · Sin instancia remota: <b>{reconcile.missingRemote?.length || 0}</b> · Huérfanas remotas (sólo reporte): <b>{reconcile.orphanRemote?.length || 0}</b> · Webhooks por corregir: <b>{reconcile.webhookIssues?.length || 0}</b>{reconcile.webhooksRepaired ? ` (${reconcile.webhooksRepaired} reparados)` : ''} · Borradores &gt;24h: <b>{reconcile.stalePending?.length || 0}</b> · Teléfonos duplicados: <b>{reconcile.duplicatePhones?.length || 0}</b>
+                        </p>
+                        {reconcile.orphanRemote?.length > 0 && (
+                            <p className="text-[11px] text-sky-800">Instancias huérfanas detectadas (no se eliminan automáticamente): {reconcile.orphanRemote.map((o: any) => o.instanceName).join(', ')}</p>
+                        )}
                     </div>
                 )}
                 <p className="text-xs text-gray-500">Para que un club vea el módulo: habilita «WhatsApp Inteligente» en <b>Gestión de Módulos</b> y fija aquí su política (si no la fijas, aplica la de fábrica: {data.defaults.maxConnections} líneas, QR no autorizado).</p>
@@ -501,14 +571,29 @@ export function SmartAdmin() {
                 )}
                 <div className="overflow-x-auto">
                     <table className="min-w-full text-sm">
-                        <thead className="text-xs text-gray-500"><tr><th className="py-2 text-left">Organización</th><th className="text-right">Líneas</th><th className="text-right">Conectadas</th><th className="text-right">Incidencias</th><th className="text-left pl-4">QR</th><th /></tr></thead>
+                        <thead className="text-xs text-gray-500">
+                            <tr>
+                                <th className="py-2 text-left">Organización</th>
+                                <th className="text-right">Líneas</th>
+                                <th className="text-right">Conectadas</th>
+                                <th className="text-right">Pendientes</th>
+                                <th className="text-right">Incidencias</th>
+                                <th className="text-right">Asistentes</th>
+                                <th className="text-right">IA (30d)</th>
+                                <th className="text-left pl-4">QR</th>
+                                <th />
+                            </tr>
+                        </thead>
                         <tbody className="divide-y divide-gray-100">
                             {data.orgs.map((o: any) => (
                                 <tr key={o.id}>
                                     <td className="py-2 font-semibold text-gray-900">{o.name}{o.policy.suspended && <span className="ml-2 rounded bg-rose-100 px-1.5 text-[10px] font-bold text-rose-700">suspendida</span>}</td>
                                     <td className="text-right tabular-nums">{o.lines}/{o.policy.maxConnections}</td>
                                     <td className="text-right tabular-nums">{o.connected}</td>
+                                    <td className="text-right tabular-nums">{o.pending ?? 0}</td>
                                     <td className="text-right tabular-nums">{o.needsAttention}</td>
+                                    <td className="text-right tabular-nums">{o.assistantsActive ?? 0}/{o.policy.maxAssistants}</td>
+                                    <td className="text-right tabular-nums">{o.aiReplies30d ?? 0}</td>
                                     <td className="pl-4">{o.policy.qrAuthorized ? 'Autorizada' : '—'}</td>
                                     <td className="text-right whitespace-nowrap">
                                         <button onClick={() => setEditing({ clubId: o.id, name: o.name, policy: { ...o.policy } })} className="text-xs font-semibold text-emerald-700 hover:underline">Política</button>
@@ -517,11 +602,42 @@ export function SmartAdmin() {
                                     </td>
                                 </tr>
                             ))}
-                            {data.orgs.length === 0 && <tr><td colSpan={6} className="py-4 text-center text-gray-500">Ninguna organización con política todavía.</td></tr>}
+                            {data.orgs.length === 0 && <tr><td colSpan={9} className="py-4 text-center text-gray-500">Ninguna organización con política todavía.</td></tr>}
                         </tbody>
                     </table>
                 </div>
             </div>
+            {diagnostics.length > 0 && (
+                <div className="rounded-2xl border border-gray-200 bg-white p-5 space-y-3">
+                    <h4 className="font-bold text-gray-900">Diagnóstico técnico central (exclusivo superadministrador)</h4>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full text-xs">
+                            <thead className="text-gray-500">
+                                <tr>
+                                    <th className="py-1.5 text-left">Fecha</th>
+                                    <th className="py-1.5 text-left">Ref</th>
+                                    <th className="py-1.5 text-left">Organización</th>
+                                    <th className="py-1.5 text-left">Operación</th>
+                                    <th className="py-1.5 text-right">HTTP</th>
+                                    <th className="py-1.5 text-left pl-3">Causa técnica</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {diagnostics.map((d) => (
+                                    <tr key={d.id}>
+                                        <td className="py-2 whitespace-nowrap text-gray-500">{fmtDateTime(d.createdAt)}</td>
+                                        <td className="py-2 font-mono text-gray-700">{d.detail?.correlationId || '—'}</td>
+                                        <td className="py-2 font-semibold text-gray-900">{d.clubName || d.clubId}</td>
+                                        <td className="py-2 text-gray-700">{d.detail?.operation || '—'}</td>
+                                        <td className="py-2 text-right tabular-nums text-rose-700">{d.detail?.httpStatus || '—'}</td>
+                                        <td className="py-2 pl-3 text-gray-600 max-w-md truncate" title={d.detail?.cause}>{d.detail?.cause || '—'}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
             {editing && (
                 <div className="rounded-2xl border-2 border-emerald-200 bg-white p-5 space-y-3">
                     <h4 className="font-bold text-gray-900">Política de {editing.name}</h4>

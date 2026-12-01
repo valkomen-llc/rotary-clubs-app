@@ -11,6 +11,7 @@ import { ensureWhatsAppSmartSchema } from './ensureWhatsAppSmartSchema.js';
 import {
   PURPOSES, CONNECTION_TYPES, SESSION_STATES, shapePolicy, effectiveRole,
   mapEvolutionState, sessionTransitionAlert, normalizeEvolutionUpsert,
+  normalizeEvolutionStatusUpdate, addressFromKey,
   evolutionRecipient, safeEqual, clampGroupWindow, DEFAULT_GROUP_WINDOW_SECONDS,
   ENTRY_SECTIONS, suggestedSources, classifyIntent, INTENTS,
   QR_PLACEHOLDER_NAME, autoLineName, isReusablePendingQrLine,
@@ -19,7 +20,7 @@ import { publicConnection } from './whatsappConnections.js';
 import {
   getConnection, insertConnection, updateConnection, setConnectionStatus,
   deleteConnection, getConnectionAgent, upsertConnectionAgent, markOutbound,
-  markInbound, markError,
+  markInbound, markError, sealToken, openToken,
 } from './whatsappConnectionStore.js';
 
 const uuid = () => crypto.randomUUID();
@@ -44,9 +45,48 @@ export async function listAudit(clubId, { connectionId = null, limit = 100 } = {
   await ensureWhatsAppSmartSchema();
   const r = await db.query(
     `SELECT id,"connectionId","actorName",action,detail,"createdAt" FROM "WhatsAppSmartAudit"
-     WHERE "clubId"=$1 AND ($2::text IS NULL OR "connectionId"=$2)
+     WHERE "clubId"=$1 AND ($2::text IS NULL OR "connectionId"=$2) AND action <> 'diagnostic.evolution_error'
      ORDER BY "createdAt" DESC LIMIT $3`,
     [clubId, connectionId, Math.min(500, Math.max(1, limit))]
+  );
+  return r.rows;
+}
+
+/** Registra un fallo técnico en el sistema central de diagnóstico (sin secretos). */
+export async function recordDiagnostic({ clubId, connectionId = null, user = null, operation = 'unknown', err = null, providerState = null, attempts = 1 }) {
+  try {
+    await audit({
+      clubId,
+      connectionId,
+      user,
+      action: 'diagnostic.evolution_error',
+      detail: {
+        correlationId: err?.correlationId || null,
+        httpStatus: err?.httpStatus ?? err?.status ?? null,
+        code: err?.code || null,
+        operation: err?.step || operation,
+        authScope: err?.authScope || null,
+        serverId: err?.serverId || 'default',
+        providerState: providerState || null,
+        attempts,
+        cause: String(err?.technicalMessage || err?.message || 'Error sin detalle').slice(0, 600),
+      },
+    });
+  } catch { /* el diagnóstico nunca puede romper el flujo principal */ }
+}
+
+/** Diagnósticos técnicos recientes (exclusivo superadministrador). */
+export async function listDiagnostics({ limit = 50 } = {}) {
+  await ensureWhatsAppSmartSchema();
+  const r = await db.query(
+    `SELECT a.id, a."clubId", c.name AS "clubName", a."connectionId", w."displayName" AS "lineName",
+            a."actorName", a.detail, a."createdAt"
+     FROM "WhatsAppSmartAudit" a
+     LEFT JOIN "Club" c ON c.id = a."clubId"
+     LEFT JOIN "WhatsAppConnection" w ON w.id = a."connectionId"
+     WHERE a.action = 'diagnostic.evolution_error'
+     ORDER BY a."createdAt" DESC LIMIT $1`,
+    [Math.min(200, Math.max(1, limit))]
   );
   return r.rows;
 }
@@ -100,7 +140,11 @@ export async function listOrganizations() {
     SELECT c.id, c.name, c.type, p.policy, p."updatedAt" AS "policyUpdatedAt",
       (SELECT COUNT(*)::int FROM "WhatsAppSmartLine" l WHERE l."clubId"=c.id) AS lines,
       (SELECT COUNT(*)::int FROM "WhatsAppSmartSession" s WHERE s."clubId"=c.id AND s.state='connected') AS connected,
-      (SELECT COUNT(*)::int FROM "WhatsAppSmartSession" s WHERE s."clubId"=c.id AND s.state IN ('disconnected','expired','auth_required','error')) AS "needsAttention"
+      (SELECT COUNT(*)::int FROM "WhatsAppSmartSession" s WHERE s."clubId"=c.id AND s.state IN ('pending_config','awaiting_link','connecting')) AS pending,
+      (SELECT COUNT(*)::int FROM "WhatsAppSmartSession" s WHERE s."clubId"=c.id AND s.state IN ('disconnected','expired','auth_required','error')) AS "needsAttention",
+      (SELECT COUNT(*)::int FROM "WhatsAppSmartLine" l JOIN "WhatsAppConnectionAgent" a ON a."connectionId"=l."connectionId" WHERE l."clubId"=c.id AND a.enabled = true) AS "assistantsActive",
+      (SELECT COUNT(*)::int FROM "WhatsAppInboundTrace" t WHERE t."clubId"=c.id AND t.outcome='replied' AND t.action IN ('agent','agent_fallback') AND t."receivedAt" > NOW() - INTERVAL '30 days') AS "aiReplies30d",
+      (SELECT MAX(COALESCE(s."lastSeenAt", s."updatedAt")) FROM "WhatsAppSmartSession" s WHERE s."clubId"=c.id) AS "lastActivityAt"
     FROM "Club" c
     LEFT JOIN "WhatsAppSmartPolicy" p ON p."clubId"=c.id
     WHERE p."clubId" IS NOT NULL OR EXISTS (SELECT 1 FROM "WhatsAppSmartLine" l WHERE l."clubId"=c.id)
@@ -194,8 +238,34 @@ export async function deleteMember(clubId, memberId, actor) {
 // ── Las líneas ─────────────────────────────────────────────────────────────
 
 const LINE_COLS = `l."connectionId", l."clubId", l.purpose, l."entityType", l."entityId", l."entityName",
-  l.description, l."ownerUserId", l."ownerName", l.assistant, l.sources, l."simulatedAt",
+  l.description, l."ownerUserId", l."ownerName", l."createdBy", l.assistant, l.sources, l."simulatedAt",
   l."realTestAt", l."activatedAt", l."createdAt" AS "lineCreatedAt"`;
+
+/** Opciones internas para hablar con Evolution por una sesión (nunca salen al navegador). */
+export function sessionCallOpts(session) {
+  if (!session) return {};
+  const opened = session.instanceTokenEnc ? openToken(session.instanceTokenEnc) : { token: null };
+  return {
+    serverUrl: session.serverUrl || null,
+    instanceToken: opened.token || null,
+  };
+}
+
+/** Guarda el servidor asignado, el token individual cifrado y la marca de webhook. */
+export async function saveSessionProvisioning(connectionId, { serverId = null, serverUrl = null, instanceToken = null, webhookConfigured = false } = {}) {
+  await ensureWhatsAppSmartSchema();
+  const sealed = instanceToken ? sealToken(instanceToken) : null;
+  await db.query(
+    `UPDATE "WhatsAppSmartSession" SET
+       "serverId"=COALESCE($2,"serverId"),
+       "serverUrl"=COALESCE($3,"serverUrl"),
+       "instanceTokenEnc"=COALESCE($4,"instanceTokenEnc"),
+       "webhookConfiguredAt"=CASE WHEN $5 THEN NOW() ELSE "webhookConfiguredAt" END,
+       "updatedAt"=NOW()
+     WHERE "connectionId"=$1`,
+    [connectionId, serverId || null, serverUrl || null, sealed?.value || null, !!webhookConfigured]
+  ).catch(() => {});
+}
 
 function publicSession(s) {
   if (!s) return null;
@@ -209,7 +279,10 @@ function publicSession(s) {
     profileName: s.profileName || null,
     profilePicUrl: s.profilePicUrl || null,
     sessionId: s.instanceName || null,
+    serverId: s.serverId || 'default',
+    webhookConfigured: !!s.webhookConfiguredAt,
     qrIssuedAt: s.qrIssuedAt || null,
+    lastQrAt: s.lastQrAt || null,
     connectedAt: s.connectedAt || null,
     lastSeenAt: s.lastSeenAt || null,
     lastStateAt: s.lastStateAt || null,
@@ -233,6 +306,7 @@ export function publicLine({ connection, line, session, agent }) {
     description: line?.description || null,
     ownerUserId: line?.ownerUserId || null,
     ownerName: line?.ownerName || null,
+    createdBy: line?.createdBy || null,
     assistant: assistantPublic,
     probePending: probe?.code ? { code: probe.code, issuedAt: probe.issuedAt } : null,
     sources: Array.isArray(line?.sources) ? line.sources : [],
@@ -503,7 +577,7 @@ export async function deleteLine(clubId, connectionId, user) {
   if (raw.session?.instanceName) {
     try {
       const { deleteInstance } = await import('./evolutionGateway.js');
-      await deleteInstance(raw.session.instanceName);
+      await deleteInstance(raw.session.instanceName, { serverUrl: raw.session.serverUrl || null });
     } catch (err) {
       console.warn('[WA-Smart] No se pudo retirar la instancia de Evolution:', err.message);
     }
@@ -612,7 +686,7 @@ export async function sendSmartQrReply({ clubId, contact, text, connection }) {
   const { sendText, EvolutionError } = await import('./evolutionGateway.js');
   let out;
   try {
-    out = await sendText(session.instanceName, evolutionRecipient(contact.phone), text);
+    out = await sendText(session.instanceName, evolutionRecipient(contact.phone), text, sessionCallOpts(session));
   } catch (err) {
     // Traducido a las banderas que ya entiende el clasificador del agente: red
     // antes de conectar → reintentable; tiempo agotado → resultado desconocido
@@ -620,13 +694,14 @@ export async function sendSmartQrReply({ clubId, contact, text, connection }) {
     if (err instanceof EvolutionError) {
       err.metaNetwork = !!err.evoNetwork;
       err.metaTimeout = !!err.evoTimeout;
+      await recordDiagnostic({ clubId, connectionId: connection.id, operation: 'sendText', err, providerState: session.state });
       // 401/403 es la LLAVE de la plataforma, no la sesión de WhatsApp: no
       // se toca el estado de la línea. 404 = la instancia ya no existe.
       if (err.httpStatus === 404) {
-        await setSessionState(connection.id, 'disconnected', { error: err.message }).catch(() => {});
+        await setSessionState(connection.id, 'disconnected', { error: err.userMessage || err.message }).catch(() => {});
       }
     }
-    await markError(connection.id, err.message, { degrade: false }).catch(() => {});
+    await markError(connection.id, err.userMessage || err.message, { degrade: false }).catch(() => {});
     throw err;
   }
   await db.query(
@@ -662,7 +737,7 @@ export async function handleEvolutionEvent(instanceName, key, payload) {
     const next = mapEvolutionState(data.state, { statusReason: data.statusReason, previous: session.state });
     let info = {};
     if (next === 'connected') {
-      try { const { instanceInfo } = await import('./evolutionGateway.js'); info = await instanceInfo(instanceName); } catch { info = {}; }
+      try { const { instanceInfo } = await import('./evolutionGateway.js'); info = await instanceInfo(instanceName, { serverUrl: session.serverUrl || null }); } catch { info = {}; }
       const wuid = data.wuid ? String(data.wuid).split('@')[0].split(':')[0].replace(/\D/g, '') : '';
       if (!info.phone && wuid) info.phone = `+${wuid}`;
     }
@@ -670,6 +745,7 @@ export async function handleEvolutionEvent(instanceName, key, payload) {
     return { status: 200, body: { ok: true, state: next } };
   }
   if (event === 'qrcode.updated') {
+    await db.query(`UPDATE "WhatsAppSmartSession" SET "lastQrAt"=NOW(),"lastSeenAt"=NOW() WHERE "connectionId"=$1`, [connection.id]).catch(() => {});
     if (session.state !== 'connected') await setSessionState(connection.id, 'awaiting_link', { qrIssued: true });
     return { status: 200, body: { ok: true } };
   }
@@ -681,7 +757,48 @@ export async function handleEvolutionEvent(instanceName, key, payload) {
     await setSessionState(connection.id, 'disconnected', { error: 'La instancia se retiró del servidor de vinculación.' });
     return { status: 200, body: { ok: true } };
   }
+  if (event === 'messages.update') {
+    const updates = normalizeEvolutionStatusUpdate(payload);
+    let updated = 0;
+    for (const u of updates) {
+      const r = await db.query(
+        `UPDATE "WhatsAppMessageLog" SET status=$1,"updatedAt"=NOW()
+         WHERE "messageId"=$2 AND "connectionId"=$3 AND "clubId"=$4`,
+        [u.status, u.messageId, connection.id, connection.clubId]
+      ).catch(() => ({ rowCount: 0 }));
+      updated += r.rowCount || 0;
+    }
+    return { status: 200, body: { ok: true, statusUpdates: updated } };
+  }
   if (event !== 'messages.upsert') return { status: 200, body: { ok: true, ignored: event || 'sin_evento' } };
+
+  // Si una persona responde manualmente desde el teléfono vinculado (`fromMe: true`),
+  // respetamos la pausa humana para ese contacto si el mensaje NO es un eco de
+  // nuestra propia respuesta automática.
+  const rawItems = Array.isArray(payload?.data) ? payload.data : payload?.data ? [payload.data] : [];
+  for (const item of rawItems) {
+    const k = item?.key || {};
+    if (!k.fromMe || !k.id) continue;
+    const remote = String(k.remoteJid || '');
+    if (!remote || remote.endsWith('@g.us') || remote.endsWith('@broadcast')) continue;
+    const evoId = `evo:${k.id}`;
+    const alreadyBot = await db.query(
+      `SELECT 1 FROM "WhatsAppMessageLog" WHERE "messageId"=$1 AND "connectionId"=$2 LIMIT 1`,
+      [evoId, connection.id]
+    ).catch(() => ({ rows: [] }));
+    if (alreadyBot.rows.length) continue; // es nuestra propia respuesta
+    const addr = addressFromKey(k, item);
+    if (!addr.phone) continue;
+    const agent = await getConnectionAgent(connection.id).catch(() => null);
+    const pauseMin = Number(agent?.humanPauseMinutes ?? 120);
+    if (pauseMin > 0) {
+      await db.query(
+        `UPDATE "WhatsAppContact" SET "autoReplyPausedUntil"=$3,"updatedAt"=NOW()
+         WHERE "clubId"=$1 AND phone=$2`,
+        [connection.clubId, addr.phone, new Date(Date.now() + pauseMin * 60000)]
+      ).catch(() => {});
+    }
+  }
 
   const norm = normalizeEvolutionUpsert(payload);
   await db.query(`UPDATE "WhatsAppSmartSession" SET "lastSeenAt"=NOW() WHERE "connectionId"=$1`, [connection.id]).catch(() => {});
@@ -726,7 +843,8 @@ export async function monitorSessions({ limit = 40 } = {}) {
   for (const s of rows) {
     out.checked++;
     try {
-      const st = await connectionState(s.instanceName);
+      const opts = sessionCallOpts(s);
+      const st = await connectionState(s.instanceName, opts);
       let next = st.exists ? mapEvolutionState(st.state, { previous: s.state }) : (s.state === 'connected' ? 'disconnected' : s.state);
       // «Esperando vinculación» con el QR vencido hace rato: expirado.
       if (next === 'awaiting_link' || next === 'connecting') {
@@ -734,43 +852,165 @@ export async function monitorSessions({ limit = 40 } = {}) {
         if (issued && Date.now() - issued > 10 * 60 * 1000) next = 'expired';
       }
       let info = {};
-      if (next === 'connected' && (!s.phone || !s.profilePicUrl || s.state !== 'connected')) info = await instanceInfo(s.instanceName).catch(() => ({}));
+      if (next === 'connected' && (!s.phone || !s.profilePicUrl || s.state !== 'connected')) info = await instanceInfo(s.instanceName, { serverUrl: s.serverUrl || null }).catch(() => ({}));
       if (next !== s.state) out.changed++;
       await setSessionState(s.connectionId, next, { phone: info.phone, profileName: info.profileName, profilePicUrl: info.profilePicUrl });
     } catch (err) {
       out.errors++;
-      await db.query(`UPDATE "WhatsAppSmartSession" SET "lastError"=$2,"updatedAt"=NOW() WHERE "connectionId"=$1`, [s.connectionId, err.message]).catch(() => {});
+      await recordDiagnostic({ clubId: s.clubId, connectionId: s.connectionId, operation: 'monitorSessions', err, providerState: s.state });
+      await db.query(`UPDATE "WhatsAppSmartSession" SET "lastError"=$2,"updatedAt"=NOW() WHERE "connectionId"=$1`, [s.connectionId, err.userMessage || err.message]).catch(() => {});
     }
   }
   return out;
 }
 
-// ── Conexión rápida por QR (v4.1413) ───────────────────────────────────────
+/**
+ * Reconciliación bidireccional entre Club Platform y Evolution API.
+ *
+ * Opera EXCLUSIVAMENTE sobre instancias con prefijo `cpwa-*` (nunca toca
+ * instancias de otros clientes ni la Pasarela QR heredada). No elimina
+ * instancias huérfanas automáticamente: las reporta al superadministrador.
+ */
+export async function reconcileSessions({ limit = 100, repairWebhooks = false } = {}) {
+  await ensureWhatsAppSmartSchema();
+  const evo = await import('./evolutionGateway.js');
+  if (!evo.evolutionConfigured()) return { ok: false, skipped: 'evolution_sin_configurar' };
+
+  const [localR, remoteList] = await Promise.all([
+    db.query(
+      `SELECT s.*, c."displayName", c.status AS "connStatus", cl.name AS "clubName"
+       FROM "WhatsAppSmartSession" s
+       LEFT JOIN "WhatsAppConnection" c ON c.id = s."connectionId"
+       LEFT JOIN "Club" cl ON cl.id = s."clubId"
+       ORDER BY s."updatedAt" DESC LIMIT $1`,
+      [Math.min(500, Math.max(1, limit))]
+    ),
+    evo.listModuleInstances(),
+  ]);
+
+  const localRows = localR.rows;
+  const localByInstance = new Map(localRows.map((r) => [r.instanceName, r]));
+  const remoteByInstance = new Map(remoteList.map((r) => [r.instanceName, r]));
+
+  const report = {
+    ok: true,
+    checkedLocal: localRows.length,
+    checkedRemoteModule: remoteList.length,
+    missingRemote: [],
+    orphanRemote: [],
+    staleStatesSynced: [],
+    webhookIssues: [],
+    webhooksRepaired: 0,
+    stalePending: [],
+    duplicatePhones: [],
+  };
+
+  // 1. Instancias remotas `cpwa-*` sin sesión local válida (sólo reporte, nunca borrado automático).
+  for (const rem of remoteList) {
+    if (!localByInstance.has(rem.instanceName)) {
+      report.orphanRemote.push({ instanceName: rem.instanceName, state: rem.state, phone: rem.phone });
+    }
+  }
+
+  // 2. Detectar números duplicados dentro de la misma organización.
+  const phonesByClub = new Map();
+  for (const s of localRows) {
+    if (!s.phone) continue;
+    const k = `${s.clubId}:${s.phone}`;
+    const arr = phonesByClub.get(k) || [];
+    arr.push({ connectionId: s.connectionId, displayName: s.displayName, state: s.state });
+    phonesByClub.set(k, arr);
+  }
+  for (const [k, arr] of phonesByClub.entries()) {
+    if (arr.length > 1) {
+      const [clubId, phone] = k.split(':');
+      report.duplicatePhones.push({ clubId, phone, lines: arr });
+    }
+  }
+
+  // 3. Comparar cada sesión local contra la instancia remota.
+  const now = Date.now();
+  for (const s of localRows) {
+    const rem = remoteByInstance.get(s.instanceName);
+    if (!rem) {
+      if (s.state === 'pending_config') {
+        const ageHours = (now - new Date(s.createdAt).getTime()) / 3600000;
+        if (ageHours >= 24) {
+          report.stalePending.push({ connectionId: s.connectionId, clubId: s.clubId, clubName: s.clubName, displayName: s.displayName, ageHours: Math.round(ageHours) });
+        }
+      } else if (s.state !== 'suspended') {
+        report.missingRemote.push({ connectionId: s.connectionId, clubId: s.clubId, clubName: s.clubName, displayName: s.displayName, instanceName: s.instanceName, localState: s.state });
+        if (s.state === 'connected') {
+          await setSessionState(s.connectionId, 'disconnected', { error: 'La instancia ya no figura en el servidor de vinculación.' });
+          report.staleStatesSynced.push({ connectionId: s.connectionId, from: s.state, to: 'disconnected' });
+        }
+      }
+      continue;
+    }
+
+    const mapped = mapEvolutionState(rem.state, { previous: s.state });
+    if (mapped !== s.state && s.state !== 'suspended') {
+      await setSessionState(s.connectionId, mapped, { phone: rem.phone, profileName: rem.profileName, profilePicUrl: rem.profilePicUrl });
+      report.staleStatesSynced.push({ connectionId: s.connectionId, clubName: s.clubName, from: s.state, to: mapped });
+    }
+
+    if (mapped === 'connected' || mapped === 'awaiting_link') {
+      const wh = await evo.findWebhook(s.instanceName, { serverUrl: s.serverUrl || null }).catch(() => ({ configured: false }));
+      if (!wh.configured) {
+        if (repairWebhooks) {
+          const fixed = await evo.configureWebhook(s.instanceName, { serverUrl: s.serverUrl || null }).catch(() => ({ ok: false }));
+          if (fixed.ok) {
+            await saveSessionProvisioning(s.connectionId, { webhookConfigured: true });
+            report.webhooksRepaired++;
+          } else {
+            report.webhookIssues.push({ connectionId: s.connectionId, clubName: s.clubName, instanceName: s.instanceName, repaired: false });
+          }
+        } else {
+          report.webhookIssues.push({ connectionId: s.connectionId, clubName: s.clubName, instanceName: s.instanceName, repaired: false });
+        }
+      }
+    }
+  }
+
+  return report;
+}
+
+// ── Conexión rápida por QR (v4.1413 → v4.1420 idempotente con lock) ────────
 
 /**
  * CONECTAR → ESCANEAR → LISTO. Devuelve la línea sobre la que se genera el QR:
  * reutiliza una conexión rápida que quedó a medias (QR no escaneado, sin
- * renombrar, sin asistente) para que cerrar la ventana y volver a abrirla no
- * vaya llenando el límite del plan con líneas vacías; si no hay, crea una.
- * No pide NINGÚN dato: propósito «club», sin entidad, sin responsable.
+ * renombrar, sin asistente) para que cerrar la ventana, volver a abrirla o
+ * hacer doble clic simultáneo no cree líneas ni instancias duplicadas.
+ * Serializado por organización con un advisory lock de PostgreSQL.
  */
 export async function quickQrLine(clubId, user, { allowCreate = true } = {}) {
   await ensureWhatsAppSmartSchema();
-  const r = await db.query(
-    `SELECT c.id, c."displayName", c."webhookProvider", s.state AS "sessionState", COALESCE(a.enabled,false) AS "agentEnabled"
-     FROM "WhatsAppConnection" c
-     JOIN "WhatsAppSmartLine" l ON l."connectionId"=c.id
-     LEFT JOIN "WhatsAppSmartSession" s ON s."connectionId"=c.id
-     LEFT JOIN "WhatsAppConnectionAgent" a ON a."connectionId"=c.id
-     WHERE c."clubId"=$1 AND c."webhookProvider"='evolution_qr' AND c."displayName"=$2
-     ORDER BY c."createdAt" DESC LIMIT 5`,
-    [clubId, QR_PLACEHOLDER_NAME]
-  );
-  const reusable = r.rows.find((x) => isReusablePendingQrLine(x));
-  if (reusable) return { line: await getLine(clubId, reusable.id), reused: true };
-  if (!allowCreate) return { line: null, reused: false };
-  const line = await createLine(clubId, { type: 'evolution_qr', purpose: 'club' }, user);
-  return { line, reused: false };
+  const lockKey = `wa-smart-quick-qr:${clubId}`;
+  let locked = false;
+  try {
+    await db.query(`SELECT pg_advisory_lock(hashtext($1))`, [lockKey]);
+    locked = true;
+  } catch { /* sin advisory lock (ej. entorno stub): sigue sin fallar */ }
+  try {
+    const r = await db.query(
+      `SELECT c.id, c."displayName", c."webhookProvider", s.state AS "sessionState", COALESCE(a.enabled,false) AS "agentEnabled"
+       FROM "WhatsAppConnection" c
+       JOIN "WhatsAppSmartLine" l ON l."connectionId"=c.id
+       LEFT JOIN "WhatsAppSmartSession" s ON s."connectionId"=c.id
+       LEFT JOIN "WhatsAppConnectionAgent" a ON a."connectionId"=c.id
+       WHERE c."clubId"=$1 AND c."webhookProvider"='evolution_qr' AND c."displayName"=$2
+       ORDER BY c."createdAt" DESC LIMIT 5`,
+      [clubId, QR_PLACEHOLDER_NAME]
+    );
+    const reusable = r.rows.find((x) => isReusablePendingQrLine(x));
+    if (reusable) return { line: await getLine(clubId, reusable.id), reused: true };
+    if (!allowCreate) return { line: null, reused: false };
+    const line = await createLine(clubId, { type: 'evolution_qr', purpose: 'club' }, user);
+    return { line, reused: false };
+  } finally {
+    if (locked) await db.query(`SELECT pg_advisory_unlock(hashtext($1))`, [lockKey]).catch(() => {});
+  }
 }
 
 // ── La prueba real (paso 5) ────────────────────────────────────────────────
@@ -1043,11 +1283,13 @@ export async function setContactAssistantPause(clubId, contactId, minutes, user)
 }
 
 export default {
-  audit, listAudit, getPolicy, savePolicy, listOrganizations, searchClubs,
+  audit, listAudit, recordDiagnostic, listDiagnostics,
+  getPolicy, savePolicy, listOrganizations, searchClubs,
   resolveAccess, listMembers, listSiteUsers, upsertMember, deleteMember,
   listLines, getLine, getLineRaw, lineForConnection, countLines, countActiveAssistants,
   listEntities, createLine, updateLineProfile, saveAssistantProfile, setLineSources, markLine, deleteLine,
-  getSessionByInstance, setSessionState, raiseSmartAlert, sendSmartQrReply, handleEvolutionEvent, monitorSessions,
+  sessionCallOpts, saveSessionProvisioning, getSessionByInstance, setSessionState,
+  raiseSmartAlert, sendSmartQrReply, handleEvolutionEvent, monitorSessions, reconcileSessions,
   startLineProbe, handleSmartProbe, saveAgentVersion, listAgentVersions, getAgentVersion,
   listEntries, saveEntry, archiveEntry, scaffoldEntries, lineMetrics, aiRepliesToday, setContactAssistantPause,
   quickQrLine,

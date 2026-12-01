@@ -2890,8 +2890,8 @@ export async function handleInboundMessages({ changes, connection, clubId, clubT
     const { claimInbound, updateTrace, finishTrace } = await import('../lib/whatsappInboundStore.js');
 
     for (const msg of changes.messages) {
-        const from = String(msg.from || ''); // sender phone number (wa_id)
-        const normalizedPhone = from.startsWith('+') ? from : `+${from}`;
+        const from = String(msg.from || ''); // sender phone number (wa_id) o JID @lid
+        const normalizedPhone = from.includes('@') ? from : (from.startsWith('+') ? from : `+${from}`);
         const messageId = msg.id;
         const timestamp = msg.timestamp ? new Date(parseInt(msg.timestamp) * 1000) : new Date();
         const msgType = msg.type || 'text';

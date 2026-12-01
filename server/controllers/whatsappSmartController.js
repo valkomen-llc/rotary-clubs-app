@@ -25,9 +25,24 @@ console.log('[whatsapp-smart] v4.1414.0 — el 401 de Evolution se explica (llav
 
 const WA_API = `https://graph.facebook.com/${process.env.WA_API_VERSION || 'v21.0'}`;
 
-const fail = (res, err, status = 400) => {
+const isOperatorReq = (req) => req?.user?.role === 'administrator' || req?.user?.role === 'superadmin';
+
+const fail = (res, err, status = 400, req = null) => {
   const code = err?.status || status;
-  if (code >= 500) console.error('[WA-Smart]', err?.message || err);
+  if (code >= 500 || err?.name === 'EvolutionError') {
+    console.error('[WA-Smart]', err?.correlationId || '-', err?.technicalMessage || err?.message || err);
+  }
+  if (err?.name === 'EvolutionError') {
+    const body = {
+      error: err.userMessage || 'No pudimos completar la operación con el servicio de WhatsApp.',
+      code: err.code || undefined,
+      correlationId: err.correlationId || undefined,
+    };
+    if (isOperatorReq(req) && err.technicalMessage) {
+      body.technicalDetail = err.technicalMessage;
+    }
+    return res.status(code).json(body);
+  }
   res.status(code).json({ error: err?.message || 'Error inesperado', code: err?.code || undefined });
 };
 
@@ -165,13 +180,13 @@ export async function updateLine(req, res) {
 
 export async function deleteLine(req, res) {
   try {
-    const a = await ctx(req, 'manage_connections');
+    const a = await ctx(req, 'delete_connections');
     await lineFor(req, a);
     const ok = await store.deleteLine(a.clubId, req.params.id, userOf(req));
     const { forgetSmartLine } = await import('../services/whatsappSmartRuntime.js');
     forgetSmartLine(req.params.id);
     res.json({ ok });
-  } catch (err) { fail(res, err); }
+  } catch (err) { fail(res, err, 400, req); }
 }
 
 /** Lo que falta en cada paso del asistente guiado. */
@@ -250,18 +265,52 @@ async function issueQr(a, raw, req) {
   if (!policy.qrAuthorized) throw httpError(409, 'La vinculación por QR no está autorizada para esta organización.', 'QR_NO_AUTORIZADO');
   if (policy.suspended || raw.session.state === 'suspended') throw httpError(409, 'La línea está suspendida por el superadministrador.', 'SUSPENDIDA');
   const evo = await import('../lib/evolutionGateway.js');
-  await evo.ensureInstance(raw.session.instanceName);
-  const st = await evo.connectionState(raw.session.instanceName).catch(() => ({ state: 'close' }));
-  if (st.state === 'open') {
-    const info = await evo.instanceInfo(raw.session.instanceName).catch(() => ({}));
-    await store.setSessionState(raw.connection.id, 'connected', { phone: info.phone, profileName: info.profileName, profilePicUrl: info.profilePicUrl });
-    return { state: 'connected', qr: null, lineId: raw.connection.id, line: await store.getLine(a.clubId, raw.connection.id) };
+  try {
+    const ensured = await evo.ensureInstance(raw.session.instanceName, { serverUrl: raw.session.serverUrl || null });
+    await store.saveSessionProvisioning(raw.connection.id, {
+      serverId: ensured.serverId,
+      serverUrl: ensured.serverUrl,
+      instanceToken: ensured.instanceToken,
+      webhookConfigured: ensured.webhookConfigured,
+    });
+    const callOpts = {
+      serverUrl: ensured.serverUrl || raw.session.serverUrl || null,
+      instanceToken: ensured.instanceToken || store.sessionCallOpts(raw.session).instanceToken || null,
+    };
+
+    if (ensured.qr) {
+      await store.setSessionState(raw.connection.id, 'awaiting_link', { qrIssued: true, silent: true });
+      await store.audit({ clubId: a.clubId, connectionId: raw.connection.id, user: userOf(req), action: 'session.qr_issued', detail: { created: ensured.created } });
+      return { state: 'awaiting_link', qr: ensured.qr, pairingCode: ensured.pairingCode || null, expiresInSeconds: QR_TTL_SECONDS, lineId: raw.connection.id };
+    }
+
+    const st = await evo.connectionState(raw.session.instanceName, callOpts).catch(() => ({ state: 'close' }));
+    if (st.state === 'open') {
+      const info = await evo.instanceInfo(raw.session.instanceName, { serverUrl: callOpts.serverUrl }).catch(() => ({}));
+      await store.setSessionState(raw.connection.id, 'connected', { phone: info.phone, profileName: info.profileName, profilePicUrl: info.profilePicUrl });
+      return { state: 'connected', qr: null, lineId: raw.connection.id, line: await store.getLine(a.clubId, raw.connection.id) };
+    }
+
+    const out = await evo.connectInstance(raw.session.instanceName, callOpts);
+    if (out.state === 'open') {
+      const info = await evo.instanceInfo(raw.session.instanceName, { serverUrl: callOpts.serverUrl }).catch(() => ({}));
+      await store.setSessionState(raw.connection.id, 'connected', { phone: info.phone, profileName: info.profileName, profilePicUrl: info.profilePicUrl });
+      return { state: 'connected', qr: null, lineId: raw.connection.id, line: await store.getLine(a.clubId, raw.connection.id) };
+    }
+    if (!out.qr) {
+      throw new evo.EvolutionError('Evolution no devolvió base64 de QR en /instance/connect.', {
+        httpStatus: 502, code: 'SIN_QR', step: 'generar el código QR',
+      });
+    }
+    await store.setSessionState(raw.connection.id, 'awaiting_link', { qrIssued: true, silent: true });
+    await store.audit({ clubId: a.clubId, connectionId: raw.connection.id, user: userOf(req), action: 'session.qr_issued', detail: { created: ensured.created } });
+    return { state: 'awaiting_link', qr: out.qr, pairingCode: out.pairingCode || null, expiresInSeconds: QR_TTL_SECONDS, lineId: raw.connection.id };
+  } catch (err) {
+    if (err?.name === 'EvolutionError') {
+      await store.recordDiagnostic({ clubId: a.clubId, connectionId: raw.connection.id, user: userOf(req), operation: 'issueQr', err, providerState: raw.session.state });
+    }
+    throw err;
   }
-  const out = await evo.connectInstance(raw.session.instanceName);
-  if (!out.qr) throw httpError(502, 'El servidor de vinculación no entregó un código QR. Intenta de nuevo en unos segundos.', 'SIN_QR');
-  await store.setSessionState(raw.connection.id, 'awaiting_link', { qrIssued: true, silent: true });
-  await store.audit({ clubId: a.clubId, connectionId: raw.connection.id, user: userOf(req), action: 'session.qr_issued' });
-  return { state: 'awaiting_link', qr: out.qr, pairingCode: out.pairingCode || null, expiresInSeconds: QR_TTL_SECONDS, lineId: raw.connection.id };
 }
 
 /** QR: crea la instancia (si falta) y devuelve un código QR vigente. También «Reconectar». */
@@ -270,7 +319,7 @@ export async function qrStart(req, res) {
     const a = await ctx(req, 'manage_connections');
     const raw = await lineFor(req, a);
     res.json(await issueQr(a, raw, req));
-  } catch (err) { fail(res, err, 502); }
+  } catch (err) { fail(res, err, 502, req); }
 }
 
 /**
@@ -286,13 +335,13 @@ export async function quickQr(req, res) {
     if (!policy.qrAuthorized) throw httpError(409, gate.message || 'La vinculación por QR no está autorizada para esta organización.', 'QR_NO_AUTORIZADO');
     if (policy.suspended) throw httpError(409, gate.message, gate.code);
     const { evolutionConfigured } = await import('../lib/evolutionGateway.js');
-    if (!evolutionConfigured()) throw httpError(409, 'El servidor de vinculación por QR no está configurado en la plataforma.', 'EVOLUTION_SIN_CONFIGURAR');
+    if (!evolutionConfigured()) throw httpError(409, 'El servicio de vinculación por QR no está disponible en este momento. Contacta al administrador de Club Platform.', 'EVOLUTION_SIN_CONFIGURAR');
     const { line, reused } = await store.quickQrLine(a.clubId, userOf(req), { allowCreate: gate.ok });
     if (!line) throw httpError(409, gate.message, gate.code);
     const raw = await store.getLineRaw(a.clubId, line.id);
     const out = await issueQr(a, raw, req);
     res.json({ ...out, reused });
-  } catch (err) { fail(res, err, 502); }
+  } catch (err) { fail(res, err, 502, req); }
 }
 
 /** QR: el estado REAL de la sesión (y un QR nuevo si sigue esperando). */
@@ -303,36 +352,56 @@ export async function qrStatus(req, res) {
     if (!raw.session) throw httpError(409, 'Esta línea no es de vinculación por QR.');
     const evo = await import('../lib/evolutionGateway.js');
     if (!evo.evolutionConfigured()) return res.json({ state: raw.session.state, qr: null, configured: false });
-    const st = await evo.connectionState(raw.session.instanceName).catch((e) => ({ error: e.message }));
-    if (st.error) return res.json({ state: raw.session.state, qr: null, error: st.error });
+    const opts = store.sessionCallOpts(raw.session);
+    const st = await evo.connectionState(raw.session.instanceName, opts).catch((e) => ({ error: e.userMessage || e.message, code: e.code, correlationId: e.correlationId }));
+    if (st.error) return res.json({ state: raw.session.state, qr: null, error: st.error, code: st.code, correlationId: st.correlationId });
     let next = st.exists ? mapEvolutionState(st.state, { previous: raw.session.state }) : raw.session.state;
     let qr = null;
     let info = {};
     if (next === 'connected') {
-      info = await evo.instanceInfo(raw.session.instanceName).catch(() => ({}));
+      info = await evo.instanceInfo(raw.session.instanceName, { serverUrl: opts.serverUrl }).catch(() => ({}));
     } else if (raw.session.state === 'awaiting_link' && can(a.role, 'manage_connections') && req.query.refresh === '1') {
-      const out = await evo.connectInstance(raw.session.instanceName).catch(() => ({}));
+      const out = await evo.connectInstance(raw.session.instanceName, opts).catch(() => ({}));
       qr = out.qr || null;
       if (qr) next = 'awaiting_link';
     }
     if (next !== raw.session.state || next === 'connected') {
       await store.setSessionState(raw.connection.id, next, { phone: info.phone, profileName: info.profileName, profilePicUrl: info.profilePicUrl, qrIssued: !!qr });
     }
-    res.json({ state: next, stateLabel: SESSION_STATES[next]?.label, qr, phone: info.phone || raw.session.phone || null });
-  } catch (err) { fail(res, err, 502); }
+    res.json({
+      state: next,
+      stateLabel: SESSION_STATES[next]?.label,
+      qr,
+      phone: info.phone || raw.session.phone || null,
+      profileName: info.profileName || raw.session.profileName || null,
+    });
+  } catch (err) { fail(res, err, 502, req); }
 }
 
-export async function qrLogout(req, res) {
+export async function qrRestart(req, res) {
   try {
     const a = await ctx(req, 'manage_connections');
     const raw = await lineFor(req, a);
     if (!raw.session) throw httpError(409, 'Esta línea no es de vinculación por QR.');
     const evo = await import('../lib/evolutionGateway.js');
-    await evo.logoutInstance(raw.session.instanceName).catch(() => null);
+    await evo.restartInstance(raw.session.instanceName, store.sessionCallOpts(raw.session));
+    await store.setSessionState(raw.connection.id, 'reconnecting', { silent: true });
+    await store.audit({ clubId: a.clubId, connectionId: raw.connection.id, user: userOf(req), action: 'session.restart' });
+    res.json({ ok: true, line: await store.getLine(a.clubId, raw.connection.id) });
+  } catch (err) { fail(res, err, 502, req); }
+}
+
+export async function qrLogout(req, res) {
+  try {
+    const a = await ctx(req, 'disconnect_connections');
+    const raw = await lineFor(req, a);
+    if (!raw.session) throw httpError(409, 'Esta línea no es de vinculación por QR.');
+    const evo = await import('../lib/evolutionGateway.js');
+    await evo.logoutInstance(raw.session.instanceName, store.sessionCallOpts(raw.session)).catch(() => null);
     await store.setSessionState(raw.connection.id, 'disconnected', { error: 'Desconectada desde el panel.', silent: true });
     await store.audit({ clubId: a.clubId, connectionId: raw.connection.id, user: userOf(req), action: 'session.logout' });
     res.json({ ok: true, line: await store.getLine(a.clubId, raw.connection.id) });
-  } catch (err) { fail(res, err, 502); }
+  } catch (err) { fail(res, err, 502, req); }
 }
 
 // ── Paso 3: el asistente ───────────────────────────────────────────────────
@@ -708,10 +777,22 @@ function requireOperator(req) {
 export async function adminOrgs(req, res) {
   try {
     requireOperator(req);
-    const { evolutionConfigured } = await import('../lib/evolutionGateway.js');
-    const sessions = await db.query(`SELECT state, COUNT(*)::int AS n FROM "WhatsAppSmartSession" GROUP BY state`).catch(() => ({ rows: [] }));
-    res.json({ orgs: await store.listOrganizations(), sessionsByState: sessions.rows, evolutionConfigured: evolutionConfigured(), defaults: DEFAULT_POLICY });
-  } catch (err) { fail(res, err); }
+    const { evolutionConfigured, currentServerMeta } = await import('../lib/evolutionGateway.js');
+    const [sessions, assistantsR, diagCountR] = await Promise.all([
+      db.query(`SELECT state, COUNT(*)::int AS n FROM "WhatsAppSmartSession" GROUP BY state`).catch(() => ({ rows: [] })),
+      db.query(`SELECT COUNT(*)::int AS n FROM "WhatsAppSmartLine" l JOIN "WhatsAppConnectionAgent" a ON a."connectionId"=l."connectionId" WHERE a.enabled=true`).catch(() => ({ rows: [{ n: 0 }] })),
+      db.query(`SELECT COUNT(*)::int AS n FROM "WhatsAppSmartAudit" WHERE action='diagnostic.evolution_error' AND "createdAt" > NOW() - INTERVAL '24 hours'`).catch(() => ({ rows: [{ n: 0 }] })),
+    ]);
+    res.json({
+      orgs: await store.listOrganizations(),
+      sessionsByState: sessions.rows,
+      assistantsActive: assistantsR.rows[0]?.n || 0,
+      diagnosticErrors24h: diagCountR.rows[0]?.n || 0,
+      evolutionConfigured: evolutionConfigured(),
+      serverMeta: currentServerMeta(),
+      defaults: DEFAULT_POLICY,
+    });
+  } catch (err) { fail(res, err, 400, req); }
 }
 
 export async function adminSearchClubs(req, res) {
@@ -767,7 +848,22 @@ export async function adminMonitor(req, res) {
   try {
     requireOperator(req);
     res.json(await store.monitorSessions({ limit: 100 }));
-  } catch (err) { fail(res, err); }
+  } catch (err) { fail(res, err, 400, req); }
+}
+
+export async function adminReconcile(req, res) {
+  try {
+    requireOperator(req);
+    const repairWebhooks = !!req.body?.repairWebhooks;
+    res.json(await store.reconcileSessions({ limit: 200, repairWebhooks }));
+  } catch (err) { fail(res, err, 502, req); }
+}
+
+export async function adminDiagnostics(req, res) {
+  try {
+    requireOperator(req);
+    res.json(await store.listDiagnostics({ limit: Number(req.query.limit) || 50 }));
+  } catch (err) { fail(res, err, 400, req); }
 }
 
 // ── El webhook PÚBLICO de Evolution ────────────────────────────────────────

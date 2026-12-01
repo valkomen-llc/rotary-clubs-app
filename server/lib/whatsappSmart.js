@@ -307,9 +307,55 @@ export function normalizeEvolutionUpsert(payload = {}, { now = Date.now() } = {}
 export function evolutionRecipient(phone) {
   const s = String(phone || '').trim();
   if (!s) return null;
-  if (s.includes('@')) return s;
+  if (s.includes('@')) return s.replace(/^\+/, '');
   const digits = s.replace(/\D/g, '');
   return digits.length >= 7 ? digits : null;
+}
+
+/**
+ * Normaliza un evento `messages.update` de Evolution API v2 (estados de entrega).
+ * Baileys reporta status numérico (0=error, 2=sent, 3=delivered, 4=read) o texto.
+ */
+export function normalizeEvolutionStatusUpdate(payload = {}) {
+  const event = String(payload.event || '').toLowerCase().replace(/_/g, '.');
+  if (event !== 'messages.update') return [];
+  const items = Array.isArray(payload.data) ? payload.data : payload.data ? [payload.data] : [];
+  const out = [];
+  for (const item of items) {
+    const key = item?.key || {};
+    const id = key.id || item?.keyId || null;
+    if (!id) continue;
+    const raw = item?.update?.status ?? item?.status ?? null;
+    let status = null;
+    if (raw === 0 || raw === 'ERROR' || raw === 'FAILED') status = 'failed';
+    else if (raw === 2 || raw === 'SERVER_ACK' || raw === 'SENT') status = 'sent';
+    else if (raw === 3 || raw === 'DELIVERY_ACK' || raw === 'DELIVERED') status = 'delivered';
+    else if (raw === 4 || raw === 5 || raw === 'READ' || raw === 'PLAYED') status = 'read';
+    if (status) out.push({ messageId: `evo:${id}`, status });
+  }
+  return out;
+}
+
+/**
+ * Traduce un error técnico del servidor Evolution a un mensaje comprensible
+ * para el administrador de un club, SIN exponer nombres de variables de
+ * entorno, credenciales, URLs ni detalles internos de infraestructura.
+ */
+export function friendlyEvolutionError({ code = null, httpStatus = null, network = false, timeout = false, correlationId = null } = {}) {
+  const ref = correlationId ? ` (ref: ${correlationId})` : '';
+  if (code === 'EVOLUTION_LLAVE_RECHAZADA' || httpStatus === 401 || httpStatus === 403) {
+    return `No pudimos conectar con el servicio de WhatsApp por un problema de autenticación de la plataforma. Contacta al administrador de Club Platform.${ref}`;
+  }
+  if (code === 'EVOLUTION_SIN_CONFIGURAR') {
+    return `El servicio de vinculación por QR no está disponible en este momento. Contacta al administrador de Club Platform.${ref}`;
+  }
+  if (timeout || network || (httpStatus && httpStatus >= 500)) {
+    return `El servicio de WhatsApp está temporalmente no disponible. Intenta de nuevo en unos momentos o contacta al administrador de la plataforma.${ref}`;
+  }
+  if (code === 'SIN_QR') {
+    return `No pudimos generar el código QR en este intento. Presiona «Generar un código nuevo» en unos segundos.${ref}`;
+  }
+  return `No pudimos completar la operación con el servicio de WhatsApp. Intenta nuevamente o contacta al administrador de la plataforma.${ref}`;
 }
 
 // ── Permisos por persona ───────────────────────────────────────────────────
@@ -332,6 +378,8 @@ export const PERMISSIONS = {
   configure_assistant: ['club_admin', 'comms', 'event_manager'],
   manage_knowledge: ['club_admin', 'comms', 'event_manager'],
   manage_connections: ['club_admin', 'comms'],
+  disconnect_connections: ['club_admin', 'comms'],
+  delete_connections: ['club_admin'],
   manage_members: ['club_admin'],
   manage_settings: ['club_admin'],
 };
@@ -377,7 +425,7 @@ export const DEFAULT_POLICY = {
   // Tope diario de respuestas de IA por organización: frena un bucle (dos bots
   // contestándose) o un abuso antes de que se convierta en factura.
   dailyAiReplies: 500,
-  allowedModels: ['gemini-2.5-flash', 'gpt-4o-mini', 'gpt-4o'],
+  allowedModels: ['gemini-2.5-flash', 'gemini-2.5-pro'],
   qrAuthorized: false,
   metaAllowed: true,
   retentionDays: 365,
@@ -753,7 +801,8 @@ export default {
   PURPOSES, CONNECTION_TYPES, SESSION_STATES, ROLES, PERMISSIONS, DEFAULT_POLICY,
   KNOWLEDGE_TIERS, SOURCE_TYPES, ENTRY_SECTIONS, INTENTS,
   mapEvolutionState, sessionTransitionAlert, instanceNameFor, webhookKeyFor, safeEqual,
-  extractEvolutionText, addressFromKey, normalizeEvolutionUpsert, evolutionRecipient,
+  extractEvolutionText, addressFromKey, normalizeEvolutionUpsert, normalizeEvolutionStatusUpdate,
+  evolutionRecipient, friendlyEvolutionError,
   effectiveRole, can, canReachConnection, shapePolicy, canCreateConnection,
   wizardBlockers, nextWizardStep, suggestedSections, suggestedSources, entryIsLive,
   composeKnowledge, securityRules, buildBaseInstruction, clampGroupWindow,

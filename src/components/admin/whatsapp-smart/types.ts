@@ -7,7 +7,10 @@ export interface SmartSession {
     profileName: string | null;
     profilePicUrl?: string | null;
     sessionId?: string | null;
+    serverId?: string;
+    webhookConfigured?: boolean;
     qrIssuedAt: string | null;
+    lastQrAt?: string | null;
     connectedAt: string | null;
     lastSeenAt: string | null;
     lastStateAt: string | null;
@@ -65,6 +68,7 @@ export interface SmartLine {
     description: string | null;
     ownerUserId: string | null;
     ownerName: string | null;
+    createdBy?: string | null;
     assistant: SmartAssistantProfile;
     probePending: { code: string; issuedAt: string } | null;
     sources: string[];
@@ -117,6 +121,7 @@ export interface LineMetrics {
 
 export const MODEL_LABELS: Record<string, string> = {
     'gemini-2.5-flash': 'Gemini 2.5 Flash (rápido, recomendado)',
-    'gpt-4o-mini': 'GPT-4o mini (económico)',
-    'gpt-4o': 'GPT-4o (más capaz)',
+    'gemini-2.5-pro': 'Gemini 2.5 Pro (razonamiento avanzado)',
+    'gpt-4o-mini': 'GPT-4o mini (legado)',
+    'gpt-4o': 'GPT-4o (legado)',
 };
