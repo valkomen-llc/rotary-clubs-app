@@ -65,6 +65,14 @@ Respondes SIEMPRE con un único objeto JSON válido, sin texto alrededor y sin b
   "narrativeRole": "opening" | "development" | "closing",
   "weight": 0.5..1.5,
   "motionHint": "una frase EN INGLÉS describiendo qué SE MUEVE en esta foto concreta durante los próximos segundos: las personas si las hay, y siempre el entorno",
+  "activity": "EN INGLÉS, qué actividad se está desarrollando (a running race, a club meeting, a donation handover, a conference, a community activity...)",
+  "motionPlan": {
+    "activityType": "sport" | "meeting" | "ceremony" | "service" | "portrait" | "conference" | "other",
+    "primary": "EN INGLÉS: qué movimientos naturales hacen los sujetos PRINCIPALES durante los próximos segundos, compatibles con su postura",
+    "secondary": "EN INGLÉS: qué hacen las personas del fondo (caminar, conversar, observar, correr), o cadena vacía si no hay",
+    "environment": "EN INGLÉS: qué elementos del entorno se mueven (cabello, ropa, hojas, banderas, globos, agua, luz), o cadena vacía",
+    "objects": "EN INGLÉS: cómo se mueven los objetos de la actividad sin cambiar su forma (ruedas que giran, una bandera que se sostiene), o cadena vacía"
+  },
   "suggestedStyle": "<id de estilo>",
   "riskNotes": ["avisos en español sobre qué es delicado de animar acá"]
 }
@@ -86,7 +94,8 @@ Reglas:
 - "interactions" es el MAPA DE ACCIONES entre las personas de la foto, EN INGLÉS, máximo 3 y sólo las inequívocas. Cada una dice QUIÉN hace QUÉ y HACIA QUIÉN o QUÉ, usando las mismas descripciones de "subjects": {"from": "the man in the white shirt", "action": "hands a food bag", "to": "the girl in the pink top"}. Importa la DIRECCIÓN: quién entrega y quién recibe, quién sostiene qué, quién atiende y quién espera en la fila. Si la dirección no se distingue con claridad, NO la incluyas — un mapa equivocado es peor que ninguno. Lista vacía si no hay interacciones claras.
 - "narrativeRole": "opening" para la toma más abierta o contextual, "closing" para la que cierra o lleva la marca.
 - "weight" es cuánto tiempo merece la escena: 1.0 es lo normal, 1.4 si tiene mucho que mostrar, 0.7 si es simple.
-- "motionHint" es la instrucción específica de ESTA foto y es lo más importante que devuelves. La cámara está SIEMPRE fija: describe lo que se mueve DENTRO del cuadro, nunca lo que hace el objetivo. Nada de desplazamientos, acercamientos ni recorridos.
+- "motionPlan" es el PLAN DE MOVIMIENTO de esta foto: el video tiene que parecer la grabación de ESE instante, con movimiento real DENTRO de la escena. Cada campo describe movimientos compatibles con lo que la foto muestra —la postura, la actividad, la física del lugar—: una mujer con los brazos cruzados sigue con los brazos cruzados pero respira, parpadea, mueve un poco la cabeza y su sonrisa evoluciona; un corredor continúa la zancada; una silla de ruedas deportiva avanza con las ruedas girando sin deformarse. No inventes personas, objetos ni acciones que la foto no sugiera, y no obligues a todos a hacer de todo. "activityType" es "sport" si es una actividad deportiva en curso.
+- "motionHint" es la instrucción específica de ESTA foto y es lo más importante que devuelves. Describe lo que se mueve DENTRO del cuadro; la cámara es, como mucho, un complemento, nunca el movimiento principal.
 
   · Si hay PERSONAS: qué continúan haciendo —la acción concreta que ya están realizando, hacia dónde miran, qué hacen sus manos, con quién interactúan—, como la continuación natural del instante fotografiado: "the two women keep sorting the boxes while the man beside them looks over and says something".
 
@@ -218,6 +227,16 @@ const sanitizeAnalysis = (raw, index) => ({
         ? raw.narrativeRole : 'development',
     weight: clampNum(raw?.weight, 0.5, 1.5, 1),
     motionHint: String(raw?.motionHint || '').slice(0, 200) || null,
+    // El plan de movimiento por dimensiones (v4.1418): es lo que hace que cada
+    // foto reciba SU prompt y no uno genérico.
+    activity: String(raw?.activity || '').slice(0, 120) || null,
+    motionPlan: raw?.motionPlan && typeof raw.motionPlan === 'object' ? {
+        activityType: ['sport', 'meeting', 'ceremony', 'service', 'portrait', 'conference', 'other'].includes(raw.motionPlan.activityType) ? raw.motionPlan.activityType : 'other',
+        primary: String(raw.motionPlan.primary || '').slice(0, 260) || null,
+        secondary: String(raw.motionPlan.secondary || '').slice(0, 200) || null,
+        environment: String(raw.motionPlan.environment || '').slice(0, 200) || null,
+        objects: String(raw.motionPlan.objects || '').slice(0, 200) || null
+    } : null,
     suggestedStyle: STYLE_IDS.includes(raw?.suggestedStyle) ? raw.suggestedStyle : null,
     riskNotes: Array.isArray(raw?.riskNotes)
         ? raw.riskNotes.filter(n => typeof n === 'string').slice(0, 4).map(n => n.slice(0, 200))
@@ -237,7 +256,7 @@ const neutralAnalysis = (index, reason = null) => ({
     brandRegions: [], overlayGraphics: [],
     hasFoodOrLiquid: false, hasNature: false, inventory: [],
     shotSize: 'medium', energy: 3, narrativeRole: 'development', weight: 1,
-    motionHint: null, suggestedStyle: null,
+    motionHint: null, suggestedStyle: null, activity: null, motionPlan: null,
     riskNotes: reason ? [`No se pudo analizar esta imagen: ${reason}`] : [],
     failed: true
 });
@@ -256,8 +275,10 @@ export const analyzeImages = async (images, { provider = null, usage = null } = 
                     userText: 'Analiza esta fotografía y devuelve únicamente el JSON.',
                     imageUrl: img.url,
                     temperature: 0.2,
-                    // 900 desde v4.1404: `overlayGraphics` suma una lista más.
-                    maxTokens: 900,
+                    // 900 desde v4.1404 (`overlayGraphics`); 1400 desde v4.1418:
+                    // el plan de movimiento suma cinco frases y un JSON cortado
+                    // no parsea —se perdería el análisis entero—.
+                    maxTokens: 1400,
                     jsonMode: true
                 });
                 // El consumo se ACUMULA en el array que pasa quien llama, en vez

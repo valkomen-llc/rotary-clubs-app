@@ -34,13 +34,30 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1417.0 | 2026-12-01 (Proveedores de IA: OpenAI deshabilitado; texto y visión por Gemini, imagen y video por KIE)
+// UI V4.1418.0 | 2026-12-01 (Creador de Reels: «Living Moment Animation» — fotos que cobran vida, sin sustitución estática automática)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1418.0',
+        title: 'Creador de Reels: las fotos cobran vida («Living Moment Animation») y ninguna escena se sustituye sola por una foto estática',
+        description: 'Nueva política permanente del motor de video, a partir de las escenas de la Rotary Run marcadas «Escena sin animar — sustituida»: toda foto se convierte en un momento con movimiento INTERNO —personas, fondo, entorno y objetos—, como si una cámara hubiera grabado ese instante; la cámara sólo complementa. Cada foto recibe su propio plan de movimiento (sujetos principales, personas del fondo, entorno, objetos y actividad) y una intensidad: Automática (de fábrica: «Natural» de base, «Sutil» en escenas complejas, «Deportiva» en actividades deportivas), Sutil, Natural, Dinámica, Deportiva o Cinematográfica; ninguna es «sin movimiento». El prompt de cada escena parte del prompt maestro «Living Moment» del cliente y su prompt negativo (integrado en el texto en Kling 2.6, que no tiene campo negativo; en su campo en Kling 2.1 Pro y 2.5 Turbo Pro). El control de calidad compensa ahora el movimiento de la cámara —desplazamiento y zoom— y el brillo, y rechaza un clip cuyo único movimiento es la cámara o que queda quieto: fidelidad y movimiento se exigen a la vez. Una escena rechazada se regenera según el motivo (rostros, anatomía, personas, objetos o falta de movimiento) con correcciones concretas, y el último intento puede usar el modelo alternativo Kling 2.5 Turbo Pro. Si ninguna supera el control queda «Animación pendiente de resolución»: no entra al montaje ni se cambia por una foto estática. Por escena se ve el movimiento planificado, intensidad, complejidad, modelo, estado, intentos, créditos y el motivo del rechazo, y se puede aprobar, regenerar con instrucciones propias o con menos movimiento, probar el modelo alternativo, reemplazar la foto o comparar con la original. La foto estática queda sólo como recurso editorial expreso. Además, el motor alternativo Kling 2.1 usaba un identificador y un formato que no eran los de KIE: corregido.',
+        date: new Date().toISOString(),
+        tags: ['reels', 'video ia', 'living moment', 'animación', 'control de calidad'],
+        type: 'feature',
+        impact: 'Alta: las fotos se animan de verdad y nunca se presenta una foto con zoom como animación.',
+        changes: [
+            { type: 'added', text: 'Plan de movimiento por foto e intensidades Automática / Sutil / Natural / Dinámica / Deportiva / Cinematográfica.' },
+            { type: 'added', text: 'Validador de movimiento interno: compensa desplazamiento, zoom y brillo; sólo cámara o escena quieta se rechaza.' },
+            { type: 'changed', text: 'Regeneración por diagnóstico con correcciones concretas y modelo alternativo (Kling 2.5 Turbo Pro) en el último intento.' },
+            { type: 'changed', text: 'Sin sustitución estática automática: «Animación pendiente de resolución», fuera del montaje (supersede v4.1415).' },
+            { type: 'added', text: 'Regenerar escena con instrucciones propias; la foto estática sólo como recurso editorial con confirmación.' },
+            { type: 'fixed', text: 'Motor alternativo Kling 2.1 Pro con su identificador y contrato reales de KIE.' },
+        ],
+    },
     {
         version: '4.1417.0',
         title: 'Proveedores de IA: OpenAI deshabilitado; todo el texto por Gemini, imagen y video por KIE',

@@ -74,7 +74,9 @@ const CRITERIA = {
     gear:      { label: 'Dorsales y equipo deportivo',      identity: true },
     temporal:  { label: 'Estabilidad temporal',             identity: true },
     sharpness: { label: 'Nitidez',                          identity: false },
-    motion:    { label: 'Calidad del movimiento',           identity: false },
+    // v4.1418 («Living Moment Animation»): el movimiento INTERNO es un
+    // criterio obligatorio. Una escena sin él no es una animación válida.
+    motion:    { label: 'Movimiento interno de la escena',  identity: false, required: true },
     format:    { label: 'Formato y encuadre',               identity: false }
 };
 export const QA_CRITERIA = CRITERIA;
@@ -83,7 +85,7 @@ export const QA_CRITERIA = CRITERIA;
 const FAILURE_CODE = {
     face: 'face_altered', identity: 'face_altered', anatomy: 'anatomy_altered',
     clothing: 'clothing_altered', gear: 'clothing_altered', temporal: 'temporal_unstable',
-    sharpness: 'blurry'
+    sharpness: 'blurry', motion: 'frozen'
 };
 
 const criterion = (id, state, { value = null, threshold = null, detail = null, frames = null } = {}) => ({
@@ -392,13 +394,20 @@ export const assessVideoQa = ({
         }));
     }
 
-    // ── Movimiento (informativo: lo quieto lo decide el rescate de congeladas) ──
-    const camStrategy = strategy === 'camara' || strategy === 'fotografico';
-    if (lifeScore == null && !cameraOnly) out.push(criterion('motion', 'unmeasured', { detail: 'No se midió el movimiento.' }));
-    else if (camStrategy) out.push(criterion('motion', 'ok', { value: lifeScore, detail: 'Movimiento de cámara y entorno, como pide el modo: las personas no se animan.' }));
-    else out.push(criterion('motion', (lifeScore != null && lifeScore < 25) || cameraOnly ? 'warning' : 'ok', {
-        value: lifeScore,
-        detail: cameraOnly ? 'El clip sólo desplaza el encuadre.' : (lifeScore != null && lifeScore < 25) ? `Poca vida en la escena (${lifeScore}/100).` : `Movimiento natural (${lifeScore}/100).`
+    // ── Movimiento INTERNO (v4.1418: obligatorio) ──
+    //
+    // La cámara puede complementar, nunca sustituir: un clip cuyo cambio lo
+    // explica la cámara (paneo, zoom, Ken Burns) o que tras compensarla queda
+    // quieto se RECHAZA. Sólo la fotografía estática elegida a mano como
+    // recurso editorial está exenta, y se dice.
+    const editorialStill = strategy === 'fotografico';
+    if (editorialStill) out.push(criterion('motion', 'by_construction', { value: lifeScore, detail: 'Fotografía estática elegida a mano como recurso editorial: no es una animación.' }));
+    else if (lifeScore == null && !cameraOnly) out.push(criterion('motion', 'unmeasured', { detail: 'No se pudo medir el movimiento interno.' }));
+    else if (cameraOnly) out.push(criterion('motion', 'failed', { value: 0, threshold: 25, detail: 'El único movimiento es el de la cámara (paneo, zoom o desplazamiento): las personas y el entorno no se mueven. No es una animación válida.' }));
+    else if (lifeScore != null && lifeScore < 25) out.push(criterion('motion', 'failed', { value: lifeScore, threshold: 25, detail: `La escena está prácticamente quieta (movimiento interno ${lifeScore}/100).` }));
+    else out.push(criterion('motion', lifeScore != null && lifeScore < 40 ? 'warning' : 'ok', {
+        value: lifeScore, threshold: 25,
+        detail: lifeScore != null && lifeScore < 40 ? `Movimiento interno escaso (${lifeScore}/100).` : `Movimiento interno real (${lifeScore}/100), independiente de la cámara.`
     }));
 
     // ── Formato ──
@@ -411,6 +420,8 @@ export const assessVideoQa = ({
     const warnings = out.filter(c => c.state === 'warning');
     const measured = out.filter(c => ['ok', 'warning', 'failed'].includes(c.state));
     const identityFailed = failed.some(c => c.identity);
+    // Sin movimiento interno: tampoco entra nunca al montaje (v4.1418).
+    const motionFailed = failed.some(c => c.id === 'motion');
     const first = failed.find(c => FAILURE_CODE[c.id]) || null;
     return {
         verdict: failed.length ? 'failed' : (measured.length ? (warnings.length ? 'passed_with_warnings' : 'passed') : 'unmeasured'),
@@ -418,6 +429,7 @@ export const assessVideoQa = ({
         failed: failed.map(c => c.id),
         warnings: warnings.map(c => c.id),
         identityFailed,
+        motionFailed,
         failureCode: first ? FAILURE_CODE[first.id] : null,
         reason: failed.length ? failed.map(c => c.detail).filter(Boolean).join(' ') : null,
         measuredCount: measured.length,

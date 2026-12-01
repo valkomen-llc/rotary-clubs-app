@@ -103,8 +103,8 @@ export interface ReelPrefill {
     /** Reglas de edición e instrucciones del original (v4.1404). */
     editRules?: Partial<EditRules> | null;
     editInstructions?: string | null;
-    /** Fidelidad visual y animación del original (v4.1415). */
-    animationMode?: string | null;
+    /** Fidelidad visual y animación del original (v4.1418). */
+    animationIntensity?: string | null;
     autoControl?: boolean;
     smartRegeneration?: boolean;
     title?: string;
@@ -335,9 +335,9 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
         if (prefill.emergency) setEmergency(e => ({ ...e, ...prefill.emergency }));
         if (prefill.editRules) setEditRules(r => ({ ...r, ...prefill.editRules, preserveIdentity: true }));
         if (typeof prefill.editInstructions === 'string') setEditInstructions(prefill.editInstructions);
-        if (prefill.animationMode || prefill.autoControl != null || prefill.smartRegeneration != null) {
+        if (prefill.animationIntensity || prefill.autoControl != null || prefill.smartRegeneration != null) {
             setFidelity(f => ({
-                animationMode: (['seguro', 'natural', 'dinamico'].includes(String(prefill.animationMode)) ? prefill.animationMode : f.animationMode) as FidelitySettings['animationMode'],
+                animationIntensity: (['auto', 'sutil', 'natural', 'dinamica', 'deportiva', 'cinematografica'].includes(String(prefill.animationIntensity)) ? prefill.animationIntensity : f.animationIntensity) as FidelitySettings['animationIntensity'],
                 autoControl: prefill.autoControl !== false,
                 smartRegeneration: prefill.smartRegeneration !== false
             }));
@@ -477,8 +477,8 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                         motionStyle: config.motionStyle,
                         // Las reglas cambian el desglose: adaptar o no, limpiar o no.
                         editRules,
-                        // El estilo de animación fija el techo de regeneración (v4.1415).
-                        animationMode: fidelity.animationMode
+                        // La intensidad de la animación (v4.1418).
+                        animationIntensity: fidelity.animationIntensity
                     })
                 });
                 if (!r.ok || cancelled) return;
@@ -489,7 +489,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
             }
         })();
         return () => { cancelled = true; };
-    }, [selectedMedia, countOk, preset, config.format, config.qualityTier, config.engine, config.motionStyle, editRules, fidelity.animationMode]);
+    }, [selectedMedia, countOk, preset, config.format, config.qualityTier, config.engine, config.motionStyle, editRules, fidelity.animationIntensity]);
 
     // ── Sondeo ──
     // El flujo es asíncrono a propósito: cada clip tarda 1-3 minutos y la
@@ -659,7 +659,7 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                     editInstructions: editInstructions.trim() || undefined,
                     reviewImages: true,
                     // ── Fidelidad visual y animación (v4.1415) ──
-                    animationMode: fidelity.animationMode,
+                    animationIntensity: fidelity.animationIntensity,
                     autoControl: fidelity.autoControl,
                     smartRegeneration: fidelity.smartRegeneration,
                     // El outro viaja aparte, no entra en `images`: no debe
@@ -1357,8 +1357,6 @@ const VideoCreator: React.FC<VideoCreatorProps> = ({ prefill = null, initialRepo
                 <AnimationFidelityPanel
                     settings={fidelity}
                     onChange={setFidelity}
-                    intensity={config.motionIntensity}
-                    onIntensityChange={v => setConfig(c => ({ ...c, motionIntensity: v }))}
                     options={options}
                     disabled={isCreating}
                     engineless={config.motionStyle === 'fotografico'}
@@ -2783,6 +2781,7 @@ const SceneRow: React.FC<{
                     <SceneFidelityPanel
                         scene={scene}
                         busy={busy}
+                        options={options}
                         onApprove={onApprove}
                         onRegenerate={onRegenerate}
                         onSwapImage={onSwapImage}
@@ -2830,7 +2829,7 @@ const SceneRow: React.FC<{
                         <button
                             onClick={() => onFallback(scene)}
                             disabled={busy}
-                            title="Usar la fotografía con movimiento cinematográfico, sin IA. No gasta créditos."
+                            title="Recurso editorial: usar la fotografía estática en esta escena (no es una animación). No gasta créditos."
                             className="p-2 text-gray-400 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-all disabled:opacity-40"
                         >
                             <Camera className="w-4 h-4" />

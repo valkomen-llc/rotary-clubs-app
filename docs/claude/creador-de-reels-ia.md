@@ -3641,3 +3641,83 @@ del reporte).
 **Fuera del módulo, mismo origen**: la traducción del sitio (`/api/translate`)
 y todo lo que usa OpenAI/Gemini directamente sigue fallando hasta recargar
 saldo en esas cuentas.
+
+## «Living Moment Animation»: las fotos cobran vida — v4.1418 (SUPERSEDE v4.1415)
+
+Pedido del cliente con las escenas de la Rotary Run marcadas «ESCENA SIN ANIMAR
+— SUSTITUIDA» (el respaldo automático de v4.1415): «Convertir una fotografía en
+un MP4 no significa haber generado una animación». Política permanente y
+transversal: toda escena tiene movimiento INTERNO; la cámara complementa,
+nunca sustituye; una escena que no supera el control NUNCA se cambia sola por
+una foto estática. **Revierte de v4.1415**: el modo de fábrica «Cinematográfico
+seguro» (sólo cámara), la estrategia `camara` como peldaño y el respaldo
+automático con la foto en movimiento. Se CONSERVAN de v4.1415: el control de
+calidad por criterio, el muestreo denso + picos, la corroboración de dos
+fotogramas y la auditoría del proveedor.
+
+- **Prompt**: `LIVING_MOMENT_PROMPT` (maestro del cliente, verbatim, ≈1700 car.;
+  compacto `LIVING_MOMENT_PROMPT_COMPACT` con las mismas cláusulas) +
+  `LIVING_GUARD_CLAUSE` (el negativo integrado: Kling 2.6 no tiene campo).
+  `LIVING_MOMENT_NEGATIVE_PROMPT` va en su campo a Kling 2.1 Pro / 2.5 Turbo.
+  Armado: maestro → composición → cadencia → personas (intensidad) → **plan de
+  movimiento** de la foto → cámara (estable; complemento sólo en
+  «Cinematográfica», y «el movimiento seguiría visible con la cámara fija») →
+  **correcciones del diagnóstico** → **instrucciones de la escena** → marca,
+  identidad, inventario → censo, oclusión, interacciones, guarda (no se recortan).
+- **Plan de movimiento** (`reelDirector`): `activity` + `motionPlan {activityType,
+  primary, secondary, environment, objects}` por foto; `maxTokens` 1400. Sin plan
+  (análisis viejo) se usa `motionHint`.
+- **Intensidad** (`ANIMATION_INTENSITIES`): `auto` (de fábrica) / sutil / natural
+  / dinamica / deportiva / cinematografica. `resolveSceneAnimation`: auto =
+  «Natural», «Sutil» con complejidad alta (`assessSceneComplexity`), «Deportiva»
+  en deporte (`isSportsScene`); el control automático sólo BAJA. Ninguna es «sin
+  movimiento». `config.animationIntensity`; un Reel de v4.1415 (`animationMode`)
+  se lee con `resolveAnimationIntensity`.
+- **Validador de movimiento interno** (`compareAfterCameraShift` en
+  `reelQuality.js`): estima la cámara como TRASLACIÓN + ESCALA (zoom/dolly):
+  búsqueda completa ±12 px a resolución completa + búsqueda amplia ±32 px a
+  media resolución que sólo gana si deja la MITAD de residuo; brillo igualado;
+  superposición mínima del 70 %; penalización a la cámara más compleja.
+  `cameraOnly` si la cámara explica ≥ 80 % o el residuo tras compensarla es
+  < `STATIC_RESIDUAL_MAX` (1,2 niveles de gris). En la QA el criterio `motion`
+  es OBLIGATORIO: sólo cámara o vida < 25 → `failed`, `motionFailed`, código
+  `frozen` (ahora semántico). Sólo la foto estática elegida a mano está exenta
+  (`by_construction`). La visión distingue moverse de deformarse, ocluirse de
+  desaparecer (prompt del verificador).
+- **Regeneración por diagnóstico** (`diagnoseScene` → `CORRECTION_CLAUSES`):
+  cada reintento lleva las frases de su causa (rostro, anatomía, personas,
+  objetos, sin movimiento, temporal, composición, marca). Escalera
+  `narrativo → conservador` (movimiento LOCALIZADO, nunca quieto): identidad
+  desde el 2.º intento → localizado y una intensidad menos; sin movimiento →
+  narrativa y una más. Tope 3; el último puede ir por el modelo alternativo
+  (`REEL_ALT_ENGINE`, de fábrica `kling25`; `off` lo apaga).
+- **Pendiente de resolución**: agotado el tope, `exhausted` con «Animación
+  pendiente de resolución», sin clip (el último rechazado queda en
+  `lifecycle.rejectedClipUrl` para verlo) y el Reel NO se monta
+  (`incomplete`). `REEL_AUTO_STILL_FALLBACK=on` restituye el respaldo de v4.1415.
+- **Regenerar a mano**: `instructions` (texto de la persona → `analysis.sceneNote`),
+  `lessMotion` (una intensidad menos) y `engine` (modelo alternativo). La foto
+  estática: sólo `strategy:'fotografico'` con confirmación en la ficha.
+- **Modelos KIE auditados** (2026-12-01): `kling/v2-1-pro` (image_url,
+  negative_prompt ≤ 500, cfg_scale) y `kling/v2-5-turbo-image-to-video-pro`
+  (image_url, negative_prompt ≤ 2496, cfg_scale), familias `kling_v21_pro` /
+  `kling_v25_turbo` y su rama en `buildVideoInput`. Corrige el motor `kling21`,
+  que pedía `kling-2.1/image-to-video` con la forma de 2.6. `cfg_scale` está
+  disponible pero NO se envía (sin medición que lo justifique). El costo de
+  2.5 Turbo es ESTIMADO (`REEL_CREDITS_KLING25`).
+- **UI** (`ReelFidelityPanels.tsx`): intensidad + «Movimiento interno
+  obligatorio» siempre activo; por escena el estado como etapa
+  (`scenePhaseLabel`), movimiento planificado, intensidad, complejidad,
+  duración, modelo, intentos y créditos, motivo del rechazo, último
+  diagnóstico, criterios, comparación (con el clip rechazado si está
+  pendiente) y acciones.
+
+**Límite honesto**: nada de esto se probó contra KIE con fotos reales desde la
+sesión (sin la credencial); los umbrales de movimiento están calibrados con
+clips sintéticos y FFmpeg. La primera tanda real dirá si Kling 2.6 alcanza
+movimiento interno con fidelidad o si conviene pasar el motor por defecto a
+Kling 2.5 Turbo Pro.
+
+Pruebas: `npm run test:reels:identity` (123: QA, medidas, Living Moment,
+payloads de KIE y cableado) y las suites de recuperación/foto/personas/capacidades
+actualizadas.

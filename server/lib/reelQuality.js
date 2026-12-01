@@ -615,65 +615,149 @@ const SHIFT_MARGIN = 14;
  * El margen recortado no es decorativo: al desplazar entran píxeles nuevos por
  * un borde y salen por el otro, y compararlos mediría el borde, no la escena.
  */
+// ── Compensación del movimiento GLOBAL de cámara (v4.1418) ──
+//
+// Hasta v4.1417 sólo se compensaba un desplazamiento (paneo). Un zoom o un
+// dolly —el «Ken Burns» que el cliente reportó con la Rotary Run— cambia
+// todos los píxeles de otra manera y pasaba como «movimiento». Ahora se
+// estima la cámara como TRASLACIÓN + ESCALA, de grueso a fino, y se compara
+// con el brillo igualado (media y contraste): un cambio de luz o de
+// compresión no es movimiento de nadie. Lo que queda después de compensar es
+// el movimiento INTERNO de la escena (`internalResidual`).
+// Por debajo de este residuo medio (niveles de gris, 0–255, tras compensar la
+// cámara y el brillo) dentro del cuadro no pasó nada. Una persona que se
+// mueve en un 15 % del cuadro deja del orden de 5–6; el ruido de compresión de
+// un clip quieto, menos de 1.
+export const STATIC_RESIDUAL_MAX = 1.2;
+const SCALE_STEPS = [0.83, 0.88, 0.91, 0.94, 0.97, 1, 1.03, 1.06, 1.09, 1.13, 1.2];
 const compareAfterCameraShift = async (sharp, firstBuffer, lastBuffer) => {
     try {
         const grey = async (buf) => {
             const { data, info } = await sharp(buf, { failOn: 'none' })
                 .greyscale()
                 .resize(SHIFT_WIDTH, null, { fit: 'inside' })
-                // Un desenfoque suave antes de comparar. Un paneo real no se
+                // Un desenfoque suave antes de comparar: un paneo real no se
                 // desplaza un número entero de píxeles de la imagen reducida, y
                 // sobre detalle fino ese resto fraccionario deja residuo aunque
-                // el encuadre sea lo único que se movió: se estaría midiendo el
-                // aliasing, no la escena. Con el detalle fino atenuado, el
-                // desplazamiento entero explica lo que tiene que explicar.
+                // el encuadre sea lo único que se movió.
                 .blur(1)
                 .raw()
                 .toBuffer({ resolveWithObject: true });
             return { d: data, w: info.width, h: info.height };
         };
         const A = await grey(firstBuffer);
-        const B = await grey(lastBuffer);
-        if (A.w !== B.w || A.h !== B.h) return { cameraOnly: false, explainedByCamera: null };
+        const B0 = await grey(lastBuffer);
+        if (A.w !== B0.w || A.h !== B0.h) return { cameraOnly: false, explainedByCamera: null };
         if (A.w <= SHIFT_MARGIN * 2 || A.h <= SHIFT_MARGIN * 2) return { cameraOnly: false, explainedByCamera: null };
 
-        const meanAbs = (dx, dy) => {
+        // Brillo igualado: B se lleva a la media y el contraste de A.
+        const stats = (d) => { let m = 0; for (const v of d) m += v; m /= d.length; let q = 0; for (const v of d) q += (v - m) * (v - m); return { m, sd: Math.sqrt(q / d.length) || 1 }; };
+        const sa = stats(A.d), sb = stats(B0.d);
+        const Bd = new Float32Array(B0.d.length);
+        for (let i = 0; i < B0.d.length; i++) Bd[i] = (B0.d[i] - sb.m) * (sa.sd / sb.sd) + sa.m;
+        const B = { d: Bd, w: B0.w, h: B0.h };
+        // Diferencia media con la cámara (dx, dy, escala) compensada. `null` si
+        // la zona superpuesta es menor que el 70 % del cuadro: con poca
+        // superposición cualquier cámara «explica» todo.
+        const diffAt = (P, Q, margin, dx, dy, scale) => {
+            const pcx = (P.w - 1) / 2, pcy = (P.h - 1) / 2;
             let sum = 0, n = 0;
-            for (let y = SHIFT_MARGIN; y < A.h - SHIFT_MARGIN; y++) {
-                const yy = y + dy;
-                if (yy < 0 || yy >= B.h) continue;
-                for (let x = SHIFT_MARGIN; x < A.w - SHIFT_MARGIN; x++) {
-                    const xx = x + dx;
-                    if (xx < 0 || xx >= B.w) continue;
-                    sum += Math.abs(A.d[y * A.w + x] - B.d[yy * B.w + xx]);
+            const total = (P.w - 2 * margin) * (P.h - 2 * margin);
+            for (let y = margin; y < P.h - margin; y++) {
+                const yy = Math.round(pcy + (y - pcy) * scale + dy);
+                if (yy < 0 || yy >= Q.h) continue;
+                for (let x = margin; x < P.w - margin; x++) {
+                    const xx = Math.round(pcx + (x - pcx) * scale + dx);
+                    if (xx < 0 || xx >= Q.w) continue;
+                    sum += Math.abs(P.d[y * P.w + x] - Q.d[yy * Q.w + xx]);
                     n++;
                 }
             }
-            return n ? sum / n : null;
+            return n >= total * 0.7 ? sum / n : null;
         };
+        const half = (P) => {
+            const w = Math.floor(P.w / 2), h = Math.floor(P.h / 2);
+            const d = new Float32Array(w * h);
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                const i = 2 * y * P.w + 2 * x;
+                d[y * w + x] = (P.d[i] + P.d[i + 1] + P.d[i + P.w] + P.d[i + P.w + 1]) / 4;
+            }
+            return { d, w, h };
+        };
+        const meanAbs = (dx, dy, scale = 1) => diffAt(A, B, SHIFT_MARGIN, dx, dy, scale);
 
-        const raw = meanAbs(0, 0);
+        const raw = meanAbs(0, 0, 1);
         if (raw == null) return { cameraOnly: false, explainedByCamera: null };
 
-        let best = { value: raw, dx: 0, dy: 0 };
-        for (let dy = -SHIFT_RANGE; dy <= SHIFT_RANGE; dy++) {
-            for (let dx = -SHIFT_RANGE; dx <= SHIFT_RANGE; dx++) {
-                const v = meanAbs(dx, dy);
-                if (v != null && v < best.value) best = { value: v, dx, dy };
+        // Una penalización mínima prefiere la cámara MÁS SIMPLE entre las que
+        // explican lo mismo: en una foto con zonas lisas muchas combinaciones
+        // empatan, y elegir la extrema inventa un movimiento.
+        const cost = (v, dx, dy, sc) => v + 0.004 * (Math.abs(dx) + Math.abs(dy)) + 1.5 * Math.abs(sc - 1);
+
+        // 1) Búsqueda COMPLETA a media resolución (±32 px equivalentes): un
+        //    Ken Burns real recorre hasta un quinto del cuadro.
+        const Ah = half(A), Bh = half(B);
+        const R = 2 * SHIFT_RANGE + 8; // ±32 px a 96 → ±16 a 48
+        const coarse = [];
+        for (const sc of SCALE_STEPS) {
+            for (let dy = -R / 2; dy <= R / 2; dy++) {
+                for (let dx = -R / 2; dx <= R / 2; dx++) {
+                    const v = diffAt(Ah, Bh, SHIFT_MARGIN / 2, dx, dy, sc);
+                    if (v != null) coarse.push({ c: cost(v, dx * 2, dy * 2, sc), dx: dx * 2, dy: dy * 2, sc });
+                }
             }
         }
+        coarse.sort((p, q) => p.c - q.c);
+        // 2) Búsqueda completa a resolución COMPLETA en el rango corto (±12):
+        //    sobre detalle fino la media resolución pierde la textura y elige
+        //    mal; los movimientos cortos se miden acá.
+        let best = { value: raw, dx: 0, dy: 0, scale: 1, cost: cost(raw, 0, 0, 1) };
+        for (const sc of SCALE_STEPS) {
+            for (let dy = -SHIFT_RANGE; dy <= SHIFT_RANGE; dy++) {
+                for (let dx = -SHIFT_RANGE; dx <= SHIFT_RANGE; dx++) {
+                    const v = meanAbs(dx, dy, sc);
+                    if (v == null) continue;
+                    const c = cost(v, dx, dy, sc);
+                    if (c < best.cost) best = { value: v, dx, dy, scale: sc, cost: c };
+                }
+            }
+        }
+        // 3) Refinamiento a resolución completa alrededor de los 3 mejores de
+        //    la búsqueda amplia (los movimientos largos). Un movimiento largo
+        //    sólo reemplaza al corto si deja la MITAD de residuo o menos: sobre
+        //    texturas de poco contraste la búsqueda amplia encuentra parecidos
+        //    espurios lejos del real.
+        const shortBest = best;
+        let longBest = null;
+        for (const cand of coarse.slice(0, 3)) {
+            for (const sc of [cand.sc - 0.015, cand.sc, cand.sc + 0.015]) {
+                for (let dy = cand.dy - 2; dy <= cand.dy + 2; dy++) {
+                    for (let dx = cand.dx - 2; dx <= cand.dx + 2; dx++) {
+                        const v = meanAbs(dx, dy, sc);
+                        if (v == null) continue;
+                        const c = cost(v, dx, dy, sc);
+                        if (!longBest || c < longBest.cost) longBest = { value: v, dx, dy, scale: Number(sc.toFixed(3)), cost: c };
+                    }
+                }
+            }
+        }
+        if (longBest && longBest.value < shortBest.value * 0.5) best = longBest;
 
         // Un clip que ya era casi idéntico sin compensar no se juzga por esta
-        // vía: ahí no hay desplazamiento que explicar, hay una escena quieta, y
-        // de eso ya se ocupa `score`. Afirmar «es cámara» sobre dos fotogramas
-        // iguales sería inventar un movimiento que no existe.
-        if (raw < 1.5) return { cameraOnly: false, explainedByCamera: null, cameraShift: { dx: 0, dy: 0 } };
+        // vía: ahí no hay movimiento que explicar, hay una escena quieta, y de
+        // eso ya se ocupa `score`.
+        if (raw < 1.5) return { cameraOnly: false, explainedByCamera: null, cameraShift: { dx: 0, dy: 0, scale: 1 }, internalResidual: Number(raw.toFixed(3)) };
 
         const explained = Number((1 - best.value / raw).toFixed(3));
+        const moved = best.dx !== 0 || best.dy !== 0 || Math.abs(best.scale - 1) > 0.005;
         return {
             explainedByCamera: explained,
-            cameraShift: { dx: best.dx, dy: best.dy },
-            cameraOnly: explained >= CAMERA_EXPLAINED_MIN && (best.dx !== 0 || best.dy !== 0)
+            cameraShift: { dx: best.dx, dy: best.dy, scale: best.scale },
+            // Cuánto cambia la escena DESPUÉS de compensar la cámara (0–255).
+            internalResidual: Number(best.value.toFixed(3)),
+            // Sólo cámara: la cámara explica casi todo el cambio, o lo que queda
+            // tras compensarla es prácticamente nada (escena quieta).
+            cameraOnly: moved && (explained >= CAMERA_EXPLAINED_MIN || best.value < STATIC_RESIDUAL_MAX)
         };
     } catch {
         // Sin medida no se afirma nada: `cameraOnly:false` deja decidir al resto.
@@ -723,6 +807,7 @@ Respondes SIEMPRE con un único objeto JSON válido, sin texto alrededor y sin b
 - "actionReversed" es true SOLO si la dirección de una interacción se invirtió de forma inequívoca entre las dos mitades: quien ENTREGABA un objeto ahora lo recibe, quien atendía ahora espera en la fila, un objeto pasó a manos de la persona contraria sin que la izquierda sugiera ese traspaso. Que alguien continúe la MISMA acción más avanzada —la bolsa más cerca de la mano que la recibe— NO es una inversión: es la acción transcurriendo. Ante la duda, false.
 - "faceConsistency" 0..10: cuánto se parecen los rostros de la derecha a los de la izquierda, persona por persona. 10 = son las mismas caras; 0 = hay rostros distintos o mezclados.
 - Una persona que se MUEVE, gira la cabeza o cambia de expresión sigue siendo la misma persona: eso no es "newSubjects" ni baja "faceConsistency".
+- Distingue SIEMPRE el movimiento legítimo del defecto: una persona que cambia ligeramente de postura NO es una persona distinta; una extremidad que se mueve con naturalidad NO es una extremidad deformada; un rostro que cambia de expresión NO pierde sus rasgos; una persona tapada un momento por otra NO desapareció; un objeto que se mueve (una rueda que gira, una bandera que ondea) NO cambió de estructura. Marca defecto sólo cuando cambia la IDENTIDAD, la FORMA o la EXISTENCIA, no la posición.
 - "internalMotion" responde a OTRA pregunta, independiente de "score": ¿la escena VIVE? 10 = las personas u objetos se han movido de verdad —una cabeza girada, una mano en otra posición, una expresión distinta, tela o vegetación desplazada—. 5 = apenas se aprecia algún cambio. 0 = la mitad derecha es la misma escena congelada, o lo único que cambió es el ENCUADRE (la imagen se ve desplazada, acercada o recortada, pero nadie se ha movido dentro de ella). Un paneo o un zoom, por marcado que sea, es 0: no es vida, es cámara.
 - Se ESPERA movimiento: un cambio de postura, una mano que se mueve o una hoja que se agita NO son defectos. Sí lo son un rostro que cambia de persona, un logotipo redibujado o un texto que ya no dice lo mismo.
 - "textLeft" y "textRight": transcribe literalmente lo que se lea en cada mitad. Si no hay texto, cadena vacía. Es lo que permite detectar que un cartel cambió de contenido.

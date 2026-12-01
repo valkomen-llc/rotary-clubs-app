@@ -32,6 +32,16 @@ export type SceneStrategy = 'narrativo' | 'conservador' | 'camara' | 'fotografic
 
 // ── Fidelidad visual y animación (v4.1415) ──
 export type AnimationMode = 'seguro' | 'natural' | 'dinamico';
+/** v4.1418 — intensidad de «Living Moment Animation». */
+export type AnimationIntensity = 'auto' | 'sutil' | 'natural' | 'dinamica' | 'deportiva' | 'cinematografica';
+export interface AnimationIntensityOption { id: AnimationIntensity; label: string; badge: string | null; description: string; recommended: boolean }
+export interface SceneAnimationInfo {
+    intensity: string | null; intensityLabel: string | null; complexity: 'baja' | 'media' | 'alta' | null;
+    reason: string | null; activity: string | null; sceneNote: string | null; model: string | null;
+    plannedMotion: { activityType?: string; primary?: string | null; secondary?: string | null; environment?: string | null; objects?: string | null } | null;
+    lastDiagnosis: { causes: string[]; summary: string | null; at: string } | null;
+    rejectedClipUrl: string | null;
+}
 export interface AnimationModeOption {
     id: AnimationMode; label: string; badge: string | null; risk: string;
     description: string; bullets: string[]; isDefault: boolean; startStrategy: SceneStrategy;
@@ -44,7 +54,7 @@ export interface QaCriterion {
 export interface VideoQa {
     verdict: 'passed' | 'passed_with_warnings' | 'failed' | 'unmeasured';
     criteria: QaCriterion[]; failed: string[]; warnings: string[];
-    identityFailed: boolean; failureCode: string | null; reason: string | null;
+    identityFailed: boolean; motionFailed?: boolean; failureCode: string | null; reason: string | null;
     measuredCount: number; method?: string; checkedAt?: string;
 }
 export interface SceneStartStrategy { strategy: SceneStrategy; downgraded: boolean; reason: string | null; mode: AnimationMode }
@@ -458,6 +468,7 @@ export interface ReelScene {
     preflight?: { level: 'bajo' | 'medio' | 'alto'; recommendedMode: AnimationMode | null; reasons: string[] } | null;
     cameraOnlyByDesign?: boolean;
     approvedAt?: string | null;
+    animation?: SceneAnimationInfo | null;
 }
 
 // Un copy de publicación, en su versión vigente. El historial son filas con
@@ -892,7 +903,9 @@ export interface ReelOptions {
     /** v4.1415: estilo de animación y política de fidelidad. */
     animationModes?: AnimationModeOption[];
     defaultAnimationMode?: AnimationMode;
-    fidelityPolicy?: { autoStillFallback: boolean; ladder: { id: SceneStrategy; label: string; paid: boolean }[]; maxPaidGenerations: number };
+    fidelityPolicy?: { autoStillFallback: boolean; ladder: { id: SceneStrategy; label: string; paid: boolean }[]; maxPaidGenerations: number; alternativeEngine?: { id: string; label: string } | null };
+    animationIntensities?: AnimationIntensityOption[];
+    defaultAnimationIntensity?: AnimationIntensity;
     defaultMotionIntensity?: string;
     transitions: { id: string; label: string; description: string; overlap: number }[];
     defaultTransition: string;
