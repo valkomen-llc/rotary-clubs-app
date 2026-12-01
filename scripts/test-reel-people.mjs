@@ -409,8 +409,11 @@ console.log('\n── Una escena SIN personas también cobra vida (v4.796) ─�
         /polvo suspendido/.test(dir) && /humo/.test(dir) && /lona/.test(dir));
     check('...y exige movimiento CONTINUO, no un gesto aislado',
         /MOVIMIENTO CONTINUO/.test(dir));
-    check('la cámara sigue declarada fija, sin desplazamientos ni acercamientos',
-        /cámara está SIEMPRE fija/.test(dir) && /Nada de desplazamientos, acercamientos ni recorridos/.test(dir));
+    // v4.1418 («Living Moment»): la cámara puede complementar, NUNCA ser el
+    // movimiento principal; el plan describe lo que se mueve dentro del cuadro.
+    check('la cámara es como mucho un complemento: el hint describe lo que se mueve DENTRO del cuadro',
+        /Describe lo que se mueve DENTRO del cuadro; la cámara es, como mucho, un complemento, nunca el movimiento principal/.test(dir)
+        && /"motionPlan"/.test(dir));
 }
 
 console.log('\n── Quién NO estaba vs cómo está DIBUJADO (v4.794) ──');

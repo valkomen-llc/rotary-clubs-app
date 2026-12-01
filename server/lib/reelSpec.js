@@ -156,13 +156,17 @@ export const VIDEO_ENGINES = {
         fallbackEngine: 'kling21',
         note: 'Conserva la composición y la marca mejor que ningún otro. Clips de 5 s exactos.'
     },
+    // v4.1418: el id de KIE es `kling/v2-1-pro` (docs.kie.ai/market/kling/v2-1-pro),
+    // con `image_url` singular, `negative_prompt` y `cfg_scale`. Hasta acá se
+    // pedía `kling-2.1/image-to-video` con la forma de 2.6: como respaldo del
+    // proveedor fallaba sin remedio.
     kling21: {
         id: 'kling21',
-        label: 'Kling 2.1 — movimiento amplio',
+        label: 'Kling 2.1 Pro — movimiento amplio',
         provider: 'kie',
-        model: process.env.REEL_MODEL_KLING21 || 'kling-2.1/image-to-video',
+        model: process.env.REEL_MODEL_KLING21 || 'kling/v2-1-pro',
         // Las duraciones salen del catálogo de capacidades (v4.1030): UNA fuente.
-        durations: getModelCapabilities(process.env.REEL_MODEL_KLING21 || 'kling-2.1/image-to-video').durations,
+        durations: getModelCapabilities(process.env.REEL_MODEL_KLING21 || 'kling/v2-1-pro').durations,
         resolutions: ['1080p'],
         nativeAudio: false,
         fidelity: 4,
@@ -170,6 +174,28 @@ export const VIDEO_ENGINES = {
         available: true,
         priority: 2,
         note: 'Más movimiento de cámara, algo menos de fidelidad. Útil en paisaje y ambiente.'
+    },
+    // ── Kling 2.5 Turbo Pro (v4.1418): el modelo ALTERNATIVO ──
+    //
+    // Auditado contra docs.kie.ai/market/kling/v25-turbo-image-to-video-pro:
+    // `prompt` ≤ 2500, `image_url`, `duration` 5|10, `negative_prompt` ≤ 2496 y
+    // `cfg_scale` 0–1. Es el único integrado con prompt negativo de verdad y
+    // control de adherencia: el «modelo alternativo» de la regeneración
+    // (`REEL_ALT_ENGINE`, de fábrica `kling25`). El costo es ESTIMADO hasta
+    // medirlo en la cuenta (`REEL_CREDITS_KLING25`).
+    kling25: {
+        id: 'kling25',
+        label: 'Kling 2.5 Turbo Pro — prompt negativo y control de adherencia',
+        provider: 'kie',
+        model: process.env.REEL_MODEL_KLING25 || 'kling/v2-5-turbo-image-to-video-pro',
+        durations: getModelCapabilities(process.env.REEL_MODEL_KLING25 || 'kling/v2-5-turbo-image-to-video-pro').durations,
+        resolutions: ['1080p'],
+        nativeAudio: false,
+        fidelity: 5,
+        creditEstimate: Number(process.env.REEL_CREDITS_KLING25) || 20,
+        available: true,
+        priority: 3,
+        note: 'Admite prompt negativo y control de adherencia al prompt. Clips de 5 o 10 s, sin audio nativo.'
     },
     seedance: {
         id: 'seedance',
@@ -788,111 +814,94 @@ export const transientBackoffSec = (n) => TRANSIENT_BACKOFF_SEC[Math.min(Math.ma
 export const SCENE_STRATEGIES = {
     narrativo: {
         id: 'narrativo', label: 'Narrativa', paid: true, order: 0,
-        description: 'Las personas hacen lo que estaban haciendo: la acción de la fotografía transcurre.'
+        description: 'La escena transcurre: las personas continúan lo que estaban haciendo y el entorno vive.'
     },
     conservador: {
-        id: 'conservador', label: 'Conservadora', paid: true, order: 1,
-        description: 'Las personas sostienen la pose; vive el ambiente, la luz, la respiración y el parpadeo. Nada cambia de manos ni de sitio.'
+        id: 'conservador', label: 'Movimiento localizado', paid: true, order: 1,
+        description: 'Las personas conservan su postura y viven en movimientos pequeños pero visibles —respiración, parpadeo, cabeza, sonrisa, cabello—; el fondo y el entorno siguen moviéndose. Nada cambia de manos.'
     },
-    // ── Sólo cámara (v4.1415) ──
+    // ── Sólo cámara: RETIRADA de la animación (v4.1418) ──
     //
-    // El peldaño que pidió el cliente para la preservación facial: las
-    // personas quedan visualmente QUIETAS, como en la fotografía, y lo que se
-    // mueve es la cámara —un dolly lento, paralaje suave, profundidad— y el
-    // ambiente. Es la base del modo «Cinematográfico seguro» y el tercer
-    // peldaño de la escalera: «desactivar el movimiento facial y corporal».
-    // Sigue pasando por el motor (cuesta una generación): es una animación
-    // image-to-video de verdad, con profundidad, no un paneo sobre la foto.
+    // Fue el peldaño de v4.1415 («personas quietas, se mueve la cámara»). La
+    // política «Living Moment Animation» del cliente la invalida: un clip cuyo
+    // único movimiento es la cámara NO es una animación image-to-video. Se
+    // conserva la clave sólo para leer escenas viejas; ninguna vía automática
+    // ni la pantalla la ofrecen, y una escena que la traiga se rearma como
+    // «Movimiento localizado».
     camara: {
-        id: 'camara', label: 'Sólo cámara', paid: true, order: 2,
-        description: 'Las personas quedan quietas, tal como en la fotografía; se mueven la cámara (dolly lento, paralaje, profundidad) y el entorno.'
+        id: 'camara', label: 'Sólo cámara (retirada)', paid: true, order: 2, automatic: false, retired: true,
+        description: 'Retirada en v4.1418: el movimiento de cámara sin movimiento interno no es una animación válida.'
     },
     fotografico: {
-        id: 'fotografico', label: 'Fotográfica (sin IA)', paid: false, order: 3,
-        // Desde v4.1415 vuelve a ser el ÚLTIMO peldaño automático, por pedido
-        // expreso del cliente («último recurso: FFmpeg / Ken Burns de alta
-        // calidad sobre la fotografía original o la adaptada validada»).
-        // `REEL_AUTO_STILL_FALLBACK=off` restituye la regla de v4.1029.
-        automatic: true,
-        description: 'La fotografía con movimiento cinematográfico lento, sin pasar por un modelo generativo. Cero créditos. Rostros y cuerpos son los originales: es el último recurso cuando ninguna animación conservó la identidad.'
+        id: 'fotografico', label: 'Fotografía estática (recurso editorial)', paid: false, order: 3,
+        // v4.1418: NUNCA automática. Sólo por decisión expresa de una persona,
+        // como recurso editorial excepcional y separado de la animación.
+        automatic: false,
+        description: 'La fotografía con un movimiento de encuadre, sin IA. NO es una animación: sólo se usa si una persona lo decide expresamente como recurso editorial.'
     }
 };
-// ── La escalera de regeneración PROGRESIVA (v4.1415) ──
+// ── La escalera AUTOMÁTICA: sólo animación (v4.1418) ──
 //
-// Supersede la de v4.1029 (que terminaba en «conservador» y dejaba la escena
-// sin clip) por la directiva del cliente sobre preservación facial:
-//
-//   1. el movimiento elegido, con preservación facial      → narrativo
-//   2. menos intensidad y fidelidad reforzada              → conservador
-//   3. sin movimiento facial ni corporal: cámara y entorno → camara
-//   4. último recurso, sin IA: FFmpeg sobre la foto        → fotografico
-//
-// Cada modo ENTRA en la escalera por su peldaño (`ANIMATION_MODES`) y sólo
-// baja: el «Cinematográfico seguro» arranca en `camara`, así que su único
-// respaldo es la foto en movimiento. Nunca se usa una escena rechazada por el
-// control de calidad: o la reemplaza un peldaño más seguro o el respaldo.
-//
-// La regla de v4.801/v4.1029 —«ese paneo no es una animación y no puede
-// entrar al Reel como si lo fuera»— se conserva en lo que tenía de verdad:
-// la escena queda en su PROPIO estado (`fallback_ready`), la ficha dice
-// «Movimiento de cámara sin IA (último recurso)» y el gasto se declara. Lo
-// que cambia, por pedido expreso, es que el Reel se completa en vez de quedar
-// con un hueco. `REEL_AUTO_STILL_FALLBACK=off` restituye v4.1029 sin desplegar.
-export const STRATEGY_LADDER = ['narrativo', 'conservador', 'camara', 'fotografico'];
+// «Living Moment Animation»: toda escena tiene que tener movimiento INTERNO.
+// Supersede v4.1415 —que terminaba en «sólo cámara» y en la foto en
+// movimiento automática— por pedido expreso del cliente con las capturas de
+// la Rotary Run («ESCENA SIN ANIMAR — SUSTITUIDA» en las tres escenas). La
+// regeneración responde al DIAGNÓSTICO del intento anterior
+// (`diagnoseScene`): misma estrategia con correcciones, luego movimiento
+// localizado, luego —si está autorizado— el modelo alternativo. Agotado el
+// tope, la escena queda «Animación pendiente de resolución»: sin clip, fuera
+// del montaje y con sus acciones a mano. `REEL_AUTO_STILL_FALLBACK=on`
+// restituye el respaldo automático de v4.1415.
+export const STRATEGY_LADDER = ['narrativo', 'conservador'];
 export const DEFAULT_SCENE_STRATEGY = 'narrativo';
 export const isSceneStrategy = (id) => Object.prototype.hasOwnProperty.call(SCENE_STRATEGIES, String(id || ''));
 /** Estrategias que el avance AUTOMÁTICO puede elegir. */
 export const AUTOMATIC_STRATEGIES = STRATEGY_LADDER;
 export const isAutomaticStrategy = (id) => AUTOMATIC_STRATEGIES.includes(String(id || ''));
-/** ¿El respaldo automático sin IA está permitido? Interruptor de entorno. */
+/** Respaldo automático con la foto en movimiento: APAGADO salvo `=on`. */
 export const autoStillFallbackEnabled = () =>
-    String(process.env.REEL_AUTO_STILL_FALLBACK || '').toLowerCase() !== 'off';
+    String(process.env.REEL_AUTO_STILL_FALLBACK || '').toLowerCase() === 'on';
 /** El peldaño siguiente de la escalera automática, o `null` si no hay más. */
 export const nextStrategy = (current) => {
     const i = STRATEGY_LADDER.indexOf(isSceneStrategy(current) ? current : DEFAULT_SCENE_STRATEGY);
     return i >= 0 && i + 1 < STRATEGY_LADDER.length ? STRATEGY_LADDER[i + 1] : null;
 };
-/** Estrategias en las que las personas NO se animan a propósito: un clip con
- *  vida baja o «sólo cámara» es lo pedido, no un defecto (v4.1415). */
-export const CAMERA_STRATEGIES = ['camara', 'fotografico'];
+/** Estrategias en las que un clip sin movimiento interno es lo PEDIDO: sólo
+ *  la foto estática elegida a mano (v4.1418: «sólo cámara» ya no lo es). */
+export const CAMERA_STRATEGIES = ['fotografico'];
 export const isCameraStrategy = (id) => CAMERA_STRATEGIES.includes(String(id || ''));
 
-// ─── Estilo de animación (v4.1415) ──────────────────────────────────────────
+// ─── Intensidad de la animación (v4.1418) ──────────────────────────────────
 //
-// Lo que elige la persona en «Fidelidad visual y animación». Cada modo es el
-// PELDAÑO por el que la escena entra en la escalera — no un prompt aparte —,
-// así que ningún modo desactiva las reglas de identidad: el prompt maestro,
-// el control de calidad y la regeneración progresiva corren en los tres.
-export const ANIMATION_MODES = {
-    seguro: {
-        id: 'seguro', order: 0, isDefault: true, recommended: true,
-        label: 'Cinematográfico seguro',
-        badge: 'Recomendado',
-        risk: 'Muy bajo',
-        startStrategy: 'camara',
-        description: 'Movimientos de cámara suaves, profundidad y paralaje. Las personas se conservan tal como aparecen: no se animan rostros ni cuerpos.',
-        bullets: ['Movimientos de cámara suaves', 'Efecto de profundidad y paralaje', 'Animación mínima de personas', 'No modifica rostros ni anatomía']
-    },
-    natural: {
-        id: 'natural', order: 1,
-        label: 'Movimiento natural',
-        risk: 'Bajo',
-        startStrategy: 'conservador',
-        description: 'Respiración sutil, parpadeo natural y expresiones suaves, con el entorno en movimiento. Las personas sostienen su pose.',
-        bullets: ['Respiración sutil', 'Parpadeo natural', 'Expresiones suaves', 'Movimiento natural del entorno']
-    },
-    dinamico: {
-        id: 'dinamico', order: 2,
-        label: 'Animación dinámica',
-        risk: 'Moderado',
-        startStrategy: 'narrativo',
-        description: 'Mayor movimiento corporal e interacción entre personas. Sólo para fotos con rostros grandes y nítidos: con riesgo alto se recomienda un modo más seguro.',
-        bullets: ['Mayor movimiento corporal', 'Más interacción entre personas', 'Expresiones más visibles', 'Con control de calidad reforzado']
-    }
+// Supersede los «estilos de animación» de v4.1415 (cuyo predeterminado era
+// sólo cámara). La intensidad dice CUÁNTO se mueven las personas; ninguna es
+// «sin movimiento». `auto` (de fábrica) la elige por la complejidad de cada
+// foto, con «Natural» como base: pequeña y segura en escenas complejas,
+// deportiva cuando la foto es de una actividad deportiva y la complejidad lo
+// permite. «Sutil» no es ausencia de animación.
+export const ANIMATION_INTENSITIES = {
+    auto: { id: 'auto', order: 0, recommended: true, label: 'Automática', badge: 'Recomendado', description: 'Cada foto con la intensidad que admite: «Natural» de base, pequeña y segura en escenas complejas, deportiva en actividades deportivas.' },
+    sutil: { id: 'sutil', order: 1, label: 'Sutil', description: 'Movimientos pequeños pero continuos: respiración, parpadeo, cabeza, cabello y entorno.' },
+    natural: { id: 'natural', order: 2, label: 'Natural', description: 'Gestos, miradas y posturas que cambian con naturalidad, con el fondo y el entorno vivos.' },
+    dinamica: { id: 'dinamica', order: 3, label: 'Dinámica', description: 'Más movimiento corporal e interacción entre personas, para fotos con pocas personas y rostros claros.' },
+    deportiva: { id: 'deportiva', order: 4, label: 'Deportiva', description: 'Continúa la acción deportiva: zancadas, brazos, ruedas y prendas en movimiento coherente.' },
+    cinematografica: { id: 'cinematografica', order: 5, label: 'Cinematográfica', description: 'Movimiento natural de las personas con un movimiento de cámara suave que lo complementa.' }
 };
-export const DEFAULT_ANIMATION_MODE = 'seguro';
-export const resolveAnimationMode = (id) =>
-    Object.prototype.hasOwnProperty.call(ANIMATION_MODES, String(id || '')) ? String(id) : DEFAULT_ANIMATION_MODE;
+export const DEFAULT_ANIMATION_INTENSITY = 'auto';
+/** La intensidad pedida, con lectura de los Reels de v4.1415 (`animationMode`). */
+export const resolveAnimationIntensity = (id, legacyMode = null) => {
+    const v = String(id || '');
+    if (Object.prototype.hasOwnProperty.call(ANIMATION_INTENSITIES, v)) return v;
+    if (legacyMode === 'dinamico') return 'dinamica';
+    if (legacyMode === 'natural') return 'natural';
+    return DEFAULT_ANIMATION_INTENSITY;
+};
+
+// Compatibilidad con los Reels creados en v4.1415: el «modo» viejo se lee
+// como intensidad. No hay modos nuevos.
+export const ANIMATION_MODES = ANIMATION_INTENSITIES;
+export const DEFAULT_ANIMATION_MODE = DEFAULT_ANIMATION_INTENSITY;
+export const resolveAnimationMode = (id) => resolveAnimationIntensity(id, id);
 
 // Los movimientos de cámara del peldaño `camara`. Se alternan por posición
 // para que dos escenas seguidas no hagan el mismo gesto (un Reel con cinco
@@ -922,7 +931,9 @@ export const SCENE_FAILURE_CODES = {
     action_reversed:      { kind: 'semantic',  label: 'La animación invirtió una acción',     retryable: false },
     brand_altered:        { kind: 'quality',   label: 'Un logotipo quedó alterado',           retryable: false },
     text_illegible:       { kind: 'quality',   label: 'Un texto quedó ilegible',              retryable: false },
-    frozen:               { kind: 'quality',   label: 'La escena quedó estática',             retryable: false },
+    // v4.1418: una escena sin movimiento interno NO es una animación válida
+    // (Living Moment Animation): se rechaza y se regenera como un defecto.
+    frozen:               { kind: 'semantic',  label: 'Sin movimiento interno (sólo cámara o fotografía quieta)', retryable: false },
     // ── Composición (v4.1029) ──
     // El cuadro entero está mal, no una parte: más de una fotografía en la
     // escena, la fotografía girada o espejada, o franjas negras. Descalifican
@@ -940,7 +951,9 @@ export const SCENE_FAILURE_CODES = {
     blurry:               { kind: 'quality',   label: 'El clip perdió nitidez frente a la fotografía', retryable: false },
     // La escalera automática se agotó sin un clip que conserve la fotografía.
     // NO hay respaldo automático (v4.1029): la escena espera a una persona.
-    exhausted:            { kind: 'semantic',  label: 'Agotó sus generaciones sin conservar la fotografía', retryable: false },
+    // v4.1418: «Animación pendiente de resolución» — sin clip, fuera del
+    // montaje, con sus acciones a mano. Nunca se sustituye sola.
+    exhausted:            { kind: 'semantic',  label: 'Animación pendiente de resolución', retryable: false },
     fallback_failed:      { kind: 'technical', label: 'El respaldo sin IA no se pudo componer', retryable: true },
     cancelled:            { kind: 'technical', label: 'Cancelada con el Reel',                retryable: true }
 };
@@ -1060,7 +1073,8 @@ export const assessSceneMotionRisk = (analysis = null) => {
         reasons,
         strategy: level === 'alto' ? 'conservador' : DEFAULT_SCENE_STRATEGY,
         // El modo más seguro que se recomienda para ESTA foto (v4.1415).
-        recommendedMode: !hasPeople ? 'dinamico' : (level === 'alto' ? 'seguro' : level === 'medio' ? 'natural' : 'dinamico'),
+        // La intensidad recomendada para ESTA foto (v4.1418): nunca «sin movimiento».
+        recommendedMode: !hasPeople ? 'natural' : (level === 'alto' ? 'sutil' : 'natural'),
         transfers: transfer.length,
         personCount: count,
         hasPeople,
@@ -1069,29 +1083,70 @@ export const assessSceneMotionRisk = (analysis = null) => {
 };
 
 /**
- * El peldaño por el que ENTRA una escena (v4.1415). Parte del modo elegido y,
- * con el «Control automático» encendido, BAJA según el riesgo que vio el
- * análisis de la foto: nunca sube por encima de lo que pidió la persona.
+ * Complejidad de animar una foto (v4.1418), para dosificar la AMPLITUD del
+ * movimiento — nunca para quitarlo.
  *
- *   riesgo alto  + personas → como mucho `camara` (sin movimiento facial)
- *   riesgo medio + personas → como mucho `conservador`
- *
- * Sin personas no hay rostro que proteger: se respeta el modo tal cual.
+ *   alta  → multitudes, grupos densos, personas tapadas, rostros pequeños,
+ *           baja calidad o luz pobre con personas
+ *   media → varias personas, interacciones, equipo de identidad (silla de
+ *           ruedas, dorsales)
+ *   baja  → una persona clara y pocos elementos
  */
-export const resolveSceneStartStrategy = ({ mode = DEFAULT_ANIMATION_MODE, risk = null, autoControl = true } = {}) => {
-    const m = ANIMATION_MODES[resolveAnimationMode(mode)];
-    const start = m.startStrategy;
-    const order = (id) => STRATEGY_LADDER.indexOf(id);
-    const hasPeople = Boolean(risk?.hasPeople) || (risk?.personCount || 0) > 0;
-    if (!autoControl || !risk || !hasPeople) return { strategy: start, downgraded: false, reason: null, mode: m.id };
-    const cap = risk.level === 'alto' ? 'camara' : risk.level === 'medio' ? 'conservador' : null;
-    if (cap && order(start) < order(cap)) {
-        return {
-            strategy: cap, downgraded: true, mode: m.id,
-            reason: `Control automático: ${risk.reasons[0] || 'riesgo alto para los rostros'} Se anima con «${SCENE_STRATEGIES[cap].label}» en vez de «${SCENE_STRATEGIES[start].label}».`
-        };
+export const assessSceneComplexity = (analysis = null) => {
+    const risk = assessSceneMotionRisk(analysis);
+    const level = risk.level === 'alto' ? 'alta' : risk.level === 'medio' ? 'media' : 'baja';
+    return { level, reasons: risk.reasons, hasPeople: risk.hasPeople, personCount: risk.personCount };
+};
+
+// ¿La foto es de una actividad deportiva en curso? Lo dice el análisis
+// (`activity`/`motionPlan`) o el texto del resumen; ante la duda, no.
+const SPORT_RE = /\b(run|running|runner|race|racing|jog|sprint|marathon|bike|cycling|cyclist|wheelchair race|match|football|soccer|basketball|swim|carrera|corredor|maratón|ciclis|deport|partido|atleta|competencia)\w*/i;
+export const isSportsScene = (analysis = null) => {
+    const a = analysis || {};
+    if (a.motionPlan?.activityType === 'sport') return true;
+    return SPORT_RE.test(`${a.activity || ''} ${a.summary || ''} ${a.motionHint || ''}`);
+};
+
+/**
+ * La intensidad y la estrategia con que ENTRA una escena (v4.1418). Siempre
+ * es una animación (`narrativo`): la complejidad baja la AMPLITUD, no la
+ * quita. Con «Automática», «Natural» de base; «Sutil» en complejidad alta;
+ * «Deportiva» en una actividad deportiva si la complejidad no es alta. Una
+ * intensidad elegida a mano se respeta salvo que el control automático la
+ * acote por complejidad (nunca la sube).
+ */
+export const resolveSceneAnimation = ({ requested = DEFAULT_ANIMATION_INTENSITY, analysis = null, autoControl = true } = {}) => {
+    const asked = resolveAnimationIntensity(requested);
+    const cx = assessSceneComplexity(analysis);
+    const sports = isSportsScene(analysis);
+    let intensity;
+    let reason = null;
+    if (asked === 'auto') {
+        intensity = cx.level === 'alta' ? 'sutil' : (sports ? 'deportiva' : 'natural');
+        reason = cx.level === 'alta'
+            ? `Complejidad alta (${cx.reasons[0] || 'escena con muchos detalles'}): movimientos pequeños y seguros, siempre visibles.`
+            : sports ? 'Actividad deportiva: se continúa la acción con movimiento coherente.' : null;
+    } else {
+        intensity = asked;
+        const order = ['sutil', 'natural', 'cinematografica', 'dinamica', 'deportiva'];
+        const cap = autoControl && cx.hasPeople ? (cx.level === 'alta' ? 'sutil' : cx.level === 'media' ? 'natural' : null) : null;
+        if (cap && order.indexOf(intensity) > order.indexOf(cap) && !(intensity === 'deportiva' && sports && cx.level !== 'alta')) {
+            reason = `Control automático: complejidad ${cx.level} (${cx.reasons[0] || 'varias personas'}); se anima con «${ANIMATION_INTENSITIES[cap].label}» en vez de «${ANIMATION_INTENSITIES[intensity].label}».`;
+            intensity = cap;
+        }
     }
-    return { strategy: start, downgraded: false, reason: null, mode: m.id };
+    return { intensity, requested: asked, complexity: cx.level, sports, strategy: DEFAULT_SCENE_STRATEGY, reason };
+};
+
+/** Baja o sube UN nivel de intensidad (para la regeneración por diagnóstico). */
+export const shiftIntensity = (intensity, shift = 0) => {
+    const v = intensity === 'expresivo' ? 'dinamica' : (ANIMATION_INTENSITIES[intensity] && intensity !== 'auto' ? intensity : 'natural');
+    // Menos amplitud: lo amplio baja a «Natural» y «Natural» a «Sutil» (que
+    // sigue siendo animación). Más: «Sutil» sube a «Natural», nunca más allá
+    // por su cuenta —subir de golpe es invitar a la deformación—.
+    if (shift < 0) return v === 'sutil' || v === 'natural' ? 'sutil' : 'natural';
+    if (shift > 0) return v === 'sutil' ? 'natural' : v;
+    return v;
 };
 
 /**
@@ -1110,6 +1165,63 @@ export const resolveSceneStartStrategy = ({ mode = DEFAULT_ANIMATION_MODE, risk 
  * Pura: recibe la fila y `now` como parámetro (v4.807: el reloj no se consulta
  * por dentro, o no se puede probar).
  */
+// ─── Diagnóstico de un intento rechazado (v4.1418) ──────────────────────────
+//
+// «Cada reintento deberá responder al diagnóstico del intento anterior.» Se
+// lee el código de fallo, los criterios rechazados del control de calidad y
+// la medida de movimiento, y se traduce en CAUSAS y en las frases que el
+// prompt siguiente suma. No se repite nunca el mismo prompt.
+export const CORRECTION_CLAUSES = {
+    face: 'Keep head turns small and slow and expressions gentle, so every face stays exactly the same person in every frame; let the body, hands, hair, clothing and the background carry the motion.',
+    anatomy: 'Keep each action simple and close to the photographed pose: arms, hands and legs only move in ways that pose allows, with natural joints, five fingers and complete limbs.',
+    people: 'Keep the framing steady and every person in view for the whole clip: nobody leaves, merges with someone else, is replaced or becomes hidden by new overlaps.',
+    objects: 'Wheelchairs, wheels, bicycles, sports equipment, race bibs and held objects keep their exact shape, structure and numbers, and only move the way they physically can.',
+    frozen: 'The people visibly move during the whole clip — breathing, blinking, turning their heads, shifting their weight and gesturing — and the people in the background and the environment move too; the camera stays almost still, so the motion clearly comes from inside the scene.',
+    temporal: 'Every frame flows smoothly into the next, with no sudden jumps, flashes, flicker or changes in the background.',
+    composition: 'The whole clip is this one photograph, upright and unmirrored, filling the frame.',
+    brand: 'Logos, wordmarks, badges and printed text stay pixel-exact and legible while the fabric moves.'
+};
+const CAUSE_LABELS = {
+    face: 'fidelidad facial', anatomy: 'anatomía', people: 'personas que desaparecen o se sustituyen',
+    objects: 'deformación de objetos o equipo', frozen: 'sin movimiento interno', temporal: 'inestabilidad entre fotogramas',
+    composition: 'composición', brand: 'marca o texto'
+};
+const IDENTITY_CAUSES = ['face', 'anatomy', 'people', 'objects'];
+
+/** Las causas del rechazo de una escena, con las frases que las corrigen. */
+export const diagnoseScene = (scene = {}) => {
+    const f = scene.fidelity || {};
+    const qaFailed = Array.isArray(f.qa?.failed) ? f.qa.failed : [];
+    const causes = new Set();
+    const byCode = {
+        face_altered: ['face'], anatomy_altered: ['anatomy'], clothing_altered: ['objects'],
+        invented_person: ['people'], missing_person: ['people'], action_reversed: ['people', 'anatomy'],
+        temporal_unstable: ['temporal'], frozen: ['frozen'], collage: ['composition'], wrong_orientation: ['composition'],
+        letterbox: ['composition'], brand_altered: ['brand'], text_illegible: ['brand']
+    };
+    (byCode[scene.errorCode] || []).forEach(c => causes.add(c));
+    const byCriterion = { face: 'face', identity: 'face', anatomy: 'anatomy', people: 'people', clothing: 'objects', gear: 'objects', temporal: 'temporal', motion: 'frozen', format: 'composition' };
+    qaFailed.forEach(id => byCriterion[id] && causes.add(byCriterion[id]));
+    if (f.people?.invented) causes.add('people');
+    if (f.composition?.failed) causes.add('composition');
+    if (f.brandAltered || f.textIllegible) causes.add('brand');
+    if (f.cameraOnly === true || (f.lifeScore != null && f.lifeScore < 25 && !isCameraStrategy(scene.strategy))) causes.add('frozen');
+    const list = [...causes];
+    return {
+        causes: list,
+        identity: list.some(c => IDENTITY_CAUSES.includes(c)),
+        frozen: list.includes('frozen'),
+        corrections: list.map(c => CORRECTION_CLAUSES[c]).filter(Boolean),
+        summary: list.map(c => CAUSE_LABELS[c]).join(', ') || null
+    };
+};
+
+/** El modelo ALTERNATIVO autorizado para el último intento (o `null`). */
+export const alternativeEngineId = () => {
+    const v = String(process.env.REEL_ALT_ENGINE ?? 'kling25').trim();
+    return v && v !== 'off' && v !== 'none' ? v : null;
+};
+
 export const planSceneRecovery = (scene = {}, { now = null, forceStrategy = null, ignoreClip = false, autoStill = null, smart = true } = {}) => {
     // `ignoreClip` es para el control de fidelidad, que decide ANTES de aceptar
     // el clip que acaba de llegar: ahí la escena tiene `videoUrl` y un estado
@@ -1117,17 +1229,14 @@ export const planSceneRecovery = (scene = {}, { now = null, forceStrategy = null
     if (!ignoreClip && scene.videoUrl && isUsableSceneStatus(scene.status)) {
         return { action: 'skip', strategy: scene.strategy || null, reason: 'La escena ya tiene clip: no se vuelve a generar ni a cobrar.' };
     }
-    const life = scene.lifecycle || {};
-    const tried = Array.isArray(life.strategiesTried) ? life.strategiesTried : [];
-    const current = isSceneStrategy(scene.strategy) ? scene.strategy : DEFAULT_SCENE_STRATEGY;
+    const current = isSceneStrategy(scene.strategy) && !SCENE_STRATEGIES[scene.strategy].retired ? scene.strategy : DEFAULT_SCENE_STRATEGY;
     const attempts = Number(scene.attempts) || 0;
-    // El respaldo sin IA al final de la escalera (v4.1415): encendido salvo que
-    // el Reel o el entorno lo apaguen.
-    const still = autoStillFallbackEnabled() && autoStill !== false;
+    const diag = diagnoseScene(scene);
 
     if (forceStrategy && isSceneStrategy(forceStrategy)) {
-        if (forceStrategy === 'fotografico') return { action: 'fallback', strategy: 'fotografico', automatic: false, reason: 'Movimiento de cámara sin IA pedido a mano.' };
-        return { action: 'retry_paid', strategy: forceStrategy, reason: `Estrategia «${SCENE_STRATEGIES[forceStrategy].label}» pedida a mano.` };
+        if (forceStrategy === 'fotografico') return { action: 'fallback', strategy: 'fotografico', automatic: false, reason: 'Fotografía estática pedida a mano como recurso editorial.' };
+        const forced = SCENE_STRATEGIES[forceStrategy].retired ? 'conservador' : forceStrategy;
+        return { action: 'retry_paid', strategy: forced, corrections: diag.corrections, causes: diag.causes, reason: `Estrategia «${SCENE_STRATEGIES[forced].label}» pedida a mano.` };
     }
 
     // Un fallo técnico en espera: no se cobra ni se sube de peldaño.
@@ -1137,36 +1246,37 @@ export const planSceneRecovery = (scene = {}, { now = null, forceStrategy = null
         if (at && due > at) return { action: 'wait', strategy: current, reason: `El proveedor no respondió; se reintenta a las ${new Date(due).toISOString()}.`, retryAt: due };
     }
 
-    const exhausted = (reason) => ({ action: 'exhausted', strategy: null, reason });
-
-    // «Regeneración inteligente» apagada (v4.1415): la escena espera a una
-    // persona tras el primer resultado que no conservó la fotografía.
-    if (smart === false) {
-        return exhausted('La regeneración inteligente está desactivada en este Reel: la escena espera tu decisión (regenerar con menos movimiento, sólo cámara o la foto en movimiento).');
-    }
-
-    // El peldaño siguiente PAGO que no se haya probado. Se recorre la escalera
-    // en vez de mirar sólo el inmediato: una escena regenerada a mano con
-    // «Sólo cámara» no vuelve a «Conservadora» por su cuenta.
-    const idx = STRATEGY_LADDER.indexOf(current);
-    const nextPaid = STRATEGY_LADDER.slice(idx + 1)
-        .find(id => SCENE_STRATEGIES[id]?.paid && !tried.includes(id)) || null;
-
-    if (!nextPaid || attempts >= ABSOLUTE_PAID_CAP) {
-        const why = attempts >= ABSOLUTE_PAID_CAP
-            ? `Consumió ${attempts} generaciones de video sin conservar la fotografía`
-            : 'Ninguna animación con IA conservó la identidad de la fotografía';
-        if (still) {
-            return {
-                action: 'fallback', strategy: 'fotografico', automatic: true,
-                reason: `${why}: se resuelve con movimiento de cámara sin IA sobre la fotografía validada, sin gastar más créditos. Podés volver a intentar la escena animada desde su ficha.`
-            };
+    const pending = (why) => {
+        // Respaldo automático sólo si alguien lo encendió a propósito.
+        if (autoStillFallbackEnabled() && autoStill !== false) {
+            return { action: 'fallback', strategy: 'fotografico', automatic: true, reason: `${why}: se resuelve con la fotografía en movimiento (respaldo encendido por REEL_AUTO_STILL_FALLBACK).` };
         }
-        return exhausted(`${why}. No se genera más sola: revisá la fotografía, volvé a intentar la escena o pedí expresamente la foto en movimiento.`);
+        return {
+            action: 'exhausted', strategy: null,
+            reason: `Animación pendiente de resolución: ${why}. No se sustituye por una fotografía estática ni entra al montaje; podés regenerarla con instrucciones, con menos movimiento, reemplazar la foto o, como recurso editorial, usar la fotografía estática.`
+        };
+    };
+
+    if (smart === false) return pending('la regeneración inteligente está desactivada en este Reel');
+    if (attempts >= ABSOLUTE_PAID_CAP) {
+        return pending(`${attempts} generaciones de video sin superar el control${diag.summary ? ` (${diag.summary})` : ''}`);
     }
+
+    // El peldaño siguiente responde al diagnóstico:
+    //   · identidad (rostro, anatomía, personas, objetos) desde el 2.º intento
+    //     → movimiento localizado: menos amplitud, nunca sin animación;
+    //   · sin movimiento interno → narrativa, con más movimiento de personas;
+    //   · el resto → misma estrategia con sus correcciones.
+    let strategy = current;
+    let intensityShift = 0;
+    if (diag.frozen) { strategy = 'narrativo'; intensityShift = 1; }
+    else if (diag.identity) { intensityShift = -1; if (attempts >= 2) strategy = 'conservador'; }
+    // El último intento autorizado puede ir por el modelo alternativo.
+    const alt = attempts + 1 >= ABSOLUTE_PAID_CAP ? alternativeEngineId() : null;
     return {
-        action: 'retry_paid', strategy: nextPaid,
-        reason: `Se reintenta UNA vez con la estrategia «${SCENE_STRATEGIES[nextPaid].label}» (generación ${attempts + 1} de ${ABSOLUTE_PAID_CAP} como máximo).`
+        action: 'retry_paid', strategy, corrections: diag.corrections, causes: diag.causes,
+        intensityShift, altEngine: alt && alt !== scene.engine ? alt : null,
+        reason: `Se regenera con «${SCENE_STRATEGIES[strategy].label}»${diag.summary ? `, corrigiendo: ${diag.summary}` : ''} (generación ${attempts + 1} de ${ABSOLUTE_PAID_CAP} como máximo).`
     };
 };
 
@@ -1422,10 +1532,29 @@ export const MOTION_INTENSITY = {
         clause: 'They breathe, blink and shift their weight without pause; a head turns towards someone, a glance passes between them, a smile grows and softens, and whoever had begun a gesture carries it through. More than one person is always in motion and the movements overlap continuously.'
     }
 };
+// ── Las intensidades de «Living Moment Animation» (v4.1418) ──
+// Mismas reglas: pocas acciones, encadenadas y continuas, para que la
+// cadencia sea humana y no un time-lapse.
+MOTION_INTENSITY.dinamica = {
+    id: 'dinamica', label: 'Dinámica',
+    description: 'Más movimiento corporal e interacción entre personas.',
+    clause: 'They move with clear, natural energy: heads turn, glances and smiles pass between them, hands and arms gesture, weight shifts from one foot to the other, and whoever had begun an action carries it through. Several people are in motion at once, each on their own timing, and the movement never stops.'
+};
+MOTION_INTENSITY.deportiva = {
+    id: 'deportiva', label: 'Deportiva',
+    description: 'Continúa la acción deportiva con movimiento coherente.',
+    clause: 'The athletic action continues as it was photographed: runners keep running with coordinated strides and arm swings, the torso moves naturally with each step, wheelchair athletes push their wheels with smooth, physically coherent motion, and sportswear and race bibs move with the body. Feet meet the ground with real weight; nobody slides, and the motion flows into the next stride without pausing.'
+};
+MOTION_INTENSITY.cinematografica = {
+    id: 'cinematografica', label: 'Cinematográfica',
+    description: 'Movimiento natural de las personas con cámara suave que lo complementa.',
+    clause: 'They breathe, blink and move naturally — a head turns, a gesture completes, a smile grows — with the unhurried rhythm of a filmed moment, each movement flows into the next.'
+};
+MOTION_INTENSITY.expresivo.label = 'Dinámica (anterior)';
 export const DEFAULT_MOTION_INTENSITY = 'natural';
 
 // Orden de menor a mayor actividad. Se usa para ACOTAR: nunca para subir.
-const INTENSITY_ORDER = ['sutil', 'natural', 'expresivo'];
+const INTENSITY_ORDER = ['sutil', 'natural', 'cinematografica', 'dinamica', 'expresivo', 'deportiva'];
 
 // ─── Preservación estricta de personas (v4.705) ────────────────────────────
 //
@@ -1704,6 +1833,65 @@ export const FIDELITY_GUARD_CLAUSE =
 export const COMPOSITION_INVARIANT =
     'Use only this single photograph as one continuous scene filling the whole frame: upright, unmirrored, in its original composition, and shown exactly once.';
 
+// ─── «Living Moment Animation» (v4.1418) ────────────────────────────────────
+//
+// Prompt maestro y negativo del cliente, palabra por palabra. Supersede como
+// BASE al maestro de v4.1415 (que priorizaba quietud: «keep the people
+// visually static»): ahora la regla es animar el instante sin cambiar a las
+// personas. El de v4.1415 se conserva exportado por trazabilidad.
+export const LIVING_MOMENT_PROMPT =
+    'Transform the reference photograph into a living, authentic, photorealistic cinematic moment. '
+    + 'The photograph represents a single captured instant within a real-world scene. Generate a natural continuation of that exact moment, as if a professional camera had recorded the scene for several seconds. '
+    + 'Create genuine internal motion within the scene. People must exhibit contextually appropriate human movements, including subtle breathing, natural blinking, facial expressions, head movements, body gestures, posture adjustments and realistic interactions whenever appropriate. '
+    + 'Animate relevant environmental elements and objects according to the physical conditions of the original photograph. '
+    + 'All movements must be temporally coherent, anatomically accurate, physically plausible and consistent with the original activity. '
+    + 'Preserve the original identities, facial characteristics, apparent ages, body proportions, clothing, accessories, equipment, spatial relationships and essential composition. '
+    + 'Maintain every relevant person and object throughout the scene. '
+    + 'Do not replace, reconstruct or redesign the original people. '
+    + 'Use restrained and natural motion when the scene contains multiple people, complex anatomy, partially occluded subjects or specialized equipment. '
+    + 'Camera motion may enhance the cinematic result, but must never be the only source of motion. '
+    + 'The output must look like an authentic short video recording of the photographed moment, not a still photograph being moved across the screen. '
+    + 'Maintain realistic lighting, photographic texture, environmental continuity and stable visual details across all frames. '
+    + 'Generate a living moment, not an animated slideshow.';
+
+// Las mismas cláusulas, en menos caracteres: viaja cuando el maestro íntegro
+// (≈1700) no cabe junto al plan de movimiento y el censo en los 2500 de Kling.
+export const LIVING_MOMENT_PROMPT_COMPACT =
+    'Turn the reference photograph into a living, photorealistic cinematic moment: the natural continuation of that exact instant, as if a camera had recorded it for several seconds. '
+    + 'Create genuine internal motion — breathing, blinking, expressions, head movements, gestures, posture adjustments and interactions where they fit — and animate the environment and objects as physics allows. '
+    + 'Every movement is temporally coherent, anatomically accurate and true to the activity. '
+    + 'Preserve identities, faces, apparent ages, body proportions, clothing, accessories, equipment, spatial relationships and composition; every person and object stays, nobody is replaced or redesigned. '
+    + 'Keep motion restrained with many people, occlusions or specialized equipment. Camera motion may add to it but is never the only motion. '
+    + 'Stable light, texture and detail in every frame: a living moment, not a slideshow.';
+
+export const LIVING_MOMENT_NEGATIVE_PROMPT =
+    'Static photograph, frozen subjects, still image slideshow, Ken Burns effect, camera-only movement, zoom-only animation, pan-only animation, artificial parallax as the only motion, '
+    + 'facial distortion, face morphing, identity drift, face replacement, altered facial features, age changes, deformed anatomy, extra limbs, missing limbs, fused fingers, distorted hands, '
+    + 'unnatural body movement, disappearing people, duplicated people, hallucinated people, object replacement, equipment deformation, wheelchair deformation, distorted wheels, clothing mutation, '
+    + 'jersey mutation, bib number changes, unnatural expressions, excessive gestures, flickering, temporal instability, rubber-like movement, texture warping, unrealistic physics, sudden background changes, '
+    + 'invented objects, artificial transitions, cartoon motion, plastic skin, aggressive face restoration.';
+
+// El negativo INTEGRADO en el prompt para los modelos sin campo propio (Kling
+// 2.6), dicho como cualidad de cada fotograma — la forma que el modelo sigue
+// mejor (regla del sitio). Cubre lo que el maestro no nombra.
+export const LIVING_GUARD_CLAUSE =
+    'The motion lives inside the scene, never only in the camera; nobody stays frozen like a still photograph. '
+    + 'In every frame faces keep their exact features and age, skin stays real, hands have five separate fingers and limbs are complete; '
+    + 'wheelchairs, wheels, equipment, jerseys and race bib numbers keep their exact shape; nobody appears, disappears or is duplicated; '
+    + 'textures and background stay stable, with no flicker, warping, rubbery or cartoon-like motion.';
+
+/** Las frases del PLAN DE MOVIMIENTO de una foto (`analysis.motionPlan`). */
+export const motionPlanClauses = (plan = null) => {
+    if (!plan || typeof plan !== 'object') return [];
+    const clean = (t, n = 240) => (typeof t === 'string' && t.trim() ? t.trim().slice(0, n) : null);
+    return [
+        clean(plan.primary) && `Main subjects: ${clean(plan.primary)}`,
+        clean(plan.secondary) && `Background people: ${clean(plan.secondary, 180)}`,
+        clean(plan.environment) && `Environment: ${clean(plan.environment, 180)}`,
+        clean(plan.objects) && `Objects: ${clean(plan.objects, 180)}`
+    ].filter(Boolean).map(t => (/[.!]$/.test(t) ? t : `${t}.`));
+};
+
 // ─── El bloque BASE del prompt image-to-video (v4.1029) ─────────────────────
 //
 // Es el invariante del pipeline y va PRIMERO en todo prompt de escena, con
@@ -1764,8 +1952,12 @@ export const buildScenePrompt = ({
     // treinta versiones) queda el prompt de siempre. El peldaño `camara`
     // siempre usa el armado nuevo: no existía antes.
     mode = null,
-    // El movimiento de cámara del peldaño `camara` (`cameraMoveFor`).
-    cameraMove = null
+    // El movimiento de cámara complementario (intensidad cinematográfica).
+    cameraMove = null,
+    // v4.1418 — las correcciones del diagnóstico del intento anterior y las
+    // instrucciones que la persona escribió al regenerar ESTA escena.
+    corrections = null,
+    sceneNote = null
 } = {}) => {
     const s = MOTION_STYLES[style] || MOTION_STYLES[DEFAULT_MOTION_STYLE];
     const strict = strictPeopleFor(analysis, strictPeople);
@@ -2048,32 +2240,33 @@ export const buildScenePrompt = ({
     // al final la cláusula que integra el prompt negativo. El censo, la
     // oclusión, las interacciones y esa cláusula no se recortan nunca.
     if (mode || strategy === 'camara') {
+        // ── El armado «Living Moment» (v4.1418) ──
+        //
+        // Sobre el prompt maestro del cliente: la composición, el plan de
+        // movimiento de ESTA foto (sujetos, fondo, entorno, objetos), la
+        // intensidad, la cámara como complemento, las correcciones del
+        // diagnóstico y las instrucciones de la persona; al final, el censo,
+        // la oclusión, las interacciones y el negativo integrado, que no se
+        // recortan. «Sólo cámara» (v4.1415) ya no existe: se arma como
+        // movimiento localizado.
         const dur = Math.round(durationSec);
-        const camOnly = strategy === 'camara';
+        const localized = conservative || strategy === 'camara';
         const people = Boolean(analysis?.hasPeople);
-        const move = cameraMove || CAMERA_MOVES[0];
-        const strategyClauses = [];
-        if (camOnly) {
-            strategyClauses.push(
-                `The camera performs ${move}, smooth and continuous across all ${dur} seconds, with subtle depth between the near and far layers of the scene.`,
-                people
-                    ? 'The people stay visually still, exactly as photographed, like a moment held in time: their faces, bodies, hands and expressions do not change. Only the camera and the surroundings move — light, air, fabric, hair at the edges, foliage and flags.'
-                    : 'Only the camera and the surroundings move — light, air, fabric, foliage, water and dust — and nothing new enters the frame.'
-            );
-        } else if (conservative) {
-            if (people) strategyClauses.push(CONSERVATIVE_PEOPLE_CLAUSE);
-            strategyClauses.push('The camera stays steady, with at most a barely perceptible drift.');
-        } else {
-            if (people) {
-                const level = MOTION_INTENSITY[intensity] || MOTION_INTENSITY[DEFAULT_MOTION_INTENSITY];
-                strategyClauses.push(`The people behave as they did in that moment. ${level.clause}`);
-                strategyClauses.push('Each person moves on their own timing, never all together, and every face stays the same face throughout.');
+        const level = MOTION_INTENSITY[intensity] || MOTION_INTENSITY[DEFAULT_MOTION_INTENSITY];
+        const planClauses = motionPlanClauses(analysis?.motionPlan);
+        const peopleClauses = [];
+        if (people) {
+            if (localized) {
+                peopleClauses.push('The people keep the posture the photograph shows, and they are clearly alive within it: they breathe, blink, turn their heads slightly, their smiles evolve, their weight settles and their hair and clothing move, each on their own timing. Whatever is being held stays with the same person.');
+            } else {
+                peopleClauses.push(`The people behave as they did in that moment. ${level.clause}`);
+                peopleClauses.push('Each person moves on their own timing, never all together.');
             }
-            if (s.camera) strategyClauses.push(`${s.camera}; ${s.motion}, ${s.pacing}.`);
         }
-        const cadence = camOnly
-            ? null
-            : `A ${dur}-second clip at the speed of real life, evenly paced from the first frame to the last, as continuous film rather than a series of poses.`;
+        const camera = intensity === 'cinematografica' && !localized
+            ? `The camera adds ${cameraMove || CAMERA_MOVES[0]}, but the people and the scene keep moving on their own: the motion would still be visible with a locked-off camera.`
+            : 'The camera is steady, at most a subtle handheld feel: all the visible motion comes from inside the scene.';
+        const cadence = `A ${dur}-second clip at the speed of real life, evenly paced from the first frame to the last, as continuous film rather than a series of poses.`;
         const brandClause = (analysis?.hasBrand || analysis?.hasText)
             ? 'Logos, wordmarks, badges and text stay pixel-exact and legible, keeping their typography, colours and proportions.'
             : null;
@@ -2081,68 +2274,59 @@ export const buildScenePrompt = ({
             ? analysis.identityItems.filter(t => typeof t === 'string' && t.trim()).slice(0, 4).map(t => t.trim().slice(0, 90))
             : [];
         const itemsClause = items.length ? `These stay exactly as photographed in every frame: ${items.join('; ')}.` : null;
-        // En `camara` el ambiente lo dice la cláusula de cámara; el de interior
-        // nombra gente del fondo «que sigue a lo suyo», que acá no se mueve.
-        const amb = camOnly ? null : ambience;
-        const hintFid = camOnly ? null : hint;
-        // En `camara` las personas no se mueven: la interacción se dice
-        // congelada y en una frase, sin el «quien entrega sigue entregando»
-        // que pide la acción en curso y ocupa el doble.
-        let interactionsFid = interactions;
-        if (camOnly && Array.isArray(analysis?.interactions) && analysis.interactions.length) {
-            const held = analysis.interactions
-                .filter(i => i && i.from && i.action && i.to)
-                .slice(0, 3)
-                .map(i => `${i.from} ${String(i.action).replace(/^keeps /, '')} ${i.to}`);
-            interactionsFid = held.length
-                ? `Every interaction stays frozen exactly as photographed, nothing changes hands: ${held.join('; ')}.`
-                : null;
-        }
-        const assemble = ({ compact = false, withSubjects = true, withAmbience = true, withInventory = true, hintChars = Infinity, withNote = true, withCadence = true, withAudio = true } = {}) => [
-            compact ? MASTER_VIDEO_PROMPT_COMPACT : MASTER_VIDEO_PROMPT,
+        const fixes = Array.isArray(corrections) ? corrections.filter(t => typeof t === 'string' && t.trim()).slice(0, 4) : [];
+        const fixClause = fixes.length ? `Correction from the previous attempt: ${fixes.join(' ')}` : null;
+        const userScene = typeof sceneNote === 'string' && sceneNote.trim()
+            ? `Requested for this scene, within everything above: ${sceneNote.trim().slice(0, 400)}`
+            : null;
+        // Sin plan de movimiento (análisis anterior a v4.1418) se usa el hint.
+        const hintFid = planClauses.length ? null : (localized ? null : hint);
+        const assemble = ({ compact = false, withSubjects = true, withAmbience = true, withInventory = true, withPlanBg = true, hintChars = Infinity, withNote = true, withCadence = true, withAudio = true } = {}) => [
+            compact ? LIVING_MOMENT_PROMPT_COMPACT : LIVING_MOMENT_PROMPT,
             COMPOSITION_INVARIANT,
             withCadence ? cadence : null,
-            ...strategyClauses,
+            ...peopleClauses,
+            ...(withPlanBg ? planClauses : planClauses.slice(0, 1)),
+            hintFid ? (hintChars === Infinity ? hintFid : trimWords(hintFid, hintChars)) : null,
+            camera,
+            fixClause,
+            userScene,
             brandClause,
             itemsClause,
             withInventory ? inventory : null,
-            withAmbience ? amb : null,
-            hintFid ? (hintChars === Infinity ? hintFid : trimWords(hintFid, hintChars)) : null,
+            withAmbience && !planClauses.length ? ambience : null,
             withNote ? note : null,
             withAudio ? audio : null,
             census,
             withSubjects ? subjectMap : null,
             occlusion,
-            interactionsFid,
-            FIDELITY_GUARD_CLAUSE
+            interactions,
+            LIVING_GUARD_CLAUSE
         ].filter(Boolean).join(' ');
-        // Orden del recorte: el ambiente; el maestro pasa a su versión
-        // compacta (mismas cláusulas); el mapa de sujetos; el inventario; el
-        // hint recortado; la nota del usuario; la cadencia.
+        // Orden del recorte: el ambiente genérico; el maestro a su versión
+        // compacta; el mapa de sujetos; el inventario; el plan del fondo y
+        // entorno (se conserva el de los sujetos); el hint; la nota del Reel;
+        // la cadencia y el audio. El plan de los sujetos, las correcciones, las
+        // instrucciones de la escena y el núcleo nunca.
         const fidSteps = [
             {},
             { withAmbience: false },
             { withAmbience: false, compact: true },
             { withAmbience: false, compact: true, withSubjects: false },
             { withAmbience: false, compact: true, withSubjects: false, withInventory: false },
-            { withAmbience: false, compact: true, withSubjects: false, withInventory: false, hintChars: 90 },
-            { withAmbience: false, compact: true, withSubjects: false, withInventory: false, hintChars: 90, withNote: false },
-            { withAmbience: false, compact: true, withSubjects: false, withInventory: false, hintChars: 90, withNote: false, withCadence: false },
-            // El audio se pide igual por parámetro (`sound: false`): la frase es
-            // lo último prescindible antes de tocar el maestro.
-            { withAmbience: false, compact: true, withSubjects: false, withInventory: false, hintChars: 90, withNote: false, withCadence: false, withAudio: false }
+            { withAmbience: false, compact: true, withSubjects: false, withInventory: false, withPlanBg: false, hintChars: 90 },
+            { withAmbience: false, compact: true, withSubjects: false, withInventory: false, withPlanBg: false, hintChars: 90, withNote: false },
+            { withAmbience: false, compact: true, withSubjects: false, withInventory: false, withPlanBg: false, hintChars: 90, withNote: false, withCadence: false, withAudio: false }
         ];
         let out = assemble();
         for (let i = 1; i < fidSteps.length && out.length > limit; i++) {
-            console.warn(`[REEL] prompt maestro de ${out.length} caracteres sobre el tope de ${limit}: se recorta (paso ${i}).`);
+            console.warn(`[REEL] prompt «Living Moment» de ${out.length} caracteres sobre el tope de ${limit}: se recorta (paso ${i}).`);
             out = assemble(fidSteps[i]);
         }
         if (out.length > limit) {
-            // Última red: el maestro compacto se recorta por palabra; el núcleo
-            // de la escena y la cláusula de fidelidad van enteros al final.
-            const core = [COMPOSITION_INVARIANT, ...strategyClauses, brandClause, itemsClause, census, occlusion, interactionsFid, FIDELITY_GUARD_CLAUSE].filter(Boolean).join(' ');
-            console.warn(`[REEL] prompt maestro aún de ${out.length} caracteres: se recorta el maestro compacto.`);
-            out = `${trimWords(MASTER_VIDEO_PROMPT_COMPACT, Math.max(0, limit - core.length - 1))} ${core}`.trim().slice(0, limit);
+            const core = [COMPOSITION_INVARIANT, ...peopleClauses, planClauses[0], camera, fixClause, userScene, itemsClause, census, occlusion, interactions, LIVING_GUARD_CLAUSE].filter(Boolean).join(' ');
+            console.warn(`[REEL] prompt «Living Moment» aún de ${out.length} caracteres: se recorta el maestro compacto.`);
+            out = `${trimWords(LIVING_MOMENT_PROMPT_COMPACT, Math.max(0, limit - core.length - 1))} ${core}`.trim().slice(0, limit);
         }
         return out;
     }
@@ -2232,9 +2416,12 @@ export const buildSceneNegativePrompt = ({ analysis = null, strictPeople = null,
     // exactamente lo que se pide. Sólo llega a los modelos que declaran el
     // campo (`videoModelCapabilities.js`); Kling 2.6 no lo declara y por eso
     // el prompt principal lleva `FIDELITY_GUARD_CLAUSE`.
-    const narrative = !strategy || strategy === 'narrativo';
-    const blocks = [MASTER_NEGATIVE_PROMPT.replace(/\.$/, ''), COMPOSITION_NEGATIVE_PROMPT];
-    if (narrative) blocks.push(MOTION_NEGATIVE_PROMPT);
+    // v4.1418: el negativo «Living Moment» del cliente manda y va PRIMERO
+    // (Kling 2.1 Pro admite sólo 500 caracteres y se recorta por el final).
+    // Ya incluye lo estático —Ken Burns, sólo cámara, zoom, paneo—, así que
+    // el anti-paneo de v4.787 vale para TODA estrategia: ninguna es «quieta».
+    void strategy;
+    const blocks = [LIVING_MOMENT_NEGATIVE_PROMPT.replace(/\.$/, ''), COMPOSITION_NEGATIVE_PROMPT, MOTION_NEGATIVE_PROMPT];
     if (strictPeopleFor(analysis, strictPeople) && peopleNegativeEnabled()) {
         blocks.push(PEOPLE_NEGATIVE_PROMPT);
     }

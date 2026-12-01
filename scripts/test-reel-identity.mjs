@@ -80,8 +80,8 @@ console.log('\n▸ Prompt maestro y prompt negativo del cliente');
         && /flicker/.test(FIDELITY_GUARD_CLAUSE) && /ghosting/.test(FIDELITY_GUARD_CLAUSE));
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-console.log('\n▸ El prompt de cada peldaño (caso Rotary Run)');
+
+// Caso de prueba de la Rotary Run (v4.1415, sigue vigente para la QA).
 const rotaryRun = {
     summary: 'Corredores cruzando la meta de la Rotary Run', subject: 'people',
     hasPeople: true, personCount: 9, peopleDensity: 'dense', occludedPeople: true,
@@ -94,105 +94,6 @@ const rotaryRun = {
     motionHint: 'the runners keep jogging through the arch while the flags ripple and the spectators clap',
     editorNote: 'Que se lea el arco de meta'
 };
-{
-    const prompts = {};
-    for (const st of ['camara', 'conservador', 'narrativo']) {
-        prompts[st] = await quiet(() => buildScenePrompt({ analysis: rotaryRun, strategy: st, mode: 'seguro', cameraMove: cameraMoveFor(1), durationSec: 5 }));
-        check(`«${st}»: cabe en los 2500 caracteres de Kling (${prompts[st].length})`, prompts[st].length <= 2500);
-        check(`«${st}»: arranca con el maestro (íntegro o compacto)`,
-            prompts[st].startsWith(MASTER_VIDEO_PROMPT) || prompts[st].startsWith(MASTER_VIDEO_PROMPT_COMPACT.slice(0, 80)));
-        check(`«${st}»: lleva la cláusula que integra el negativo`, prompts[st].includes(FIDELITY_GUARD_CLAUSE));
-        check(`«${st}»: el censo de 9 personas no se recorta`, /Exactly 9 people are in this photograph/.test(prompts[st]));
-        check(`«${st}»: la dirección de la entrega de la medalla no se recorta`, /hands a medal/.test(prompts[st]));
-    }
-    check('«Sólo cámara»: la cámara SÍ se mueve (dolly / paralaje)', /The camera performs a slow lateral tracking move/.test(prompts.camara));
-    check('«Sólo cámara»: las personas quedan visualmente quietas', /The people stay visually still, exactly as photographed/.test(prompts.camara));
-    check('«Sólo cámara»: no pide cámara fija ni acciones de las personas',
-        !/locked off/.test(prompts.camara) && !/The people behave as they did/.test(prompts.camara) && !/keep jogging/.test(prompts.camara));
-    check('«Conservadora»: las personas sostienen la pose', /hold the exact pose the photograph captured/.test(prompts.conservador));
-    check('«Narrativa»: las personas se animan con la intensidad', /The people behave as they did in that moment/.test(prompts.narrativo));
-    check('los dorsales y la silla de ruedas viajan como elementos de identidad (cuando caben)',
-        Object.values(prompts).some(p => /race bib 214/.test(p)));
-    const legacy = buildScenePrompt({ analysis: { hasPeople: false }, strategy: 'narrativo' });
-    check('sin modo (llamadas anteriores) el prompt de siempre no cambia', legacy.startsWith(SCENE_BASE_PROMPT));
-    const empty = await quiet(() => buildScenePrompt({ analysis: { hasPeople: false, inventory: ['a building'] }, strategy: 'camara', mode: 'seguro' }));
-    check('sin personas el peldaño cámara mueve cámara y entorno, con censo cero', /Only the camera and the surroundings move/.test(empty) && /There are no people/.test(empty));
-    check('los movimientos de cámara se alternan por posición', cameraMoveFor(0) !== cameraMoveFor(1) && cameraMoveFor(0) === cameraMoveFor(4));
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-console.log('\n▸ Prompt negativo por peldaño');
-{
-    const cam = buildSceneNegativePrompt({ analysis: rotaryRun, strategy: 'camara' });
-    const nar = buildSceneNegativePrompt({ analysis: rotaryRun, strategy: 'narrativo' });
-    check('el negativo del cliente va primero', cam.startsWith('Distorted faces') && nar.startsWith('Distorted faces'));
-    check('en «Sólo cámara» NO va el anti-paneo (contradiría lo pedido)', !/camera pan/.test(cam) && !/immobile people/.test(cam));
-    check('en «Narrativa» sigue el anti-paneo', /camera pan/.test(nar));
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-console.log('\n▸ Estilo de animación y peldaño de entrada');
-{
-    check('tres estilos, «Cinematográfico seguro» de fábrica y recomendado',
-        Object.keys(ANIMATION_MODES).join() === 'seguro,natural,dinamico' && DEFAULT_ANIMATION_MODE === 'seguro'
-        && ANIMATION_MODES.seguro.recommended === true);
-    check('cada estilo entra por su peldaño', ANIMATION_MODES.seguro.startStrategy === 'camara'
-        && ANIMATION_MODES.natural.startStrategy === 'conservador' && ANIMATION_MODES.dinamico.startStrategy === 'narrativo');
-    const risk = assessSceneMotionRisk(rotaryRun);
-    check('Rotary Run: riesgo alto y se recomienda el seguro', risk.level === 'alto' && risk.recommendedMode === 'seguro');
-    check('rostros pequeños solos ya son riesgo alto',
-        assessSceneMotionRisk({ hasPeople: true, personCount: 2, faceScale: 'small' }).level === 'alto');
-    check('foto de baja calidad o en penumbra con personas: riesgo alto',
-        assessSceneMotionRisk({ hasPeople: true, personCount: 1, imageQuality: 'low' }).level === 'alto'
-        && assessSceneMotionRisk({ hasPeople: true, personCount: 1, lighting: 'poor' }).level === 'alto');
-    check('un dorsal o una silla de ruedas: riesgo medio',
-        assessSceneMotionRisk({ hasPeople: true, personCount: 1, faceScale: 'large', identityItems: ['race bib 1'] }).level === 'medio');
-    check('un dato ausente no suma riesgo (no se inventa una medida)',
-        assessSceneMotionRisk({ hasPeople: true, personCount: 1, faceScale: 'large' }).level === 'bajo');
-    const down = resolveSceneStartStrategy({ mode: 'dinamico', risk, autoControl: true });
-    check('dinámica + riesgo alto + control automático → entra por «Sólo cámara», con motivo',
-        down.strategy === 'camara' && down.downgraded && /Control automático/.test(down.reason));
-    check('sin control automático se respeta el estilo elegido',
-        resolveSceneStartStrategy({ mode: 'dinamico', risk, autoControl: false }).strategy === 'narrativo');
-    check('riesgo medio baja la dinámica a «Conservadora»',
-        resolveSceneStartStrategy({ mode: 'dinamico', risk: assessSceneMotionRisk({ hasPeople: true, personCount: 3 }) }).strategy === 'conservador');
-    check('el control automático NUNCA sube: seguro sigue en cámara con riesgo bajo',
-        resolveSceneStartStrategy({ mode: 'seguro', risk: assessSceneMotionRisk({ hasPeople: true, personCount: 1, faceScale: 'large' }) }).strategy === 'camara');
-    check('sin personas no hay rostro que proteger: el estilo tal cual',
-        resolveSceneStartStrategy({ mode: 'dinamico', risk: assessSceneMotionRisk({ hasPeople: false }) }).strategy === 'narrativo');
-    check('un estilo desconocido cae al seguro', resolveSceneStartStrategy({ mode: 'turbo' }).strategy === 'camara');
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-console.log('\n▸ Regeneración progresiva');
-{
-    check('la escalera: movimiento → menos movimiento → sólo cámara → sin IA',
-        STRATEGY_LADDER.join() === 'narrativo,conservador,camara,fotografico');
-    check('sólo el último peldaño es gratis', STRATEGY_LADDER.filter(id => !SCENE_STRATEGIES[id].paid).join() === 'fotografico');
-    const sc = (strategy, attempts, tried = []) => ({ status: 'needs_review', videoUrl: 'x', strategy, attempts, lifecycle: { strategiesTried: tried } });
-    const p1 = planSceneRecovery(sc('narrativo', 1, ['narrativo']), { ignoreClip: true });
-    check('narrativa rechazada → conservadora (paga)', p1.action === 'retry_paid' && p1.strategy === 'conservador');
-    const p2 = planSceneRecovery(sc('conservador', 2, ['narrativo', 'conservador']), { ignoreClip: true });
-    check('conservadora rechazada → sólo cámara (paga)', p2.action === 'retry_paid' && p2.strategy === 'camara');
-    const p3 = planSceneRecovery(sc('camara', 3, ['narrativo', 'conservador', 'camara']), { ignoreClip: true });
-    check('sólo cámara rechazada → respaldo sin IA, automático', p3.action === 'fallback' && p3.automatic === true && p3.strategy === 'fotografico');
-    const p4 = planSceneRecovery(sc('camara', 1, ['camara']), { ignoreClip: true });
-    check('modo seguro: su único respaldo es la foto en movimiento (1 generación)', p4.action === 'fallback');
-    const p5 = planSceneRecovery(sc('narrativo', 3, ['narrativo']), { ignoreClip: true });
-    check('el tope de 3 generaciones manda sobre la escalera', p5.action === 'fallback');
-    const p6 = planSceneRecovery(sc('narrativo', 1, ['narrativo', 'conservador']), { ignoreClip: true });
-    check('un peldaño ya probado se salta', p6.action === 'retry_paid' && p6.strategy === 'camara');
-    check('regeneración inteligente apagada: la escena espera a una persona',
-        planSceneRecovery(sc('narrativo', 1, ['narrativo']), { ignoreClip: true, smart: false }).action === 'exhausted');
-    process.env.REEL_AUTO_STILL_FALLBACK = 'off';
-    check('REEL_AUTO_STILL_FALLBACK=off restituye v4.1029 (sin respaldo automático)',
-        planSceneRecovery(sc('camara', 3, ['camara']), { ignoreClip: true }).action === 'exhausted');
-    delete process.env.REEL_AUTO_STILL_FALLBACK;
-    check('a mano, la foto en movimiento NO es automática', planSceneRecovery({ status: 'error', strategy: 'narrativo', attempts: 1 }, { forceStrategy: 'fotografico' }).automatic === false);
-    check('una escena con clip utilizable no se toca', planSceneRecovery({ status: 'ready', videoUrl: 'x' }).action === 'skip');
-    check('«Sólo cámara» y la foto en movimiento son peldaños de cámara (no se rescatan como congeladas)',
-        isCameraStrategy('camara') && isCameraStrategy('fotografico') && !isCameraStrategy('narrativo'));
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 console.log('\n▸ AI Video Quality Assurance: criterios y calibración');
@@ -233,8 +134,7 @@ console.log('\n▸ AI Video Quality Assurance: criterios y calibración');
         && empty.criteria.find(c => c.id === 'anatomy').state === 'not_applicable');
     check('sin dorsales ni equipo en la foto el criterio no aplica',
         assessVideoQa({ ...base, analysis: { hasPeople: true, personCount: 2 }, perFrame: frames(6) }).criteria.find(c => c.id === 'gear').state === 'not_applicable');
-    const cam = assessVideoQa({ ...base, strategy: 'camara', cameraOnly: true, lifeScore: 0, perFrame: frames(8) });
-    check('en «Sólo cámara» un clip de cámara es lo pedido, no un aviso', cam.criteria.find(c => c.id === 'motion').state === 'ok' && cam.verdict === 'passed');
+    // v4.1418: «sólo cámara» ya no es lo pedido en ninguna estrategia (ver la sección Living Moment).
     check('el código de fallo de la QA llega a la escena (failureCodeOf)',
         failureCodeOf({ qa: two, people: { verdict: 'ok' } }) === 'face_altered' && SCENE_FAILURE_CODES.face_altered.kind === 'semantic');
     check('la composición sigue mandando sobre la QA', failureCodeOf({ qa: two, composition: { collage: true } }) === 'collage');
@@ -325,52 +225,180 @@ console.log('\n▸ Muestreo denso con FFmpeg real');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// v4.1418 — «Living Moment Animation» (supersede la política de v4.1415)
+// ─────────────────────────────────────────────────────────────────────────────
+console.log('\n▸ Living Moment: el prompt de cada escena');
+{
+    const L = spec;
+    const woman = {
+        hasPeople: true, personCount: 3, faceScale: 'large', subjects: ['the woman with crossed arms', 'a runner behind', 'a runner far behind'],
+        hasBrand: true, identityItems: ['race bib on the runner behind'],
+        activity: 'a running race',
+        motionPlan: { activityType: 'sport', primary: 'the woman keeps her arms crossed, breathes, blinks, her smile grows and her ponytail sways', secondary: 'runners behind her keep jogging past', environment: 'tree leaves sway', objects: '' }
+    };
+    check('el maestro «Living Moment» es el texto del cliente',
+        L.LIVING_MOMENT_PROMPT.startsWith('Transform the reference photograph into a living, authentic, photorealistic cinematic moment.')
+        && L.LIVING_MOMENT_PROMPT.endsWith('Generate a living moment, not an animated slideshow.')
+        && L.LIVING_MOMENT_PROMPT.includes('Camera motion may enhance the cinematic result, but must never be the only source of motion.'));
+    check('el negativo «Living Moment» es el del cliente (estático, Ken Burns, sólo cámara… y dorsales)',
+        L.LIVING_MOMENT_NEGATIVE_PROMPT.startsWith('Static photograph, frozen subjects, still image slideshow, Ken Burns effect, camera-only movement')
+        && L.LIVING_MOMENT_NEGATIVE_PROMPT.includes('bib number changes') && L.LIVING_MOMENT_NEGATIVE_PROMPT.endsWith('aggressive face restoration.'));
+    const variants = [['narrativo', 'natural'], ['narrativo', 'deportiva'], ['narrativo', 'cinematografica'], ['conservador', 'sutil'], ['camara', 'sutil']];
+    const out = {};
+    for (const [st, int] of variants) {
+        out[`${st}/${int}`] = await quiet(() => L.buildScenePrompt({ analysis: woman, strategy: st, intensity: int, mode: 'living', corrections: [L.CORRECTION_CLAUSES.face], sceneNote: 'Mantén la sonrisa', cameraMove: L.cameraMoveFor(1), durationSec: 5 }));
+    }
+    for (const [k, p] of Object.entries(out)) {
+        check(`${k}: ≤ 2500, con el maestro, el plan, la corrección, la instrucción y el negativo integrado`,
+            p.length <= 2500 && (p.startsWith(L.LIVING_MOMENT_PROMPT) || p.startsWith(L.LIVING_MOMENT_PROMPT_COMPACT.slice(0, 60)))
+            && /Main subjects: the woman keeps her arms crossed/.test(p) && /Correction from the previous attempt: Keep head turns small/.test(p)
+            && /Requested for this scene, within everything above: Mantén la sonrisa/.test(p) && p.includes(L.LIVING_GUARD_CLAUSE), `${p.length}`);
+    }
+    check('por defecto la cámara es estable y TODO el movimiento sale de la escena', /all the visible motion comes from inside the scene/.test(out['narrativo/natural']));
+    check('«Cinematográfica»: la cámara complementa y el movimiento seguiría visible sin ella', /would still be visible with a locked-off camera/.test(out['narrativo/cinematografica']));
+    check('«Deportiva»: continúa la acción (zancadas, ruedas)', /coordinated strides/.test(out['narrativo/deportiva']));
+    check('«Movimiento localizado»: postura conservada pero claramente viva', /clearly alive within it/.test(out['conservador/sutil']));
+    check('«Sólo cámara» (retirada) se arma como movimiento localizado, nunca con personas quietas',
+        /clearly alive within it/.test(out['camara/sutil']) && !/stay visually still/.test(out['camara/sutil']));
+    check('ningún prompt pide personas quietas ni cámara fija como única fuente', Object.values(out).every(p => !/visually still, exactly as photographed/.test(p)));
+    const neg = L.buildSceneNegativePrompt({ analysis: woman, strategy: 'conservador' });
+    check('el negativo «Living Moment» va primero y vale para toda estrategia', neg.startsWith('Static photograph, frozen subjects') && /ken burns effect/i.test(neg));
+}
+
+console.log('\n▸ Intensidad automática y complejidad');
+{
+    const L = spec;
+    check('seis intensidades, «Automática» de fábrica y recomendada', Object.keys(L.ANIMATION_INTENSITIES).join() === 'auto,sutil,natural,dinamica,deportiva,cinematografica'
+        && L.DEFAULT_ANIMATION_INTENSITY === 'auto' && L.ANIMATION_INTENSITIES.auto.recommended);
+    check('Rotary Run (multitud, rostros pequeños): complejidad alta → «Sutil», que sigue siendo animación',
+        L.resolveSceneAnimation({ analysis: rotaryRun }).intensity === 'sutil' && L.resolveSceneAnimation({ analysis: rotaryRun }).strategy === 'narrativo');
+    check('un corredor claro: «Deportiva»', L.resolveSceneAnimation({ analysis: { hasPeople: true, personCount: 1, faceScale: 'large', activity: 'a running race' } }).intensity === 'deportiva');
+    check('una reunión sencilla: «Natural» de base', L.resolveSceneAnimation({ analysis: { hasPeople: true, personCount: 2, faceScale: 'large', summary: 'club meeting' } }).intensity === 'natural');
+    check('«Dinámica» con varias personas y control automático baja a «Natural»',
+        L.resolveSceneAnimation({ requested: 'dinamica', analysis: { hasPeople: true, personCount: 3 } }).intensity === 'natural');
+    check('...sin control automático se respeta', L.resolveSceneAnimation({ requested: 'dinamica', autoControl: false, analysis: { hasPeople: true, personCount: 3 } }).intensity === 'dinamica');
+    check('un Reel de v4.1415 («seguro») se lee como automático; «dinamico» como «Dinámica»',
+        L.resolveAnimationIntensity(undefined, 'seguro') === 'auto' && L.resolveAnimationIntensity(undefined, 'dinamico') === 'dinamica');
+    check('menos movimiento nunca llega a cero', L.shiftIntensity('sutil', -1) === 'sutil' && L.shiftIntensity('deportiva', -1) === 'natural');
+}
+
+console.log('\n▸ Diagnóstico de un intento rechazado');
+{
+    const L = spec;
+    const d1 = L.diagnoseScene({ errorCode: 'face_altered', fidelity: { qa: { failed: ['face', 'anatomy'] } } });
+    check('rostro y anatomía → sus correcciones', d1.causes.includes('face') && d1.causes.includes('anatomy') && d1.identity && d1.corrections.length === 2);
+    const d2 = L.diagnoseScene({ strategy: 'narrativo', fidelity: { cameraOnly: true, lifeScore: 0 } });
+    check('sólo cámara → «sin movimiento interno», con la corrección que pide animar a las personas', d2.frozen && /visibly move during the whole clip/.test(d2.corrections[0]));
+    const d3 = L.diagnoseScene({ errorCode: 'missing_person' });
+    check('una persona que desaparece → mantener a todos en cuadro', d3.causes.includes('people') && /every person in view/.test(d3.corrections[0]));
+    check('sin respaldo estático automático de fábrica', L.autoStillFallbackEnabled() === false);
+}
+
+console.log('\n▸ Movimiento interno: la cámara se compensa (traslación y escala)');
+{
+    const sharp = (await import('sharp')).default;
+    const { measureSceneLife } = await import('../server/lib/reelQuality.js');
+    const W = 900, H = 1400;
+    const lienzo = Buffer.alloc(W * H * 3);
+    let semilla = 4181418;
+    for (let i = 0; i < W * H; i++) { semilla = (semilla * 1103515245 + 12345) & 0x7fffffff; const v = 30 + (semilla % 210); lienzo[i * 3] = v; lienzo[i * 3 + 1] = (v * 5) % 256; lienzo[i * 3 + 2] = (v * 3) % 256; }
+    const base = await sharp(lienzo, { raw: { width: W, height: H, channels: 3 } }).blur(2).png().toBuffer();
+    const crop = async (scale, { patch = false, bright = 0 } = {}) => {
+        const cw = Math.round(540 * scale), ch = Math.round(960 * scale);
+        let img = sharp(base).extract({ left: Math.round((W - cw) / 2), top: Math.round((H - ch) / 2), width: cw, height: ch }).resize(540, 960);
+        let buf = await img.png().toBuffer();
+        if (patch) buf = await sharp(buf).composite([{ input: await sharp({ create: { width: 200, height: 260, channels: 3, background: '#f5d0a0' } }).png().toBuffer(), left: 170, top: 300 }]).png().toBuffer();
+        if (bright) buf = await sharp(buf).modulate({ brightness: 1 + bright }).png().toBuffer();
+        return buf;
+    };
+    const a = await crop(1), zoomed = await crop(0.92);
+    const zoom = await measureSceneLife([a, zoomed]);
+    check(`un zoom (Ken Burns) se reconoce como SÓLO cámara (escala ${zoom.cameraShift?.scale})`, zoom.cameraOnly === true, JSON.stringify(zoom));
+    const zoomLife = await measureSceneLife([a, await crop(0.92, { patch: true })]);
+    check('un zoom CON algo moviéndose dentro no es «sólo cámara»', zoomLife.cameraOnly === false, JSON.stringify(zoomLife));
+    const light = await measureSceneLife([a, await crop(1, { bright: 0.12 })]);
+    check('un cambio de luz no se confunde con movimiento de cámara', light.cameraOnly === false, JSON.stringify(light));
+}
+
+console.log('\n▸ El control de calidad exige movimiento interno');
+{
+    const { assessVideoQa } = qaLib;
+    const frames = Array.from({ length: 8 }, (_, i) => ({ at: i * 0.6, faceConsistency: 9, identityDrift: false, deformation: false, anatomyErrors: false, clothingChanged: false, identityItemsAltered: false, peopleLeft: 2 }));
+    const base = { perFrame: frames, people: { verdict: 'ok', invented: false }, composition: { failed: false }, temporal: { checked: true, stable: true, spikeRatio: 1.5, samples: 24 }, sharpness: { checked: true, ratio: 0.8 }, analysis: { hasPeople: true, personCount: 2 } };
+    const cam = assessVideoQa({ ...base, strategy: 'camara', cameraOnly: true, lifeScore: 0 });
+    check('un clip de sólo cámara se RECHAZA (también en la estrategia retirada «camara»)', cam.verdict === 'failed' && cam.motionFailed && cam.failureCode === 'frozen');
+    const still = assessVideoQa({ ...base, strategy: 'narrativo', lifeScore: 10 });
+    check('una escena prácticamente quieta se rechaza', still.verdict === 'failed' && still.failed.includes('motion'));
+    const live = assessVideoQa({ ...base, strategy: 'narrativo', lifeScore: 70 });
+    check('fidelidad Y movimiento: aprobada', live.verdict === 'passed');
+    const editorial = assessVideoQa({ ...base, strategy: 'fotografico', cameraOnly: true, lifeScore: 0 });
+    check('la foto estática elegida a mano se dice «Sin IA», no se finge animada', editorial.criteria.find(c => c.id === 'motion').state === 'by_construction');
+    check('«frozen» es un fallo semántico que se regenera', spec.SCENE_FAILURE_CODES.frozen.kind === 'semantic' && spec.SCENE_FAILURE_CODES.exhausted.label === 'Animación pendiente de resolución');
+}
+
+console.log('\n▸ Modelos de KIE auditados (payload exacto)');
+{
+    process.env.KIE_API_KEY = 'kie-test';
+    const kie = await import('../server/services/kieService.js');
+    const real = globalThis.fetch;
+    const bodies = [];
+    globalThis.fetch = async (url, init) => { bodies.push(JSON.parse(init.body)); return new Response(JSON.stringify({ code: 200, data: { taskId: 't1' } }), { status: 200 }); };
+    try {
+        await quiet(() => kie.createKieVideoTask({ model: 'kling/v2-5-turbo-image-to-video-pro', prompt: 'p', imageUrl: 'https://x/y.jpg', duration: 5, negativePrompt: 'static photograph' }));
+        await quiet(() => kie.createKieVideoTask({ model: 'kling/v2-1-pro', prompt: 'p', imageUrl: 'https://x/y.jpg', duration: 5, negativePrompt: 'a, '.repeat(400) + 'b' }));
+        await quiet(() => kie.createKieVideoTask({ model: 'kling-2.6/image-to-video', prompt: 'p', imageUrl: 'https://x/y.jpg', duration: 5, negativePrompt: 'static photograph' }));
+    } finally { globalThis.fetch = real; }
+    const [k25, k21, k26] = bodies.map(b => b.input);
+    check('Kling 2.5 Turbo Pro: prompt, image_url, duration y negative_prompt — nada más', JSON.stringify(Object.keys(k25)) === '["prompt","image_url","duration","negative_prompt"]');
+    check('Kling 2.1 Pro: el negativo se recorta a su tope de 500', k21.negative_prompt.length <= 500 && k21.image_url === 'https://x/y.jpg');
+    check('Kling 2.6: sin negative_prompt (no está en su contrato)', JSON.stringify(Object.keys(k26)) === '["prompt","image_urls","duration","sound"]');
+    check('el modelo alternativo existe y está disponible', spec.VIDEO_ENGINES.kling25?.model === 'kling/v2-5-turbo-image-to-video-pro' && spec.alternativeEngineId() === 'kling25');
+}
+
 console.log('\n▸ Cableado del servidor (leído de los archivos)');
 {
     const ctrl = readFileSync('server/controllers/reelController.js', 'utf8');
     const quality = readFileSync('server/lib/reelQuality.js', 'utf8');
     const routes = readFileSync('server/routes/contentStudio.js', 'utf8');
     const director = readFileSync('server/lib/reelDirector.js', 'utf8');
-    check('al crear, el peldaño sale del estilo y del riesgo (control automático)',
-        /resolveSceneStartStrategy\(\{ mode: safeAnimationMode, risk: preflight/.test(ctrl));
-    check('el estilo, el control automático y la regeneración se guardan en el Reel',
-        /animationMode: safeAnimationMode,\s*\n\s*autoControl: safeAutoControl,\s*\n\s*smartRegeneration: safeSmartRegeneration/.test(ctrl));
-    check('todo prompt de escena se arma con el maestro (`mode`) y su movimiento de cámara',
-        /mode: resolveAnimationMode\(mode\),\s*\n\s*cameraMove: cameraMoveFor\(position\)/.test(ctrl));
-    check('el control de calidad muestrea la secuencia completa y los picos',
-        /extractDenseFrames\(videoBuffer/.test(ctrl) && /pickPeakStamps\(temporal\.peaks, even\)/.test(ctrl));
+    check('al crear, cada escena entra ANIMADA con la intensidad que admite', /const anim = resolveSceneAnimation\(\{/.test(ctrl) && /const strategy = anim\.strategy;/.test(ctrl));
+    check('la intensidad, el control automático y la regeneración se guardan en el Reel',
+        /animationIntensity: safeAnimationIntensity,\s*\n\s*autoControl: safeAutoControl,\s*\n\s*smartRegeneration: safeSmartRegeneration/.test(ctrl));
+    check('todo prompt de escena es «Living Moment», con correcciones e instrucciones de la escena',
+        /mode: mode \|\| 'living'/.test(ctrl) && /corrections: corrections \|\| analysis\?\.lastCorrections/.test(ctrl) && /sceneNote: analysis\?\.sceneNote/.test(ctrl));
+    check('la regeneración automática responde al diagnóstico (plan con correcciones e intensidad)', /const diag = plan \|\| diagnoseScene\(scene\);/.test(ctrl) && /shiftIntensity\(analysis\.resolvedIntensity/.test(ctrl));
+    check('el último intento puede ir por el modelo alternativo autorizado', /plan\?\.altEngine && isEngineAvailable\(plan\.altEngine\)/.test(ctrl));
+    check('una escena sin movimiento interno nunca se usa: se regenera o queda pendiente', /sc\.fidelity\?\.qa\?\.motionFailed === true/.test(ctrl));
+    check('pendiente de resolución: sin clip en el montaje, con el último rechazado a la vista', /Animación pendiente de resolución\. No fue posible animar/.test(ctrl) && /rejectedClipUrl: scene\.videoUrl/.test(ctrl));
+    check('el montaje no se arma con escenas pendientes', /const stillBroken = finalScenes\.filter\(s => !hasUsableClip\(s\)\);/.test(ctrl));
+    check('«Regenerar escena» acepta instrucciones, menos movimiento y el modelo alternativo',
+        /const sceneInstructions = typeof body\?\.instructions === 'string'/.test(ctrl) && /const lessMotion = body\?\.lessMotion === true/.test(ctrl) && /const requestedEngine = typeof body\?\.engine === 'string'/.test(ctrl));
+    check('el control de calidad muestrea la secuencia completa y los picos', /extractDenseFrames\(videoBuffer/.test(ctrl) && /pickPeakStamps\(temporal\.peaks, even\)/.test(ctrl));
     check('el verificador no aprueba con la QA rechazada', /&& qa\.verdict !== 'failed'/.test(quality));
-    check('la identidad rechazada sube la escalera y, agotada, se REEMPLAZA sin IA',
-        /const esIdentidad = \(sc\) =>/.test(ctrl) && /if \(planOf\(sc\)\.action === 'fallback'\) \{\s*\n\s*await fallbackSceneSafely\(sc, motivo\)/.test(ctrl));
-    check('«Sólo cámara» no se rescata como escena congelada', /&& !isCameraStrategy\(sc\.strategy\)/.test(ctrl));
-    check('«Aprobar escena» rechaza un clip con identidad rechazada (en el servidor)',
-        /QA_IDENTITY_REJECTED/.test(ctrl) && /reels\/:id\/scenes\/:sceneId\/approve', authMiddleware, requireStudioTool\('video'\), approveSceneClip/.test(routes));
-    check('el análisis pide tamaño de rostros, calidad, luz y elementos de identidad',
-        /"faceScale"/.test(director) && /"imageQuality"/.test(director) && /"lighting"/.test(director) && /"identityItems"/.test(director));
-    check('el modelo de visión compara ropa, dorsales/equipo y rostros borrosos',
-        /"clothingChanged": boolean/.test(quality) && /"identityItemsAltered": boolean/.test(quality) && /"blurryFaces": boolean/.test(quality));
-    check('el catálogo expone los estilos y la política de fidelidad', /animationModes: Object\.values\(ANIMATION_MODES\)/.test(ctrl) && /fidelityPolicy:/.test(ctrl));
-    check('el desglose previo declara el techo de la regeneración', /paidGenerationsMaxPerScene: paidRungs/.test(ctrl));
+    check('la visión distingue moverse de deformarse, ocluirse de desaparecer', /NO es una extremidad deformada/.test(quality) && /NO desapareció/.test(quality));
+    check('«Aprobar escena» rechaza un clip con identidad rechazada (en el servidor)', /QA_IDENTITY_REJECTED/.test(ctrl) && /approveSceneClip/.test(routes));
+    check('el director entrega el plan de movimiento por dimensiones', /"motionPlan": \{/.test(director) && /primary: String\(raw\.motionPlan\.primary/.test(director) && /maxTokens: 1400/.test(director));
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 console.log('\n▸ Interfaz (leída de los archivos)');
 {
     const vc = readFileSync('src/components/admin/content-studio/VideoCreator.tsx', 'utf8');
     const fp = readFileSync('src/components/admin/content-studio/ReelFidelityPanels.tsx', 'utf8');
-    check('el creador envía estilo, control automático y regeneración inteligente',
-        /animationMode: fidelity\.animationMode,\s*\n\s*autoControl: fidelity\.autoControl,\s*\n\s*smartRegeneration: fidelity\.smartRegeneration/.test(vc));
-    check('la sección «Fidelidad visual y animación» está en el formulario', /<AnimationFidelityPanel/.test(vc) && /Fidelidad visual y animación/.test(fp));
-    check('«Cinematográfico seguro» es el de fábrica en la pantalla', /animationMode: 'seguro'/.test(fp));
-    check('las cuatro preservaciones se muestran como «Siempre activo»',
-        ['Preservación de rostros', 'Preservación anatómica', 'Consistencia temporal', 'Preservación del vestuario'].every(l => fp.includes(l)) && /Siempre activo/.test(fp));
-    check('cada escena tiene su panel de fidelidad', /<SceneFidelityPanel/.test(vc));
-    for (const a of ['Aprobar escena', 'Regenerar con menor movimiento', 'Regenerar en modo cinematográfico seguro', 'Animar únicamente la cámara', 'Reemplazar fotografía', 'Comparar con la original']) {
+    check('el creador envía intensidad, control automático y regeneración inteligente',
+        /animationIntensity: fidelity\.animationIntensity,\s*\n\s*autoControl: fidelity\.autoControl,\s*\n\s*smartRegeneration: fidelity\.smartRegeneration/.test(vc));
+    check('«Automática» es la de fábrica y «Movimiento interno obligatorio» está siempre activo', /animationIntensity: 'auto'/.test(fp) && /Movimiento interno obligatorio/.test(fp) && /Siempre activo/.test(fp));
+    check('no queda «Cinematográfico seguro» ni «Animar únicamente la cámara»', !/Cinematográfico seguro/.test(fp) && !/Animar únicamente la cámara/.test(fp));
+    for (const a of ['Aprobar escena', 'Regenerar con menos movimiento', 'Regenerar escena con estas instrucciones', 'Probar con el modelo alternativo', 'Reemplazar fotografía', 'Comparar con la original']) {
         check(`acción por escena: «${a}»`, fp.includes(a));
     }
-    check('estado de rostros y de anatomía por escena', /prefix="Rostros"/.test(fp) && /prefix="Anatomía"/.test(fp));
+    check('la foto estática es un recurso editorial APARTE, con confirmación', /Recurso editorial: usar la fotografía estática/.test(fp) && /No es una animación/.test(fp) && /setConfirmStill\(true\)/.test(fp));
+    for (const st of ['Preparando la fotografía', 'Planificando el movimiento', 'Generando la animación', 'Validando movimiento interno y fidelidad', 'Regenerando la escena', 'Animación validada', 'Requiere revisión', 'Animación pendiente de resolución']) {
+        check(`estado por escena: «${st}»`, fp.includes(st));
+    }
+    check('la ficha muestra movimiento planificado, intensidad, modelo, intentos y créditos', /Movimiento planificado/.test(fp) && /Intensidad/.test(fp) && /Modelo/.test(fp) && /Intentos · créditos/.test(fp));
     check('lo no medido se dice «Sin comprobar»', /Sin comprobar/.test(fp));
 }
+
 
 console.log(`\n${ok} correctas, ${ko} fallidas`);
 process.exit(ko ? 1 : 0);

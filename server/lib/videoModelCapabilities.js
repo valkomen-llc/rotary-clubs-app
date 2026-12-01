@@ -51,6 +51,43 @@ const FAMILIES = [
             fields: ['prompt', 'image_urls', 'duration', 'sound']
         }
     },
+    // ── Kling V2.1 Pro y V2.5 Turbo Pro en KIE (v4.1418) ──
+    //
+    // Auditados contra docs.kie.ai/market/kling/v2-1-pro y
+    // .../v25-turbo-image-to-video-pro (2026-12-01): a diferencia de 2.6,
+    // reciben UNA imagen en `image_url` (singular), `negative_prompt` y
+    // `cfg_scale` (0–1, cuánto se ciñe al prompt), y NO tienen `sound`. Son los
+    // únicos modelos de video integrados con prompt negativo real.
+    {
+        id: 'kling_v21_pro',
+        match: /^kling\/v2-1-(pro|standard|master)/i,
+        capabilities: {
+            durations: [5, 10],
+            aspectRatios: null,
+            resolutions: ['1080p'],
+            sound: false,
+            imageCount: 1,
+            optionalFields: ['negative_prompt', 'cfg_scale'],
+            promptMaxChars: 5000,
+            negativeMaxChars: 500,
+            fields: ['prompt', 'image_url', 'duration', 'negative_prompt', 'cfg_scale']
+        }
+    },
+    {
+        id: 'kling_v25_turbo',
+        match: /^kling\/v2-5-turbo-image-to-video/i,
+        capabilities: {
+            durations: [5, 10],
+            aspectRatios: null,
+            resolutions: ['1080p'],
+            sound: false,
+            imageCount: 1,
+            optionalFields: ['negative_prompt', 'cfg_scale'],
+            promptMaxChars: 2500,
+            negativeMaxChars: 2496,
+            fields: ['prompt', 'image_url', 'duration', 'negative_prompt', 'cfg_scale']
+        }
+    },
     {
         id: 'seedance_i2v',
         match: /seedance.*i2v|seedance.*image-to-video/i,
@@ -201,6 +238,17 @@ export const normalizeGenerationRequest = (req = {}) => {
     }
     if (req.enableAudio && !caps.sound) { out.enableAudio = false; adjustments.push('audio nativo apagado: el modelo no lo genera'); }
     if (req.negativePrompt && !caps.optionalFields.includes('negative_prompt')) { out.negativePrompt = null; adjustments.push('negative_prompt omitido: el modelo no lo declara'); }
+    if (out.negativePrompt && caps.negativeMaxChars && String(out.negativePrompt).length > caps.negativeMaxChars) {
+        out.negativePrompt = String(out.negativePrompt).slice(0, caps.negativeMaxChars).replace(/,[^,]*$/, '').trim();
+        adjustments.push(`negative_prompt recortado a ${out.negativePrompt.length} caracteres (tope del modelo: ${caps.negativeMaxChars})`);
+    }
+    if (req.cfgScale != null) {
+        if (!caps.optionalFields.includes('cfg_scale')) { out.cfgScale = null; adjustments.push('cfg_scale omitido: el modelo no lo declara'); }
+        else {
+            const c = Math.min(1, Math.max(0, Math.round(Number(req.cfgScale) * 10) / 10));
+            out.cfgScale = Number.isFinite(c) ? c : null;
+        }
+    }
     if (req.aspectRatio && Array.isArray(caps.aspectRatios) && !caps.aspectRatios.includes(req.aspectRatio)) {
         out.aspectRatio = caps.aspectRatios[0];
         adjustments.push(`relación de aspecto ${req.aspectRatio} → ${out.aspectRatio}`);

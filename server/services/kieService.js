@@ -27,7 +27,19 @@ const KIE_API_BASE = 'https://api.kie.ai/api/v1';
 //
 // Por eso cada familia arma su propio input, con los campos que su
 // documentación declara y ninguno más.
-const buildVideoInput = (model, { prompt, imageUrls, duration, aspectRatio, resolution, enableAudio, negativePrompt }) => {
+const buildVideoInput = (model, { prompt, imageUrls, duration, aspectRatio, resolution, enableAudio, negativePrompt, cfgScale = null }) => {
+    // Kling V2.1 Pro / V2.5 Turbo Pro (v4.1418): `image_url` SINGULAR,
+    // `negative_prompt` y `cfg_scale` documentados, sin `sound`. Va antes que
+    // la rama de 2.6 porque su id también contiene «image-to-video».
+    if (/^kling\/v2-(1|5)/i.test(model)) {
+        return {
+            prompt,
+            image_url: imageUrls[0],
+            duration: String(duration),
+            ...(negativePrompt ? { negative_prompt: negativePrompt } : {}),
+            ...(cfgScale != null ? { cfg_scale: cfgScale } : {})
+        };
+    }
     // Kling image-to-video (2.x / 3.x). El formato de salida lo hereda de la
     // imagen de entrada: el modelo NO recibe relación de aspecto ni resolución.
     // `sound` es obligatorio y es el interruptor del audio nativo — con él en
@@ -415,6 +427,8 @@ export const createKieVideoTask = async ({
     resolution = '1080p',
     enableAudio = false,
     negativePrompt = null,
+    // Adherencia al prompt 0–1, sólo en los modelos que la declaran (v4.1418).
+    cfgScale = null,
     callBackUrl = null,
     metadata = {}
 }) => {
@@ -428,12 +442,12 @@ export const createKieVideoTask = async ({
     // 5 o 10— se ajusta y se ANOTA. Nunca se manda un payload que ya sabemos
     // inválido: ése es exactamente el rechazo del reporte de v4.1030.
     const normalized = normalizeGenerationRequest({
-        model, prompt, imageUrls: [imageUrl], duration, aspectRatio, resolution, enableAudio, negativePrompt
+        model, prompt, imageUrls: [imageUrl], duration, aspectRatio, resolution, enableAudio, negativePrompt, cfgScale
     });
     if (normalized.adjustments.length) {
         console.warn(`[KIE video] petición ajustada a las capacidades de ${model}: ${normalized.adjustments.join(' · ')}`);
     }
-    ({ prompt, duration, aspectRatio, resolution, enableAudio, negativePrompt } = normalized.request);
+    ({ prompt, duration, aspectRatio, resolution, enableAudio, negativePrompt, cfgScale } = normalized.request);
 
     const submit = async (negative) => {
         const input = buildVideoInput(model, {
@@ -443,7 +457,8 @@ export const createKieVideoTask = async ({
             aspectRatio,
             resolution,
             enableAudio,
-            negativePrompt: negative
+            negativePrompt: negative,
+            cfgScale
         });
 
         const body = {

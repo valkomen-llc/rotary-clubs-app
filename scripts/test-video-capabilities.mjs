@@ -110,8 +110,16 @@ for (const e of Object.values(VIDEO_ENGINES).filter(e => e.provider === 'kie')) 
     check(`${e.id}: durations = capacidades del modelo ${e.model}`,
         JSON.stringify(e.durations) === JSON.stringify(getModelCapabilities(e.model).durations));
 }
-check('el motor principal declara su respaldo y el respaldo comparte contrato de input (familia Kling)',
-    VIDEO_ENGINES.kling26.fallbackEngine === 'kling21' && getModelCapabilities(VIDEO_ENGINES.kling21.model).id === 'kling_i2v');
+// v4.1418: el respaldo es `kling/v2-1-pro` con SU contrato documentado
+// (image_url, negative_prompt ≤ 500, cfg_scale), no el de Kling 2.6: con ese
+// contrato el respaldo fallaba sin remedio.
+check('el motor principal declara su respaldo, con el id y el contrato documentados de Kling 2.1 Pro',
+    VIDEO_ENGINES.kling26.fallbackEngine === 'kling21' && VIDEO_ENGINES.kling21.model === 'kling/v2-1-pro'
+    && getModelCapabilities(VIDEO_ENGINES.kling21.model).id === 'kling_v21_pro'
+    && getModelCapabilities(VIDEO_ENGINES.kling21.model).fields.join() === 'prompt,image_url,duration,negative_prompt,cfg_scale');
+check('Kling 2.5 Turbo Pro: prompt negativo y cfg_scale declarados, sin audio',
+    getModelCapabilities('kling/v2-5-turbo-image-to-video-pro').optionalFields.join() === 'negative_prompt,cfg_scale'
+    && getModelCapabilities('kling/v2-5-turbo-image-to-video-pro').sound === false);
 check('la tarifa por motor se puede corregir por entorno (REEL_CREDITS_KLING26)', /REEL_CREDITS_KLING26/.test(read('server/lib/reelSpec.js')));
 {
     const saved = { fb: process.env.REEL_FALLBACK_ENGINE, key: process.env.KIE_API_KEY };

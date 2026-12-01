@@ -36,20 +36,20 @@ const check = (name, ok, extra = '') => {
 
 // ───────────────────────────────────────────────────────────────────────────
 console.log('\n▸ 1. La escalera de estrategias');
-// v4.1415: la escalera PROGRESIVA del cliente (preservación facial) supersede
-// la de v4.1029: narrativo → conservador → camara → fotografico, y el último
-// peldaño —la foto en movimiento sin IA— vuelve a ser automático.
-check('son cuatro peldaños en este orden: narrativo → conservador → camara → fotografico (v4.1415)',
-    JSON.stringify(STRATEGY_LADDER) === JSON.stringify(['narrativo', 'conservador', 'camara', 'fotografico']));
-check('«fotografico» es el último peldaño automático (v4.1415, pedido expreso del cliente)',
-    isSceneStrategy('fotografico') && SCENE_STRATEGIES.fotografico.automatic === true && STRATEGY_LADDER.at(-1) === 'fotografico');
+// v4.1418 («Living Moment Animation»): la escalera automática es SÓLO de
+// animación —narrativo y movimiento localizado—; «sólo cámara» se retira y la
+// foto estática nunca es automática (supersede v4.1415).
+check('la escalera automática es narrativo → conservador (movimiento localizado), sin cámara ni foto (v4.1418)',
+    JSON.stringify(STRATEGY_LADDER) === JSON.stringify(['narrativo', 'conservador']));
+check('«fotografico» existe pero NUNCA es automática (recurso editorial a mano)',
+    isSceneStrategy('fotografico') && SCENE_STRATEGIES.fotografico.automatic === false && !STRATEGY_LADDER.includes('fotografico'));
+check('«sólo cámara» está retirada de la animación', SCENE_STRATEGIES.camara.retired === true && !STRATEGY_LADDER.includes('camara'));
 check('el peldaño por defecto es el narrativo', DEFAULT_SCENE_STRATEGY === 'narrativo');
 check('sólo el último es sin IA y cuesta cero',
     SCENE_STRATEGIES.fotografico.paid === false
     && SCENE_STRATEGIES.narrativo.paid === true && SCENE_STRATEGIES.conservador.paid === true && SCENE_STRATEGIES.camara.paid === true);
 check('nextStrategy sube un peldaño y se detiene en el último',
-    nextStrategy('narrativo') === 'conservador' && nextStrategy('conservador') === 'camara'
-    && nextStrategy('camara') === 'fotografico' && nextStrategy('fotografico') === null);
+    nextStrategy('narrativo') === 'conservador' && nextStrategy('conservador') === null && nextStrategy('fotografico') === null);
 check('una estrategia desconocida no es estrategia', !isSceneStrategy('cinematico') && !isSceneStrategy(''));
 check('el tope de generaciones PAGAS es dos, y el absoluto una más',
     MAX_PAID_GENERATIONS === 2 && ABSOLUTE_PAID_CAP === 3);
@@ -134,26 +134,26 @@ check('con `ignoreClip` el control de fidelidad puede decidir sobre un clip reci
 
 const fallo1 = { status: 'error', videoUrl: null, attempts: 1, strategy: 'narrativo', errorCode: 'action_reversed', lifecycle: { strategiesTried: ['narrativo'] } };
 const p1 = planSceneRecovery(fallo1, { now });
-check('tras el primer fallo narrativo: UNA generación más, en conservador',
-    p1.action === 'retry_paid' && p1.strategy === 'conservador');
-const fallo2 = { ...fallo1, attempts: 2, strategy: 'conservador', lifecycle: { strategiesTried: ['narrativo', 'conservador'] } };
+check('tras el primer fallo: UNA generación más, con las correcciones del diagnóstico (no el mismo prompt)',
+    p1.action === 'retry_paid' && p1.strategy === 'narrativo' && p1.corrections.length > 0 && p1.causes.includes('people'));
+const fallo2 = { ...fallo1, attempts: 2, errorCode: 'face_altered', fidelity: { qa: { failed: ['face'] } } };
 const p2 = planSceneRecovery(fallo2, { now });
-check('tras el fallo conservador: UNA generación más, sólo cámara (v4.1415)',
-    p2.action === 'retry_paid' && p2.strategy === 'camara');
-const fallo3 = { ...fallo1, attempts: 3, strategy: 'camara', lifecycle: { strategiesTried: ['narrativo', 'conservador', 'camara'] } };
-check('tras el fallo de sólo cámara: respaldo sin IA AUTOMÁTICO y sin cobro (v4.1415)',
-    planSceneRecovery(fallo3, { now }).action === 'fallback' && planSceneRecovery(fallo3, { now }).automatic === true);
-process.env.REEL_AUTO_STILL_FALLBACK = 'off';
-check('con REEL_AUTO_STILL_FALLBACK=off la escena queda AGOTADA, como en v4.1029',
-    planSceneRecovery(fallo3, { now }).action === 'exhausted' && /No se genera más sola/.test(planSceneRecovery(fallo3, { now }).reason));
-delete process.env.REEL_AUTO_STILL_FALLBACK;
+check('con identidad rechazada desde el 2.º intento: movimiento localizado y menos intensidad, nunca sin animación',
+    p2.action === 'retry_paid' && p2.strategy === 'conservador' && p2.intensityShift === -1);
+check('...y el último intento puede usar el modelo alternativo autorizado', p2.altEngine === 'kling25');
+const frozenScene = { ...fallo1, attempts: 1, strategy: 'conservador', errorCode: 'frozen' };
+const pf = planSceneRecovery(frozenScene, { now });
+check('sin movimiento interno: vuelve a la narrativa y sube la intensidad', pf.strategy === 'narrativo' && pf.intensityShift === 1 && pf.causes.includes('frozen'));
 const agotada = { ...fallo1, attempts: ABSOLUTE_PAID_CAP };
 check('con el tope absoluto alcanzado NUNCA se paga otra generación, venga de donde venga',
     planSceneRecovery(agotada, { now }).action !== 'retry_paid');
-check('...agotado el tope, el respaldo es SIEMPRE sin créditos (foto en movimiento)',
-    ['narrativo', 'conservador', 'camara'].every(st => ['action_reversed', 'invented_person', 'brand_altered', 'collage', 'face_altered']
-        .every(code => planSceneRecovery({ status: 'error', videoUrl: null, attempts: 3, strategy: st, errorCode: code, lifecycle: { strategiesTried: ['narrativo', 'conservador', 'camara'] } }, { now }).action === 'fallback')));
-check('...y el motivo dice cuántas consumió', /Consumió 3 generaciones/.test(planSceneRecovery(agotada, { now }).reason));
+check('...agotado el tope queda «Animación pendiente de resolución», SIN sustitución estática (v4.1418)',
+    ['narrativo', 'conservador'].every(st => ['action_reversed', 'invented_person', 'brand_altered', 'collage', 'face_altered', 'frozen']
+        .every(code => planSceneRecovery({ status: 'error', videoUrl: null, attempts: 3, strategy: st, errorCode: code }, { now }).action === 'exhausted')));
+check('...y el motivo lo dice y dice cuántas consumió', /Animación pendiente de resolución/.test(planSceneRecovery(agotada, { now }).reason) && /3 generaciones/.test(planSceneRecovery(agotada, { now }).reason));
+process.env.REEL_AUTO_STILL_FALLBACK = 'on';
+check('sólo con REEL_AUTO_STILL_FALLBACK=on vuelve el respaldo automático de v4.1415', planSceneRecovery(agotada, { now }).action === 'fallback');
+delete process.env.REEL_AUTO_STILL_FALLBACK;
 const esperando = { status: 'pending', videoUrl: null, attempts: 0, errorCode: 'provider_transient', nextAttemptAt: '2026-09-11T12:05:00Z' };
 check('un fallo técnico en espera ESPERA, no sube de peldaño ni cobra',
     planSceneRecovery(esperando, { now }).action === 'wait');
@@ -166,8 +166,8 @@ check('pedido a mano «conservador» es una generación paga con esa estrategia'
     && planSceneRecovery(fallo1, { now, forceStrategy: 'conservador' }).strategy === 'conservador');
 check('una estrategia forzada desconocida se ignora',
     planSceneRecovery(fallo1, { now, forceStrategy: 'lo-que-sea' }).action === 'retry_paid');
-check('el conservador NO se repite: si ya se probó, se salta a sólo cámara',
-    planSceneRecovery({ ...fallo1, lifecycle: { strategiesTried: ['narrativo', 'conservador'] } }, { now }).strategy === 'camara');
+check('«sólo cámara» pedida a mano se rearma como movimiento localizado',
+    planSceneRecovery(fallo1, { now, forceStrategy: 'camara' }).strategy === 'conservador');
 
 // ───────────────────────────────────────────────────────────────────────────
 console.log('\n▸ 7. La llave de idempotencia');

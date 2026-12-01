@@ -206,7 +206,7 @@ check('la cámara fija sobrevive al último recorte', /locked off|camera is fixe
 const neg = buildSceneNegativePrompt();
 check('el negativo excluye collage, pantalla dividida, duplicado, rotación y espejo — SIEMPRE',
     ['split screen', 'collage', 'duplicated photograph', 'rotated image', 'mirrored image', 'letterbox'].every(t => neg.includes(t)));
-check('...y sigue excluyendo el paneo y el zoom', /camera pan/.test(neg) && /ken burns effect/.test(neg));
+check('...y sigue excluyendo el paneo y el zoom (negativo «Living Moment», v4.1418)', /pan-only animation/.test(neg) && /Ken Burns effect/.test(neg) && /zoom-only animation/.test(neg));
 check('los términos de composición son un catálogo declarado', COMPOSITION_NEGATIVE_TERMS.length >= 12);
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -215,9 +215,10 @@ const now = new Date('2026-09-11T12:00:00Z');
 // v4.1415 (pedido expreso del cliente, preservación facial): la escalera es
 // progresiva y su último peldaño —la foto en movimiento sin IA— es automático.
 // El veto de v4.1029 queda tras `REEL_AUTO_STILL_FALLBACK=off`.
-check('la escalera automática es narrativo → conservador → camara → fotografico (v4.1415)', JSON.stringify(STRATEGY_LADDER) === JSON.stringify(['narrativo', 'conservador', 'camara', 'fotografico']));
-check('«fotografico» es el último peldaño automático (v4.1415)', SCENE_STRATEGIES.fotografico.automatic === true);
-process.env.REEL_AUTO_STILL_FALLBACK = 'off';
+// v4.1418 («Living Moment Animation»): sólo animación en la escalera, y la
+// foto estática nunca automática (vuelve la regla de v4.1029).
+check('la escalera automática es narrativo → conservador y nada más (v4.1418)', JSON.stringify(STRATEGY_LADDER) === JSON.stringify(['narrativo', 'conservador']));
+check('«fotografico» no es automática', SCENE_STRATEGIES.fotografico.automatic === false);
 const codes = Object.keys(SCENE_FAILURE_CODES);
 let nuncaFallback = true;
 for (const strategy of ['narrativo', 'conservador', 'fotografico', null]) {
@@ -230,14 +231,12 @@ for (const strategy of ['narrativo', 'conservador', 'fotografico', null]) {
         }
     }
 }
-check('con REEL_AUTO_STILL_FALLBACK=off, en NINGUNA combinación se devuelve `fallback` sin pedirlo (regla v4.1029)', nuncaFallback);
+check('en NINGUNA combinación de estrategia × intentos × código × historial se devuelve `fallback` sin pedirlo', nuncaFallback);
 check('pedido a mano, «fotografico» sigue disponible (elección expresa)',
     planSceneRecovery({ status: 'error', videoUrl: null, attempts: 1 }, { now, forceStrategy: 'fotografico' }).action === 'fallback');
-check('con el interruptor apagado, agotada queda `exhausted` y el motivo dice la salida',
-    /volvé a intentar la escena/.test(planSceneRecovery({ status: 'error', videoUrl: null, attempts: ABSOLUTE_PAID_CAP, strategy: 'conservador', errorCode: 'collage' }, { now }).reason));
-delete process.env.REEL_AUTO_STILL_FALLBACK;
-check('de fábrica (v4.1415), agotada la escalera el respaldo es la foto en movimiento, sin créditos',
-    planSceneRecovery({ status: 'error', videoUrl: null, attempts: ABSOLUTE_PAID_CAP, strategy: 'conservador', errorCode: 'collage' }, { now }).action === 'fallback');
+check('agotada, la escena queda «Animación pendiente de resolución» y el motivo dice las salidas',
+    /Animación pendiente de resolución/.test(planSceneRecovery({ status: 'error', videoUrl: null, attempts: ABSOLUTE_PAID_CAP, strategy: 'conservador', errorCode: 'collage' }, { now }).reason)
+    && planSceneRecovery({ status: 'error', videoUrl: null, attempts: ABSOLUTE_PAID_CAP, strategy: 'conservador', errorCode: 'collage' }, { now }).action === 'exhausted');
 
 // ───────────────────────────────────────────────────────────────────────────
 console.log('\n▸ 6. El cableado (leído de los archivos)');
