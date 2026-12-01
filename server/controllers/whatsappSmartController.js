@@ -21,7 +21,7 @@ import {
 } from '../lib/whatsappConnectionStore.js';
 import { looksLikeMetaId } from '../lib/whatsappConnections.js';
 
-console.log('[whatsapp-smart] v4.1413.0 — Conectar → Escanear → Listo (QR sin formularios, nombre y foto de WhatsApp, sin respuestas hasta activar el asistente); sin candado durante la configuración del sitio; habilitado de fábrica para el club piloto; WhatsApp Inteligente: líneas de los clubes (Business Platform o QR autorizado), asistentes con conocimiento por niveles, sesiones vigiladas y permisos por persona.');
+console.log('[whatsapp-smart] v4.1414.0 — el 401 de Evolution se explica (llave global, EVOLUTION_GLOBAL_API_KEY) y se diagnostica desde Administración central; Conectar → Escanear → Listo (QR sin formularios, nombre y foto de WhatsApp, sin respuestas hasta activar el asistente); sin candado durante la configuración del sitio; habilitado de fábrica para el club piloto; WhatsApp Inteligente: líneas de los clubes (Business Platform o QR autorizado), asistentes con conocimiento por niveles, sesiones vigiladas y permisos por persona.');
 
 const WA_API = `https://graph.facebook.com/${process.env.WA_API_VERSION || 'v21.0'}`;
 
@@ -751,6 +751,15 @@ export async function adminSuspendLine(req, res) {
     await setConnectionStatus(conn.id, suspend ? 'paused' : 'draft', {});
     await store.audit({ clubId: conn.clubId, connectionId: conn.id, user: userOf(req), action: suspend ? 'admin.suspend_line' : 'admin.unsuspend_line', detail: { reason: req.body?.reason || null } });
     res.json({ ok: true });
+  } catch (err) { fail(res, err); }
+}
+
+/** v4.1414 — ¿El servidor de vinculación responde y la llave es la GLOBAL? */
+export async function adminEvolutionCheck(req, res) {
+  try {
+    requireOperator(req);
+    const { diagnose } = await import('../lib/evolutionGateway.js');
+    res.json(await diagnose());
   } catch (err) { fail(res, err); }
 }
 

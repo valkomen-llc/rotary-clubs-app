@@ -270,3 +270,28 @@ de cinco pasos queda sólo para Business Platform; el QR es una ventana.
   Administración central manda. Decisión expresa del administrador de la
   plataforma (2026-12-01), con el riesgo del §2 informado.
 
+## v4.1414 — «Unauthorized» al generar el QR: la llave GLOBAL de Evolution
+
+**El caso (2026-12-01, primera prueba del piloto):** la ventana del QR mostraba
+«Unauthorized» (el navegador lo traducía a «No autorizado»). No es la
+autorización de la organización ni la sesión de la plataforma: es el **401 de
+Evolution API**. Crear una sesión por club (`/instance/create`) y listar
+instancias exige la llave **GLOBAL** del servidor (`AUTHENTICATION_API_KEY`);
+`EVOLUTION_API_KEY` en producción es, con toda probabilidad, el token de la
+instancia de la Pasarela QR del Distrito, que sólo opera sobre esa instancia.
+**No se pudo confirmar desde la sesión de desarrollo** (la URL y la llave son
+variables sensibles y los registros de Vercel no conservaban la petición).
+
+- **`EVOLUTION_GLOBAL_API_KEY`** (nueva, opcional): si existe, el módulo la usa
+  en vez de `EVOLUTION_API_KEY`. La Pasarela QR sigue con la suya.
+- **Todo 401/403 de Evolution se lanza con el PASO** («crear la sesión de la
+  línea», «generar el código QR», …) y la salida (`code:
+  EVOLUTION_LLAVE_RECHAZADA`). Un rechazo de la llave **no** marca la sesión de
+  WhatsApp como cerrada (antes `sendSmartQrReply` lo tomaba por
+  `auth_required`).
+- **«Probar servidor de vinculación»** (Administración central,
+  `GET /admin/evolution-check` → `diagnose()`): responde / versión / llave
+  aceptada / llave global. Si la única instancia visible es la de la Pasarela no
+  se puede distinguir una llave de instancia de una global sin crear nada: se
+  dice «no se puede confirmar». Nunca devuelve la URL ni la llave.
+
