@@ -1,3 +1,4 @@
+import { isOpenAIAllowed } from '../lib/aiProviderPolicy.js';
 import prisma from '../lib/prisma.js';
 import sharp from 'sharp';
 import { s3 } from '../lib/storage.js';
@@ -28,7 +29,9 @@ const ENGINES = {
     openai: {
         label: 'OpenAI · gpt-image-1 (experimental)',
         engineKey: 'gpt-image-1+i2i-direct',
-        available: true
+        // v4.1417: deshabilitado por política (la imagen va por KIE). Pedirlo
+        // cae al motor por defecto. `OPENAI_ENABLED=true` lo devuelve.
+        get available() { return isOpenAIAllowed() && Boolean(process.env.OPENAI_API_KEY); }
     },
     flux_kontext: { label: 'Flux Kontext', engineKey: 'flux-kontext', available: false },
     nano_banana: { label: 'Nano Banana (standalone)', engineKey: 'nano-banana-standalone', available: false },

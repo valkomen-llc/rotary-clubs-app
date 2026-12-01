@@ -2,9 +2,13 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+// Política de proveedores de IA (v4.1417): OpenAI deshabilitado, todo el texto
+// por Gemini e imagen/video por KIE. Se vuelve a aplicar tras cargar el `.env`.
+import { applyAiProviderPolicy } from './lib/aiProviderPolicy.js';
 import { PrismaClient } from '@prisma/client';
 
 dotenv.config();
+applyAiProviderPolicy();
 
 const app = express();
 const prisma = new PrismaClient();

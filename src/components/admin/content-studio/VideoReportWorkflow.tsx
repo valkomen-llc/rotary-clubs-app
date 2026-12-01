@@ -1708,15 +1708,7 @@ export const VideoReportWorkflow: React.FC<VideoReportWorkflowProps> = ({
                                 >
                                     ElevenLabs (Latam)
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setTtsProvider('openai')}
-                                    className={`flex-1 py-2 rounded-xl text-xs font-black border transition-all ${
-                                        ttsProvider === 'openai' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700'
-                                    }`}
-                                >
-                                    OpenAI TTS
-                                </button>
+                                {/* OpenAI TTS retirado (v4.1417): OpenAI está deshabilitado en la plataforma. */}
                             </div>
                         </div>
 

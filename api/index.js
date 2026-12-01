@@ -4,7 +4,12 @@ import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
+// Política de proveedores de IA (v4.1417): OpenAI deshabilitado, todo el texto
+// por Gemini e imagen/video por KIE. Se importa ANTES que cualquier módulo del
+// servidor y se vuelve a aplicar tras cargar el `.env`.
+import { applyAiProviderPolicy } from '../server/lib/aiProviderPolicy.js';
 dotenv.config();
+applyAiProviderPolicy();
 import { isBuildAssetPath, isBuildScriptPath, reloadShim } from '../server/lib/staticAssets.js';
 import { withDeadline, createSwrCache, serverTiming } from '../server/lib/resilience.js';
 import { DOCUMENT_BUDGET, documentCacheKey, baseDocumentHeaders } from '../server/lib/documentBudget.js';

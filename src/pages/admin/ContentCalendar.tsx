@@ -163,7 +163,7 @@ const ContentCalendar: React.FC = () => {
                 fetchCalendarData();
             } else {
                 if (response.status === 503) {
-                    toast.error('La IA no está configurada. Contacte al Súper Admin para añadir la OPENAI_API_KEY.');
+                    toast.error('La IA no está disponible en este momento. Revisa la credencial de Gemini en Integraciones → Modelos IA.');
                 } else {
                     const data = await response.json();
                     toast.error(data.error || 'Falla al conectar con la IA');

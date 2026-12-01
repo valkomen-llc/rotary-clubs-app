@@ -66,7 +66,8 @@ const ENGINES: EngineMeta[] = [
     { id: 'flux_kontext', label: 'Flux Kontext',  sub: 'Próximamente — identity-preserving outpainting', available: false },
     { id: 'nano_banana',  label: 'Nano Banana',   sub: 'Próximamente — Gemini 2.5 standalone', available: false },
     { id: 'higgsfield',   label: 'Higgsfield',    sub: 'Próximamente — cinematic enhancement', available: false },
-    { id: 'openai',       label: 'OpenAI',        sub: 'gpt-image-1 (experimental)', available: true }
+    // v4.1417: OpenAI deshabilitado en la plataforma; la imagen va por KIE.
+    { id: 'openai',       label: 'OpenAI',        sub: 'Deshabilitado', available: false }
 ];
 
 interface PostContent {
