@@ -427,7 +427,23 @@ export const FOUNDATIONAL_CLUB_EXCEPTIONS: Record<string, Partial<SiteModulesMap
     'projectfair': {
         finance_vault: true,
     },
+    // v4.1411 — Caso piloto de WhatsApp Inteligente: el Club Rotario Tuluá El
+    // Lago lo tiene habilitado de fábrica. El servidor además lo reconoce por su
+    // NOMBRE (no conocemos su id desde el código); el superadministrador puede
+    // apagarlo en Gestión de Módulos y eso manda (lo guardado gana).
+    'tulua-el-lago': { whatsapp_smart: true },
+    'rotarytuluaellago': { whatsapp_smart: true },
+    'rotarytuluaellago.org': { whatsapp_smart: true },
 };
+
+/** Clubes piloto de WhatsApp Inteligente, reconocidos por nombre, subdominio o dominio. */
+export function isWhatsappSmartPilotClub(club: { name?: string | null; subdomain?: string | null; domain?: string | null } | null | undefined) {
+    if (!club) return false;
+    const norm = (v: unknown) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/tulua\s*el\s*lago/.test(norm(club.name))) return true;
+    const ids = [club.subdomain, club.domain].map((v) => norm(v).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, ''));
+    return ids.some((x) => x === 'tulua-el-lago' || x === 'rotarytuluaellago' || x.startsWith('rotarytuluaellago.'));
+}
 
 export function resolveClubModulesConfig(
     savedClubConfig?: Partial<SiteModulesMap> | null,
