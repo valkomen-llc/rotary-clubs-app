@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1408.0 | 2026-12-01 (Creador de Reels: los Reels que ya estaban en revisión siguen las reglas nuevas)
+// UI V4.1409.0 | 2026-12-01 (Configuración: un club del Distrito 4281 ya puede guardar su identidad)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1409.0',
+        title: 'Configuración: los clubes del Distrito 4281 ya pueden guardar su identidad (logo y demás)',
+        description: 'Al guardar la Configuración —por ejemplo, al cambiar el logo— un club del Distrito 4281 recibía «El dominio rotary4281.org ya pertenece a el sitio del Distrito 4281…» y no se guardaba nada. El club no tenía ese dominio: el sitio se lo prestaba al cargar a TODO club del distrito sin dominio propio, la pantalla lo ponía en «Dominio Propio» y lo reenviaba al guardar, y la protección que impide que un club se quede con el dominio de otro sitio rechazaba el guardado completo. Ahora ese dominio de respaldo sólo lo recibe el sitio del propio Distrito, y «Dominio Propio» sólo se envía al guardar si alguien lo editó: un campo que no se tocó no puede impedir guardar otro cambio. El mensaje del aviso también quedó bien escrito («al sitio del»).',
+        date: new Date().toISOString(),
+        tags: ['configuración', 'identidad', 'dominio', 'distrito 4281'],
+        type: 'fix',
+        impact: 'Alta para los clubes del Distrito 4281 sin dominio propio: no podían guardar su configuración.',
+        changes: [
+            { type: 'fixed', text: 'El sitio público ya no le asigna rotary4281.org a los clubes del distrito; sólo al sitio del Distrito.' },
+            { type: 'fixed', text: 'Guardar la Configuración no reenvía «Dominio Propio» si no se editó.' },
+            { type: 'fixed', text: 'Redacción del aviso de dominio ocupado.' },
+        ],
+    },
     {
         version: '4.1408.0',
         title: 'Creador de Reels: los Reels que ya estaban en revisión siguen las reglas nuevas',

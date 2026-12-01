@@ -29,7 +29,7 @@ ok('un nombre sin prefijo queda entero; vacío → vacío', G.slugFromName('Feri
 const D4281 = { id: 'd-4281', number: 4281 };
 ok('el sitio-club del Distrito SÍ comparte su dominio', G.isDistrictSiteOf({ type: 'district', districtId: 'd-4281' }, D4281) && G.isDistrictSiteOf({ type: 'district', district: '4281' }, D4281));
 ok('un club común NO (aunque sea del mismo distrito)', !G.isDistrictSiteOf({ type: 'club', districtId: 'd-4281', district: '4281' }, D4281));
-ok('el mensaje explica qué hacer', /ya pertenece a el sitio del Distrito 4281/.test(G.domainConflictMessage('www.rotary4281.org', { kind: 'district', name: 'Distrito 4281' })) && /Déjalo vacío/.test(G.domainConflictMessage('x.org', { kind: 'club', name: 'Otro' })));
+ok('el mensaje explica qué hacer', /ya pertenece al sitio del Distrito 4281/.test(G.domainConflictMessage('www.rotary4281.org', { kind: 'district', name: 'Distrito 4281' })) && /Déjalo vacío/.test(G.domainConflictMessage('x.org', { kind: 'club', name: 'Otro' })));
 
 console.log('\n1b. v4.1360 — La dirección del sitio y el dominio ajeno');
 const DOMS = [{ id: 'd-4281', number: 4281, clean: 'rotary4281.org' }];
@@ -65,6 +65,16 @@ ok('v4.1361 — si el panel cargó otro sitio, se corrige la sesión y se recarg
 const ui = read('src/pages/admin/Clubs.tsx');
 ok('el formulario apaga el autocompletado del dominio y lo explica', /autoComplete="off"/.test(ui) && /Nunca el del Distrito/.test(ui));
 ok('el listado muestra el aviso', /club\.domainConflict &&/.test(ui));
+
+console.log('\n2b. v4.1409 — Un club del distrito no hereda el dominio del Distrito al cargar');
+{
+    const routes = readFileSync('server/routes/clubs.js', 'utf8');
+    ok('el dominio de respaldo rotary4281.org ya no se da por PERTENECER al distrito',
+        !/const is4281 = activeClub\.district === 4281/.test(routes) && /const is4281Site = \(isDistrictSite && /.test(routes));
+    const settings = readFileSync('src/pages/admin/ClubSettings.tsx', 'utf8');
+    ok('Configuración no reenvía «Dominio Propio» si nadie lo editó (no bloquea guardar el logo)',
+        /initialDomainRef\.current = club\.domain \|\| '';/.test(settings) && /delete payload\.domain;/.test(settings));
+}
 
 if (!URL_DB) {
     console.log('\n3. Postgres real: OMITIDO (define SITE_DOMAIN_TEST_DATABASE_URL con una base LOCAL desechable)');

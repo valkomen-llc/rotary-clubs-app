@@ -95,7 +95,7 @@ export const findDomainConflict = async (q, domain, club = {}) => {
 };
 
 export const domainConflictMessage = (domain, conflict) =>
-    `El dominio ${canonicalDomain(domain)} ya pertenece a ${conflict.kind === 'district' ? 'el sitio del' : 'otro sitio:'} ${conflict.name}. `
+    `El dominio ${canonicalDomain(domain)} ya pertenece ${conflict.kind === 'district' ? 'al sitio del' : 'a otro sitio:'} ${conflict.name}. `
     + 'Un club no puede usar el dominio de otro sitio: «Abrir Sitio» y Analíticas mostrarían ese otro sitio. '
     + 'Déjalo vacío para usar su dirección app.clubplatform.org/?club=<slug>, o escribe el dominio propio del club.';
 
