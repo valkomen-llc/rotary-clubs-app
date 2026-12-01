@@ -86,7 +86,11 @@ export const sceneGatePassed = (scene) => {
     if (r.userChoice === 'original') return true;
     if (!sceneNeedsReview(scene)) return true;
     if (r.pipeline >= 2) return r.gate?.passed === true && Boolean(scene?.expandedImageUrl);
-    return imageStateOf(scene) !== 'needs_correction' && imageStateOf(scene) !== 'processing';
+    // Reporte del pipeline anterior (v4.1408): sólo una versión procesada
+    // existente cuenta como aprobable. Una foto que falló NO —antes se animaba
+    // la original en su lugar, que es justo lo que ya no se hace—.
+    const st = imageStateOf(scene);
+    return st === 'processed' || st === 'reused';
 };
 
 export const isSceneImageApproved = (scene) =>
