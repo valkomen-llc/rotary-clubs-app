@@ -13,6 +13,7 @@ import {
   composeKnowledge, entryIsLive, buildBaseInstruction, securityRules, withinBusinessHours,
   supersededByNewer, asksForHuman, classifyIntent, clampGroupWindow, suggestedSources,
   SESSION_STATES, PURPOSES, ROLES, PERMISSIONS, SOURCE_TYPES, ENTRY_SECTIONS, MAX_GROUP_WINDOW_SECONDS,
+  QR_PLACEHOLDER_NAME, autoLineName, isReusablePendingQrLine,
 } from '../server/lib/whatsappSmart.js';
 import { sendGuard, shapeConnection, validateConnection, isReplyOnly } from '../server/lib/whatsappConnections.js';
 import { isWhatsappSmartPilotClub, resolveClubModulesConfig, DEFAULT_SITE_MODULES_CONFIG } from '../server/lib/siteModulesSpec.js';
@@ -113,7 +114,7 @@ const bOk = wizardBlockers({
 });
 ok('todo completo → listo para activar', nextWizardStep(bOk) === 6);
 ok('el paso 5 exige la prueba interna Y la real', wizardBlockers({ profile: { simulatedAt: 1 } })[5].length === 1);
-ok('evento sin entidad asociada: bloquea el paso 1', wizardBlockers({ profile: { purpose: 'event', ownerName: 'x' }, connection: { displayName: 'x' } })[1].some((m) => /evento/i.test(m)));
+ok('v4.1413 — sin evento asociado NO se bloquea la conexión', wizardBlockers({ profile: { purpose: 'event' }, connection: { displayName: 'x' } })[1].length === 0);
 
 console.log('\n── Conocimiento ──');
 ok('una ficha en borrador NO llega al asistente', !entryIsLive({ status: 'draft', content: 'x' }));
@@ -173,7 +174,7 @@ ok('producción monta /api/whatsapp-smart con import LITERAL', /import\('\.\.\/s
 const ctl = leer('server/controllers/whatsappSmartController.js');
 ok('activar exige la prueba real', /FALTA_PRUEBA_REAL/.test(ctl));
 ok('crear una línea pasa por la política', /canCreateConnection\(policy/.test(ctl));
-ok('vincular QR vuelve a comprobar la autorización', /qrStart[\s\S]{0,600}policy\.qrAuthorized/.test(ctl));
+ok('vincular QR vuelve a comprobar la autorización', /async function issueQr[\s\S]{0,600}policy\.qrAuthorized/.test(ctl) && /export async function qrStart[\s\S]{0,300}issueQr\(/.test(ctl));
 ok('la bandeja del club acota por sitio Y por líneas del módulo', /c\."clubId"=\$2 AND c\."connectionId" = ANY\(\$3\)/.test(ctl));
 const agent = leer('server/services/whatsappAgent.js');
 ok('el consumo de IA se atribuye a la LÍNEA', /feature: `whatsapp\.line:\$\{connection\.id\}`/.test(agent));
@@ -190,6 +191,29 @@ const qrRoutes = leer('server/routes/whatsapp-qr.js');
 ok('el diagnóstico de la Pasarela QR ya no es público', /debug-community', authMiddleware, superAdminMiddleware/.test(qrRoutes));
 const crmRoutes = leer('server/routes/crm.js');
 ok('/crm/fix-colombia-phones ya no es público', /fix-colombia-phones', authMiddleware/.test(crmRoutes));
+
+console.log('\n── v4.1413: Conectar → Escanear → Listo ──');
+eq('nombre automático desde el perfil de WhatsApp', autoLineName({ profileName: 'Rotary Run', phone: '+573001112233' }), 'WhatsApp Rotary Run');
+eq('…o desde el número', autoLineName({ phone: '+573001112233' }), 'WhatsApp +573001112233');
+eq('sin datos, no se inventa un nombre', autoLineName({}), null);
+ok('una conexión rápida sin escanear se reutiliza (no llena el límite del plan)', isReusablePendingQrLine({ displayName: QR_PLACEHOLDER_NAME, webhookProvider: 'evolution_qr', sessionState: 'awaiting_link' }));
+ok('una línea conectada NO se reutiliza', !isReusablePendingQrLine({ displayName: QR_PLACEHOLDER_NAME, webhookProvider: 'evolution_qr', sessionState: 'connected' }));
+ok('una línea renombrada NO se reutiliza', !isReusablePendingQrLine({ displayName: 'WhatsApp Rotary Run', webhookProvider: 'evolution_qr', sessionState: 'expired' }));
+const st13 = leer('server/lib/whatsappSmartStore.js');
+ok('la línea nace con su asistente propio APAGADO (no hereda el del sitio)', /createLine[\s\S]*upsertConnectionAgent\(id, clubId, \{ enabled: false/.test(st13));
+ok('el nombre automático no pisa uno puesto a mano', /"displayName"=\$2,"updatedAt"=NOW\(\) WHERE id=\$1 AND "displayName"=\$3/.test(st13));
+ok('el piloto tiene el QR autorizado de fábrica, salvo política guardada', /if \(!saved\)[\s\S]{0,400}isWhatsappSmartPilotClub\(club\)\) base\.qrAuthorized = true/.test(st13));
+const ag13 = leer('server/services/whatsappAgent.js');
+ok('una línea del módulo sin asistente activado no responde NADA (ni reglas del sitio)', ag13.indexOf("own.enabled !== true") > 0 && ag13.indexOf("own.enabled !== true") < ag13.indexOf('const rules = await'));
+const pr13 = leer('server/services/whatsappInboundProcessor.js');
+ok('una línea del módulo nunca contesta con el menú del chatbot de la plataforma', /if \(await smartLineFor\(connection\)\) lineHasOwnAgent = true/.test(pr13));
+const rt13 = leer('server/routes/whatsapp-smart.js');
+ok("'/lines/quick-qr' va antes de las rutas paramétricas de '/lines/:id'", rt13.indexOf("'/lines/quick-qr'") > 0 && rt13.indexOf("'/lines/quick-qr'") < rt13.indexOf("router.get('/lines/:id'"));
+const ctl13 = leer('server/controllers/whatsappSmartController.js');
+ok('la conexión rápida no pide ningún dato del cuerpo', /export async function quickQr[\s\S]{0,900}quickQrLine\(a\.clubId, userOf\(req\)/.test(ctl13) && !/export async function quickQr[\s\S]{0,900}req\.body/.test(ctl13));
+const modal = leer('src/components/admin/whatsapp-smart/QuickQrModal.tsx');
+ok('el QR se renueva solo al vencer', /MAX_AUTO_RENEW/.test(modal) && /remaining > 0/.test(modal));
+ok('la confirmación ofrece Finalizar, Ver conversaciones y Configurar asistente IA', /¡Tu WhatsApp está conectado!/.test(modal) && /Ver conversaciones/.test(modal) && /Configurar asistente IA/.test(modal) && />Finalizar</.test(modal));
 
 console.log('\n── v4.1411: habilitado de fábrica para el club piloto ──');
 ok('el módulo sigue apagado de fábrica para los demás clubes', DEFAULT_SITE_MODULES_CONFIG.whatsapp_smart === false);

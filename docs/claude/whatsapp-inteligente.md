@@ -236,3 +236,37 @@ por URL. `/admin/whatsapp-inteligente` se agregó a esa lista, igual que
 depende de que el sitio esté publicado. **Toda ruta nueva de un módulo que deba
 funcionar con el sitio en construcción va en esa lista**, o sale con candado.
 
+## v4.1413 — Conectar → Escanear → Listo
+
+**Pedido del cliente**: separar la VINCULACIÓN de todo lo demás. El asistente
+de cinco pasos queda sólo para Business Platform; el QR es una ventana.
+
+- **`POST /lines/quick-qr`** (literal antes de `/lines/:id`): no lee el cuerpo.
+  Crea la línea con el nombre provisional `QR_PLACEHOLDER_NAME`, propósito
+  «club», sin entidad ni responsable, y devuelve el QR de una sesión REAL
+  (`issueQr`, compartido con «Reconectar»). **Reutiliza** una conexión rápida
+  que quedó sin escanear (`isReusablePendingQrLine`): cerrar y volver a abrir
+  la ventana no llena el límite del plan.
+- **Al vincularse** (`setSessionState` → `connected`) la línea toma
+  `autoLineName` (perfil o número) **sólo si sigue con el nombre provisional**
+  —un nombre puesto a mano no se pisa— y guarda `profilePicUrl`
+  (`WhatsAppSmartSession`, columna nueva enumerada en `EXPECTED_COLUMNS`). La
+  foto es del CDN de WhatsApp y vence: la vigilancia la refresca y la pantalla
+  cae al ícono si no carga (`LineAvatar`).
+- **⚠️ UNA LÍNEA DEL MÓDULO NO RESPONDE NADA HASTA ACTIVAR SU ASISTENTE.**
+  `createLine` crea su `WhatsAppConnectionAgent` APAGADO (sin esa fila HEREDARÍA
+  el agente del sitio); `runWhatsAppAutomation` corta ANTES de las reglas del
+  sitio (bienvenida, palabra clave, respaldo) si la línea es del módulo y su
+  asistente no está `enabled`; y `processInbound` nunca le contesta con el menú
+  del chatbot de la plataforma. La baja se sigue atendiendo.
+- **La asociación es opcional**: `wizardBlockers` ya no exige entidad ni
+  responsable. «Asociar» y «Editar conexión» viven en la tarjeta
+  (`LineEditModal`).
+- **«Probar y activar»** está en la pestaña Asistentes IA
+  (`AssistantActivation`): conectada + guardado + simulador + prueba real →
+  activar. Las mismas reglas del servidor (`activate`).
+- **Piloto**: `getPolicy` da `qrAuthorized: true` al club piloto
+  (`isWhatsappSmartPilotClub`) **sólo si no hay política guardada**; la de
+  Administración central manda. Decisión expresa del administrador de la
+  plataforma (2026-12-01), con el riesgo del §2 informado.
+

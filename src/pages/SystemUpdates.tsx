@@ -34,13 +34,31 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1412.0 | 2026-12-01 (WhatsApp Inteligente sin candado mientras el sitio se configura)
+// UI V4.1413.0 | 2026-12-01 (WhatsApp Inteligente: Conectar → Escanear → Listo)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1413.0',
+        title: 'WhatsApp Inteligente: conectar un WhatsApp por código QR es Conectar → Escanear → Listo',
+        description: 'Conectar una línea ya no exige recorrer cinco pasos ni llenar formularios. En «Conexiones → Nueva conexión» hay dos caminos: el código QR (rápido) y WhatsApp Business Platform (el asistente guiado de siempre). El QR se abre directamente en una ventana con el código de una sesión real, que se renueva solo al vencer y detecta la vinculación en segundos. Al conectarse, la línea toma automáticamente el nombre del perfil de WhatsApp, el número y la foto, y se confirma con «¡Tu WhatsApp está conectado!»: Finalizar, Ver conversaciones o Configurar asistente IA, todo opcional. La línea queda conectada SIN asistente: no responde nada sola —ni reglas ni menú del chatbot— hasta que el administrador configure, pruebe y active su asistente desde la pestaña Asistentes IA, que ahora incluye «Probar y activar». La asociación con un proyecto, programa o evento y los datos de la conexión se editan después desde la tarjeta, que muestra foto, número, estado, fecha de vinculación, tipo, asistente y última actividad, con Configurar asistente, Ver conversaciones, Editar, Asociar, Reconectar y Desconectar. El Club Rotario Tuluá El Lago tiene la vinculación por QR autorizada de fábrica como caso piloto.',
+        date: new Date().toISOString(),
+        tags: ['whatsapp inteligente', 'qr', 'conexiones', 'experiencia'],
+        type: 'improved',
+        impact: 'Alta: un club conecta su WhatsApp en segundos, sin formularios.',
+        changes: [
+            { type: 'added', text: 'Conexión rápida por QR sin formularios, con renovación automática del código y confirmación.' },
+            { type: 'added', text: 'Nombre, número y foto del perfil tomados de WhatsApp al vincular; el nombre se puede cambiar después.' },
+            { type: 'added', text: 'Tarjeta de la línea con Editar conexión, Asociar, Reconectar y Desconectar.' },
+            { type: 'added', text: '«Probar y activar» en la pestaña Asistentes IA.' },
+            { type: 'changed', text: 'La asociación con un proyecto, programa o evento ya no es obligatoria para conectar.' },
+            { type: 'changed', text: 'Una línea del módulo no responde automáticamente hasta que su asistente se active.' },
+            { type: 'changed', text: 'Vinculación por QR autorizada de fábrica para el club piloto (una política guardada manda).' },
+        ],
+    },
     {
         version: '4.1412.0',
         title: 'WhatsApp Inteligente se abre aunque el sitio del club no esté configurado al 100 %',

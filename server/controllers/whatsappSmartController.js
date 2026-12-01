@@ -21,7 +21,7 @@ import {
 } from '../lib/whatsappConnectionStore.js';
 import { looksLikeMetaId } from '../lib/whatsappConnections.js';
 
-console.log('[whatsapp-smart] v4.1412.0 — sin candado durante la configuración del sitio; habilitado de fábrica para el club piloto; WhatsApp Inteligente: líneas de los clubes (Business Platform o QR autorizado), asistentes con conocimiento por niveles, sesiones vigiladas y permisos por persona.');
+console.log('[whatsapp-smart] v4.1413.0 — Conectar → Escanear → Listo (QR sin formularios, nombre y foto de WhatsApp, sin respuestas hasta activar el asistente); sin candado durante la configuración del sitio; habilitado de fábrica para el club piloto; WhatsApp Inteligente: líneas de los clubes (Business Platform o QR autorizado), asistentes con conocimiento por niveles, sesiones vigiladas y permisos por persona.');
 
 const WA_API = `https://graph.facebook.com/${process.env.WA_API_VERSION || 'v21.0'}`;
 
@@ -240,26 +240,58 @@ export async function linkMeta(req, res) {
 }
 
 /** QR: crea la instancia (si falta) y devuelve un código QR vigente. */
+/**
+ * Crea (si falta) la instancia y devuelve un QR vigente de UNA línea QR.
+ * Compartido por «Generar código» (reconectar) y la conexión rápida.
+ */
+async function issueQr(a, raw, req) {
+  if (raw.connection.webhookProvider !== 'evolution_qr' || !raw.session) throw httpError(409, 'Esta línea no es de vinculación por QR.');
+  const policy = await store.getPolicy(a.clubId);
+  if (!policy.qrAuthorized) throw httpError(409, 'La vinculación por QR no está autorizada para esta organización.', 'QR_NO_AUTORIZADO');
+  if (policy.suspended || raw.session.state === 'suspended') throw httpError(409, 'La línea está suspendida por el superadministrador.', 'SUSPENDIDA');
+  const evo = await import('../lib/evolutionGateway.js');
+  await evo.ensureInstance(raw.session.instanceName);
+  const st = await evo.connectionState(raw.session.instanceName).catch(() => ({ state: 'close' }));
+  if (st.state === 'open') {
+    const info = await evo.instanceInfo(raw.session.instanceName).catch(() => ({}));
+    await store.setSessionState(raw.connection.id, 'connected', { phone: info.phone, profileName: info.profileName, profilePicUrl: info.profilePicUrl });
+    return { state: 'connected', qr: null, lineId: raw.connection.id, line: await store.getLine(a.clubId, raw.connection.id) };
+  }
+  const out = await evo.connectInstance(raw.session.instanceName);
+  if (!out.qr) throw httpError(502, 'El servidor de vinculación no entregó un código QR. Intenta de nuevo en unos segundos.', 'SIN_QR');
+  await store.setSessionState(raw.connection.id, 'awaiting_link', { qrIssued: true, silent: true });
+  await store.audit({ clubId: a.clubId, connectionId: raw.connection.id, user: userOf(req), action: 'session.qr_issued' });
+  return { state: 'awaiting_link', qr: out.qr, pairingCode: out.pairingCode || null, expiresInSeconds: QR_TTL_SECONDS, lineId: raw.connection.id };
+}
+
+/** QR: crea la instancia (si falta) y devuelve un código QR vigente. También «Reconectar». */
 export async function qrStart(req, res) {
   try {
     const a = await ctx(req, 'manage_connections');
     const raw = await lineFor(req, a);
-    if (raw.connection.webhookProvider !== 'evolution_qr' || !raw.session) throw httpError(409, 'Esta línea no es de vinculación por QR.');
+    res.json(await issueQr(a, raw, req));
+  } catch (err) { fail(res, err, 502); }
+}
+
+/**
+ * v4.1413 — CONECTAR → ESCANEAR → LISTO. Sin ningún formulario: la línea se
+ * crea (o se reutiliza la que quedó a medias) y se devuelve el QR de una
+ * sesión REAL. Nombre, número y foto salen de WhatsApp al vincularse.
+ */
+export async function quickQr(req, res) {
+  try {
+    const a = await ctx(req, 'manage_connections');
     const policy = await store.getPolicy(a.clubId);
-    if (!policy.qrAuthorized) throw httpError(409, 'La vinculación por QR ya no está autorizada para esta organización.', 'QR_NO_AUTORIZADO');
-    if (policy.suspended || raw.session.state === 'suspended') throw httpError(409, 'La línea está suspendida por el superadministrador.', 'SUSPENDIDA');
-    const evo = await import('../lib/evolutionGateway.js');
-    await evo.ensureInstance(raw.session.instanceName);
-    const st = await evo.connectionState(raw.session.instanceName).catch(() => ({ state: 'close' }));
-    if (st.state === 'open') {
-      const info = await evo.instanceInfo(raw.session.instanceName).catch(() => ({}));
-      await store.setSessionState(raw.connection.id, 'connected', { phone: info.phone, profileName: info.profileName });
-      return res.json({ state: 'connected', qr: null, line: await store.getLine(a.clubId, raw.connection.id) });
-    }
-    const out = await evo.connectInstance(raw.session.instanceName);
-    await store.setSessionState(raw.connection.id, 'awaiting_link', { qrIssued: true, silent: true });
-    await store.audit({ clubId: a.clubId, connectionId: raw.connection.id, user: userOf(req), action: 'session.qr_issued' });
-    res.json({ state: 'awaiting_link', qr: out.qr, pairingCode: out.pairingCode || null, expiresInSeconds: QR_TTL_SECONDS });
+    const gate = canCreateConnection(policy, { currentCount: await store.countLines(a.clubId), type: 'evolution_qr' });
+    if (!policy.qrAuthorized) throw httpError(409, gate.message || 'La vinculación por QR no está autorizada para esta organización.', 'QR_NO_AUTORIZADO');
+    if (policy.suspended) throw httpError(409, gate.message, gate.code);
+    const { evolutionConfigured } = await import('../lib/evolutionGateway.js');
+    if (!evolutionConfigured()) throw httpError(409, 'El servidor de vinculación por QR no está configurado en la plataforma.', 'EVOLUTION_SIN_CONFIGURAR');
+    const { line, reused } = await store.quickQrLine(a.clubId, userOf(req), { allowCreate: gate.ok });
+    if (!line) throw httpError(409, gate.message, gate.code);
+    const raw = await store.getLineRaw(a.clubId, line.id);
+    const out = await issueQr(a, raw, req);
+    res.json({ ...out, reused });
   } catch (err) { fail(res, err, 502); }
 }
 
@@ -284,7 +316,7 @@ export async function qrStatus(req, res) {
       if (qr) next = 'awaiting_link';
     }
     if (next !== raw.session.state || next === 'connected') {
-      await store.setSessionState(raw.connection.id, next, { phone: info.phone, profileName: info.profileName, qrIssued: !!qr });
+      await store.setSessionState(raw.connection.id, next, { phone: info.phone, profileName: info.profileName, profilePicUrl: info.profilePicUrl, qrIssued: !!qr });
     }
     res.json({ state: next, stateLabel: SESSION_STATES[next]?.label, qr, phone: info.phone || raw.session.phone || null });
   } catch (err) { fail(res, err, 502); }

@@ -89,6 +89,15 @@ export async function processInbound({
         const r = await resolveAgentForConnection(connection);
         lineHasOwnAgent = r?.source === 'connection';
       } catch (_) { /* sin dato, se comporta como siempre */ }
+      // v4.1413 — Una línea de WhatsApp Inteligente NUNCA contesta con el menú
+      // del chatbot de la plataforma (es de otra organización), tenga o no su
+      // asistente activado. La baja sí se atiende siempre.
+      if (!lineHasOwnAgent) {
+        try {
+          const { smartLineFor } = await import('./whatsappSmartRuntime.js');
+          if (await smartLineFor(connection)) lineHasOwnAgent = true;
+        } catch (_) { /* sin módulo */ }
+      }
     }
 
     if (!skipInbox) {

@@ -130,6 +130,30 @@ export function sessionTransitionAlert(prev, next) {
 
 // ── El QR ──────────────────────────────────────────────────────────────────
 
+/**
+ * v4.1413 — CONECTAR → ESCANEAR → LISTO. La conexión rápida por QR no pide
+ * NADA antes del código: la línea nace con este nombre provisional y, al
+ * vincularse, toma el nombre del perfil de WhatsApp o el número. Si alguien ya
+ * la renombró, no se toca.
+ */
+export const QR_PLACEHOLDER_NAME = 'Nueva línea de WhatsApp';
+
+export function autoLineName({ profileName = null, phone = null } = {}) {
+  const n = String(profileName || '').trim();
+  if (n) return `WhatsApp ${n}`.slice(0, 120);
+  const p = String(phone || '').trim();
+  if (p) return `WhatsApp ${p}`.slice(0, 120);
+  return null;
+}
+
+/** ¿Esta línea quedó a medias de una conexión rápida y se puede reutilizar? */
+export function isReusablePendingQrLine({ displayName, webhookProvider, sessionState, agentEnabled = false } = {}) {
+  return webhookProvider === 'evolution_qr'
+    && displayName === QR_PLACEHOLDER_NAME
+    && !agentEnabled
+    && ['pending_config', 'awaiting_link', 'connecting', 'expired', 'disconnected', 'error'].includes(sessionState || 'pending_config');
+}
+
 /** WhatsApp rota el QR cada ~20 s; Evolution regenera hasta agotar intentos. */
 export const QR_TTL_SECONDS = 45;
 
@@ -406,10 +430,9 @@ export function canCreateConnection(policy, { currentCount = 0, type = 'meta_clo
 export function wizardBlockers({ profile = {}, connection = {}, session = {}, agent = {}, knowledge = {} } = {}) {
   const b = { 1: [], 2: [], 3: [], 4: [], 5: [] };
   if (!String(connection.displayName || '').trim()) b[1].push('El nombre de la conexión.');
-  if (!PURPOSES[profile.purpose]) b[1].push('El tipo de conexión (club, proyecto, programa, evento o campaña).');
-  const ent = PURPOSES[profile.purpose]?.entity;
-  if (ent && !profile.entityId) b[1].push(`El ${PURPOSES[profile.purpose].label.toLowerCase()} asociado.`);
-  if (!String(profile.ownerName || '').trim()) b[1].push('El responsable administrativo.');
+  // v4.1413 — La asociación con un proyecto, programa o evento y el
+  // responsable son OPCIONALES: no se bloquea una conexión porque el club
+  // todavía no tenga eventos registrados. Se asocian después.
 
   const type = connection.webhookProvider || 'meta_cloud';
   if (type === 'evolution_qr') {

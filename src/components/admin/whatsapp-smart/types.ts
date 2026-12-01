@@ -5,6 +5,8 @@ export interface SmartSession {
     tone: string;
     phone: string | null;
     profileName: string | null;
+    profilePicUrl?: string | null;
+    sessionId?: string | null;
     qrIssuedAt: string | null;
     connectedAt: string | null;
     lastSeenAt: string | null;

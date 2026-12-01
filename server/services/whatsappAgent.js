@@ -292,6 +292,24 @@ export async function runWhatsAppAutomation({
         };
     }
 
+    // v4.1413 — WhatsApp Inteligente: una línea del módulo NO responde nada
+    // —ni bienvenida, ni reglas del sitio, ni respaldo— hasta que el
+    // administrador configure, pruebe y ACTIVE su asistente. Una línea recién
+    // vinculada por QR es sólo un canal: recibe y guarda, y responde una persona.
+    if (connection) {
+        try {
+            const { smartLineFor } = await import('./whatsappSmartRuntime.js');
+            const smart = await smartLineFor(connection);
+            if (smart) {
+                const { getConnectionAgent } = await import('../lib/whatsappConnectionStore.js');
+                const own = await getConnectionAgent(connection.id);
+                if (!own || own.enabled !== true) {
+                    return { replied: false, reason: 'agente_apagado', agentSource: 'connection_disabled', detail: `«${connection.displayName}» no tiene un asistente activado: los mensajes quedan en la bandeja para una persona.` };
+                }
+            }
+        } catch (_) { /* sin módulo: el camino de siempre */ }
+    }
+
     // ¿Es el primer mensaje entrante de este contacto? (el actual ya está guardado)
     // «Primer mensaje» es el primero POR ESTA LÍNEA: alguien que ya conversó con
     // el Distrito y escribe a la Feria por primera vez merece la bienvenida de

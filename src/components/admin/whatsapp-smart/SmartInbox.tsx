@@ -15,11 +15,11 @@ const STATES: Record<string, string> = {
  * el asistente se pausa con ese contacto el tiempo configurado en la línea,
  * para que no haya dos respuestas contradictorias.
  */
-export default function SmartInbox() {
+export default function SmartInbox({ initialConnectionId = '' }: { initialConnectionId?: string }) {
     const { call } = useSmartApi();
     const [list, setList] = useState<any[] | null>(null);
     const [lines, setLines] = useState<any[]>([]);
-    const [filters, setFilters] = useState({ connectionId: '', state: 'open', q: '', mine: false, human: false });
+    const [filters, setFilters] = useState({ connectionId: initialConnectionId, state: 'open', q: '', mine: false, human: false });
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [detail, setDetail] = useState<any | null>(null);
     const [reply, setReply] = useState('');
