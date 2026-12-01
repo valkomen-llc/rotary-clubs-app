@@ -594,9 +594,19 @@ async function computeSiteConfig(domain, preview) {
             )).rows
         };
 
+        // El dominio de respaldo del sitio del Distrito 4281, SÓLO para ese sitio
+        // (v4.1409). La condición `activeClub.district === 4281` se lo daba a
+        // TODO club del distrito sin dominio propio: el panel de Tuluá El Lago
+        // recibía `rotary4281.org` en «Dominio Propio», lo reenviaba al guardar
+        // CUALQUIER cambio de la Configuración —el logo, por ejemplo— y el
+        // servidor lo rechazaba con 409 DOMAIN_TAKEN (v4.1359). Pertenecer al
+        // distrito no es ser el sitio del distrito.
         if (!mappedClub.domain || mappedClub.domain.includes('.clubplatform.org')) {
-            const is4281 = activeClub.district === 4281 || activeClub.district === '4281' || String(activeClub.subdomain || '').includes('4281') || String(activeClub.name || '').includes('4281');
-            if (is4281) {
+            const isDistrictSite = activeClub.type === 'district' || activeClub.category === 'district';
+            const is4281Site = (isDistrictSite && String(activeClub.district || '').replace(/\D/g, '') === '4281')
+                || String(activeClub.subdomain || '').includes('4281')
+                || String(activeClub.name || '').includes('4281');
+            if (is4281Site) {
                 mappedClub.domain = 'rotary4281.org';
             }
         }

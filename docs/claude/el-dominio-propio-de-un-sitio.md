@@ -223,3 +223,26 @@ Pruebas: `test:site-domain-guard` (en `prebuild`; 51 con Postgres) y
 `test:admin:open-site:ui` (AdminLayout real en Chromium: el navegador carga el
 sitio con rotary4281.org y el servidor sabe que el usuario es de Tuluá;
 verificado a la inversa: con el AdminLayout anterior fallan 2 de 6).
+
+
+## Guardar la Configuración de un club del 4281 sin dominio — v4.1409
+
+Reporte: Tuluá El Lago cambia el logo en Configuración → Identidad y recibe
+«El dominio rotary4281.org ya pertenece a el sitio del Distrito 4281…»; no se
+guarda nada. Su fila ya NO tenía ese dominio (se corrigió tras v4.1359).
+
+Causa: `computeSiteConfig` (`server/routes/clubs.js`) rellenaba el dominio de
+la respuesta con `rotary4281.org` para TODO club con `district === 4281` y sin
+dominio propio. `ClubSettings` carga «Dominio Propio» con `club.domain` y el
+guardado manda el formulario ENTERO: el dominio prestado viajaba en cualquier
+guardado, era «distinto» del guardado (vacío) y `updateClub` respondía 409
+`DOMAIN_TAKEN` a todo el cambio.
+
+- El respaldo `rotary4281.org` sólo lo recibe el SITIO del Distrito (tipo o
+  categoría `district`, o el subdominio/nombre con 4281). Pertenecer al
+  distrito no es ser el sitio del distrito — la misma lección de v4.744.
+- **`ClubSettings` sólo envía `domain` si se editó** (`initialDomainRef`): un
+  campo que nadie tocó no puede bloquear el guardado de otro cambio. La guardia
+  de v4.1359 sigue intacta para quien SÍ escribe un dominio ajeno.
+- Mensaje: «ya pertenece al sitio del …».
+- Prueba: `test:site-domain-guard` (sección 2b).

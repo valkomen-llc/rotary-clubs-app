@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import AdminLayout from '../../components/admin/AdminLayout';
 import LinkRedirectsPanel from '../../components/admin/LinkRedirectsPanel';
 import { useClub } from '../../contexts/ClubContext';
@@ -132,6 +132,15 @@ const ClubSettings: React.FC = () => {
     // lista, así que el panel le escondía el editor del menú y el `Navbar` le daba uno
     // fijo de dos enlaces — sin forma de cambiarlo por ninguna vía.
     const canConfigureNav = isSuperAdmin || !hasFixedNav(club?.type as string);
+
+    // ── El dominio que se CARGÓ, para saber si alguien lo editó (v4.1409) ──
+    //
+    // El guardado manda el formulario entero. Hasta v4.1408 eso incluía
+    // «Dominio Propio» aunque nadie lo hubiera tocado, y un dominio mal
+    // cargado (el de su Distrito) bloqueaba con 409 DOMAIN_TAKEN el guardado
+    // de CUALQUIER otro cambio —el logo del reporte—. Ahora el dominio sólo
+    // viaja si se editó: un campo intacto no puede frenar otro cambio.
+    const initialDomainRef = useRef<string>('');
 
     // Resultado de comprobar a qué sitio lleva el dominio (v4.743).
     const [verifyingDomain, setVerifyingDomain] = useState(false);
@@ -324,6 +333,7 @@ const ClubSettings: React.FC = () => {
                 }
             }
 
+            initialDomainRef.current = club.domain || '';
             setFormData({
                 name: club.name || '',
                 description: club.description || '',
@@ -772,12 +782,16 @@ const ClubSettings: React.FC = () => {
                     external: !!it.external,
                     openInNewTab: it.openInNewTab !== false
                 }));
-            const payload = {
+            const payload: Record<string, unknown> = {
                 ...formData,
                 moduleEcommerce: formData.storeActive,
                 eventNavMenu: { ...formData.eventNavMenu, ...derivedNavMenu },
                 eventNavExtra: derivedNavExtra
             };
+            // Sin editar, el dominio no viaja (v4.1409): ver `initialDomainRef`.
+            if ((formData.domain || '').trim().toLowerCase() === (initialDomainRef.current || '').trim().toLowerCase()) {
+                delete payload.domain;
+            }
 
             const response = await fetch(`${API_URL}/admin/clubs/${club?.id}`, {
                 method: 'PUT',
