@@ -34,13 +34,30 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1418.0 | 2026-12-01 (Creador de Reels: «Living Moment Animation» — fotos que cobran vida, sin sustitución estática automática)
-// Cache bust: 2026-11-19
+// UI V4.1419.0 | 2026-12-01 (Estudio de Contenido IA: Compositor integral de publicaciones, calendario editorial y programación persistente)
+// Cache bust: 2026-12-01
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1419.0',
+        title: 'Estudio de Contenido IA: sistema integral de composición, publicación, programación backend y calendario editorial',
+        description: 'Evolución completa del Estudio de Contenido IA hacia un centro integral de comunicaciones e imagen pública multi-tenant: navegación reorganizada en 8 secciones (Publicaciones, Generador de Contenido IA, Reel y Video IA, Infografías, Biblioteca, Calendario Editorial, Rotary en Acción y Cuentas Sociales) con subvistas Componer, Borradores, Programadas, Publicadas e Historial. Nuevo compositor inteligente de 2 columnas con selector de 7 formatos (Imagen, Carrusel/multifoto FB, Video, Reel 9:16, Historia 9:16, Texto y Enlace), matriz dinámica de compatibilidad Meta Graph API v23.0, carga y reutilización unificada de archivos sin duplicación, acción «Crear publicación» desde todos los generadores existentes, editor profesional de copies con límites técnicos separados de rangos editoriales, Asistente IA de copies (17 objetivos, 10 tonos, 5 extensiones, política Gemini/KIE y conexión al Centro de Inteligencia y entidades del club sin inventar datos), personalización independiente Facebook/Instagram, vista previa interactiva con zonas seguras 9:16, programación persistente ejecutada cada minuto desde el backend con lock atómico, verificación anti-duplicados en Meta, backoff exponencial, política de publicaciones atrasadas, reintento aislado por cuenta, notificaciones internas y métricas reales de Meta.',
+        date: new Date().toISOString(),
+        tags: ['estudio de contenido', 'redes sociales', 'meta graph api', 'calendario editorial', 'programación', 'ia'],
+        type: 'feature',
+        impact: 'Alta: permite gestionar todo el ciclo de producción, programación persistente, publicación multi-formato y seguimiento de redes sociales desde un único ecosistema.',
+        changes: [
+            { type: 'added', text: 'Compositor inteligente de publicaciones en 2 columnas con 7 formatos y matriz dinámica de compatibilidad Meta Graph API v23.0.' },
+            { type: 'added', text: 'Asistente IA de copies conectado al Centro de Inteligencia del club y entidades (proyectos, eventos, campañas, programas, noticias) bajo política Gemini/KIE.' },
+            { type: 'added', text: 'Programación persistente en backend (/api/cron/publish-scheduled cada minuto) independiente del navegador, con lock atómico, anti-duplicados, backoff exponencial y reintento aislado por cuenta.' },
+            { type: 'added', text: 'Calendario Editorial completo (Mensual, Semanal, Diaria y Lista) con reprogramación drag & drop persistida en el servidor.' },
+            { type: 'added', text: 'Botón «Crear publicación» integrado en Generador de Contenido IA, Infografías, Reel y Video IA, Biblioteca y Rotary en Acción.' },
+            { type: 'added', text: 'Historial, bitácora de intentos, notificaciones internas y sincronización de métricas reales de Meta.' },
+        ],
+    },
     {
         version: '4.1418.0',
         title: 'Creador de Reels: las fotos cobran vida («Living Moment Animation») y ninguna escena se sustituye sola por una foto estática',

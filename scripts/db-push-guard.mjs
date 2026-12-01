@@ -92,6 +92,10 @@
 // ProjectDossierTranslationVersion, ProjectDossierRevision,
 // ProjectDossierGlossary, ProjectDossierBooklet y ProjectDossierExport — las
 // traducciones revisadas a mano y sus versiones aprobadas no se reconstruyen.
+// Y las seis del Compositor Integral de Redes Sociales (v4.1419):
+// SocialPost, SocialPostMedia, SocialPostTarget, SocialPostAttempt,
+// SocialPostEvent y SocialNotification — publicaciones programadas, bitácora
+// de ejecución en Meta e historial editorial no se reconstruyen.
 //
 // ⚠️ SocialDailyMetric es el HISTÓRICO PROPIO de Facebook e Instagram, y es lo
 // que un `db push` no puede borrar sin consecuencia: Meta guarda 30 días de

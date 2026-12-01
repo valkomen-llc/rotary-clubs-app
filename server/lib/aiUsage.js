@@ -57,6 +57,11 @@ export const FEATURE_LABELS = {
     'whatsapp.agent': 'Agente de WhatsApp',
     'brain.chat': 'Cerebro del sitio',
     'project_fair.translation': 'Feria de Proyectos (traducción de expedientes)',
+    'content_studio.copy_assistant': 'Estudio de Contenido (Asistente de Copies IA)',
+    'content_studio.copy_optimize': 'Estudio de Contenido (Optimización de Copy)',
+    'content_studio.copy_spellcheck': 'Estudio de Contenido (Corrección Ortográfica)',
+    'content_studio.copy_translate': 'Estudio de Contenido (Traducción de Copy)',
+    'content_studio.copy_shorten': 'Estudio de Contenido (Ajuste de Extensión)',
 };
 
 // ── Precios de referencia (USD por millón de tokens) ───────────────────

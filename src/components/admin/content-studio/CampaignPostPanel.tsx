@@ -24,6 +24,7 @@ import {
     DEFAULT_OBJECTIVE, DEFAULT_AUDIENCE, DEFAULT_LANGUAGE, DEFAULT_FORMAT_ID,
 } from '../../../lib/campaignPostSpec';
 import { useClub } from '../../../contexts/ClubContext';
+import type { ComposerPrefill } from './composer/types';
 import { useAuth } from '../../../hooks/useAuth';
 import { isOnPlatformDomain, isPlatformSuperAdmin } from '../../../lib/platformAdmin';
 
@@ -134,7 +135,7 @@ const lbl = 'text-[10px] font-black text-gray-400 uppercase tracking-[0.18em] mb
 const field = 'w-full px-3 py-2.5 rounded-xl border-2 border-gray-100 text-sm font-medium focus:border-blue-300 focus:outline-none';
 const card = 'bg-white p-6 rounded-2xl shadow-sm border border-gray-100';
 
-const CampaignPostPanel: React.FC = () => {
+const CampaignPostPanel: React.FC<{ onCreatePublication?: (prefill: ComposerPrefill) => void }> = ({ onCreatePublication }) => {
     const { club: currentClub } = useClub();
     const { user } = useAuth();
     const isPlatform = isOnPlatformDomain();
@@ -1130,6 +1131,66 @@ const CampaignPostPanel: React.FC = () => {
                                 ))}
                             </div>
                         )}
+                    </div>
+                )}
+
+                {/* Enviar directamente al Compositor de Publicaciones sin descargar */}
+                {(pieza || carrusel) && onCreatePublication && (
+                    <div className={card}>
+                        <label className={lbl}>Compositor integral de publicaciones</label>
+                        <button
+                            type="button"
+                            disabled={publicando}
+                            onClick={async () => {
+                                setPublicando(true);
+                                const toastId = toast.loading('Preparando infografía para el compositor…');
+                                try {
+                                    const docs = carrusel
+                                        ? carrusel.slides.map((s, i) => ({ doc: s.document, name: `${campana?.slug || 'infografia'}-${i + 1}` }))
+                                        : (pieza?.document ? [{ doc: pieza.document, name: `${campana?.slug || 'infografia'}-${objective}` }] : []);
+                                    const files = [];
+                                    for (const entry of docs) {
+                                        files.push(await exportToFile(entry.doc, entry.name));
+                                    }
+                                    const { uploaded, failed } = await uploadMediaFiles(files);
+                                    if (failed.length) throw new Error(failed[0].reason);
+                                    const copia = carrusel ? carrusel.copy : pieza?.copy;
+                                    const fbText = copia?.social?.facebook ? [copia.social.facebook.copy, copia.social.facebook.hashtags].filter(Boolean).join('\n\n') : '';
+                                    const igText = copia?.social?.instagram ? [copia.social.instagram.copy, copia.social.instagram.hashtags].filter(Boolean).join('\n\n') : '';
+                                    toast.success('Infografía lista en el compositor', { id: toastId });
+                                    onCreatePublication({
+                                        title: campana?.title ? `Infografía · ${campana.title}` : 'Infografía de campaña',
+                                        format: uploaded.length > 1 ? 'carousel' : 'image',
+                                        generalCopy: fbText || igText || '',
+                                        facebookCopy: fbText || undefined,
+                                        instagramCopy: igText || undefined,
+                                        media: uploaded.map(u => ({
+                                            mediaId: u.id,
+                                            url: u.url,
+                                            originalUrl: u.url,
+                                            thumbUrl: u.url,
+                                            filename: u.filename,
+                                            mediaType: 'image',
+                                            sourceType: 'infographics',
+                                            sourceLabel: 'Infografías',
+                                        })),
+                                        entityType: campana?.id ? 'campaign' : undefined,
+                                        entityId: campana?.id,
+                                        entityLabel: campana?.title,
+                                        sourceOrigin: { from: 'infographic', sourceId: campana?.id },
+                                        nonce: Date.now(),
+                                    });
+                                } catch (e) {
+                                    toast.error(e instanceof Error ? e.message : 'No se pudo preparar la infografía', { id: toastId });
+                                } finally {
+                                    setPublicando(false);
+                                }
+                            }}
+                            className="w-full py-3 rounded-xl bg-[#013388] text-white font-black text-xs hover:bg-[#00286d] disabled:opacity-40 flex items-center justify-center gap-2 shadow-sm"
+                        >
+                            {publicando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                            Crear publicación {carrusel ? `(carrusel de ${carrusel.slides.length} piezas)` : 'con esta infografía'}
+                        </button>
                     </div>
                 )}
 

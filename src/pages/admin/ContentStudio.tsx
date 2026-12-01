@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import AdminLayout from '../../components/admin/AdminLayout';
-import { 
-    Video, 
-    Layers, 
-    Share2, 
-    Clock, 
+import {
+    Video,
+    Layers,
+    Share2,
+    Clock,
     Sparkles,
     Image as ImageIcon,
     Flag,
@@ -14,7 +14,10 @@ import {
     Sliders,
     Film,
     HeartHandshake,
-    PartyPopper
+    PartyPopper,
+    Send,
+    Calendar,
+    BarChart3,
 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import VideoCreator, { type ReelPrefill } from '../../components/admin/content-studio/VideoCreator';
@@ -24,11 +27,16 @@ import AccountManager from '../../components/admin/content-studio/AccountManager
 import ContentQueue from '../../components/admin/content-studio/ContentQueue';
 import PostGenerator from '../../components/admin/content-studio/PostGenerator';
 import type { PostPrefill } from '../../components/admin/content-studio/PostGenerator';
+import CampaignPostPanel from '../../components/admin/content-studio/CampaignPostPanel';
 import BannerTemplateManager from '../../components/admin/content-studio/BannerTemplateManager';
 import OutroGenerator from '../../components/admin/content-studio/OutroGenerator';
 import DesignStudio from '../../components/admin/design-studio/DesignStudio';
 import DistributionPanel, { type DistributionPrefill } from '../../components/admin/content-studio/DistributionPanel';
 import ShareModal from '../../components/admin/social/ShareModal';
+import SocialComposerHub from '../../components/admin/content-studio/composer/SocialComposerHub';
+import EditorialCalendar from '../../components/admin/content-studio/composer/EditorialCalendar';
+import { composerApi } from '../../components/admin/content-studio/composer/composerApi';
+import type { AssociableEntity, ComposerPrefill, SocialPostRecord } from '../../components/admin/content-studio/composer/types';
 import { useAuth } from '../../hooks/useAuth';
 import { isPlatformSuperAdmin, isOnPlatformDomain } from '../../lib/platformAdmin';
 import { useClub } from '../../contexts/ClubContext';
@@ -39,68 +47,28 @@ import { useContentStudioFeatures } from '../../lib/contentStudioFeatures';
 import ContentStudioToolsConfigModal from '../../components/admin/content-studio/ContentStudioToolsConfigModal';
 
 const ContentStudio: React.FC = () => {
-    // v4.798: las pestañas vuelven a ser CONTROLADAS, y esta vez el estado sí
-    // se lee — «Duplicar» en la Biblioteca tiene que abrir el Creador de Video
-    // ya relleno, y para eso hay que cambiar de pestaña desde acá. (v4.720 las
-    // había dejado no controladas porque el estado de entonces no lo leía
-    // nadie: quitar estado muerto estaba bien; éste no lo es.)
-    const [tab, setTab] = useState('create');
+    // v4.1419.0 — La pestaña principal por defecto es «Publicaciones» (Compositor Integral).
+    const [tab, setTab] = useState('publications');
 
-    // La configuración que devuelve «Duplicar» un Reel. Hasta v4.797 se emitía
-    // por `onDuplicate` y NADIE la escuchaba: el aviso «Ajustes copiados al
-    // creador» era falso y el creador se abría vacío.
+    // Prefill hacia el Compositor Integral desde cualquier generador o desde el Calendario Editorial
+    const [composerPrefill, setComposerPrefill] = useState<ComposerPrefill | null>(null);
+    const [composerEditingPost, setComposerEditingPost] = useState<SocialPostRecord | null>(null);
+    const [calendarEntities, setCalendarEntities] = useState<AssociableEntity[]>([]);
+
+    const openInComposer = useCallback((prefill: ComposerPrefill) => {
+        setComposerEditingPost(null);
+        setComposerPrefill({ ...prefill, nonce: Date.now() });
+        setTab('publications');
+    }, []);
+
     const [reelPrefill, setReelPrefill] = useState<ReelPrefill | null>(null);
-    // Reel que el creador debe abrir (p. ej. «Revisar fotografías» desde la
-    // Biblioteca, v4.1416). El nonce permite reabrir el mismo.
     const [openReel, setOpenReel] = useState<{ id: string; nonce: number } | null>(null);
-
-    // ── Lo que llega desde «Promocionar» de una solicitud (v4.968) ──
-    //
-    // Viene por la barra de direcciones y no por estado porque el origen es
-    // OTRA pantalla del panel (`/admin/campanas-contribucion`): una navegación
-    // completa se lleva por delante cualquier estado en memoria. Es la misma
-    // vía que ya usan otras pantallas del panel para abrirse cargadas.
-    //
-    // Lo que se manda es la CAMPAÑA, la fotografía ya aprobada y la solicitud
-    // de la que salió — no un copy generado: el generador es el de siempre y
-    // hace su trabajo. Un segundo generador sería el módulo duplicado que el
-    // pedido prohíbe.
     const [postPrefill, setPostPrefill] = useState<PostPrefill | null>(null);
-    // ── El Reel que hay que ABRIR (v4.1030) ──
-    // «Editar en el Estudio» desde una Solicitud de Contenido llega con
-    // `?tab=library&reel=<id>`. Hasta v4.1029 `tab` sólo se leía dentro del
-    // efecto de `?ways=`, así que el enlace aterrizaba en el creador VACÍO
-    // como si fuera un Reel nuevo — y las escenas ya generadas quedaban a
-    // la vista de nadie. El id viaja a la Biblioteca, que abre ESA ficha: el
-    // mismo proyecto, con sus escenas, sin crear otro.
     const [initialReelId, setInitialReelId] = useState<string | null>(null);
-
-    // ── El Video Informe IA que hay que ABRIR (v4.1104) ──
-    // Permite reanudar un Video Informe respaldado directamente desde la
-    // Biblioteca o un enlace directo con ?tab=create&report=<id>
     const [videoReportId, setVideoReportId] = useState<string | null>(null);
-
-    // ── El video que hay que PUBLICAR (v4.1039) ──
-    // «Publicar» desde la ficha de un video de la Biblioteca Multimedia llega
-    // con `?tab=distribution&mediaUrl=<url>&kind=video`. Se guarda en estado
-    // y viaja como prop: la dirección se limpia más abajo y el panel de
-    // distribución se monta DESPUÉS de ese cambio de pestaña, así que leerla
-    // desde el propio panel ya la encontraría vacía.
     const [distributionPrefill, setDistributionPrefill] = useState<DistributionPrefill | null>(null);
-
-    // ── El Reel que se va a PUBLICAR en redes (v4.1042) ──
-    //
-    // ⚠️ «Publicar en redes sociales» ABRE EL MODAL DE PUBLICACIÓN, no la
-    // pestaña de Distribución. Hasta v4.1041 hacía `setTab('distribution')`, y
-    // ahí lo primero que se ve es el aviso de los GRUPOS y el panel de grupos
-    // al costado: el botón llevaba al camino de los destinos SECUNDARIOS —los
-    // que no publican solos, porque Meta retiró la Groups API— en vez de al de
-    // la Página y la cuenta de Instagram, que sí publican por la Graph API.
-    //
-    // No es un segundo motor: el modal es el MISMO `ShareModal` de Noticias y
-    // llama al MISMO `shareEntity`, que despacha por `publishContentToTarget`
-    // —el único cliente de Meta del sitio—. Lo que cambia es la puerta.
     const [reelAPublicar, setReelAPublicar] = useState<{ id: string; title: string; videoUrl: string } | null>(null);
+
     useEffect(() => {
         const p = new URLSearchParams(window.location.search);
         if (p.get('mediaUrl')) {
@@ -110,8 +78,6 @@ const ContentStudio: React.FC = () => {
                 kind: k === 'video' || k === 'image' ? k : 'video',
             });
         }
-        // `tab` se lee SIEMPRE, no sólo cuando viene una campaña: es lo que
-        // hace que un enlace a la Biblioteca abra la Biblioteca.
         if (p.get('tab')) setTab(p.get('tab') as string);
         if (p.get('reel')) setInitialReelId(p.get('reel'));
         const reportParam = p.get('report') || p.get('reportId');
@@ -127,41 +93,22 @@ const ContentStudio: React.FC = () => {
                 mediaId: p.get('mediaId') || '',
                 submissionId: p.get('submission') || '',
             });
+            setTab('post');
         }
         if (!campaignId && !p.get('tab') && !p.get('reel') && !p.get('mediaUrl') && !reportParam) return;
-        // La dirección se limpia para que recargar no vuelva a rellenar lo
-        // mismo sobre un trabajo ya empezado.
         window.history.replaceState({}, '', window.location.pathname);
     }, []);
 
-    // ── Plantillas IA es del SISTEMA CENTRAL (v4.894) ──────────────
-    // Pedido expreso: el módulo de plantillas de los SITIOS va a ser uno
-    // nuevo, enfocado en aniversarios, que se construye aparte y se activará
-    // en todos; mientras tanto, esta pestaña se OCULTA en el panel de los
-    // sitios y queda sólo en Club Platform. Es el MISMO criterio de contexto
-    // de plataforma que el resto del panel (`isUIAdmin` en AdminLayout,
-    // v4.863): rol de plataforma Y dominio de plataforma — un operador que
-    // entra por el dominio de un club está mirando ESE club. La regla vive en
-    // `platformAdmin.ts`, compartida: no se escribe una segunda.
-    //
-    // Esto decide QUÉ SE PINTA, no a qué se tiene acceso: los endpoints de
-    // design-studio siguen con su alcance de siempre (`scopeClubId`) y los
-    // enlaces públicos ya publicados (`/plantillas/:slug`) no se tocan — son
-    // piezas del sistema central que ya circulan.
+    useEffect(() => {
+        if (tab !== 'calendar') return;
+        composerApi.getEntities().then(res => setCalendarEntities(res.entities || [])).catch(() => {});
+    }, [tab]);
+
     const { user } = useAuth();
     const conPlantillas = isPlatformSuperAdmin(user) && isOnPlatformDomain();
-
-    // ── Qué pestañas se pintan según el SITIO (v4.931) ─────────────
-    // La decisión vive en `contentStudioTabs.ts` y se toma por el TIPO del
-    // sitio (la identidad de tenant), no por el dominio. En el panel de un
-    // DISTRITO entra «Aniversarios IA» —la MISMA herramienta del formulario
-    // público, con la sesión ya presente para contactos y correo— y salen
-    // Outros, Cuentas Sociales y Distribución. Disparador y contenido se
-    // condicionan JUNTOS (v4.894). Esto decide qué se pinta, no el acceso.
     const { club } = useClub();
     const ver = (id: string) => studioTabVisible(id, club?.type);
 
-    // ── Capacidades y control de herramientas por sitio (v4.1134.0) ──
     const { features, isTabEnabled, isGlobalAdmin: isFeatGlobalAdmin, refetch: refetchFeatures } = useContentStudioFeatures(club?.id);
     const isPlatformAdmin = isPlatformSuperAdmin(user);
     const isSuperOrGlobal = isPlatformAdmin || isFeatGlobalAdmin || user?.role === 'administrator';
@@ -169,33 +116,33 @@ const ContentStudio: React.FC = () => {
 
     const isTabAllowed = (tabId: string): boolean => {
         if (isSuperOrGlobal) return true;
-        if (tabId === 'editor') {
-            return isSuperOrGlobal || isTabEnabled('editor');
-        }
-        if (tabId === 'rotary_in_action') {
-            return isSuperOrGlobal || isTabEnabled('rotary_in_action');
-        }
+        if (tabId === 'publications' || tabId === 'calendar') return true;
+        if (tabId === 'infographics') return isTabEnabled('post') && ver('post');
+        if (tabId === 'editor') return isSuperOrGlobal || isTabEnabled('editor');
+        if (tabId === 'rotary_in_action') return isSuperOrGlobal || isTabEnabled('rotary_in_action');
         if (tabId === 'anniversaries') return ver('anniversaries');
         if (tabId === 'plantillas') return conPlantillas;
         return isTabEnabled(tabId) && ver(tabId);
     };
 
     const ALL_MANAGED_TABS = [
-        'editor',
-        'create',
+        'publications',
         'post',
+        'create',
+        'infographics',
+        'library',
+        'calendar',
+        'rotary_in_action',
+        'accounts',
+        'editor',
         'outros',
         'anniversaries',
         'plantillas',
         'pendones',
-        'library',
-        'rotary_in_action',
-        'accounts',
         'distribution',
-        'queue'
+        'queue',
     ];
 
-    // Redirección si la pestaña activa no está habilitada para el tenant
     useEffect(() => {
         if (!isSuperOrGlobal && !isTabAllowed(tab)) {
             const firstAvailable = ALL_MANAGED_TABS.find(t => isTabAllowed(t));
@@ -207,17 +154,21 @@ const ContentStudio: React.FC = () => {
 
     return (
         <AdminLayout>
-            <div className="flex flex-col gap-8">
-                {/* Header Section */}
-                <div className="flex justify-between items-end">
+            <div className="flex flex-col gap-6">
+                {/* Header institucional */}
+                <div className="flex flex-wrap justify-between items-end gap-4">
                     <div>
-                        <div className="flex items-center gap-3 mb-2">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-                                <Video className="w-6 h-6 text-white" />
+                        <div className="flex items-center gap-3 mb-1.5">
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#013388] to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-900/20">
+                                <Video className="w-5 h-5 text-white" />
                             </div>
-                            <h1 className="text-3xl font-black text-gray-900 tracking-tight">Content Studio <span className="text-indigo-600">AI</span></h1>
+                            <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
+                                Estudio de Contenido <span className="text-[#013388]">IA</span>
+                            </h1>
                         </div>
-                        <p className="text-gray-500 font-medium">Genera videos virales desde tus fotos y automatiza tus redes sociales.</p>
+                        <p className="text-sm text-gray-500 font-medium">
+                            Centro integral de comunicaciones e imagen pública: crea, programa, publica y mide tus redes sociales en un solo lugar.
+                        </p>
                     </div>
 
                     <div className="flex gap-3">
@@ -234,151 +185,153 @@ const ContentStudio: React.FC = () => {
                     </div>
                 </div>
 
-                {/* Main Content Areas */}
+                {/* Navegación principal reorganizada en las 8 secciones + herramientas complementarias */}
                 <Tabs value={tab} onValueChange={setTab} className="w-full">
-                    <TabsList className="bg-gray-100/50 p-1 rounded-2xl mb-8 border border-gray-100 overflow-x-auto flex-nowrap scrollbar-hide">
-                        {isTabAllowed('editor') && (
-                            <TabsTrigger value="editor" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
-                                <Film className="w-4 h-4 text-indigo-600" />
-                                Editor de Video
-                            </TabsTrigger>
-                        )}
-                        {isTabAllowed('create') && (
-                            <TabsTrigger value="create" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
-                                <Sparkles className="w-4 h-4" />
-                                Creador de Video
+                    <TabsList className="bg-gray-100/80 p-1.5 rounded-2xl mb-6 border border-gray-200/80 overflow-x-auto flex-nowrap scrollbar-hide justify-start w-full h-auto">
+                        {isTabAllowed('publications') && (
+                            <TabsTrigger value="publications" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-[#013388] font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
+                                <Send className="w-4 h-4" />
+                                Publicaciones
                             </TabsTrigger>
                         )}
                         {isTabAllowed('post') && (
-                            <TabsTrigger value="post" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
+                            <TabsTrigger value="post" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-[#013388] font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
                                 <ImageIcon className="w-4 h-4" />
-                                Generador de Publicaciones
+                                Generador de Contenido IA
                             </TabsTrigger>
                         )}
-                        {isTabAllowed('outros') && (
-                            <TabsTrigger value="outros" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
-                                <Clapperboard className="w-4 h-4" />
-                                {/* «Outro» es el nombre del módulo, no lenguaje: el
-                                    traductor de DOM lo tomaba por una palabra inglesa
-                                    y lo reescribía como «Cierre», así que la pestaña
-                                    no se encontraba buscando «outro» (v4.1040). */}
-                                <span data-no-translate>Outro IA</span>
+                        {isTabAllowed('create') && (
+                            <TabsTrigger value="create" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-[#013388] font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
+                                <Sparkles className="w-4 h-4" />
+                                Reel y Video IA
                             </TabsTrigger>
                         )}
-                        {ver('anniversaries') && (
-                            <TabsTrigger value="anniversaries" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
-                                <PartyPopper className="w-4 h-4" />
-                                Aniversarios IA
-                            </TabsTrigger>
-                        )}
-                        {conPlantillas && (
-                            <TabsTrigger value="plantillas" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
-                                <Palette className="w-4 h-4" />
-                                Plantillas IA
-                            </TabsTrigger>
-                        )}
-                        {isTabAllowed('pendones') && (
-                            <TabsTrigger value="pendones" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
-                                <Flag className="w-4 h-4" />
-                                Pendones
+                        {isTabAllowed('infographics') && (
+                            <TabsTrigger value="infographics" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-[#013388] font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
+                                <BarChart3 className="w-4 h-4" />
+                                Infografías
                             </TabsTrigger>
                         )}
                         {isTabAllowed('library') && (
-                            <TabsTrigger value="library" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
+                            <TabsTrigger value="library" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-[#013388] font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
                                 <Layers className="w-4 h-4" />
                                 Biblioteca
                             </TabsTrigger>
                         )}
+                        {isTabAllowed('calendar') && (
+                            <TabsTrigger value="calendar" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-[#013388] font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
+                                <Calendar className="w-4 h-4" />
+                                Calendario Editorial
+                            </TabsTrigger>
+                        )}
                         {isTabAllowed('rotary_in_action') && (
-                            <TabsTrigger value="rotary_in_action" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
+                            <TabsTrigger value="rotary_in_action" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-[#013388] font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
                                 <HeartHandshake className="w-4 h-4 text-rose-500" />
                                 Rotary en Acción
                             </TabsTrigger>
                         )}
                         {isTabAllowed('accounts') && (
-                            <TabsTrigger value="accounts" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
+                            <TabsTrigger value="accounts" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-[#013388] font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
                                 <Share2 className="w-4 h-4" />
                                 Cuentas Sociales
                             </TabsTrigger>
                         )}
+
+                        {/* Herramientas complementarias preservadas sin regresiones */}
+                        {isTabAllowed('editor') && (
+                            <TabsTrigger value="editor" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
+                                <Film className="w-4 h-4 text-indigo-600" />
+                                Editor de Video
+                            </TabsTrigger>
+                        )}
+                        {isTabAllowed('outros') && (
+                            <TabsTrigger value="outros" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
+                                <Clapperboard className="w-4 h-4" />
+                                <span data-no-translate>Outro IA</span>
+                            </TabsTrigger>
+                        )}
+                        {ver('anniversaries') && (
+                            <TabsTrigger value="anniversaries" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
+                                <PartyPopper className="w-4 h-4" />
+                                Aniversarios IA
+                            </TabsTrigger>
+                        )}
+                        {conPlantillas && (
+                            <TabsTrigger value="plantillas" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
+                                <Palette className="w-4 h-4" />
+                                Plantillas IA
+                            </TabsTrigger>
+                        )}
+                        {isTabAllowed('pendones') && (
+                            <TabsTrigger value="pendones" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
+                                <Flag className="w-4 h-4" />
+                                Pendones
+                            </TabsTrigger>
+                        )}
                         {isTabAllowed('distribution') && (
-                            <TabsTrigger value="distribution" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
+                            <TabsTrigger value="distribution" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
                                 <Megaphone className="w-4 h-4" />
                                 Distribución
                             </TabsTrigger>
                         )}
                         {isTabAllowed('queue') && (
-                            <TabsTrigger value="queue" className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap">
+                            <TabsTrigger value="queue" className="rounded-xl px-4 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-indigo-600 font-bold transition-all flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
                                 <Clock className="w-4 h-4" />
                                 Cola de Envío
                             </TabsTrigger>
                         )}
                     </TabsList>
 
-                    {isTabAllowed('editor') && (
-                        <TabsContent value="editor" className="mt-0 focus-visible:outline-none">
-                            <VideoEditorHub clubId={club?.id} />
+                    {/* 1. PUBLICACIONES (Compositor, Borradores, Programadas, Publicadas, Historial) */}
+                    {isTabAllowed('publications') && (
+                        <TabsContent value="publications" className="mt-0 focus-visible:outline-none">
+                            <SocialComposerHub
+                                prefill={composerPrefill}
+                                editingPostExternal={composerEditingPost}
+                                onClearExternalEdit={() => setComposerEditingPost(null)}
+                                onGoToAccounts={() => setTab('accounts')}
+                            />
                         </TabsContent>
                     )}
 
-                    {isTabAllowed('create') && (
-                        <TabsContent value="create" className="mt-0 focus-visible:outline-none">
-                            <VideoCreator prefill={reelPrefill} initialReportId={videoReportId} openReel={openReel} />
-                        </TabsContent>
-                    )}
-
+                    {/* 2. GENERADOR DE CONTENIDO IA */}
                     {isTabAllowed('post') && (
                         <TabsContent value="post" className="mt-0 focus-visible:outline-none">
-                            <PostGenerator prefill={postPrefill} />
+                            <PostGenerator prefill={postPrefill} onCreatePublication={openInComposer} />
                         </TabsContent>
                     )}
 
-                    {isTabAllowed('outros') && (
-                        <TabsContent value="outros" className="mt-0 focus-visible:outline-none">
-                            <OutroGenerator />
+                    {/* 3. REEL Y VIDEO IA */}
+                    {isTabAllowed('create') && (
+                        <TabsContent value="create" className="mt-0 focus-visible:outline-none">
+                            <VideoCreator
+                                prefill={reelPrefill}
+                                initialReportId={videoReportId}
+                                openReel={openReel}
+                                onCreatePublication={openInComposer}
+                            />
                         </TabsContent>
                     )}
 
-                    {/* v4.931 — Aniversarios IA: la MISMA herramienta del
-                        formulario público (`AnniversaryTool`, una sola fuente de
-                        verdad), no una segunda interfaz técnica. Acá corre con la
-                        sesión del administrador ya presente: los contactos y el
-                        envío por correo funcionan sin volver a pedir credenciales.
-                        La configuración (prompt, motor, pie) sigue siendo del
-                        operador en /admin/aniversarios-ia. */}
-                    {ver('anniversaries') && (
-                        <TabsContent value="anniversaries" className="mt-0 focus-visible:outline-none">
-                            <AnniversaryTool embedded />
+                    {/* 4. INFOGRAFÍAS */}
+                    {isTabAllowed('infographics') && (
+                        <TabsContent value="infographics" className="mt-0 focus-visible:outline-none">
+                            <CampaignPostPanel onCreatePublication={openInComposer} />
                         </TabsContent>
                     )}
 
-                    {/* v4.720 — Plantillas IA. Va antes de Pendones porque es el
-                        generador de piezas del día a día; el pendón es una pieza
-                        anual de gran formato. Desde v4.894, sólo en el Sistema
-                        Central — el contenido se condiciona junto con su pestaña,
-                        o quedaría alcanzable sin botón que lleve a él. */}
-                    {conPlantillas && (
-                        <TabsContent value="plantillas" className="mt-0 focus-visible:outline-none">
-                            <DesignStudio />
-                        </TabsContent>
-                    )}
-
-                    {isTabAllowed('pendones') && (
-                        <TabsContent value="pendones" className="mt-0 focus-visible:outline-none">
-                            <BannerTemplateManager />
-                        </TabsContent>
-                    )}
-
+                    {/* 5. BIBLIOTECA */}
                     {isTabAllowed('library') && (
                         <TabsContent value="library" className="mt-0 focus-visible:outline-none">
                             <UnifiedContentLibrary
                                 features={features}
                                 isSuperOrGlobal={isSuperOrGlobal}
-                                initialReelId={initialReelId}
+                                initialReelId={initialReelId || undefined}
+                                onCreatePublication={openInComposer}
                                 onReusePost={(pub) => {
                                     setPostPrefill({
                                         imageUrl: pub.imageUrl || pub.imageUrlInstagram || pub.imageUrlLandscape || '',
-                                        mediaId: pub.sourceImageId || 'uploaded'
+                                        mediaId: pub.sourceImageId || 'uploaded',
                                     });
                                     setTab('post');
                                 }}
@@ -387,7 +340,19 @@ const ContentStudio: React.FC = () => {
                                     setTab('create');
                                 }}
                                 onPublishVideo={(item) => {
-                                    setReelAPublicar(item);
+                                    openInComposer({
+                                        title: item.title || 'Video',
+                                        format: 'video',
+                                        media: [{
+                                            url: item.videoUrl,
+                                            originalUrl: item.videoUrl,
+                                            filename: `${item.title || 'video'}.mp4`,
+                                            mediaType: 'video',
+                                            sourceType: 'library',
+                                            sourceLabel: 'Videoteca',
+                                        }],
+                                        sourceOrigin: { from: 'library', sourceId: item.id },
+                                    });
                                 }}
                                 onDuplicateReel={(p) => {
                                     setReelPrefill(p as ReelPrefill);
@@ -398,35 +363,115 @@ const ContentStudio: React.FC = () => {
                                     setTab('create');
                                 }}
                                 onPublishReel={(item) => {
-                                    setReelAPublicar(item);
+                                    openInComposer({
+                                        title: item.title || 'Reel IA',
+                                        format: 'reel',
+                                        media: [{
+                                            url: item.videoUrl,
+                                            originalUrl: item.videoUrl,
+                                            filename: `${item.title || 'reel'}.mp4`,
+                                            mediaType: 'video',
+                                            width: 1080,
+                                            height: 1920,
+                                            aspectRatio: 9 / 16,
+                                            sourceType: 'reels',
+                                            sourceLabel: 'Reel IA',
+                                        }],
+                                        sourceOrigin: { from: 'library', sourceId: item.id },
+                                    });
                                 }}
                             />
                         </TabsContent>
                     )}
 
+                    {/* 6. CALENDARIO EDITORIAL */}
+                    {isTabAllowed('calendar') && (
+                        <TabsContent value="calendar" className="mt-0 focus-visible:outline-none">
+                            <EditorialCalendar
+                                entities={calendarEntities}
+                                onCreateForDate={(isoDate) => {
+                                    openInComposer({
+                                        scheduledFor: isoDate,
+                                        sourceOrigin: { from: 'calendar' },
+                                    });
+                                }}
+                                onEditPost={(post) => {
+                                    setComposerPrefill(null);
+                                    setComposerEditingPost(post);
+                                    setTab('publications');
+                                }}
+                                onDuplicatedPost={(draft) => {
+                                    setComposerPrefill(null);
+                                    setComposerEditingPost(draft);
+                                    setTab('publications');
+                                }}
+                            />
+                        </TabsContent>
+                    )}
+
+                    {/* 7. ROTARY EN ACCIÓN */}
                     {isTabAllowed('rotary_in_action') && (
                         <TabsContent value="rotary_in_action" className="mt-0 focus-visible:outline-none">
-                            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+                            <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
+                                    <div className="text-xs text-gray-600 font-medium">
+                                        Convierte historias y aportes verificados de Rotary en Acción en publicaciones programadas.
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => openInComposer({
+                                            title: 'Rotary en Acción',
+                                            format: 'image',
+                                            sourceOrigin: { from: 'rotary_in_action' },
+                                        })}
+                                        className="px-3.5 py-2 rounded-xl bg-[#013388] hover:bg-[#00286d] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
+                                    >
+                                        <Send className="w-3.5 h-3.5" /> Crear publicación
+                                    </button>
+                                </div>
                                 <RotaryEnAccionAdmin embedded={true} />
                             </div>
                         </TabsContent>
                     )}
 
+                    {/* 8. CUENTAS SOCIALES */}
                     {isTabAllowed('accounts') && (
                         <TabsContent value="accounts" className="mt-0 focus-visible:outline-none">
                             <AccountManager />
                         </TabsContent>
                     )}
 
-                    {/* v4.864 — Distribución multi-destino. Va junto a Cuentas
-                        Sociales porque de ahí salen los destinos, y antes de la
-                        Cola de Envío porque ésta muestra el resultado. */}
+                    {/* Herramientas complementarias preservadas */}
+                    {isTabAllowed('editor') && (
+                        <TabsContent value="editor" className="mt-0 focus-visible:outline-none">
+                            <VideoEditorHub clubId={club?.id} />
+                        </TabsContent>
+                    )}
+                    {isTabAllowed('outros') && (
+                        <TabsContent value="outros" className="mt-0 focus-visible:outline-none">
+                            <OutroGenerator />
+                        </TabsContent>
+                    )}
+                    {ver('anniversaries') && (
+                        <TabsContent value="anniversaries" className="mt-0 focus-visible:outline-none">
+                            <AnniversaryTool embedded />
+                        </TabsContent>
+                    )}
+                    {conPlantillas && (
+                        <TabsContent value="plantillas" className="mt-0 focus-visible:outline-none">
+                            <DesignStudio />
+                        </TabsContent>
+                    )}
+                    {isTabAllowed('pendones') && (
+                        <TabsContent value="pendones" className="mt-0 focus-visible:outline-none">
+                            <BannerTemplateManager />
+                        </TabsContent>
+                    )}
                     {isTabAllowed('distribution') && (
                         <TabsContent value="distribution" className="mt-0 focus-visible:outline-none">
                             <DistributionPanel prefill={distributionPrefill} />
                         </TabsContent>
                     )}
-
                     {isTabAllowed('queue') && (
                         <TabsContent value="queue" className="mt-0 focus-visible:outline-none">
                             <ContentQueue />
@@ -434,18 +479,12 @@ const ContentStudio: React.FC = () => {
                     )}
                 </Tabs>
 
-                {/* El modal vive FUERA de las pestañas: se abre sobre la ficha
-                    del Reel sin sacar a nadie de donde estaba. */}
                 {reelAPublicar && (
                     <ShareModal
                         entityType="reel"
                         entityId={reelAPublicar.id}
                         fallbackTitle={reelAPublicar.title}
                         onClose={() => setReelAPublicar(null)}
-                        // La puerta SECUNDARIA, y sólo si esta pantalla tiene
-                        // la pestaña: ofrecer un camino que no existe para
-                        // este sitio sería un botón que no lleva a ninguna
-                        // parte (v4.650).
                         onGroups={ver('distribution') ? () => {
                             setDistributionPrefill({ kind: 'video', mediaUrl: reelAPublicar.videoUrl });
                             setReelAPublicar(null);
@@ -454,7 +493,6 @@ const ContentStudio: React.FC = () => {
                     />
                 )}
 
-                {/* Modal de Configuración Central de Herramientas (General y por Sitio) */}
                 {toolsModalOpen && (
                     <ContentStudioToolsConfigModal
                         isOpen={toolsModalOpen}

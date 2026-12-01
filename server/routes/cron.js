@@ -5,6 +5,7 @@ import { routeToModel } from '../lib/ai-router.js';
 import WhatsAppService from '../services/WhatsAppService.js';
 import EmailService from '../services/EmailService.js';
 import { runScheduledPublicationsDue } from '../controllers/socialPublishingController.js';
+import { runComposerScheduledTargetsDue } from '../lib/socialComposerWorker.js';
 import { processAllActivations } from '../services/activationService.js';
 import { processScheduledCampaigns, processAbTests } from '../controllers/emailMarketingController.js';
 import { processEmailAutomations } from '../controllers/emailAutomationController.js';
@@ -29,10 +30,19 @@ router.get('/publish-scheduled', async (req, res) => {
     }
     try {
         const startedAt = new Date();
-        const summary = await runScheduledPublicationsDue({ now: startedAt });
+        const [legacySummary, composerSummary] = await Promise.all([
+            runScheduledPublicationsDue({ now: startedAt }).catch(e => ({ processed: 0, error: e.message })),
+            runComposerScheduledTargetsDue({ now: startedAt, timeBudgetMs: 45_000 }).catch(e => ({ processed: 0, error: e.message })),
+        ]);
         const elapsedMs = Date.now() - startedAt.getTime();
-        console.log(`[CRON publish-scheduled] processed=${summary.processed} in ${elapsedMs}ms`);
-        res.json({ ok: true, ...summary, elapsedMs });
+        console.log(`[CRON publish-scheduled] legacy=${legacySummary.processed} composer=${composerSummary.processed} in ${elapsedMs}ms`);
+        res.json({
+            ok: true,
+            processed: (legacySummary.processed || 0) + (composerSummary.processed || 0),
+            legacy: legacySummary,
+            composer: composerSummary,
+            elapsedMs,
+        });
     } catch (e) {
         console.error('[CRON publish-scheduled] error:', e);
         res.status(500).json({ error: e.message });
