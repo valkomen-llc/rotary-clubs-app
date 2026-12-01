@@ -27,7 +27,10 @@ const EXPECTED_TABLES = [
   'WhatsAppSmartAudit',
 ];
 
-const EXPECTED_COLUMNS = [];
+// v4.1413 — la foto del perfil de WhatsApp de una línea QR.
+const EXPECTED_COLUMNS = [
+  ['WhatsAppSmartSession', 'profilePicUrl'],
+];
 
 export async function ensureWhatsAppSmartSchema() {
   if (_ready) return;
@@ -41,7 +44,14 @@ export async function ensureWhatsAppSmartSchema() {
     [EXPECTED_TABLES]
   );
   const have = new Set(t.rows.map((r) => r.table_name));
-  if (EXPECTED_TABLES.every((x) => have.has(x)) && EXPECTED_COLUMNS.length === 0) { _ready = true; return; }
+  const c = await db.query(
+    `SELECT table_name, column_name FROM information_schema.columns
+     WHERE table_schema = current_schema() AND table_name = ANY($1)`,
+    [[...new Set(EXPECTED_COLUMNS.map(([tb]) => tb))]]
+  );
+  const haveCols = new Set(c.rows.map((r) => `${r.table_name}.${r.column_name}`));
+  const colsOk = EXPECTED_COLUMNS.every(([tb, col]) => haveCols.has(`${tb}.${col}`));
+  if (EXPECTED_TABLES.every((x) => have.has(x)) && colsOk) { _ready = true; return; }
 
   await db.query(`
     -- La política de cada organización. La escribe SÓLO el superadministrador:
@@ -179,6 +189,10 @@ export async function ensureWhatsAppSmartSchema() {
     );
     CREATE INDEX IF NOT EXISTS "WhatsAppSmartAudit_club_idx"
       ON "WhatsAppSmartAudit"("clubId", "createdAt");
+
+    -- v4.1413: la foto del perfil de WhatsApp (URL del CDN de WhatsApp; vence
+    -- y se refresca al reconectar o cuando la vigilancia la encuentra vacía).
+    ALTER TABLE "WhatsAppSmartSession" ADD COLUMN IF NOT EXISTS "profilePicUrl" TEXT;
   `);
   _ready = true;
 }

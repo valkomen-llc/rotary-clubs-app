@@ -45,6 +45,8 @@ router.delete('/members/:memberId', c.deleteMember);
 
 router.get('/lines', c.listLines);
 router.post('/lines', c.createLine);
+// v4.1413 — Conectar → Escanear → Listo. Literal ANTES de '/lines/:id'.
+router.post('/lines/quick-qr', c.quickQr);
 router.get('/lines/:id', c.getLine);
 router.put('/lines/:id', c.updateLine);
 router.delete('/lines/:id', c.deleteLine);

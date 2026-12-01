@@ -165,13 +165,14 @@ export async function connectionState(instanceName) {
 export async function instanceInfo(instanceName) {
   const path = guardName(instanceName);
   const r = await call('GET', `/instance/fetchInstances?instanceName=${path}`);
-  if (!r.ok || !Array.isArray(r.data)) return { phone: null, profileName: null };
+  if (!r.ok || !Array.isArray(r.data)) return { phone: null, profileName: null, profilePicUrl: null };
   const row = r.data.find((i) => (i?.instance?.instanceName || i?.name) === instanceName) || {};
   const owner = row.ownerJid || row.instance?.owner || row.owner || null;
   const digits = owner ? String(owner).split('@')[0].split(':')[0].replace(/\D/g, '') : '';
   return {
     phone: digits ? `+${digits}` : null,
     profileName: row.profileName || row.instance?.profileName || null,
+    profilePicUrl: row.profilePicUrl || row.profilePictureUrl || row.instance?.profilePictureUrl || null,
   };
 }
 

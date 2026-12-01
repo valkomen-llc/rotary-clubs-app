@@ -9,6 +9,7 @@ import ConnectionWizard from '../../components/admin/whatsapp-smart/ConnectionWi
 import AssistantEditor from '../../components/admin/whatsapp-smart/AssistantEditor';
 import KnowledgeEditor from '../../components/admin/whatsapp-smart/KnowledgeEditor';
 import SmartInbox from '../../components/admin/whatsapp-smart/SmartInbox';
+import AssistantActivation from '../../components/admin/whatsapp-smart/AssistantActivation';
 import { SmartOverview, SmartConnections, NeedsHumanList, SmartAnalytics, SmartSettings, SmartAdmin } from '../../components/admin/whatsapp-smart/SmartPanels';
 import type { SmartCatalog, SmartLine } from '../../components/admin/whatsapp-smart/types';
 
@@ -61,6 +62,8 @@ export default function WhatsAppSmart() {
     const [lines, setLines] = useState<SmartLine[]>([]);
     const [selected, setSelected] = useState('');
     const [wizard, setWizard] = useState<{ id: string | null; step: number } | null>(null);
+    // La bandeja abre filtrada SÓLO cuando se llega desde la tarjeta de una línea.
+    const [inboxLine, setInboxLine] = useState('');
 
     const loadCatalog = useCallback(async () => {
         try {
@@ -82,8 +85,9 @@ export default function WhatsAppSmart() {
     useEffect(() => { loadCatalog(); }, [loadCatalog]);
     useEffect(() => { if (catalog) loadLines(); }, [catalog, loadLines]);
 
-    const goTab = (k: TabKey) => {
+    const goTab = (k: TabKey, keepInboxFilter = false) => {
         setTab(k);
+        if (!keepInboxFilter) setInboxLine('');
         setWizard(null);
         try {
             const u = new URL(window.location.href);
@@ -93,6 +97,13 @@ export default function WhatsAppSmart() {
     };
 
     const openWizard = (id: string | null, step = 1) => { setTab('connections'); setWizard({ id, step }); };
+    // v4.1413 — Desde la tarjeta de una línea (o al terminar de conectarla).
+    const openLineIn = async (k: TabKey, lineId: string) => {
+        await loadLines();
+        setSelected(lineId);
+        goTab(k, true);
+        setInboxLine(k === 'conversations' ? lineId : '');
+    };
     const closeWizard = () => { setWizard(null); loadLines(); };
 
     const current = lines.find((l) => l.id === selected) || null;
@@ -134,14 +145,12 @@ export default function WhatsAppSmart() {
                         {tab === 'overview' && <SmartOverview onOpenLine={(id) => openWizard(id, 2)} />}
                         {tab === 'connections' && (wizard
                             ? <ConnectionWizard key={`${wizard.id || 'new'}-${wizard.step}`} catalog={catalog} lineId={wizard.id} initialStep={wizard.step} onClose={closeWizard} />
-                            : <SmartConnections catalog={catalog} onOpenWizard={openWizard} />)}
+                            : <SmartConnections catalog={catalog} onOpenWizard={openWizard} onConfigureAssistant={(id) => openLineIn('assistants', id)} onViewConversations={(id) => openLineIn('conversations', id)} />)}
                         {tab === 'assistants' && (
                             <div className="space-y-4">
                                 <LinePicker lines={lines} value={selected} onChange={setSelected} />
+                                {current && <AssistantActivation key={`act-${current.id}`} line={current} canEdit={!!catalog.permissions.configure_assistant} onChanged={loadLines} />}
                                 {current && <AssistantEditor key={current.id} line={current} catalog={catalog} canEdit={!!catalog.permissions.configure_assistant} onSaved={loadLines} />}
-                                {current && (
-                                    <p className="text-xs text-gray-500">Para encender o apagar la atención automatizada, o para la prueba real por WhatsApp, abre la línea en «Conexiones» → paso 5. Activar o desactivar el asistente nunca desconecta WhatsApp.</p>
-                                )}
                             </div>
                         )}
                         {tab === 'knowledge' && (
@@ -161,7 +170,7 @@ export default function WhatsAppSmart() {
                             catalog.permissions.converse ? (
                                 <div className="space-y-6">
                                     <NeedsHumanList />
-                                    <SmartInbox />
+                                    <SmartInbox key={inboxLine || 'all'} initialConnectionId={inboxLine} />
                                 </div>
                             ) : <p className="rounded-xl bg-gray-50 p-4 text-sm text-gray-500">Tu rol no incluye la atención de conversaciones.</p>
                         )}

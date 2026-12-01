@@ -13,6 +13,7 @@ import {
   mapEvolutionState, sessionTransitionAlert, normalizeEvolutionUpsert,
   evolutionRecipient, safeEqual, clampGroupWindow, DEFAULT_GROUP_WINDOW_SECONDS,
   ENTRY_SECTIONS, suggestedSources, classifyIntent, INTENTS,
+  QR_PLACEHOLDER_NAME, autoLineName, isReusablePendingQrLine,
 } from './whatsappSmart.js';
 import { publicConnection } from './whatsappConnections.js';
 import {
@@ -55,7 +56,20 @@ export async function listAudit(clubId, { connectionId = null, limit = 100 } = {
 export async function getPolicy(clubId) {
   await ensureWhatsAppSmartSchema();
   const r = await db.query(`SELECT policy,"updatedAt","updatedBy" FROM "WhatsAppSmartPolicy" WHERE "clubId"=$1`, [clubId]);
-  return { ...shapePolicy(r.rows[0]?.policy || {}), _saved: !!r.rows[0], _updatedAt: r.rows[0]?.updatedAt || null };
+  const saved = r.rows[0]?.policy || null;
+  const base = shapePolicy(saved || {});
+  // v4.1413 — Caso piloto: el club piloto tiene la vinculación por QR
+  // AUTORIZADA de fábrica (decisión expresa del administrador de la
+  // plataforma, 2026-12-01). Una política GUARDADA manda siempre: si el
+  // superadministrador la cambia en Administración central, queda la suya.
+  if (!saved) {
+    try {
+      const { isWhatsappSmartPilotClub } = await import('./siteModulesSpec.js');
+      const club = (await db.query(`SELECT name, subdomain, domain FROM "Club" WHERE id=$1`, [clubId])).rows[0];
+      if (isWhatsappSmartPilotClub(club)) base.qrAuthorized = true;
+    } catch { /* sin club: la política de fábrica */ }
+  }
+  return { ...base, _saved: !!r.rows[0], _updatedAt: r.rows[0]?.updatedAt || null };
 }
 
 export async function savePolicy(clubId, raw, user) {
@@ -193,6 +207,8 @@ function publicSession(s) {
     tone: SESSION_STATES[st].tone,
     phone: s.phone || null,
     profileName: s.profileName || null,
+    profilePicUrl: s.profilePicUrl || null,
+    sessionId: s.instanceName || null,
     qrIssuedAt: s.qrIssuedAt || null,
     connectedAt: s.connectedAt || null,
     lastSeenAt: s.lastSeenAt || null,
@@ -346,7 +362,7 @@ export async function createLine(clubId, data, user) {
   const conn = await insertConnection({
     id,
     clubId,
-    displayName: String(data.displayName || '').trim().slice(0, 120),
+    displayName: String(data.displayName || '').trim().slice(0, 120) || QR_PLACEHOLDER_NAME,
     phoneNumberId: type === 'evolution_qr' ? `qr:${instanceName}` : `pending:${id}`,
     wabaId: type === 'evolution_qr' ? 'evolution_qr' : 'pending',
     webhookProvider: type,
@@ -379,6 +395,10 @@ export async function createLine(clubId, data, user) {
       [id, clubId, instanceName]
     );
   }
+  // v4.1413 — La línea nace con su asistente propio APAGADO. Sin esta fila la
+  // conexión HEREDARÍA el agente del sitio (y el menú del chatbot), y una línea
+  // recién vinculada respondería sola sin que nadie lo autorizara.
+  await upsertConnectionAgent(id, clubId, { enabled: false, name: 'Asistente', systemPrompt: '' }).catch(() => {});
   await audit({ clubId, connectionId: id, user, action: 'line.create', detail: { type, purpose, entityType, entityId, displayName: conn.displayName } });
   return getLine(clubId, id);
 }
@@ -524,13 +544,15 @@ export async function setSessionState(connectionId, next, extra = {}) {
        state=$2, "previousState"=CASE WHEN $3 THEN state ELSE "previousState" END,
        "lastStateAt"=CASE WHEN $3 THEN NOW() ELSE "lastStateAt" END,
        phone=COALESCE($4,phone), "profileName"=COALESCE($5,"profileName"),
+       "profilePicUrl"=COALESCE($9,"profilePicUrl"),
        "connectedAt"=CASE WHEN $2='connected' AND $3 THEN NOW() ELSE "connectedAt" END,
        "qrIssuedAt"=CASE WHEN $6 THEN NOW() ELSE "qrIssuedAt" END,
        "statusReason"=COALESCE($7,"statusReason"), "lastError"=$8,
        "lastSeenAt"=NOW(), "updatedAt"=NOW()
      WHERE "connectionId"=$1 RETURNING *`,
     [connectionId, next, changed, extra.phone || null, extra.profileName || null, !!extra.qrIssued,
-      extra.statusReason != null ? String(extra.statusReason) : null, extra.error || null]
+      extra.statusReason != null ? String(extra.statusReason) : null, extra.error || null,
+      extra.profilePicUrl || null]
   );
   const row = r.rows[0];
 
@@ -544,6 +566,17 @@ export async function setSessionState(connectionId, next, extra = {}) {
   }
   if (next === 'connected' && extra.phone) {
     await updateConnection(connectionId, { phoneNumber: extra.phone }, { clubId: cur.clubId }).catch(() => {});
+  }
+  // v4.1413 — Nombre automático: la conexión rápida nace sin nombre; al
+  // vincularse toma el del perfil o el número. Uno puesto a mano no se toca.
+  if (next === 'connected') {
+    const auto = autoLineName({ profileName: extra.profileName || row?.profileName, phone: extra.phone || row?.phone });
+    if (auto) {
+      await db.query(
+        `UPDATE "WhatsAppConnection" SET "displayName"=$2,"updatedAt"=NOW() WHERE id=$1 AND "displayName"=$3`,
+        [connectionId, auto, QR_PLACEHOLDER_NAME]
+      ).catch(() => {});
+    }
   }
 
   if (changed) {
@@ -631,7 +664,7 @@ export async function handleEvolutionEvent(instanceName, key, payload) {
       const wuid = data.wuid ? String(data.wuid).split('@')[0].split(':')[0].replace(/\D/g, '') : '';
       if (!info.phone && wuid) info.phone = `+${wuid}`;
     }
-    await setSessionState(connection.id, next, { statusReason: data.statusReason, phone: info.phone, profileName: info.profileName || data.profileName });
+    await setSessionState(connection.id, next, { statusReason: data.statusReason, phone: info.phone, profileName: info.profileName || data.profileName, profilePicUrl: info.profilePicUrl || data.profilePictureUrl || null });
     return { status: 200, body: { ok: true, state: next } };
   }
   if (event === 'qrcode.updated') {
@@ -699,15 +732,43 @@ export async function monitorSessions({ limit = 40 } = {}) {
         if (issued && Date.now() - issued > 10 * 60 * 1000) next = 'expired';
       }
       let info = {};
-      if (next === 'connected' && !s.phone) info = await instanceInfo(s.instanceName).catch(() => ({}));
+      if (next === 'connected' && (!s.phone || !s.profilePicUrl || s.state !== 'connected')) info = await instanceInfo(s.instanceName).catch(() => ({}));
       if (next !== s.state) out.changed++;
-      await setSessionState(s.connectionId, next, { phone: info.phone, profileName: info.profileName });
+      await setSessionState(s.connectionId, next, { phone: info.phone, profileName: info.profileName, profilePicUrl: info.profilePicUrl });
     } catch (err) {
       out.errors++;
       await db.query(`UPDATE "WhatsAppSmartSession" SET "lastError"=$2,"updatedAt"=NOW() WHERE "connectionId"=$1`, [s.connectionId, err.message]).catch(() => {});
     }
   }
   return out;
+}
+
+// ── Conexión rápida por QR (v4.1413) ───────────────────────────────────────
+
+/**
+ * CONECTAR → ESCANEAR → LISTO. Devuelve la línea sobre la que se genera el QR:
+ * reutiliza una conexión rápida que quedó a medias (QR no escaneado, sin
+ * renombrar, sin asistente) para que cerrar la ventana y volver a abrirla no
+ * vaya llenando el límite del plan con líneas vacías; si no hay, crea una.
+ * No pide NINGÚN dato: propósito «club», sin entidad, sin responsable.
+ */
+export async function quickQrLine(clubId, user, { allowCreate = true } = {}) {
+  await ensureWhatsAppSmartSchema();
+  const r = await db.query(
+    `SELECT c.id, c."displayName", c."webhookProvider", s.state AS "sessionState", COALESCE(a.enabled,false) AS "agentEnabled"
+     FROM "WhatsAppConnection" c
+     JOIN "WhatsAppSmartLine" l ON l."connectionId"=c.id
+     LEFT JOIN "WhatsAppSmartSession" s ON s."connectionId"=c.id
+     LEFT JOIN "WhatsAppConnectionAgent" a ON a."connectionId"=c.id
+     WHERE c."clubId"=$1 AND c."webhookProvider"='evolution_qr' AND c."displayName"=$2
+     ORDER BY c."createdAt" DESC LIMIT 5`,
+    [clubId, QR_PLACEHOLDER_NAME]
+  );
+  const reusable = r.rows.find((x) => isReusablePendingQrLine(x));
+  if (reusable) return { line: await getLine(clubId, reusable.id), reused: true };
+  if (!allowCreate) return { line: null, reused: false };
+  const line = await createLine(clubId, { type: 'evolution_qr', purpose: 'club' }, user);
+  return { line, reused: false };
 }
 
 // ── La prueba real (paso 5) ────────────────────────────────────────────────
@@ -987,4 +1048,5 @@ export default {
   getSessionByInstance, setSessionState, raiseSmartAlert, sendSmartQrReply, handleEvolutionEvent, monitorSessions,
   startLineProbe, handleSmartProbe, saveAgentVersion, listAgentVersions, getAgentVersion,
   listEntries, saveEntry, archiveEntry, scaffoldEntries, lineMetrics, aiRepliesToday, setContactAssistantPause,
+  quickQrLine,
 };
