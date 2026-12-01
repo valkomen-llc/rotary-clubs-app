@@ -197,6 +197,9 @@ section('NADA SIN CONTROL SE ANIMA');
     check('una lista con el control superado sí pasa', sceneGatePassed(ready));
     const sum = reviewSummary([blocked, ready]);
     check('con una en corrección no se puede continuar', sum.needsCorrection === 1 && !sum.canContinue);
+    // v4.1408: Reels procesados con el pipeline anterior que siguen en revisión.
+    check('una foto VIEJA que falló no es aprobable (no se anima la original)', !sceneGatePassed({ status: 'pending', expansionReport: { failed: true, action: 'expand' } }));
+    check('una foto VIEJA procesada sigue siendo aprobable', sceneGatePassed({ status: 'pending', expandedImageUrl: 'u', expansionReport: { action: 'expand' } }));
     check('etapas con los nombres del pedido', IMAGE_STAGES.needs_correction.label === 'Requiere corrección' && IMAGE_STAGES.ready.label === 'Lista para aprobación');
     check('pipeline versión 2', IMAGE_PIPELINE_VERSION === 2);
 }
@@ -213,6 +216,7 @@ section('EL CABLEADO (se lee el código)');
     check('la ampliación se valida sobre la región hallada', /verifyExpansion\(base, final, \{ grows \}, \{ region \}\)/.test(ctrl));
     check('un Reel sin revisión pedida se detiene si hay fotos en corrección', /forced: true/.test(ctrl));
     check('«usar la original» exige desactivar las reglas incumplidas', /requiresRuleChange: uncovered/.test(ctrl));
+    check('«eliminar logotipos restantes» también limpia una foto del pipeline anterior sin volver a ampliar', /const legacyOnto = previous\.pipeline !== IMAGE_PIPELINE_VERSION/.test(ctrl));
     const ui = read('src/components/admin/content-studio/ReelImageReview.tsx');
     check('«Aprobar» deshabilitado sin el control superado', /disabled=\{busy \|\| \(!scene\.imageApproved && !gateOk\)\}/.test(ui));
     check('se muestra el candidato que no pasó, con su advertencia', /No superó el control — no se animará/.test(ui));

@@ -3457,3 +3457,9 @@ Pruebas: `npm run test:reels:image` (57 casos, imágenes sintéticas, sin red).
   modelo de visión son aproximados (por eso el margen y la franja unida); la
   calidad real de la detección y la limpieza sólo se puede medir con fotos
   reales en producción.
+
+- **Reels que ya estaban en revisión** (v4.1408): con un reporte del pipeline
+  anterior, sólo una versión procesada existente es aprobable — una foto que
+  falló NO (`sceneGatePassed`) —, y «Eliminar logotipos restantes» limpia su
+  versión ampliada sin volver a ampliar (`legacyOnto`), con el control de
+  calidad vuelto a mirar.

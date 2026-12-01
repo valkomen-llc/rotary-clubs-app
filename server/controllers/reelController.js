@@ -138,7 +138,7 @@ import {
 } from '../lib/reelImageGate.js';
 import { detectOverlays, verifyOverlaysRemoved } from '../lib/reelOverlayVision.js';
 
-export const REEL_MODULE_VERSION = '4.1407.0';
+export const REEL_MODULE_VERSION = '4.1408.0';
 
 console.log(`[reelController] v${REEL_MODULE_VERSION} cargado — Creador de Reels IA: presets de pieza [${Object.keys(REEL_PRESETS).join(', ')}], ${MIN_SCENE_COUNT}-${MAX_SCENE_COUNT} fotos → una escena por foto, formato 9:16 o 16:9, reglas de edición con IA (adaptar, limpiar logotipos superpuestos, optimizar, instrucciones propias), pipeline de imagen por etapas (detección dedicada de superpuestos → limpieza LOCAL verificada → ampliación con la foto PROTEGIDA donde el modelo la puso → control de calidad independiente; reintentos por causa con tope de créditos; nada sin control se anima y nunca la original en silencio), revisión y aprobación de las fotos procesadas ANTES de los créditos de video, reutilización de fotos ya procesadas, ocho etapas con estado propio (motor ${DEFAULT_ENGINE}), dirección con visión y estructura narrativa, preservación estricta de personas con recuento corroborado, recuperación por escena con escalera automática (${STRATEGY_LADDER.join(' → ')}; tope ${ABSOLUTE_PAID_CAP} generaciones pagadas) SIN respaldo Ken Burns automático, fotografía normalizada (EXIF) antes de gastar, control de composición (una foto, derecha, sin collage ni franjas), escenas guardadas en la Biblioteca al nacer, control de datos en campañas de emergencia, texto en pantalla y cierre institucional, música generativa, voz en off con diagnóstico por proveedor [${availableTtsProviders().join(', ') || 'ninguno'}] y montaje con la cadena [${renderChain().join(' → ') || 'ninguno'}]; el outro se pega sobre el Reel ya montado (base) y, sin base, se remonta en dos pasos`);
 
@@ -1355,8 +1355,23 @@ const startSceneExpansion = async (scene, { targetWidth, targetHeight, settings,
     // «Eliminar logotipos restantes» sobre una foto ya ampliada: se limpia la
     // VERSIÓN AMPLIADA (escena 2 del reporte: la adaptación vertical estaba
     // bien, sólo faltaba la limpieza) sin volver a ampliar.
-    if (regen && !regen.full && previous.pipeline === IMAGE_PIPELINE_VERSION && previous.base?.url) {
-        const report = { ...previous, instructions, force: true, review: null, userChoice: null, candidateUrl: previous.candidateUrl || null };
+    // «Eliminar logotipos restantes» también vale sobre una foto procesada con
+    // el pipeline anterior (v4.1408): se limpia esa versión ampliada.
+    const legacyOnto = previous.pipeline !== IMAGE_PIPELINE_VERSION && regen && !regen.full && regen.cleanup && !regen.expand
+        && (scene.expandedImageUrl || previous.candidateUrl);
+    if (regen && !regen.full && ((previous.pipeline === IMAGE_PIPELINE_VERSION && previous.base?.url) || legacyOnto)) {
+        const report = legacyOnto
+            ? {
+                pipeline: IMAGE_PIPELINE_VERSION, grows: previous.grows || (targetWidth >= targetHeight ? 'horizontal' : 'vertical'),
+                targetWidth, targetHeight, sourceWidth: previous.sourceWidth || meta.width, sourceHeight: previous.sourceHeight || meta.height,
+                rules: { adaptFormat: rules.adaptFormat, removeOverlays: true, removeAuthorship: rules.removeAuthorship, enhanceQuality: rules.enhanceQuality },
+                instructions, force: true, credits: 0, history: [], stageLog: [], stage: 'analyzing', editAction: 'expand',
+                base: { url: scene.expandedImageUrl || previous.candidateUrl },
+                // La ampliación anterior no trae su medición nueva: el control
+                // vuelve a mirar dimensiones, logotipos y conservación.
+                expansion: { required: false, legacy: true }
+            }
+            : { ...previous, instructions, force: true, review: null, userChoice: null, candidateUrl: previous.candidateUrl || null };
         report.cleanup = { ...(report.cleanup || {}), corrections: [] };
         report.expansion = { ...(report.expansion || {}), corrections: regen.corrections };
         if (regen.cleanup && !regen.expand) {

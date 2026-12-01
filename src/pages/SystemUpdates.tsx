@@ -34,13 +34,26 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1407.0 | 2026-12-01 (Creador de Reels: procesamiento de fotos por etapas con control de calidad; ninguna foto sin control se anima)
+// UI V4.1408.0 | 2026-12-01 (Creador de Reels: los Reels que ya estaban en revisión siguen las reglas nuevas)
 // Cache bust: 2026-11-19
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1408.0',
+        title: 'Creador de Reels: los Reels que ya estaban en revisión siguen las reglas nuevas',
+        description: 'Las fotos de un Reel que quedó en revisión antes de la actualización anterior también respetan el control de calidad: una foto que no se pudo adaptar ya no se puede aprobar ni se anima la original en su lugar (hay que corregirla, reemplazarla, excluirla o usar la original desactivando las reglas a sabiendas), y «Eliminar logotipos restantes» sobre una foto ya ampliada la limpia conservando su adaptación, sin volver a ampliar.',
+        date: new Date().toISOString(),
+        tags: ['estudio de contenido', 'reels', 'calidad'],
+        type: 'fix',
+        impact: 'Media: el Reel en revisión no anima fotos que no cumplen las reglas.',
+        changes: [
+            { type: 'fixed', text: 'Una foto vieja que falló la adaptación ya no cuenta como aprobable.' },
+            { type: 'fixed', text: '«Eliminar logotipos restantes» limpia también una foto ampliada con la versión anterior, sin volver a ampliarla.' },
+        ],
+    },
     {
         version: '4.1407.0',
         title: 'Creador de Reels: las fotos se procesan por etapas y sólo se anima lo que supera el control de calidad',
