@@ -1,6 +1,6 @@
 <!-- Léelo ANTES de tocar el código QR de un proyecto de la Feria, su ficha pública /p/:code, la publicación, las descargas del lote o su analítica. -->
 
-## Códigos QR y ficha pública de los proyectos de la Feria — v4.1405
+## Códigos QR y ficha pública de los proyectos de la Feria — v4.1405 (publicable sin aprobación y en lote: v4.1420)
 
 Pedido para la XII Feria (Valledupar 2027), como parte permanente del
 ecosistema: un código QR por proyecto que lleve a una ficha pública bilingüe,
@@ -54,9 +54,18 @@ públicos `GET /public/p/:code`, `POST /public/p/:code/evento`,
   cámara no manda `Referer`); la página lo quita de la barra tras registrar la
   vista. Nada privado viaja en la URL.
 - **⚠️ GENERAR EL QR NO PUBLICA.** El estado administrativo no es la publicación.
-  Sólo se puede publicar con el proyecto en `approved`, `sent_to_grants` o
-  `closed` (`publishEligibility`); en revisión el código se imprime y quien
-  escanea ve «aún no disponible». Publicar NUNCA escribe `workflowStatus`,
+  Se puede publicar todo proyecto POSTULADO: `received`, `in_review`,
+  `needs_changes`, `approved`, `sent_to_grants`, `closed`
+  (`publishEligibility`). **v4.1420**: hasta v4.1405 sólo los aprobados; el
+  comité pidió quitar el aviso «El proyecto está en revisión…» para que los
+  proyectos se pudieran ver (hoy todos están en revisión). Borrador, en
+  formulación, retirado, rechazado y archivado no se publican. Sin publicar,
+  quien escanea ve «aún no disponible».
+- **Publicar en lote** (`POST /admin/publicacion/publicar-lote`, perfil que
+  edita; menú «Códigos QR» → «Publicar fichas públicas»): uno por uno con el
+  mismo `publishRow` (candado y versión), lo ya publicado sin cambios no crea
+  versión, lo no publicable se omite y se informa, y una ficha RETIRADA por el
+  comité no se vuelve a publicar en lote (se deshace de a una, desde su QR). Publicar NUNCA escribe `workflowStatus`,
   `status`, pagos ni formularios (lo comprueba la prueba).
 - **⚠️ LO PÚBLICO ES UNA FOTOGRAFÍA.** Publicar guarda `content` (lista blanca
   sobre el expediente) + su huella y una versión inmutable
@@ -126,9 +135,9 @@ máscara y modo byte: la librería parte el texto en segmentos y elige otra
 máscara, las dos variantes son válidas).
 
 `npm run test:fair:project-qr:e2e` con
-`FAIR_E2E_DATABASE_URL=postgres://postgres@127.0.0.1:<puerto>/<base>` (55
+`FAIR_E2E_DATABASE_URL=postgres://postgres@127.0.0.1:<puerto>/<base>` (58
 comprobaciones): el router REAL contra Postgres REAL (código = referencia,
-referencia repetida ⇒ otro código, en revisión no publica, foto vs. cambios
+referencia repetida ⇒ otro código, publicación en lote (también «En revisión»), la retirada no se republica en lote, foto vs. cambios
 pendientes, versiones, inglés verificado bloque a bloque, analítica con bots y
 sin IP, contacto a Leads, retiro, archivo histórico, y que nada tocó estado ni
 pago) y las pantallas en Chromium: botón «QR», modal, PNG ≥ 2000 px, SVG, ficha

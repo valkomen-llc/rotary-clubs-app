@@ -36,6 +36,7 @@ import { visitorSeed, canIdentifyVisitor, parseUserAgent, dayKey } from '../lib/
 import D from '../lib/projectDossier.js';
 import P from '../lib/projectPublicSpec.js';
 
+console.log('[projectFairPublicController] v4.1420.0 cargado — Fichas públicas publicables sin esperar la aprobación (postulado, en revisión, con ajustes) y «Publicar fichas públicas» en lote.');
 console.log('[projectFairPublicController] v4.1405.0 cargado — Códigos QR de proyectos: código permanente por proyecto (/p/FP-XXXXXX), ficha pública con la versión PUBLICADA y el inglés VERIFICADO por Cadre, publicación explícita con versiones, descargas PNG/SVG, fichas imprimibles, ZIP del lote y analítica por QR (sin IP, sin previsualizaciones).');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
@@ -491,22 +492,20 @@ export const getPublication = withSchema(async (req, res, { access }) => {
     res.json(await adminState(req, row, access));
 }, 'view');
 
-// POST /admin/postulaciones/:id/publicacion/publicar  { note, expectedFingerprint }
-export const publishProject = withSchema(async (req, res, { access }) => {
-    const row = await loadScoped(req, res); if (!row) return;
-    const actor = actorFrom(req, access);
+/**
+ * Publica (o vuelve a publicar) UN proyecto: fotografía de lo autorizado +
+ * versión inmutable, bajo candado. Devuelve { ok, unchanged, version } o
+ * { ok:false, status, error, code }. Lo usan el botón del modal y el lote.
+ */
+const publishRow = async (row, actor, { expectedFingerprint = '', note = null } = {}) => {
     const elig = P.publishEligibility(row);
-    if (!elig.ok) return res.status(409).json({ error: elig.reason, code: elig.code });
+    if (!elig.ok) return { ok: false, status: 409, error: elig.reason, code: elig.code };
     const link = await ensureLink(row, actor);
     const { content, fingerprint } = await buildContentFor(row);
-    const expected = clean(req.body?.expectedFingerprint, 64);
-    if (expected && expected !== fingerprint) {
-        return res.status(409).json({ error: 'El contenido del proyecto cambió mientras revisabas. Vuelve a abrir la vista previa antes de publicar.', code: 'changed' });
+    if (expectedFingerprint && expectedFingerprint !== fingerprint) {
+        return { ok: false, status: 409, error: 'El contenido del proyecto cambió mientras revisabas. Vuelve a abrir la vista previa antes de publicar.', code: 'changed' };
     }
-    if (link.status === 'published' && link.contentFingerprint === fingerprint) {
-        return res.json({ ok: true, unchanged: true, state: await adminState(req, row, access) });
-    }
-    const note = clean(req.body?.note, 500) || null;
+    if (link.status === 'published' && link.contentFingerprint === fingerprint) return { ok: true, unchanged: true, code: link.code };
     const client = await db.pool.connect();
     let versionNumber;
     try {
@@ -516,7 +515,7 @@ export const publishProject = withSchema(async (req, res, { access }) => {
         const cur = fresh.rows[0];
         if (cur.status === 'published' && cur.contentFingerprint === fingerprint) {
             await client.query('ROLLBACK');
-            return res.json({ ok: true, unchanged: true, state: await adminState(req, row, access) });
+            return { ok: true, unchanged: true, code: link.code };
         }
         versionNumber = (cur.publishedVersion || 0) + 1;
         await client.query(
@@ -545,7 +544,49 @@ export const publishProject = withSchema(async (req, res, { access }) => {
         detail: `Versión pública ${versionNumber} del proyecto (código ${link.code}).${note ? ` Nota: ${note}` : ''}`,
         actor, metadata: { code: link.code, version: versionNumber },
     });
-    res.json({ ok: true, version: versionNumber, state: await adminState(req, row, access) });
+    return { ok: true, version: versionNumber, code: link.code };
+};
+
+// POST /admin/postulaciones/:id/publicacion/publicar  { note, expectedFingerprint }
+export const publishProject = withSchema(async (req, res, { access }) => {
+    const row = await loadScoped(req, res); if (!row) return;
+    const r = await publishRow(row, actorFrom(req, access), {
+        expectedFingerprint: clean(req.body?.expectedFingerprint, 64), note: clean(req.body?.note, 500) || null,
+    });
+    if (!r.ok) return res.status(r.status).json({ error: r.error, code: r.code });
+    res.json({ ok: true, ...(r.unchanged ? { unchanged: true } : { version: r.version }), state: await adminState(req, row, access) });
+}, 'edit');
+
+// POST /admin/publicacion/publicar-lote   { ids?: [], scope: 'selected'|'all' }
+// v4.1420 — Publicar las fichas de varios proyectos de una vez. Uno por uno,
+// cada uno con su candado y su versión; lo no publicable (borrador, retirado,
+// rechazado, archivado) se omite y se informa. Lo ya publicado sin cambios no
+// crea otra versión. Los retirados por el comité NO se vuelven a publicar en
+// lote: eso fue una decisión con motivo y se deshace de a uno.
+export const publishBulk = withSchema(async (req, res, { access }) => {
+    const scope = clean(req.body?.scope, 12) === 'all' ? 'all' : 'selected';
+    const evento = clean(req.query?.evento, 60);
+    let rows;
+    if (scope === 'all') {
+        if (!evento) return res.status(400).json({ error: 'Abre una edición para publicar sus proyectos.' });
+        ({ rows } = await db.query('SELECT * FROM "ProjectFairSubmission" WHERE "eventId" = $1 AND "archivedAt" IS NULL ORDER BY "clubName", "createdAt" LIMIT 500', [evento]));
+    } else {
+        const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(x => clean(x, 80)).filter(Boolean))].slice(0, 500);
+        if (!ids.length) return res.status(400).json({ error: 'Selecciona al menos un proyecto.' });
+        ({ rows } = await db.query('SELECT * FROM "ProjectFairSubmission" WHERE id = ANY($1::text[])', [ids]));
+        rows = rows.filter(r => !evento || !r.eventId || r.eventId === evento);
+    }
+    const actor = actorFrom(req, access);
+    const summary = { published: 0, unchanged: 0, skipped: [] };
+    for (const row of rows) {
+        const existing = await linkBySubmission(row.id);
+        if (existing?.status === 'retired') { summary.skipped.push({ id: row.id, publicRef: row.publicRef, reason: 'Retirada por el comité: se vuelve a publicar desde su código QR.' }); continue; }
+        const r = await publishRow(row, actor);
+        if (!r.ok) summary.skipped.push({ id: row.id, publicRef: row.publicRef, reason: r.error });
+        else if (r.unchanged) summary.unchanged += 1;
+        else summary.published += 1;
+    }
+    res.json({ ok: true, total: rows.length, ...summary });
 }, 'edit');
 
 // POST /admin/postulaciones/:id/publicacion/retirar  { reason }

@@ -40,7 +40,8 @@ const sub = (wf, extra = {}) => ({ id: 's1', workflowStatus: wf, ...extra });
 const pub = { status: 'published', content: { v: 1 }, keepWhenArchived: true };
 const st = (s, l) => P.publicStateOf({ submission: s, link: l }).state;
 ok('Borrador: no disponible públicamente', st(sub('draft'), { status: 'unpublished', content: null }) === 'not_published' && !P.publishEligibility(sub('draft')).ok);
-ok('En revisión: el QR se genera, el contenido NO se puede publicar', !P.publishEligibility(sub('in_review')).ok && st(sub('in_review'), { status: 'unpublished' }) === 'not_published');
+ok('v4.1420 — En revisión, postulado o con ajustes: SÍ se puede publicar (pedido del comité)', ['received', 'in_review', 'needs_changes'].every(w => P.publishEligibility(sub(w)).ok) && st(sub('in_review'), { status: 'unpublished' }) === 'not_published');
+ok('borrador, en formulación, retirado o rechazado: no se publica', ['draft', 'formulating', 'withdrawn', 'rejected'].every(w => !P.publishEligibility(sub(w)).ok));
 ok('Aprobado: se puede publicar, y publicado es público', P.publishEligibility(sub('approved')).ok && st(sub('approved'), pub) === 'published');
 ok('Publicado con cambios pendientes sigue mostrando lo publicado (la foto, no lo vigente)', st(sub('in_review'), pub) === 'published');
 ok('Archivado con acceso histórico: archivo histórico', st(sub('approved', { archivedAt: new Date() }), pub) === 'historic');
@@ -145,7 +146,7 @@ ok('un código sin publicar no suma visitas', /if \(!state\.visible\) return res
 ok('nunca se guarda la IP: sólo el hash del visitante', !/"ip"|\bip TEXT|ip VARCHAR/i.test(schema) && /hashVisitor\(visitorSeed/.test(ctrl));
 ok('⚠️ la ficha y el registro de visitas NO tienen el límite por IP (Wi-Fi del recinto); el contacto sí',
     /router\.get\('\/public\/p\/:code', projectPublic\.getPublicProject\)/.test(routes) && /router\.post\('\/public\/p\/:code\/evento', express\.json/.test(routes) && /\/contacto', lightPublicLimit/.test(routes));
-ok('publicar y retirar exigen el perfil que edita; leer, el que ve', /publicar', authMiddleware, fairEdit/.test(routes) && /publishProject = withSchema\([\s\S]*?\}, 'edit'\);/.test(ctrl) && /retireProject = withSchema\([\s\S]*?\}, 'edit'\);/.test(ctrl));
+ok('publicar (uno o en lote) y retirar exigen el perfil que edita; leer, el que ve', /publicar', authMiddleware, fairEdit/.test(routes) && /publicar-lote', authMiddleware, fairEdit/.test(routes) && /publishBulk = withSchema\([\s\S]*?\}, 'edit'\);/.test(ctrl) && /publishProject = withSchema\([\s\S]*?\}, 'edit'\);/.test(ctrl) && /retireProject = withSchema\([\s\S]*?\}, 'edit'\);/.test(ctrl));
 ok('las cinco tablas se crean y el código tiene índice único NO parcial', ['ProjectFairPublicLink', 'ProjectFairPublicVersion', 'ProjectFairPublicEvent', 'ProjectFairPublicVisitor', 'ProjectFairPublicAudit'].every(t => schema.includes(`CREATE TABLE IF NOT EXISTS "${t}"`))
     && /CREATE UNIQUE INDEX IF NOT EXISTS "ProjectFairPublicLink_code_key" ON "ProjectFairPublicLink" \(code\)`/.test(schema));
 ok('ningún ADD COLUMN sin enumerar en OWNED_COLUMNS', !/ADD COLUMN/.test(schema.replace(/\/\/.*$/gm, '')));
