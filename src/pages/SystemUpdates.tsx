@@ -42,6 +42,20 @@ interface UpdateItem {
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
     {
+        version: '4.1420.0',
+        title: 'Feria de Proyectos: las fichas públicas se pueden publicar sin esperar la aprobación',
+        description: 'La ficha pública que abre el código QR de cada proyecto ya no espera a que el proyecto esté «Aprobado»: el comité puede publicarla para cualquier proyecto postulado, también los que están «En revisión» o «Requiere ajustes». Desaparece el aviso «El proyecto está en revisión…» del modal y aparece el botón «Publicar ficha pública». Además, el menú «Códigos QR» de Proyectos postulados suma «Publicar fichas públicas», que publica de una vez las de los proyectos seleccionados o las de toda la edición. Publicar sigue siendo una decisión del comité y una fotografía de la información del proyecto, sin datos personales ni pagos; las fichas retiradas por el comité no se vuelven a publicar en lote, y los borradores, retirados y rechazados se omiten.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'códigos qr'],
+        type: 'improvement',
+        impact: 'Media: los proyectos en revisión ya se pueden ver al escanear su código.',
+        changes: [
+            { type: 'changed', text: 'Se puede publicar la ficha de un proyecto postulado, en revisión o con ajustes, no sólo de uno aprobado.' },
+            { type: 'removed', text: 'El aviso «El proyecto está en revisión: el código QR se puede generar e imprimir…» del modal del código QR.' },
+            { type: 'added', text: '«Publicar fichas públicas» en el menú «Códigos QR»: los seleccionados o toda la edición, con resumen de publicadas, al día y omitidas.' },
+        ],
+    },
+    {
         version: '4.1419.0',
         title: 'Estudio de Contenido IA: sistema integral de composición, publicación, programación backend y calendario editorial',
         description: 'Evolución completa del Estudio de Contenido IA hacia un centro integral de comunicaciones e imagen pública multi-tenant: navegación reorganizada en 8 secciones (Publicaciones, Generador de Contenido IA, Reel y Video IA, Infografías, Biblioteca, Calendario Editorial, Rotary en Acción y Cuentas Sociales) con subvistas Componer, Borradores, Programadas, Publicadas e Historial. Nuevo compositor inteligente de 2 columnas con selector de 7 formatos (Imagen, Carrusel/multifoto FB, Video, Reel 9:16, Historia 9:16, Texto y Enlace), matriz dinámica de compatibilidad Meta Graph API v23.0, carga y reutilización unificada de archivos sin duplicación, acción «Crear publicación» desde todos los generadores existentes, editor profesional de copies con límites técnicos separados de rangos editoriales, Asistente IA de copies (17 objetivos, 10 tonos, 5 extensiones, política Gemini/KIE y conexión al Centro de Inteligencia y entidades del club sin inventar datos), personalización independiente Facebook/Instagram, vista previa interactiva con zonas seguras 9:16, programación persistente ejecutada cada minuto desde el backend con lock atómico, verificación anti-duplicados en Meta, backoff exponencial, política de publicaciones atrasadas, reintento aislado por cuenta, notificaciones internas y métricas reales de Meta.',

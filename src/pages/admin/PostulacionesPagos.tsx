@@ -1576,7 +1576,8 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                             )}
                             {/* v4.1405 — Códigos QR del lote: ZIP, fichas imprimibles, enlaces y analítica. */}
                             {currentEventId() && committeeView && (
-                                <QrBulkMenu eventId={currentEventId()} selectedIds={selectMode ? selected.map(r => r.id) : []} onPickProject={(id) => setQrId(id)} />
+                                <QrBulkMenu eventId={currentEventId()} selectedIds={selectMode ? selected.map(r => r.id) : []} onPickProject={(id) => setQrId(id)}
+                                    canPublish={!!access?.edit} onChanged={() => loadRows(pagination?.page || 1)} />
                             )}
                         </div>
 

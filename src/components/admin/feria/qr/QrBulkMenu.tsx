@@ -11,7 +11,7 @@
 // expediente): el servidor sólo entrega los códigos y emite los que falten.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useRef, useState } from 'react';
-import { BarChart3, CheckSquare, ChevronDown, FileSpreadsheet, FileText, FolderDown, Loader2, QrCode, X } from 'lucide-react';
+import { BarChart3, CheckSquare, ChevronDown, FileSpreadsheet, FileText, FolderDown, Globe2, Loader2, QrCode, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { publicationRequest, logQrAction, linksCsv, editionFolder, PERIODS, type BulkCodes, type EditionAnalytics } from '../../../../lib/projectPublic';
 import { downloadBlob } from '../../../../lib/qrRender';
@@ -24,6 +24,10 @@ interface Props {
     eventId: string | null;
     selectedIds: string[];
     onPickProject?: (id: string) => void;
+    /** v4.1420 — Perfil que puede publicar (el servidor lo vuelve a exigir). */
+    canPublish?: boolean;
+    /** Repinta el listado tras publicar en lote. */
+    onChanged?: () => void;
 }
 
 const EditionAnalyticsModal = ({ eventId, onClose, onPickProject }: { eventId: string | null; onClose: () => void; onPickProject?: (id: string) => void }) => {
@@ -94,7 +98,7 @@ const EditionAnalyticsModal = ({ eventId, onClose, onPickProject }: { eventId: s
     );
 };
 
-const QrBulkMenu = ({ eventId, selectedIds, onPickProject }: Props) => {
+const QrBulkMenu = ({ eventId, selectedIds, onPickProject, canPublish, onChanged }: Props) => {
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
     const [progress, setProgress] = useState<string>('');
@@ -141,6 +145,22 @@ const QrBulkMenu = ({ eventId, selectedIds, onPickProject }: Props) => {
         logQrAction('links_csv', bulk.items.map(i => i.id), eventId);
     });
 
+    // v4.1420 — Publicar las fichas de los seleccionados (o de toda la edición).
+    const publish = () => {
+        const n0 = selectedIds.length;
+        const que = n0 ? `las fichas públicas de ${n0} proyecto${n0 === 1 ? '' : 's'} seleccionado${n0 === 1 ? '' : 's'}` : 'las fichas públicas de TODOS los proyectos postulados de la edición';
+        if (!window.confirm(`Se publicarán ${que}. Quien escanee su código QR verá la información actual del proyecto (sin datos personales ni pagos). Los proyectos retirados por el comité, en borrador o rechazados se omiten. ¿Continuar?`)) return;
+        run('publish', async () => {
+            const r = await publicationRequest<{ total: number; published: number; unchanged: number; skipped: { publicRef: string; reason: string }[] }>(
+                '/publicacion/publicar-lote', eventId, { method: 'POST', body: n0 ? { scope: 'selected', ids: selectedIds } : { scope: 'all' } });
+            const partes = [`${r.published} publicada${r.published === 1 ? '' : 's'}`];
+            if (r.unchanged) partes.push(`${r.unchanged} ya estaba${r.unchanged === 1 ? '' : 'n'} al día`);
+            if (r.skipped.length) partes.push(`${r.skipped.length} omitida${r.skipped.length === 1 ? '' : 's'}`);
+            toast.success(`Fichas públicas: ${partes.join(' · ')}.`, r.skipped.length ? { description: r.skipped.slice(0, 5).map(x => `${x.publicRef}: ${x.reason}`).join('\n') } : undefined);
+            onChanged?.();
+        });
+    };
+
     const item = 'flex w-full items-start gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
     const n = selectedIds.length;
     return (
@@ -170,6 +190,11 @@ const QrBulkMenu = ({ eventId, selectedIds, onPickProject }: Props) => {
                     <button role="menuitem" className={item} onClick={csv}>
                         <FileSpreadsheet size={15} className="mt-0.5 shrink-0" /> <span>Exportar listado de enlaces públicos{n ? ` (${n})` : ''}<span className="block text-[11px] text-slate-400">CSV con código, estado y enlaces</span></span>
                     </button>
+                    {canPublish && (
+                        <button role="menuitem" className={item} onClick={publish}>
+                            <Globe2 size={15} className="mt-0.5 shrink-0" /> <span>Publicar fichas públicas{n ? ` (${n})` : ' (todas)'}<span className="block text-[11px] text-slate-400">Para que se vean al escanear el código</span></span>
+                        </button>
+                    )}
                     <div className="my-1 border-t border-slate-100" />
                     <button role="menuitem" className={item} onClick={() => { setOpen(false); setShowStats(true); }}>
                         <BarChart3 size={15} className="mt-0.5 shrink-0" /> Analítica de los códigos QR

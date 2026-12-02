@@ -78,21 +78,19 @@ export const baseUrlOf = ({ domain = '', fallbackOrigin = '' } = {}) => {
 export const LINK_STATUSES = ['unpublished', 'published', 'retired'];
 
 /**
- * Estados del PROYECTO (`workflowStatus`) en los que se puede publicar. El
- * estado administrativo no es la publicación: un proyecto «En revisión» tiene
- * su QR (el comité lo genera y lo imprime) pero su contenido no sale al público
- * hasta que esté aprobado. Lo fija la tabla del pedido.
+ * Estados del PROYECTO (`workflowStatus`) en los que se puede publicar: todo
+ * proyecto ya POSTULADO. v4.1420 — Hasta v4.1405 sólo los aprobados; el comité
+ * pidió poder mostrar en la Feria los proyectos «En revisión» (hoy son todos):
+ * publicar sigue siendo una decisión explícita y una fotografía, pero ya no
+ * espera la aprobación del proyecto.
  */
-export const PUBLISHABLE_WORKFLOW = new Set(['approved', 'sent_to_grants', 'closed']);
+export const PUBLISHABLE_WORKFLOW = new Set(['received', 'in_review', 'needs_changes', 'approved', 'sent_to_grants', 'closed']);
 /** Estados del proyecto que RETIRAN lo publicado (mensaje de no disponible). */
 export const RETIRING_WORKFLOW = new Set(['withdrawn', 'rejected']);
 
 export const WORKFLOW_HINT = {
     draft: 'El proyecto está en borrador: no se publica.',
     formulating: 'El proyecto está en formulación: no se publica.',
-    received: 'El proyecto está postulado pero no aprobado: el código QR se puede generar e imprimir, el contenido se publica cuando el comité lo apruebe.',
-    in_review: 'El proyecto está en revisión: el código QR se puede generar e imprimir, el contenido se publica cuando el comité lo apruebe.',
-    needs_changes: 'El proyecto requiere ajustes: el contenido se publica cuando el comité lo apruebe.',
     rejected: 'El proyecto fue rechazado: no se publica.',
     withdrawn: 'El proyecto fue retirado: no se publica.',
 };
@@ -104,7 +102,7 @@ export const publishEligibility = (submission) => {
     if (row.archivedAt) return { ok: false, code: 'archived', reason: 'El proyecto está archivado: restáuralo para publicarlo.' };
     const wf = str(row.workflowStatus || 'received');
     if (!PUBLISHABLE_WORKFLOW.has(wf)) {
-        return { ok: false, code: 'workflow', reason: WORKFLOW_HINT[wf] || 'El proyecto debe estar Aprobado para publicarse.' };
+        return { ok: false, code: 'workflow', reason: WORKFLOW_HINT[wf] || 'El proyecto debe estar postulado para publicarse.' };
     }
     return { ok: true, code: 'ok', reason: null };
 };

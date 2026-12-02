@@ -239,6 +239,7 @@ router.get('/admin/publicacion/analitica', authMiddleware, fairRead, projectPubl
 router.get('/admin/publicacion/vista-previa/:code', authMiddleware, fairRead, projectPublic.getAdminPreview);
 router.post('/admin/publicacion/codigos', authMiddleware, fairRead, express.json(), projectPublic.getBulkCodes);
 router.post('/admin/publicacion/descargas', authMiddleware, fairRead, express.json(), projectPublic.logDownload);
+router.post('/admin/publicacion/publicar-lote', authMiddleware, fairEdit, express.json(), projectPublic.publishBulk);
 router.get('/admin/postulaciones/:id/publicacion', authMiddleware, fairRead, projectPublic.getPublication);
 router.get('/admin/postulaciones/:id/publicacion/analitica', authMiddleware, fairRead, projectPublic.getProjectAnalytics);
 router.post('/admin/postulaciones/:id/publicacion/publicar', authMiddleware, fairEdit, express.json(), projectPublic.publishProject);

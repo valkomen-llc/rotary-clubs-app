@@ -114,8 +114,7 @@ check('sin publicar: la ficha dice «no disponible» y no trae el proyecto', pub
 check('un código inexistente es 404', (await call('GET', '/public/p/FP-ZZZZZZ', null, { token: null })).status === 404);
 const e0 = await call('POST', '/public/p/FP-JLDHLN/evento', { kind: 'view', src: 'qr' }, { token: null });
 check('un código sin publicar no suma visitas', e0.data?.counted === false);
-const p2 = await call('POST', `/admin/postulaciones/${P2}/publicacion/publicar?evento=evt-qr`, {});
-check('un proyecto «En revisión» no se publica (409 con el motivo)', p2.status === 409 && /revisión/.test(p2.data?.error || ''), JSON.stringify(p2.data));
+// v4.1420 — En revisión SÍ se publica (pedido del comité); se prueba con el lote al final.
 const p1 = await call('POST', `/admin/postulaciones/${P1}/publicacion/publicar?evento=evt-qr`, { expectedFingerprint: g1.data.currentFingerprint });
 check('publicar un proyecto aprobado: versión 1', p1.status === 200 && p1.data.version === 1 && p1.data.state.state.key === 'published', JSON.stringify(p1.data).slice(0, 300));
 const p1b = await call('POST', `/admin/postulaciones/${P1}/publicacion/publicar?evento=evt-qr`, {});
@@ -162,10 +161,19 @@ const ed = await call('GET', '/admin/publicacion/analitica?period=all&evento=evt
 check('consolidado de la edición por proyecto', ed.data?.projects?.[0]?.code === 'FP-JLDHLN' && ed.data.projects[0].scans === 2 && ed.data.links.published === 1);
 
 // Lote
+const lote = await call('POST', '/admin/publicacion/publicar-lote?evento=evt-qr', { scope: 'all' });
+check('v4.1420 — «Publicar fichas» en lote: publica los postulados (también «En revisión») y no duplica lo ya publicado',
+    lote.status === 200 && lote.data.published === 2 && lote.data.unchanged === 1 && lote.data.skipped.length === 0, JSON.stringify(lote.data));
+check('un proyecto «En revisión» publicado se ve al escanear', (await call('GET', '/public/p/FP-CTTUR3', null, { token: null })).data?.state === 'published');
+const lote2 = await call('POST', '/admin/publicacion/publicar-lote?evento=evt-qr', { scope: 'all' });
+check('repetir el lote no crea versiones nuevas', lote2.data?.published === 0 && lote2.data.unchanged === 3);
+await call('POST', `/admin/postulaciones/${P3}/publicacion/retirar?evento=evt-qr`, { reason: 'Prueba: retirada por el comité.' });
+const lote3 = await call('POST', '/admin/publicacion/publicar-lote?evento=evt-qr', { scope: 'all' });
+check('el lote NO vuelve a publicar una ficha retirada por el comité (se informa)', lote3.data?.skipped?.length === 1 && /Retirada/.test(lote3.data.skipped[0].reason) && (await call('GET', `/public/p/${g3.data.link.code}`, null, { token: null })).data.state === 'retired');
 const bulk = await call('POST', '/admin/publicacion/codigos?evento=evt-qr', { scope: 'all' });
 check('«todos los QR de la Feria»: los tres proyectos, cada uno con su código', bulk.data?.items?.length === 3 && new Set(bulk.data.items.map(i => i.code)).size === 3);
 const list = await call('GET', '/admin/postulaciones?evento=evt-qr&pageSize=50');
-check('el listado trae el código y el estado de cada fila', list.data?.submissions?.find(s => s.id === P1)?.publicLink?.state === 'published' && list.data.submissions.find(s => s.id === P2)?.publicLink?.state === 'not_published');
+check('el listado trae el código y el estado de cada fila', list.data?.submissions?.find(s => s.id === P1)?.publicLink?.state === 'published' && list.data.submissions.find(s => s.id === P2)?.publicLink?.state === 'published');
 
 // Retiro y estados del proyecto
 const ret = await call('POST', `/admin/postulaciones/${P1}/publicacion/retirar?evento=evt-qr`, { reason: 'corto' });
@@ -292,6 +300,24 @@ console.log('\n▸ Proyectos postulados (1500 px)');
     await page.close();
 }
 
+{
+    // v4.1420 — Un proyecto «En revisión» sin publicar: sin el aviso que lo impedía, con «Publicar ficha pública».
+    const P4 = await sub('FP-REV444', 'Proyecto en revisión sin publicar', 'in_review');
+    const { page } = await abrir({ width: 1500, height: 1000 }, '/admin/postulaciones-pagos?evento=evt-qr&tab=submissions');
+    await page.waitForSelector('table tbody tr', { timeout: 20000 }).catch(() => {});
+    await page.locator('tr', { hasText: 'Proyecto en revisión sin publicar' }).first().getByRole('button', { name: /Código QR del proyecto/ }).click();
+    const modal = page.getByRole('dialog', { name: 'Código QR del proyecto' });
+    await modal.getByText('Escanea para conocer el proyecto').waitFor({ timeout: 10000 });
+    check('v4.1420 — «En revisión»: sin el aviso y con «Publicar ficha pública»', !(await modal.getByText(/El proyecto está en revisión/).count()) && await modal.getByRole('button', { name: 'Publicar ficha pública' }).isVisible());
+    if (SHOT) await modal.screenshot({ path: `${SHOT}-revision.png` });
+    await modal.getByRole('button', { name: 'Publicar ficha pública' }).click();
+    await modal.getByText('Publicado', { exact: true }).waitFor({ timeout: 10000 });
+    check('publicarlo desde el modal lo deja visible al escanear', (await call('GET', '/public/p/FP-REV444', null, { token: null })).data?.state === 'published');
+    if (SHOT) await modal.screenshot({ path: `${SHOT}-revision-publicado.png` });
+    await page.close();
+    void P4;
+}
+
 console.log('\n▸ La ficha pública en un teléfono (390 px)');
 {
     const { page, errores } = await abrir({ width: 390, height: 844 }, '/p/FP-JLDHLN?src=qr', { token: null });
@@ -331,7 +357,7 @@ console.log('\n▸ La ficha pública en un teléfono (390 px)');
 {
     const { page } = await abrir({ width: 390, height: 844 }, `/p/${g3.data.link.code}`, { token: null });
     await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 15000 });
-    check('un proyecto sin publicar muestra «aún no está disponible»', /aún no está disponible|not available yet/.test(await page.getByRole('heading', { level: 1 }).innerText()));
+    check('un proyecto sin publicar (retirado del lote) muestra un mensaje', /no está disponible|not available/.test(await page.getByRole('heading', { level: 1 }).innerText()));
     await page.close();
 }
 {
