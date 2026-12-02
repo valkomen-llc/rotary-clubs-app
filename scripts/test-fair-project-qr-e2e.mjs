@@ -109,11 +109,7 @@ const g3 = await call('GET', `/admin/postulaciones/${P3}/publicacion?evento=evt-
 check('referencia repetida ⇒ otro código, único', g3.data?.link?.code && g3.data.link.code !== 'FP-JLDHLN' && /^FP-[A-Z2-9]{7}$/.test(g3.data.link.code), g3.data?.link?.code);
 const g1b = await call('GET', `/admin/postulaciones/${P1}/publicacion?evento=evt-qr`);
 check('volver a abrir da el MISMO código', g1b.data?.link?.code === 'FP-JLDHLN');
-const pub0 = await call('GET', '/public/p/FP-JLDHLN', null, { token: null });
-check('sin publicar: la ficha dice «no disponible» y no trae el proyecto', pub0.status === 200 && pub0.data.state === 'not_published' && pub0.data.project === null);
 check('un código inexistente es 404', (await call('GET', '/public/p/FP-ZZZZZZ', null, { token: null })).status === 404);
-const e0 = await call('POST', '/public/p/FP-JLDHLN/evento', { kind: 'view', src: 'qr' }, { token: null });
-check('un código sin publicar no suma visitas', e0.data?.counted === false);
 // v4.1420 — En revisión SÍ se publica (pedido del comité); se prueba con el lote al final.
 const p1 = await call('POST', `/admin/postulaciones/${P1}/publicacion/publicar?evento=evt-qr`, { expectedFingerprint: g1.data.currentFingerprint });
 check('publicar un proyecto aprobado: versión 1', p1.status === 200 && p1.data.version === 1 && p1.data.state.state.key === 'published', JSON.stringify(p1.data).slice(0, 300));
@@ -127,6 +123,15 @@ check('inglés verificado disponible', pub1.data.langs.en === true && pub1.data.
 check('un bloque sin traducción verificada sale en español, marcado', pub1.data.project.en.blocks.find(b => b.key === 'impact')?.original === true);
 check('la edición: XII Feria de Proyectos · Valledupar 2027', pub1.data.edition.short === 'XII Feria de Proyectos' && pub1.data.edition.city === 'Valledupar' && pub1.data.edition.year === 2027);
 check('la ficha pública no se cachea (un retiro o el inglés aprobado se ven al instante)', /no-store/.test((await fetch(`${API}/public/p/FP-JLDHLN`)).headers.get('cache-control') || ''));
+// v4.1421 — El caso del reporte: un proyecto «En revisión» con su código
+// impreso que nadie publicó. Al ESCANEARLO, la ficha se publica sola.
+const g2 = await call('GET', `/admin/postulaciones/${P2}/publicacion?evento=evt-qr`);
+check('v4.1421 — antes del escaneo, el código existe y está sin publicar', g2.data?.link?.code === 'FP-CTTUR3' && g2.data.state.key === 'not_published');
+const auto = await call('GET', '/public/p/FP-CTTUR3', null, { token: null });
+check('v4.1421 — el PRIMER ESCANEO publica la ficha (ya no «aún no está disponible»)', auto.data?.state === 'published' && auto.data.project?.es?.projectName?.text && auto.data.version === 1, JSON.stringify(auto.data).slice(0, 300));
+const autoAudit = (await db.query(`SELECT action, "actorName" FROM "ProjectFairPublicAudit" WHERE "submissionId" = $1 AND action = 'auto_published'`, [P2])).rows;
+check('v4.1421 — queda registrada como publicación automática', autoAudit.length === 1 && /automática/.test(autoAudit[0].actorName));
+check('v4.1421 — escanear otra vez no crea otra versión', (await call('GET', '/public/p/FP-CTTUR3', null, { token: null })).data?.version === 1);
 
 // Cambios posteriores del club: el público sigue viendo la foto.
 await db.query(`UPDATE "ProjectFairMasterForm" SET answers = jsonb_set(answers, '{necesidades,needs}', '"Texto nuevo del club."') WHERE "submissionId" = $1`, [P1]);
@@ -158,17 +163,18 @@ check('analítica: 2 escaneos, 3 vistas, 2 únicos, 1 bot, 2 conversiones (conta
 check('por origen, idioma y país', an.data.bySource.find(s => s.key === 'qr')?.n === 2 && an.data.bySource.find(s => s.key === 'whatsapp')?.n === 1 && an.data.byLang.find(l => l.key === 'en')?.n === 1 && an.data.byCountry.find(c => c.key === 'US')?.n === 1);
 check('⚠️ no se guarda ninguna IP', !JSON.stringify((await db.query('SELECT * FROM "ProjectFairPublicEvent"')).rows).includes('10.0.0.'));
 const ed = await call('GET', '/admin/publicacion/analitica?period=all&evento=evt-qr');
-check('consolidado de la edición por proyecto', ed.data?.projects?.[0]?.code === 'FP-JLDHLN' && ed.data.projects[0].scans === 2 && ed.data.links.published === 1);
+check('consolidado de la edición por proyecto', ed.data?.projects?.[0]?.code === 'FP-JLDHLN' && ed.data.projects[0].scans === 2 && ed.data.links.published === 2);
 
 // Lote
 const lote = await call('POST', '/admin/publicacion/publicar-lote?evento=evt-qr', { scope: 'all' });
 check('v4.1420 — «Publicar fichas» en lote: publica los postulados (también «En revisión») y no duplica lo ya publicado',
-    lote.status === 200 && lote.data.published === 2 && lote.data.unchanged === 1 && lote.data.skipped.length === 0, JSON.stringify(lote.data));
+    lote.status === 200 && lote.data.published === 1 && lote.data.unchanged === 2 && lote.data.skipped.length === 0, JSON.stringify(lote.data));
 check('un proyecto «En revisión» publicado se ve al escanear', (await call('GET', '/public/p/FP-CTTUR3', null, { token: null })).data?.state === 'published');
 const lote2 = await call('POST', '/admin/publicacion/publicar-lote?evento=evt-qr', { scope: 'all' });
 check('repetir el lote no crea versiones nuevas', lote2.data?.published === 0 && lote2.data.unchanged === 3);
 await call('POST', `/admin/postulaciones/${P3}/publicacion/retirar?evento=evt-qr`, { reason: 'Prueba: retirada por el comité.' });
 const lote3 = await call('POST', '/admin/publicacion/publicar-lote?evento=evt-qr', { scope: 'all' });
+check('v4.1421 — escanear una ficha RETIRADA por el comité no la vuelve a publicar', (await call('GET', `/public/p/${g3.data.link.code}`, null, { token: null })).data.state === 'retired');
 check('el lote NO vuelve a publicar una ficha retirada por el comité (se informa)', lote3.data?.skipped?.length === 1 && /Retirada/.test(lote3.data.skipped[0].reason) && (await call('GET', `/public/p/${g3.data.link.code}`, null, { token: null })).data.state === 'retired');
 const bulk = await call('POST', '/admin/publicacion/codigos?evento=evt-qr', { scope: 'all' });
 check('«todos los QR de la Feria»: los tres proyectos, cada uno con su código', bulk.data?.items?.length === 3 && new Set(bulk.data.items.map(i => i.code)).size === 3);
@@ -186,6 +192,11 @@ check('archivado: archivo histórico', (await call('GET', '/public/p/FP-JLDHLN',
 await db.query(`UPDATE "ProjectFairSubmission" SET "archivedAt" = NULL WHERE id = $1`, [P1]);
 const despues = (await db.query('SELECT id, status, "workflowStatus", "amountCop", "paidAt", "projectName" FROM "ProjectFairSubmission" ORDER BY id')).rows;
 check('⚠️ nada de esto tocó el estado, el pago ni el nombre de los proyectos', JSON.stringify(antes) === JSON.stringify(despues));
+const P5 = await sub('FP-DRAFT5', 'Proyecto en borrador', 'draft');
+await call('GET', `/admin/postulaciones/${P5}/publicacion?evento=evt-qr`);
+const pub5 = await call('GET', '/public/p/FP-DRAFT5', null, { token: null });
+check('un BORRADOR no se publica al escanear: «no disponible» y sin el proyecto', pub5.data?.state === 'not_published' && pub5.data.project === null);
+check('un código sin publicar no suma visitas', (await call('POST', '/public/p/FP-DRAFT5/evento', { kind: 'view', src: 'qr' }, { token: null })).data?.counted === false);
 
 // ── El navegador ──────────────────────────────────────────────────────────
 const entry = `

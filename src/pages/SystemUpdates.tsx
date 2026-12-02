@@ -42,6 +42,20 @@ interface UpdateItem {
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
     {
+        version: '4.1421.0',
+        title: 'Feria de Proyectos: al escanear el QR se ve el proyecto',
+        description: 'Al escanear el código QR de un proyecto aparecía «Este proyecto aún no está disponible»: el código funcionaba, pero la ficha pública no se había publicado porque nadie había pulsado «Publicar». Ahora la ficha de todo proyecto postulado (también «En revisión») se publica sola la primera vez que alguien escanea su código, con la misma información que publicaría el botón y sin datos personales ni pagos; queda registrada como «publicación automática» en el historial del proyecto. No se publican solos los borradores, los proyectos retirados o rechazados, ni una ficha que el comité retiró a propósito. El aviso de «no disponible» sale además en el idioma del visitante.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'códigos qr'],
+        type: 'bugfix',
+        impact: 'Alta: los códigos QR ya impresos muestran el proyecto sin pasos adicionales.',
+        changes: [
+            { type: 'fixed', text: 'Escanear el QR de un proyecto postulado ya no muestra «aún no está disponible»: la ficha se publica sola en el primer escaneo.' },
+            { type: 'added', text: 'Registro «publicación automática (primer escaneo)» en el historial del proyecto y en la auditoría del código.' },
+            { type: 'fixed', text: 'El aviso de proyecto no disponible respeta el idioma del sitio o del navegador.' },
+        ],
+    },
+    {
         version: '4.1420.0',
         title: 'Feria de Proyectos: las fichas públicas se pueden publicar sin esperar la aprobación',
         description: 'La ficha pública que abre el código QR de cada proyecto ya no espera a que el proyecto esté «Aprobado»: el comité puede publicarla para cualquier proyecto postulado, también los que están «En revisión» o «Requiere ajustes». Desaparece el aviso «El proyecto está en revisión…» del modal y aparece el botón «Publicar ficha pública». Además, el menú «Códigos QR» de Proyectos postulados suma «Publicar fichas públicas», que publica de una vez las de los proyectos seleccionados o las de toda la edición. Publicar sigue siendo una decisión del comité y una fotografía de la información del proyecto, sin datos personales ni pagos; las fichas retiradas por el comité no se vuelven a publicar en lote, y los borradores, retirados y rechazados se omiten.',
