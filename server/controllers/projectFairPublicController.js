@@ -36,6 +36,7 @@ import { visitorSeed, canIdentifyVisitor, parseUserAgent, dayKey } from '../lib/
 import D from '../lib/projectDossier.js';
 import P from '../lib/projectPublicSpec.js';
 
+console.log('[projectFairPublicController] v4.1421.0 cargado — La ficha de un proyecto postulado se publica sola en el primer escaneo del QR (nunca la retirada por el comité).');
 console.log('[projectFairPublicController] v4.1420.0 cargado — Fichas públicas publicables sin esperar la aprobación (postulado, en revisión, con ajustes) y «Publicar fichas públicas» en lote.');
 console.log('[projectFairPublicController] v4.1405.0 cargado — Códigos QR de proyectos: código permanente por proyecto (/p/FP-XXXXXX), ficha pública con la versión PUBLICADA y el inglés VERIFICADO por Cadre, publicación explícita con versiones, descargas PNG/SVG, fichas imprimibles, ZIP del lote y analítica por QR (sin IP, sin previsualizaciones).');
 
@@ -249,7 +250,23 @@ export const getPublicProject = async (req, res) => {
             const edition = await editionInfo(link.eventId);
             return res.json({ code: link.code, state: 'retired', reason: 'deleted', visible: false, edition, langs: { es: true, en: false }, project: null });
         }
-        const payload = await fichaPayload({ req, row, link, content: link.content || null });
+        // v4.1421 — PUBLICACIÓN AUTOMÁTICA AL PRIMER ESCANEO. El comité
+        // imprimió los códigos y la gente escaneaba «Este proyecto aún no está
+        // disponible» porque nadie había pulsado «Publicar». Un proyecto
+        // POSTULADO que nunca se publicó (status 'unpublished') se publica en
+        // este momento, con la misma fotografía y versión que el botón. NO se
+        // toca uno RETIRADO por el comité (decisión con motivo) ni uno que no
+        // sea publicable (borrador, retirado, rechazado, archivado).
+        let current = link;
+        if (link.status === 'unpublished' && P.publishEligibility(row).ok) {
+            try {
+                const r = await publishRow(row, { id: null, name: 'Publicación automática (primer escaneo)', role: 'system' }, { auto: true });
+                if (r.ok) current = (await linkBySubmission(row.id)) || link;
+            } catch (err) {
+                console.warn('[project-public] publicación automática:', err?.message);
+            }
+        }
+        const payload = await fichaPayload({ req, row, link: current, content: current.content || null });
         res.json(payload);
     } catch (error) {
         console.error('[project-public] getPublicProject:', error);
@@ -497,7 +514,7 @@ export const getPublication = withSchema(async (req, res, { access }) => {
  * versión inmutable, bajo candado. Devuelve { ok, unchanged, version } o
  * { ok:false, status, error, code }. Lo usan el botón del modal y el lote.
  */
-const publishRow = async (row, actor, { expectedFingerprint = '', note = null } = {}) => {
+const publishRow = async (row, actor, { expectedFingerprint = '', note = null, auto = false } = {}) => {
     const elig = P.publishEligibility(row);
     if (!elig.ok) return { ok: false, status: 409, error: elig.reason, code: elig.code };
     const link = await ensureLink(row, actor);
@@ -538,9 +555,9 @@ const publishRow = async (row, actor, { expectedFingerprint = '', note = null } 
     } finally {
         client.release();
     }
-    await audit(row.id, row.eventId, versionNumber > 1 ? 'republished' : 'published', { version: versionNumber, fingerprint, note }, actor);
+    await audit(row.id, row.eventId, auto ? 'auto_published' : (versionNumber > 1 ? 'republished' : 'published'), { version: versionNumber, fingerprint, note }, actor);
     await logEvent(row.id, {
-        type: 'public_published', title: versionNumber > 1 ? 'Ficha pública actualizada' : 'Ficha pública publicada',
+        type: 'public_published', title: auto ? 'Ficha pública publicada automáticamente (primer escaneo del QR)' : (versionNumber > 1 ? 'Ficha pública actualizada' : 'Ficha pública publicada'),
         detail: `Versión pública ${versionNumber} del proyecto (código ${link.code}).${note ? ` Nota: ${note}` : ''}`,
         actor, metadata: { code: link.code, version: versionNumber },
     });

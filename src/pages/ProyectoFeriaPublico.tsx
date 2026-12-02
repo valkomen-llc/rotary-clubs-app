@@ -192,7 +192,9 @@ const ProyectoFeriaPublico = () => {
     // El idioma: pedido → elegido en la plataforma → navegador → español.
     useEffect(() => {
         if (!data) return;
-        const r = resolveLang(arrival.current.lang, site.languageChosen ? site.lang : '', typeof navigator !== 'undefined' ? navigator.language : '', !!data.langs?.en);
+        // v4.1421 — Sin ficha visible no hay contenido que traducir: los avisos
+        // («no disponible») salen en el idioma del visitante, que es interfaz.
+        const r = resolveLang(arrival.current.lang, site.languageChosen ? site.lang : '', typeof navigator !== 'undefined' ? navigator.language : '', !!data.langs?.en || !data.visible);
         setLangLocal(r.lang);
         setEnWanted(r.unavailable);
     // eslint-disable-next-line react-hooks/exhaustive-deps

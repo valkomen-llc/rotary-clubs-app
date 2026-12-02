@@ -1,6 +1,6 @@
 <!-- Léelo ANTES de tocar el código QR de un proyecto de la Feria, su ficha pública /p/:code, la publicación, las descargas del lote o su analítica. -->
 
-## Códigos QR y ficha pública de los proyectos de la Feria — v4.1405 (publicable sin aprobación y en lote: v4.1420)
+## Códigos QR y ficha pública de los proyectos de la Feria — v4.1405 (publicable sin aprobación y en lote: v4.1420; publicación automática al primer escaneo: v4.1421)
 
 Pedido para la XII Feria (Valledupar 2027), como parte permanente del
 ecosistema: un código QR por proyecto que lleve a una ficha pública bilingüe,
@@ -61,6 +61,17 @@ públicos `GET /public/p/:code`, `POST /public/p/:code/evento`,
   proyectos se pudieran ver (hoy todos están en revisión). Borrador, en
   formulación, retirado, rechazado y archivado no se publican. Sin publicar,
   quien escanea ve «aún no disponible».
+- **⚠️ PUBLICACIÓN AUTOMÁTICA AL PRIMER ESCANEO (v4.1421).** Reporte del
+  cliente: escaneaban el QR y salía «Este proyecto aún no está disponible». El
+  código funcionaba; la ficha estaba `unpublished` porque nadie había pulsado
+  «Publicar». Ahora `getPublicProject` publica con el MISMO `publishRow`
+  (fotografía, versión, candado) un proyecto con `status = 'unpublished'` y
+  `publishEligibility` válida, registrado como `auto_published` y en el
+  historial como «Publicación automática (primer escaneo)». Nunca toca una
+  ficha `retired` (decisión del comité con motivo) ni un borrador, retirado,
+  rechazado o archivado. Después del primer escaneo rige la fotografía: lo que
+  el club cambie sale cuando el comité publica los cambios. El aviso de «no
+  disponible» sale en el idioma del visitante (no hay contenido que traducir).
 - **Publicar en lote** (`POST /admin/publicacion/publicar-lote`, perfil que
   edita; menú «Códigos QR» → «Publicar fichas públicas»): uno por uno con el
   mismo `publishRow` (candado y versión), lo ya publicado sin cambios no crea
@@ -136,7 +147,7 @@ máscara, las dos variantes son válidas).
 
 `npm run test:fair:project-qr:e2e` con
 `FAIR_E2E_DATABASE_URL=postgres://postgres@127.0.0.1:<puerto>/<base>` (58
-comprobaciones): el router REAL contra Postgres REAL (código = referencia,
+comprobaciones, 65 desde v4.1421): el router REAL contra Postgres REAL (código = referencia, publicación automática al primer escaneo,
 referencia repetida ⇒ otro código, publicación en lote (también «En revisión»), la retirada no se republica en lote, foto vs. cambios
 pendientes, versiones, inglés verificado bloque a bloque, analítica con bots y
 sin IP, contacto a Leads, retiro, archivo histórico, y que nada tocó estado ni

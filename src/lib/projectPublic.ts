@@ -28,7 +28,7 @@ export const PUBLIC_STATE_LABELS: Record<PublicStateKey, string> = {
 export const PUBLIC_STATE_HINT: Record<PublicStateKey, string> = {
     published: 'Quien escanee el código ve la ficha pública del proyecto.',
     historic: 'El proyecto está archivado; su última ficha publicada sigue disponible como archivo histórico.',
-    not_published: 'El código ya se puede imprimir. Quien lo escanee verá «Este proyecto aún no está disponible» hasta que se publique.',
+    not_published: 'El código ya se puede imprimir. La ficha se publica sola la primera vez que alguien lo escanee (o ahora, con «Publicar ficha pública»).',
     retired: 'Quien escanee el código ve un mensaje de proyecto no disponible.',
 };
 

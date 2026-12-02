@@ -140,9 +140,10 @@ const ctrl = read('server/controllers/projectFairPublicController.js');
 const routes = read('server/routes/project-fair.js');
 const schema = read('server/lib/ensureProjectPublicSchema.js');
 ok('⚠️ el controlador NUNCA escribe la postulación (estado, pago, formularios)', !/UPDATE\s+"ProjectFairSubmission"/.test(ctrl) && !/INSERT\s+INTO\s+"ProjectFair(Submission|MasterForm|ProjectForm)"/.test(ctrl));
-ok('la ficha pública sale de la FOTOGRAFÍA publicada (link.content), no del expediente vigente', /fichaPayload\(\{ req, row, link, content: link\.content \|\| null \}\)/.test(ctrl));
+ok('la ficha pública sale de la FOTOGRAFÍA publicada (link.content), no del expediente vigente', /fichaPayload\(\{ req, row, link: current, content: current\.content \|\| null \}\)/.test(ctrl));
 ok('la vista previa del panel no registra visitas', !/recordEvent/.test(ctrl.slice(ctrl.indexOf('export const getAdminPreview'), ctrl.indexOf('export const getBulkCodes'))));
 ok('un código sin publicar no suma visitas', /if \(!state\.visible\) return res\.json\(\{ ok: true, counted: false/.test(ctrl));
+ok('v4.1421 — el primer escaneo publica la ficha de un proyecto postulado, nunca una retirada por el comité', /if \(link\.status === 'unpublished' && P\.publishEligibility\(row\)\.ok\)/.test(ctrl) && /auto \? 'auto_published'/.test(ctrl));
 ok('nunca se guarda la IP: sólo el hash del visitante', !/"ip"|\bip TEXT|ip VARCHAR/i.test(schema) && /hashVisitor\(visitorSeed/.test(ctrl));
 ok('⚠️ la ficha y el registro de visitas NO tienen el límite por IP (Wi-Fi del recinto); el contacto sí',
     /router\.get\('\/public\/p\/:code', projectPublic\.getPublicProject\)/.test(routes) && /router\.post\('\/public\/p\/:code\/evento', express\.json/.test(routes) && /\/contacto', lightPublicLimit/.test(routes));
