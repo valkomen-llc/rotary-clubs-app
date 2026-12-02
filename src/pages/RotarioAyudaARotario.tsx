@@ -37,6 +37,38 @@ import {
     type Tarjeta,
 } from '../lib/solidarityCampaign';
 
+// v4.1422 — La respuesta de una pregunta frecuente: un salto de línea es un
+// renglón, una línea en blanco separa párrafos, «• » o «* » al inicio es una
+// viñeta y los correos se vuelven enlaces. Texto plano: nunca HTML.
+const CORREO = /([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+const conCorreos = (linea: string) => linea.split(CORREO).map((parte, i) => (
+    i % 2 === 1
+        ? <a key={i} href={`mailto:${parte}`} className="font-semibold text-rotary-blue underline underline-offset-2">{parte}</a>
+        : parte
+));
+function RespuestaFaq({ texto }: { texto: string }) {
+    const parrafos = String(texto || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+    return (
+        <div className="space-y-3">
+            {parrafos.map((parrafo, i) => {
+                const lineas = parrafo.split('\n').map(l => l.trim()).filter(Boolean);
+                const vinetas = lineas.filter(l => /^[•*-]\s+/.test(l));
+                const renglones = lineas.filter(l => !/^[•*-]\s+/.test(l));
+                return (
+                    <div key={i} className="space-y-2">
+                        {renglones.map((l, j) => <p key={j}>{conCorreos(l)}</p>)}
+                        {vinetas.length > 0 && (
+                            <ul className="list-disc space-y-1 pl-6">
+                                {vinetas.map((l, j) => <li key={j} className="font-semibold text-gray-900">{conCorreos(l.replace(/^[•*-]\s+/, ''))}</li>)}
+                            </ul>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 // El azul y el patrón de la banda de La Fundación Rotaria, tal cual.
 const GEO_BLUE: React.CSSProperties = {
     backgroundColor: '#0c3c7c',
@@ -678,7 +710,7 @@ const RotarioAyudaARotario = () => {
                                         {q.pregunta}
                                     </AccordionTrigger>
                                     <AccordionContent className="text-base leading-relaxed text-gray-700">
-                                        {q.respuesta}
+                                        <RespuestaFaq texto={q.respuesta} />
                                     </AccordionContent>
                                 </AccordionItem>
                             ))}

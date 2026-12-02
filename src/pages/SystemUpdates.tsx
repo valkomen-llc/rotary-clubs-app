@@ -34,13 +34,26 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1419.0 | 2026-12-01 (Estudio de Contenido IA: Compositor integral de publicaciones, calendario editorial y programación persistente)
+// UI V4.1422.0 | 2026-12-02 (Rotario ayuda a Rotario: pregunta de la cuenta y el reporte del pago)
 // Cache bust: 2026-12-01
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1422.0',
+        title: 'Rotario ayuda a Rotario: a qué cuenta consignar y cómo reportar el pago',
+        description: 'Las preguntas frecuentes de la campaña suman «¿A qué cuenta se deben consignar los aportes y cómo se reporta el pago?»: el tesorero de cada club recauda y consigna en la cuenta de ahorros 019848365 del Banco de Occidente a nombre de Colrotarios (NIT 805.007.478-9), y luego envía el correo a finanzas@colrotarios.org con copia a secretaria4281.2627@gmail.com con el valor, la copia de la consignación y los nombres de las personas. Las respuestas ahora respetan los saltos de línea, muestran viñetas y los correos se pueden tocar para escribir.',
+        date: new Date().toISOString(),
+        tags: ['distrito 4281', 'rotario ayuda a rotario', 'preguntas frecuentes'],
+        type: 'improvement',
+        impact: 'Baja: una pregunta nueva en la página de la campaña.',
+        changes: [
+            { type: 'added', text: 'Pregunta frecuente sobre la cuenta de consignación y el reporte del pago, después de «¿A través de quién debo realizar mi aporte?».' },
+            { type: 'improved', text: 'Las respuestas muestran párrafos, viñetas («• » al inicio de la línea) y correos como enlaces.' },
+        ],
+    },
     {
         version: '4.1421.0',
         title: 'Feria de Proyectos: al escanear el QR se ve el proyecto',
