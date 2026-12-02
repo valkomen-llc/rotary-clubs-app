@@ -191,3 +191,20 @@ rotary4281, y si no `https://www.rotary4281.org`. La usan el pie
 (`withSolidarityLink`, que también CORRIGE el destino si alguien escribió el
 enlace en el skin), el botón «Ver página» del editor y el botón de compartir.
 **No volver a una ruta relativa para este enlace.**
+
+## v4.1422 — la pregunta de la cuenta y el reporte del pago
+
+Nueva pregunta de fábrica, después de «¿A través de quién debo realizar mi
+aporte?»: «¿A qué cuenta se deben consignar los aportes y cómo se reporta el
+pago?» (Banco de Occidente, ahorros 019848365, Colrotarios, NIT 805.007.478-9;
+correo a finanzas@colrotarios.org con copia a secretaria4281.2627@gmail.com).
+
+Como el FAQ ya estaba GUARDADO en producción, se agrega con una migración al
+leer en `mergeSolidarityContent`: si las preguntas guardadas son EXACTAMENTE
+las nueve de fábrica anteriores (`LEGACY_FAQ_V4_1421`, en orden), se toma la
+lista nueva. Una lista editada a mano se respeta. Al guardar desde el editor
+queda persistida.
+
+Las respuestas se pintan con `RespuestaFaq`: salto de línea = renglón, línea en
+blanco = párrafo, «• »/«* »/«- » al inicio = viñeta, correos → `mailto:`.
+Siempre texto, nunca HTML.

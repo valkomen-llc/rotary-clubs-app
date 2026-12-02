@@ -216,6 +216,7 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
             { pregunta: '¿Cuál es el valor del aporte solidario?', respuesta: 'El valor sugerido es de $50.000 COP por socio activo.' },
             { pregunta: '¿Puedo realizar un aporte superior?', respuesta: 'Sí. Los aportes adicionales podrán realizarse en múltiplos de $50.000.' },
             { pregunta: '¿A través de quién debo realizar mi aporte?', respuesta: 'A través del tesorero de tu club rotario, quien apoyará el recaudo y reporte correspondiente.' },
+            { pregunta: '¿A qué cuenta se deben consignar los aportes y cómo se reporta el pago?', respuesta: 'El Tesorero de cada club rotario apoyará con el recaudo de los aportes y los consignará en la siguiente cuenta:\n• Banco de Occidente, cuenta: Ahorros 019848365. Titular: Colrotarios. NIT: 805.007.478-9\n\nUna vez realizada la consignación, se debe enviar un correo a finanzas@colrotarios.org (con copia a secretaria4281.2627@gmail.com) indicando el valor depositado, copia de la consignación y los nombres de las personas asociadas a la donación.' },
             { pregunta: '¿Cómo funcionan los códigos de control?', respuesta: 'Cada socio activo cuenta con dos códigos preasignados, que serán activados una vez se valide su aporte solidario.' },
             { pregunta: '¿Qué sucede si deseo realizar aportes adicionales?', respuesta: 'El tesorero del club reportará los aportes adicionales para que se asignen los códigos de control correspondientes.' },
             { pregunta: '¿Hasta cuándo puedo participar?', respuesta: 'La fecha límite para el reporte de aportes es el 16 de diciembre de 2026.' },
@@ -251,6 +252,19 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
 export type SectionKey = keyof SolidarityContent;
 
 /** Textos de fábrica anteriores que se reemplazan al leer (sección, campo, texto viejo). */
+// Las preguntas de fábrica hasta v4.1421, en su orden.
+const LEGACY_FAQ_V4_1421 = [
+    '¿Cuál es el valor del aporte solidario?',
+    '¿Puedo realizar un aporte superior?',
+    '¿A través de quién debo realizar mi aporte?',
+    '¿Cómo funcionan los códigos de control?',
+    '¿Qué sucede si deseo realizar aportes adicionales?',
+    '¿Hasta cuándo puedo participar?',
+    '¿Cuándo se realizará la selección del benefactor?',
+    '¿Qué sucede si ya estoy inscrito en la conferencia?',
+    '¿Puedo solicitar el reconocimiento en dinero?',
+];
+
 const LEGACY_DEFAULTS: [SectionKey, string, string][] = [
     ['cierre', 'ctaPrincipal', 'Súmate a la campaña'],
     ['cierre', 'firma', 'Rotary Distrito 4281\nGobernación 2026–2027\nCreate Lasting Impact — Genera un impacto duradero.'],
@@ -292,6 +306,13 @@ export function mergeSolidarityContent(sections: Record<string, any> | null | un
     for (const [section, field, previous] of LEGACY_DEFAULTS) {
         const block: any = out[section];
         if (block && String(block[field] ?? '').trim() === previous) block[field] = (SOLIDARITY_DEFAULTS as any)[section][field];
+    }
+    // v4.1422 — La pregunta de la cuenta y el reporte del pago. Si las preguntas
+    // guardadas son EXACTAMENTE las nueve de fábrica anteriores, se toma la lista
+    // nueva; una lista editada a mano se respeta (la pregunta se agrega desde el editor).
+    const savedFaq = (out.faq?.items || []).map((q: any) => String(q?.pregunta || '').trim());
+    if (savedFaq.length === LEGACY_FAQ_V4_1421.length && savedFaq.every((q: string, i: number) => q === LEGACY_FAQ_V4_1421[i])) {
+        out.faq.items = SOLIDARITY_DEFAULTS.faq.items.map(q => ({ ...q }));
     }
     if (out.estado.publicacion !== 'publicada') out.estado.publicacion = 'borrador';
     if (!['auto', 'activa', 'cerrada', 'finalizada'].includes(out.estado.fase)) out.estado.fase = 'auto';

@@ -176,7 +176,7 @@ const GROUPS: GroupDef[] = [
         section: 'faq', title: '09 · Preguntas frecuentes',
         fields: [{ key: 'titulo', label: 'Título' }],
         lists: [{ key: 'items', label: 'Preguntas', itemLabel: 'Pregunta', fields: [
-            { key: 'pregunta', label: 'Pregunta' }, { key: 'respuesta', label: 'Respuesta', type: 'textarea', rows: 2 },
+            { key: 'pregunta', label: 'Pregunta' }, { key: 'respuesta', label: 'Respuesta', type: 'textarea', rows: 4 },
         ] }],
     },
     {
