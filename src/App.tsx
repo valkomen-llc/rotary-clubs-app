@@ -246,7 +246,9 @@ const ProgramaDetalle = lazyWithRetry(() => import('./pages/ProgramaDetalle'), '
 const ProgramaLandingPage = lazyWithRetry(() => import('./pages/ProgramaLandingPage'), 'ProgramaLandingPage');
 const ProgramasAdmin = lazyWithRetry(() => import('./pages/admin/ProgramasAdmin'), 'ProgramasAdmin');
 const ProgramaAdminDetalle = lazyWithRetry(() => import('./pages/admin/ProgramaAdminDetalle'), 'ProgramaAdminDetalle');
-const CapacitacionDetalle = lazyWithRetry(() => import('./pages/CapacitacionDetalle'), 'CapacitacionDetalle');
+// v4.1423 — varios canales por sitio: /capacitaciones/:slug puede ser otro canal, y /:slug/:sub un curso suyo.
+const CapacitacionCanal = lazyWithRetry(() => import('./pages/CapacitacionCanal'), 'CapacitacionCanal');
+const TrainingChannelsAdmin = lazyWithRetry(() => import('./pages/admin/TrainingChannelsAdmin'), 'TrainingChannelsAdmin');
 // Cursos y capacitaciones (LMS, v4.1302): biblioteca pública, ficha, aula, gestor del club y panel del comité.
 const CursosBiblioteca = lazyWithRetry(() => import('./pages/CursosBiblioteca'), 'CursosBiblioteca');
 const ColeccionPublica = lazyWithRetry(() => import('./pages/ColeccionPublica'), 'ColeccionPublica');
@@ -750,7 +752,8 @@ function App() {
                 {/* Canal público de capacitaciones (v4.954): un enlace permanente
                     por sitio y una dirección estable por video. */}
                 <Route path="/capacitaciones" element={<Capacitaciones />} />
-                <Route path="/capacitaciones/:slug" element={<CapacitacionDetalle />} />
+                <Route path="/capacitaciones/:slug" element={<CapacitacionCanal />} />
+                <Route path="/capacitaciones/:slug/:sub" element={<CapacitacionCanal />} />
                 {/* Cursos y capacitaciones (v4.1302): biblioteca, colección, ficha y aula; el gestor del club exige sesión. */}
                 <Route path="/cursos" element={<CursosBiblioteca />} />
                 <Route path="/cursos/colecciones/:slug" element={<ColeccionPublica />} />
@@ -1389,6 +1392,14 @@ function App() {
                   element={
                     <PrivateRoute>
                       <AgendaSoporte />
+                    </PrivateRoute>
+                  }
+                />
+                <Route
+                  path="/admin/canales-capacitacion"
+                  element={
+                    <PrivateRoute>
+                      <TrainingChannelsAdmin />
                     </PrivateRoute>
                   }
                 />

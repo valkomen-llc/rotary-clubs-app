@@ -13,7 +13,8 @@ import Footer from '../sections/Footer';
 import { PAGE_HEADER_BACKGROUND } from '../lib/pageHeader';
 import { useClub } from '../contexts/ClubContext';
 import { useSEO } from '../hooks/useSEO';
-import { fetchTraining, postTraining, fmtDuration, type TrainingCard } from '../lib/trainingChannel';
+import { fetchTraining, postTraining, fmtDuration, type TrainingCard, type ChannelCardData, type CourseCardData, type InstitutionData } from '../lib/trainingChannel';
+import { ChannelGrid, CourseGrid, InstitutionLinks } from '../components/training/ChannelBlocks';
 import { onLoginSuccess } from '../lib/loginModal';
 
 // El sitio monta su cromo POR PÁGINA (el Navbar vive dentro de cada página,
@@ -36,6 +37,10 @@ interface ChannelData {
     categories: string[];
     continueWatching: TrainingCard[];
     viewer?: { authenticated: boolean; roles: string[] };
+    // v4.1423 — cursos del canal principal y los demás canales publicados del sitio.
+    courses?: CourseCardData[];
+    channels?: ChannelCardData[];
+    institution?: InstitutionData | null;
 }
 
 const AccessChip = ({ mode }: { mode: string }) => {
@@ -198,6 +203,7 @@ const Capacitaciones = () => {
                     <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/70">Canal de formación</p>
                     <h1 className="mt-1.5 text-2xl font-bold leading-tight sm:text-3xl">{channel!.name}</h1>
                     {channel!.description && <p className="mt-2 max-w-2xl text-sm text-white/85">{channel!.description}</p>}
+                    <InstitutionLinks institution={data.institution} />
                 </div>
             </header>
 
@@ -246,8 +252,26 @@ const Capacitaciones = () => {
                     </section>
                 )}
 
+                {/* v4.1423 — Cursos del canal principal (materiales por referencia). */}
+                {(data.courses?.length ?? 0) > 0 && (
+                    <section className="mb-10">
+                        <h2 className="text-xl font-light text-gray-800 mb-4">Cursos</h2>
+                        <CourseGrid courses={data.courses!} base="/capacitaciones/capacitaciones" />
+                    </section>
+                )}
+
+                {/* v4.1423 — Los demás canales educativos publicados del sitio. */}
+                {(data.channels?.length ?? 0) > 0 && (
+                    <section className="mb-10">
+                        <h2 className="text-xl font-light text-gray-800 mb-4 flex items-center gap-2">
+                            <GraduationCap className="w-5 h-5 text-rotary-blue" /> Canales educativos
+                        </h2>
+                        <ChannelGrid channels={data.channels!} />
+                    </section>
+                )}
+
                 {/* Todas las capacitaciones */}
-                {filtered.length === 0 ? (
+                {filtered.length === 0 && data.videos.length === 0 && ((data.courses?.length ?? 0) > 0 || (data.channels?.length ?? 0) > 0) ? null : filtered.length === 0 ? (
                     <div className="text-center py-16 text-gray-500">
                         {data.videos.length === 0
                             ? 'Todavía no hay capacitaciones publicadas.'

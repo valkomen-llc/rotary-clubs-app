@@ -34,13 +34,31 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1422.0 | 2026-12-02 (Rotario ayuda a Rotario: pregunta de la cuenta y el reporte del pago)
-// Cache bust: 2026-12-01
+// UI V4.1423.0 | 2026-12-04 (Canales de capacitación: creación reparada, canales independientes y Google Drive)
+// Cache bust: 2026-12-04
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1423.0',
+        title: 'Canales de capacitación: se crean sin error, sin carpeta y con Google Drive',
+        description: '«Activar canal en esta carpeta» fallaba con «No se pudo crear el canal» en cuanto el sitio ya tenía un canal: todos nacían con la misma dirección («capacitaciones») y la base rechazaba el segundo. Ahora cada canal tiene su propia dirección (/capacitaciones/nombre-del-canal) y el primero sigue en /capacitaciones. Además hay un módulo nuevo, «Canales de Capacitación», para crear canales sin depender de una carpeta de la Biblioteca, organizarlos en cursos y mezclar fuentes sin copiar archivos: Biblioteca de Medios, carpetas y archivos de Google Drive, videos de YouTube y Vimeo y enlaces educativos. Una carpeta de Drive se puede vincular pegando su enlace (manual) o con una conexión autorizada de sólo lectura que importa los nombres de sus carpetas y archivos y detecta lo nuevo, lo modificado y lo que ya no está. Todo lo importado entra en borrador; «Licencias» queda como referencia administrativa y nunca se publica. El canal se relaciona con el club responsable del directorio y sus aliados, y la ficha del club muestra «Capacitaciones y recursos educativos».',
+        date: new Date().toISOString(),
+        tags: ['capacitaciones', 'canales', 'google drive', 'biblioteca de medios', 'directorio de clubes'],
+        type: 'feature',
+        impact: 'Media: repara la creación de canales y agrega el módulo «Canales de Capacitación». Los canales, videos y enlaces existentes se conservan.',
+        changes: [
+            { type: 'fixed', text: 'Crear un segundo canal en un sitio ya no falla: la dirección se deriva del nombre y es única por sitio; repetir la acción sobre la misma carpeta devuelve el canal que ya existe en vez de duplicarlo, y un nombre repetido se explica.' },
+            { type: 'added', text: 'Módulo «Canales de Capacitación» con seis secciones: Canales, Cursos y contenidos, Fuentes externas, Clubes y aliados, Analítica y Configuración. Estados borrador, publicado, oculto y archivado para canales, cursos y materiales.' },
+            { type: 'added', text: 'Fuentes externas: Google Drive en modalidad manual (enlaces) o con conexión autorizada de sólo lectura; sincronización manual y diaria, fecha de la última sincronización y detección de nuevos, modificados e inaccesibles sin duplicar. Nunca se cambian los permisos de los archivos.' },
+            { type: 'added', text: 'Página pública del canal y de cada curso, con visor de videos y documentos, material complementario, buscador y créditos; si un archivo no se puede mostrar se explica y se ofrece abrirlo en su proveedor.' },
+            { type: 'added', text: 'Canal «Club Rotario Cali Pance y Fundación Zoológico de Cali» preparado en borrador sobre su carpeta de la Biblioteca, sin títulos ni descripciones inventados.' },
+            { type: 'added', text: 'Ficha del club en el directorio: sección «Capacitaciones y recursos educativos» con sus canales publicados.' },
+            { type: 'improved', text: 'Analítica: visitas, aperturas de cursos, consultas de documentos y clics externos; las reproducciones verificadas (reproductor propio) se separan de las aperturas de reproductores externos. No se miden finalizaciones de contenido externo.' },
+        ],
+    },
     {
         version: '4.1422.0',
         title: 'Rotario ayuda a Rotario: a qué cuenta consignar y cómo reportar el pago',

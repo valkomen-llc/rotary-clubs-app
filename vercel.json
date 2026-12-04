@@ -16,6 +16,10 @@
   },
   "crons": [
     {
+      "path": "/api/cron/sync-training-sources",
+      "schedule": "17 8 * * *"
+    },
+    {
       "path": "/api/cron/publish-scheduled",
       "schedule": "* * * * *"
     },
