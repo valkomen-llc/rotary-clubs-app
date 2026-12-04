@@ -56,9 +56,15 @@ const Shell = ({ children }: { children: React.ReactNode }) => (
     </div>
 );
 
-const CapacitacionDetalle = () => {
-    const { slug = '' } = useParams();
+// v4.1423 — `channelSlug`/`videoSlug` llegan cuando el video es de un canal que
+// NO es el principal (/capacitaciones/:canal/:video). Sin ellos, todo sigue
+// como siempre: el slug de la ruta y el canal principal del sitio.
+const CapacitacionDetalle = ({ channelSlug, videoSlug }: { channelSlug?: string; videoSlug?: string } = {}) => {
+    const params = useParams();
+    const slug = videoSlug || params.slug || '';
     const { club } = useClub();
+    const chan = useMemo(() => { const o: Record<string, string> = {}; if (channelSlug) o.channel = channelSlug; return o; }, [channelSlug]);
+    const base = channelSlug ? `/capacitaciones/${channelSlug}` : '/capacitaciones';
     const [data, setData] = useState<VideoData | null>(null);
     const [notFound, setNotFound] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -98,7 +104,7 @@ const CapacitacionDetalle = () => {
     const loadVideo = useCallback(async () => {
         if (!club?.id || !slug) return null;
         try {
-            const res: VideoData = await fetchTraining('public/video', { clubId: club.id, slug });
+            const res: VideoData = await fetchTraining('public/video', { clubId: club.id, slug, ...chan });
             setData(res);
             setLikes(res.video?.likes ?? 0);
             setLiked(Boolean(res.video?.likedByViewer));
@@ -110,12 +116,12 @@ const CapacitacionDetalle = () => {
             else setFailed(true);
             return null;
         }
-    }, [club?.id, slug]);
+    }, [club?.id, slug, chan]);
 
     const loadWatch = useCallback(async () => {
         if (!club?.id || !slug) return null;
         try {
-            const res = await postTraining('public/watch', { clubId: club.id, slug });
+            const res = await postTraining('public/watch', { clubId: club.id, slug, ...chan });
             if (res.allowed === 'none') {
                 setPlayback(null);
                 setLocked(true);
@@ -127,15 +133,15 @@ const CapacitacionDetalle = () => {
         } catch {
             return null;
         }
-    }, [club?.id, slug]);
+    }, [club?.id, slug, chan]);
 
     const loadComments = useCallback(async () => {
         if (!club?.id || !slug) return;
         try {
-            const res = await fetchTraining('public/comments', { clubId: club.id, slug });
+            const res = await fetchTraining('public/comments', { clubId: club.id, slug, ...chan });
             setComments(res.comments || []);
         } catch { /* la sección degrada a vacía */ }
-    }, [club?.id, slug]);
+    }, [club?.id, slug, chan]);
 
     useEffect(() => {
         setData(null); setPlayback(null); setLocked(false); setCompleted(false);
@@ -147,8 +153,8 @@ const CapacitacionDetalle = () => {
     useEffect(() => {
         if (!club?.id || !data?.video || viewTracked.current) return;
         viewTracked.current = true;
-        postTraining('public/track', { clubId: club.id, slug, type: 'video_view' }).catch(() => {});
-    }, [club?.id, data?.video, slug]);
+        postTraining('public/track', { clubId: club.id, slug, ...chan, type: 'video_view' }).catch(() => {});
+    }, [club?.id, data?.video, slug, chan]);
 
     // Tras el ingreso, la MISMA página en el MISMO segundo: se repite el
     // veredicto y, con el candado abierto, se reanuda donde quedó — sin
@@ -175,7 +181,7 @@ const CapacitacionDetalle = () => {
     useSEO({
         title: data?.video?.title || 'Capacitación',
         description: data?.video?.description?.slice(0, 200) || undefined,
-        path: `/capacitaciones/${slug}`,
+        path: `${base}/${slug}`,
         image: data?.video?.thumbUrl || undefined,
     });
 
@@ -189,7 +195,7 @@ const CapacitacionDetalle = () => {
             setLocked(true);
             if (!lockTracked.current && club?.id) {
                 lockTracked.current = true;
-                postTraining('public/track', { clubId: club.id, slug, type: 'preview_lock', atSec: Math.floor(v.currentTime) }).catch(() => {});
+                postTraining('public/track', { clubId: club.id, slug, ...chan, type: 'preview_lock', atSec: Math.floor(v.currentTime) }).catch(() => {});
             }
         }
     };
@@ -199,11 +205,11 @@ const CapacitacionDetalle = () => {
         const v = videoRef.current;
         if (!v || !club?.id || !slug) return;
         postTraining('public/progress', {
-            clubId: club.id, slug,
+            clubId: club.id, slug, ...chan,
             positionSec: Math.floor(v.currentTime || 0),
             deltaSec: Math.round(deltaSec),
         }).then(res => { if (res?.completed) setCompleted(true); }).catch(() => {});
-    }, [club?.id, slug]);
+    }, [club?.id, slug, chan]);
 
     useEffect(() => {
         if (!playback) return;
@@ -240,7 +246,7 @@ const CapacitacionDetalle = () => {
         setSignupBusy(true);
         setSignupError(null);
         try {
-            const res = await postTraining('public/signup', { ...signup, clubId: club.id, slug });
+            const res = await postTraining('public/signup', { ...signup, clubId: club.id, slug, ...chan });
             // La sesión del asistente queda abierta en este navegador, con la
             // misma llave que usa todo el sitio (siteSession.ts).
             try { localStorage.setItem(TOKEN_KEY.attendee, res.token); } catch { /* modo privado */ }
@@ -268,7 +274,7 @@ const CapacitacionDetalle = () => {
         setLiked(quiere);
         setLikes(n => Math.max(0, n + (quiere ? 1 : -1)));
         try {
-            const res = await postTraining('public/like', { clubId: club.id, slug, liked: quiere });
+            const res = await postTraining('public/like', { clubId: club.id, slug, ...chan, liked: quiere });
             if (res?.ok) { setLiked(res.liked); setLikes(res.likes); }
         } catch {
             // Se revierte el optimismo: el servidor es quien cuenta.
@@ -282,7 +288,7 @@ const CapacitacionDetalle = () => {
     const trackShare = () => {
         if (shareTracked.current || !club?.id) return;
         shareTracked.current = true;
-        postTraining('public/track', { clubId: club.id, slug, type: 'share' }).catch(() => {});
+        postTraining('public/track', { clubId: club.id, slug, ...chan, type: 'share' }).catch(() => {});
     };
 
     const compartir = async () => {
@@ -307,7 +313,7 @@ const CapacitacionDetalle = () => {
     };
 
     const abrirLogin = () => {
-        if (club?.id) postTraining('public/track', { clubId: club.id, slug, type: 'login_from_lock' }).catch(() => {});
+        if (club?.id) postTraining('public/track', { clubId: club.id, slug, ...chan, type: 'login_from_lock' }).catch(() => {});
         openLoginModal({ reason: 'Inicia sesión para continuar viendo esta capacitación.' });
     };
 
@@ -318,7 +324,7 @@ const CapacitacionDetalle = () => {
         setSending(true);
         setCommentError(null);
         try {
-            await postTraining('public/comments', { clubId: club.id, slug, body: commentBody, parentId: replyTo?.id || null });
+            await postTraining('public/comments', { clubId: club.id, slug, ...chan, body: commentBody, parentId: replyTo?.id || null });
             setCommentBody('');
             setReplyTo(null);
             loadComments();
@@ -346,7 +352,7 @@ const CapacitacionDetalle = () => {
                     <GraduationCap className="w-12 h-12 mx-auto text-gray-300 mb-4" />
                     <h1 className="text-2xl font-light text-gray-800 mb-2">Capacitación no encontrada</h1>
                     <p className="text-gray-500 mb-6">Puede que se haya retirado o que el enlace esté incompleto.</p>
-                    <Link to="/capacitaciones" className={`${ctaSkin(CTA_SOLID)} inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm`}>
+                    <Link to={base} className={`${ctaSkin(CTA_SOLID)} inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm`}>
                         <ArrowLeft className="w-4 h-4" /> Ver todas las capacitaciones
                     </Link>
                 </div>
@@ -366,7 +372,7 @@ const CapacitacionDetalle = () => {
     return (
         <Shell>
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-                <Link to="/capacitaciones" className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 hover:text-rotary-blue mb-4">
+                <Link to={base} className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 hover:text-rotary-blue mb-4">
                     <ArrowLeft className="w-4 h-4" /> {data.channel.name}
                 </Link>
 
@@ -438,7 +444,7 @@ const CapacitacionDetalle = () => {
                                                 </div>
                                             </>
                                         )}
-                                        <Link to="/capacitaciones" className="mt-4 inline-block text-sm font-bold text-gray-400 hover:text-gray-600">
+                                        <Link to={base} className="mt-4 inline-block text-sm font-bold text-gray-400 hover:text-gray-600">
                                             Volver a capacitaciones
                                         </Link>
                                     </div>
@@ -617,7 +623,7 @@ const CapacitacionDetalle = () => {
                         <div className="space-y-3">
                             {data.others.length === 0 && <p className="text-sm text-gray-400">No hay más capacitaciones publicadas.</p>}
                             {data.others.map(o => (
-                                <Link key={o.slug} to={`/capacitaciones/${o.slug}`} className="group flex gap-3 bg-white rounded-xl border border-gray-100 p-2.5 hover:shadow-md transition-shadow">
+                                <Link key={o.slug} to={`${base}/${o.slug}`} className="group flex gap-3 bg-white rounded-xl border border-gray-100 p-2.5 hover:shadow-md transition-shadow">
                                     <div className="relative w-28 shrink-0 aspect-video rounded-lg overflow-hidden bg-gray-900">
                                         {o.thumbUrl
                                             ? <img src={o.thumbUrl} alt={o.title} loading="lazy" className="w-full h-full object-cover" />

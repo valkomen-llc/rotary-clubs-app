@@ -9,6 +9,9 @@ import { useParams, Link } from 'react-router-dom';
 import Navbar from '../sections/Navbar';
 import Footer from '../sections/Footer';
 import { useSEO } from '../hooks/useSEO';
+import { useClub } from '../contexts/ClubContext';
+import { ChannelGrid } from '../components/training/ChannelBlocks';
+import type { ChannelCardData } from '../lib/trainingChannel';
 import {
   Users, MapPin, Calendar, Globe, Mail, Phone, Clock, Sparkles, ChevronLeft,
   ChevronRight, ExternalLink, Heart, Award, Building2
@@ -68,6 +71,22 @@ export const ClubPublicProfile: React.FC = () => {
   const [club, setClub] = useState<ClubProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentGalleryIdx, setCurrentGalleryIdx] = useState(0);
+  // v4.1423 — Los canales de capacitación PUBLICADOS de este sitio en los que el club es responsable o participante.
+  const { club: site } = useClub();
+  const [trainingChannels, setTrainingChannels] = useState<ChannelCardData[]>([]);
+  useEffect(() => {
+    const siteId = site?.id; const profileId = club?.id;
+    if (!siteId || !profileId) { setTrainingChannels([]); return; }
+    let active = true;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    fetch(`${API}/trainings/public/by-club?clubId=${encodeURIComponent(siteId)}&profileId=${encodeURIComponent(profileId)}`, { signal: ctrl.signal })
+      .then(r => (r.ok ? r.text() : ''))
+      .then(t => { let d: any = null; try { d = t ? JSON.parse(t) : null; } catch { /* sin canales */ } if (active) setTrainingChannels(Array.isArray(d?.channels) ? d.channels : []); })
+      .catch(() => { if (active) setTrainingChannels([]); })
+      .finally(() => clearTimeout(timer));
+    return () => { active = false; ctrl.abort(); clearTimeout(timer); };
+  }, [site?.id, club?.id]);
 
   useEffect(() => {
     let active = true;
@@ -501,6 +520,17 @@ export const ClubPublicProfile: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* ─── Capacitaciones y recursos educativos (v4.1423): sólo si el club tiene canales publicados ─── */}
+      {trainingChannels.length > 0 && (
+        <section className="bg-white py-14 md:py-16" aria-labelledby="club-capacitaciones">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <h2 id="club-capacitaciones" className="text-2xl md:text-3xl font-bold text-gray-900">Capacitaciones y recursos educativos</h2>
+            <p className="mt-2 mb-8 text-gray-500">Canales educativos en los que participa este club.</p>
+            <ChannelGrid channels={trainingChannels} />
+          </div>
+        </section>
+      )}
 
       {/* ─── 8. CTA DE CIERRE CON TEXTURA GEO ───────────────────────────── */}
       <section

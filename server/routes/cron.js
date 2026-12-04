@@ -897,4 +897,23 @@ router.get('/agents-tick', async (req, res) => {
     }
 });
 
+// ── /api/cron/sync-training-sources (v4.1423) ───────────────────────────────
+// Sincronización PROGRAMADA de las fuentes de Google Drive de los canales de
+// capacitación: sólo las que están en modo API con «automática» encendida.
+// Lee metadatos; no descarga archivos ni cambia permisos.
+router.get('/sync-training-sources', async (req, res) => {
+    if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
+        return res.status(401).json({ error: 'Unauthorized cron trigger' });
+    }
+    try {
+        const { runScheduledSourceSync } = await import('../controllers/trainingCoursesController.js');
+        const out = await runScheduledSourceSync();
+        console.log(`[CRON sync-training-sources] ok=${out.processed} fallidas=${out.failed}`);
+        return res.json({ ok: true, ...out });
+    } catch (e) {
+        console.error('[CRON sync-training-sources]', e?.message);
+        return res.status(500).json({ error: e?.message });
+    }
+});
+
 export default router;

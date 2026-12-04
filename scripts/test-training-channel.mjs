@@ -27,6 +27,8 @@ import spec, {
     viewerKeyOf, isAnonId, applyProgress, resumePosition, validateComment,
     buildCommentTree, compareVideos, matchesSearch, sanitizeVideoPatch,
     sanitizeChannelPatch, trainingSlug, videoCard, fmtDuration,
+    slugForNewChannel, freeChannelSlug, classifyFolderName, planSync, publishBlocker, safeHttpUrl,
+    isCoursePublic, VERIFIED_METRIC_TYPES,
 } from '../server/lib/trainingChannelSpec.js';
 
 let pass = 0, fail = 0;
@@ -222,13 +224,13 @@ check('el fotograma resuelve el archivo por la FICHA del sitio, nunca por una UR
 const ensure = src('server/lib/ensureTrainingChannelSchema.js');
 const creadas = [...ensure.matchAll(/CREATE TABLE IF NOT EXISTS "(\w+)"/g)].map(m => m[1]);
 check('el atajo del ensure enumera TODAS las tablas que crea (la trampa de v4.908)',
-    creadas.length === 5 && creadas.every(t => new RegExp(`OWNED_TABLES = \\[[^\\]]*'${t}'`, 's').test(ensure)),
+    creadas.length === 9 && creadas.every(t => new RegExp(`OWNED_TABLES = \\[[^\\]]*'${t}'`, 's').test(ensure)),
     creadas.join(','));
 // La misma trampa con las COLUMNAS: un ADD COLUMN que no esté enumerado en el
 // atajo no corre nunca sobre una base que ya tiene las tablas.
 const alteradas = [...ensure.matchAll(/ALTER TABLE "(\w+)" ADD COLUMN IF NOT EXISTS "(\w+)"/g)].map(m => [m[1], m[2]]);
 check('el atajo del ensure enumera TODAS las columnas agregadas después del estreno',
-    alteradas.length >= 1 && alteradas.every(([t, c]) => new RegExp(`OWNED_COLUMNS = \\[[^\\]]*\\['${t}', '${c}'\\]`, 's').test(ensure)),
+    alteradas.length >= 1 && alteradas.every(([t, c]) => (ensure.match(/OWNED_COLUMNS = \[([\s\S]*?)\n    \];/)?.[1] || '').includes(`['${t}', '${c}']`)),
     alteradas.map(a => a.join('.')).join(','));
 check('el ensure jamás destruye', !/DROP TABLE|TRUNCATE/.test(ensure));
 check('el índice de métricas NO es parcial: videoId es NOT NULL con \'\' (v4.648)',
@@ -246,7 +248,8 @@ const appTsx = src('src/App.tsx');
 check('las dos rutas públicas están registradas con lazyWithRetry',
     appTsx.includes(`path="/capacitaciones"`) && appTsx.includes(`path="/capacitaciones/:slug"`)
     && appTsx.includes("lazyWithRetry(() => import('./pages/Capacitaciones')")
-    && appTsx.includes("lazyWithRetry(() => import('./pages/CapacitacionDetalle')"));
+    && appTsx.includes("lazyWithRetry(() => import('./pages/CapacitacionCanal')")
+    && appTsx.includes(`path="/capacitaciones/:slug/:sub"`));
 
 // v4.957 — la cabecera y el fondo salen de las FUENTES COMPARTIDAS del sitio
 // (PAGE_HEADER_BACKGROUND de pageHeader.ts y bg-rotary-concrete), las mismas
@@ -303,6 +306,47 @@ check('«Copiar enlace de capacitación» convive con el de la URL directa, que 
 const specSrc = src('server/lib/trainingChannelSpec.js');
 check('no hay un segundo slugify: se importa el de seoSpec (regla v4.873)',
     specSrc.includes("import { slugify } from './seoSpec.js'") && !/const slugify\s*=/.test(specSrc));
+
+// ── v4.1423 — varios canales por sitio, cursos, fuentes externas ─────────────
+check('CAUSA RAÍZ: el segundo canal del sitio NO nace con el slug reservado',
+    slugForNewChannel({ name: 'Cali Pance y Zoológico', taken: [] }) === 'capacitaciones'
+    && slugForNewChannel({ name: 'Cali Pance y Zoológico', taken: ['capacitaciones'] }) === 'cali-pance-y-zoologico'
+    && slugForNewChannel({ name: 'Capacitaciones', taken: ['capacitaciones'] }) !== 'capacitaciones');
+check('un slug tomado recibe sufijo, no un error',
+    freeChannelSlug('canal', ['canal', 'canal-2']) === 'canal-3');
+check('«Licencias» es referencia administrativa y «Portada Cursos» son portadas; «Curso 10» es un curso',
+    classifyFolderName('Licencias') === 'referencia' && classifyFolderName('Portada Cursos') === 'portadas'
+    && classifyFolderName('Curso 10') === 'curso');
+check('la referencia administrativa nunca es pública, aunque diga «publicado»',
+    !isCoursePublic({ kind: 'referencia', status: 'publicado' }) && isCoursePublic({ kind: 'curso', status: 'publicado' })
+    && !isCoursePublic({ kind: 'curso', status: 'borrador' }));
+{
+    const plan = planSync(
+        [{ id: 'a', externalId: 'f1', externalModifiedAt: '2026-01-01T00:00:00Z' }, { id: 'b', externalId: 'f2', externalModifiedAt: '2026-01-01T00:00:00Z' }, { id: 'c', externalId: 'f3' }],
+        [{ id: 'f1', modifiedTime: '2026-01-01T00:00:00Z' }, { id: 'f2', modifiedTime: '2026-02-01T00:00:00Z' }, { id: 'f4' }, { id: 'f4' }]);
+    check('la sincronización detecta nuevos, modificados e inaccesibles y no duplica',
+        plan.create.length === 1 && plan.create[0].id === 'f4' && plan.update.length === 1 && plan.update[0].row.id === 'b'
+        && plan.unchanged.length === 1 && plan.missing.length === 1 && plan.missing[0].id === 'c');
+}
+check('un material sin título no se publica (no se inventa uno), ni uno que el proveedor ya no encuentra',
+    Boolean(publishBlocker({ title: '' })) && Boolean(publishBlocker({ title: 'X', external: { status: 'not_found' } }))
+    && publishBlocker({ title: 'X', external: { status: 'available' } }) === null);
+check('sólo se aceptan URLs http(s)',
+    !safeHttpUrl('javascript:alert(1)') && !safeHttpUrl('data:text/html,x') && safeHttpUrl('https://example.org/a') === 'https://example.org/a');
+check('una apertura de reproductor externo NO es una reproducción verificada',
+    METRIC_TYPES.includes('player_open') && !VERIFIED_METRIC_TYPES.includes('player_open') && VERIFIED_METRIC_TYPES.includes('video_view'));
+const cursosCtrl = src('server/controllers/trainingCoursesController.js');
+const drive = src('server/lib/driveSource.js');
+check('Drive es de SÓLO lectura y nunca cambia permisos',
+    drive.includes('drive.readonly') && !/permissions\b[^\n]*method:\s*'(POST|PATCH|DELETE)'/.test(drive) && !cursosCtrl.includes('/permissions'));
+check('el token de Drive se guarda cifrado',
+    drive.includes('tokenCrypto'));
+check('la sincronización jamás borra materiales',
+    !/DELETE FROM "MediaChannelItem"[\s\S]{0,200}sourceId/.test(cursosCtrl.slice(cursosCtrl.indexOf('export const syncSource'), cursosCtrl.indexOf('const recordSync'))));
+
+check('toda ruta de administración nueva pasa por authMiddleware + requireSiteAdmin',
+    rutas.split('\n').filter(l => /router\.(get|post|patch|delete)\('\/admin\//.test(l)).every(l => l.includes('authMiddleware, requireSiteAdmin')));
+check('el módulo del panel está registrado', appTsx.includes(`path="/admin/canales-capacitacion"`));
 
 // ════════════════════════════════════════════════════════════════════
 console.log(`\n${pass} OK, ${fail} FALLA(s)\n`);

@@ -40,13 +40,19 @@ import {
     isPubliclyListed, compareVideos, matchesSearch, applyProgress,
     resumePosition, validateComment, buildCommentTree, sanitizeVideoPatch,
     sanitizeChannelPatch, videoCard, resolveCommentsEnabled, resolvePreviewSec,
+    slugForNewChannel, freeChannelSlug, PRIMARY_CHANNEL_SLUG,
 } from '../lib/trainingChannelSpec.js';
+import {
+    adminScopeOf, channelSlugOf, channelForClub, publishedChannels, channelCard,
+    institutionOf, publicCourses, courseCard, publicCourse, publicItems, itemView,
+    publicItemById,
+} from '../lib/trainingChannelStore.js';
 import { JWT_SECRET, PLATFORM_AUDIENCE, PORTAL_AUDIENCE } from '../middleware/auth.js';
 import {
     ATTENDEE_AUDIENCE, ensureAttendeeAccount, issueAttendeeSession, auditLogin,
 } from './eventAttendeeController.js';
 
-console.log('[trainingChannelController] v4.954.0 cargado — canal público de capacitaciones sobre la Biblioteca Multimedia: fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso con reanudación, comentarios y métricas.');
+console.log('[trainingChannelController] v4.1423.0 cargado — canales de capacitación: VARIOS por sitio (el segundo ya no choca con el slug reservado), con o sin carpeta de la Biblioteca, cursos y fuentes externas; fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso, comentarios y métricas.');
 
 const clean = (v, max = 300) => String(v ?? '').trim().slice(0, max);
 
@@ -92,14 +98,8 @@ export const viewerFromRequest = (req) => {
 
 // ── Lecturas base ────────────────────────────────────────────────────────────
 
-const channelForClub = async (clubId, { activeOnly = true } = {}) => {
-    if (!clubId) return null;
-    const { rows } = await db.query(
-        `SELECT * FROM "MediaChannel" WHERE "clubId" = $1 ${activeOnly ? 'AND active = true' : ''} ORDER BY "createdAt" ASC LIMIT 1`,
-        [clubId]
-    );
-    return rows[0] || null;
-};
+// `channelForClub` vive en `trainingChannelStore.js` (v4.1423): sin `slug` es el
+// canal PRINCIPAL del sitio; con `channel` en la petición, ése.
 
 const publishedVideos = async (channelId) => {
     const { rows } = await db.query(
@@ -168,7 +168,7 @@ export const getPublicChannel = async (req, res) => {
     try {
         await ensureTrainingChannelSchema().catch(e => console.warn('[trainings] ensure:', e?.message));
         const clubId = clean(req.query.clubId, 60);
-        const channel = await channelForClub(clubId);
+        const channel = await channelForClub(clubId, { slug: channelSlugOf(req) });
         if (!channel) return res.json({ channel: null });
 
         const viewer = viewerFromRequest(req);
@@ -199,14 +199,25 @@ export const getPublicChannel = async (req, res) => {
                 .filter(Boolean);
         }
 
+        // v4.1423 — el canal como espacio educativo: identidad institucional,
+        // cursos, materiales sueltos y los DEMÁS canales publicados del sitio.
+        // Cada lectura degrada por separado: sin cursos el canal sigue vivo.
+        const [courses, materials, institution, siblings] = await Promise.all([
+            publicCourses(channel.id).catch(() => []),
+            publicItems(channel.id, null).catch(() => []),
+            institutionOf(channel).catch(() => null),
+            publishedChannels(clubId).catch(() => []),
+        ]);
+
         return res.json({
-            channel: {
-                slug: channel.slug, name: channel.name, description: channel.description,
-                bannerUrl: channel.bannerUrl, commentsEnabled: channel.commentsEnabled !== false,
-            },
+            channel: channelCard(channel),
             videos: cards,
             categories,
             continueWatching,
+            courses: courses.map(courseCard),
+            materials: materials.map(itemView),
+            institution,
+            channels: siblings.filter(c => c.id !== channel.id).map(channelCard),
             viewer: { authenticated: viewer.authenticated, roles: viewer.roles },
         });
     } catch (e) {
@@ -216,13 +227,91 @@ export const getPublicChannel = async (req, res) => {
     }
 };
 
+// ── Público: a qué corresponde /capacitaciones/:slug (v4.1423) ───────────────
+//
+// La misma dirección servía sólo a los videos del canal principal. Ahora un
+// slug puede ser OTRO canal del sitio: gana el canal (los enlaces de video que
+// ya circulan siguen resolviendo, porque un canal nuevo no nace con el slug de
+// un video: `createChannel` lo evita).
+export const resolvePublicPath = async (req, res) => {
+    try {
+        await ensureTrainingChannelSchema().catch(() => {});
+        const clubId = clean(req.query.clubId, 60);
+        const slug = clean(req.query.slug, 120);
+        const sub = clean(req.query.sub, 120);
+        const named = slug ? await channelForClub(clubId, { slug }) : null;
+        if (!named) return res.json({ kind: sub ? 'none' : 'video' });
+        if (!sub) return res.json({ kind: 'channel', channel: named.slug });
+        const course = await publicCourse(named.id, sub);
+        return res.json({ kind: course ? 'course' : 'video', channel: named.slug });
+    } catch (e) {
+        console.error('[trainings] resolvePublicPath:', e?.message);
+        return res.json({ kind: 'video' });
+    }
+};
+
+// ── Público: un curso con sus materiales (v4.1423) ───────────────────────────
+//
+// Sólo cursos PUBLICADOS de tipo `curso`: la referencia administrativa
+// (licencias) y la carpeta de portadas no existen para esta lectura.
+export const getPublicCourse = async (req, res) => {
+    try {
+        await ensureTrainingChannelSchema().catch(() => {});
+        const clubId = clean(req.query.clubId, 60);
+        const channel = await channelForClub(clubId, { slug: channelSlugOf(req) });
+        if (!channel) return res.status(404).json({ error: 'Canal no disponible.' });
+        const course = await publicCourse(channel.id, req.query.course);
+        if (!course) return res.status(404).json({ error: 'Curso no encontrado.' });
+        const [items, courses, institution] = await Promise.all([
+            publicItems(channel.id, course.id),
+            publicCourses(channel.id),
+            institutionOf(channel).catch(() => null),
+        ]);
+        return res.json({
+            channel: channelCard(channel),
+            institution,
+            course: { ...courseCard(course), itemsCount: items.length },
+            items: items.map(itemView),
+            courses: courses.map(courseCard),
+        });
+    } catch (e) {
+        console.error('[trainings] getPublicCourse:', e?.message);
+        return res.status(500).json({ error: 'No se pudo cargar el curso.', detail: clean(e?.message, 200) });
+    }
+};
+
+// ── Público: los canales de un club del directorio (v4.1423) ─────────────────
+//
+// Alimenta «Capacitaciones y recursos educativos» de la ficha del club: los
+// canales PUBLICADOS de este sitio en los que el club es responsable o
+// participante. Degrada a lista vacía: la ficha no depende de esto.
+export const getPublicChannelsByClub = async (req, res) => {
+    try {
+        await ensureTrainingChannelSchema().catch(() => {});
+        const clubId = clean(req.query.clubId, 60);
+        const profileId = clean(req.query.profileId, 60);
+        if (!clubId || !profileId) return res.json({ channels: [] });
+        const all = await publishedChannels(clubId);
+        const mine = all.filter(c => c.ownerClubProfileId === profileId || (c.participantClubIds || []).includes(profileId));
+        const out = [];
+        for (const c of mine) {
+            const courses = await publicCourses(c.id).catch(() => []);
+            out.push({ ...channelCard(c), coursesCount: courses.length, partners: (Array.isArray(c.partners) ? c.partners : []).map(p => p.name).filter(Boolean) });
+        }
+        return res.json({ channels: out });
+    } catch (e) {
+        console.error('[trainings] getPublicChannelsByClub:', e?.message);
+        return res.json({ channels: [] });
+    }
+};
+
 // ── Público: la ficha de un video ────────────────────────────────────────────
 
 export const getPublicVideo = async (req, res) => {
     try {
         await ensureTrainingChannelSchema().catch(() => {});
         const clubId = clean(req.query.clubId, 60);
-        const channel = await channelForClub(clubId);
+        const channel = await channelForClub(clubId, { slug: channelSlugOf(req) });
         if (!channel) return res.status(404).json({ error: 'Este sitio no tiene un canal de capacitaciones.' });
 
         const video = await findPublishedVideo(channel.id, req.query.slug);
@@ -284,7 +373,7 @@ export const watchVideo = async (req, res) => {
     try {
         await ensureTrainingChannelSchema().catch(() => {});
         const clubId = clean(req.body?.clubId, 60);
-        const channel = await channelForClub(clubId);
+        const channel = await channelForClub(clubId, { slug: channelSlugOf(req) });
         if (!channel) return res.status(404).json({ error: 'Canal no disponible.' });
 
         const video = await findPublishedVideo(channel.id, req.body?.slug);
@@ -334,7 +423,7 @@ export const reportProgress = async (req, res) => {
     try {
         await ensureTrainingChannelSchema().catch(() => {});
         const clubId = clean(req.body?.clubId, 60);
-        const channel = await channelForClub(clubId);
+        const channel = await channelForClub(clubId, { slug: channelSlugOf(req) });
         if (!channel) return res.json({ ok: false });
         const video = await findPublishedVideo(channel.id, req.body?.slug);
         if (!video) return res.json({ ok: false });
@@ -416,10 +505,22 @@ export const trackEvent = async (req, res) => {
         await ensureTrainingChannelSchema().catch(() => {});
         const type = clean(req.body?.type, 40);
         if (!CLIENT_METRIC_TYPES.includes(type)) return res.json({ ok: false });
-        const channel = await channelForClub(clean(req.body?.clubId, 60));
+        const channel = await channelForClub(clean(req.body?.clubId, 60), { slug: channelSlugOf(req) });
         if (!channel) return res.json({ ok: false });
         let videoId = '';
-        if (req.body?.slug) {
+        // v4.1423 — eventos de un material o de un curso: el id se valida
+        // contra lo PUBLICADO del canal, o el contador sería arbitrario.
+        const itemId = clean(req.body?.itemId, 60);
+        const courseSlug = clean(req.body?.course, 120);
+        if (itemId) {
+            const item = await publicItemById(channel.id, itemId);
+            if (!item) return res.json({ ok: false });
+            videoId = item.id;
+        } else if (courseSlug) {
+            const course = await publicCourse(channel.id, courseSlug);
+            if (!course) return res.json({ ok: false });
+            videoId = course.id;
+        } else if (req.body?.slug) {
             const video = await findPublishedVideo(channel.id, req.body.slug);
             if (!video) return res.json({ ok: false });
             videoId = video.id;
@@ -455,7 +556,7 @@ export const toggleLike = async (req, res) => {
         const ip = clean((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket?.remoteAddress, 60);
         if (!brakeOk(ip)) return res.json({ ok: false });
         await ensureTrainingChannelSchema().catch(() => {});
-        const channel = await channelForClub(clean(req.body?.clubId, 60));
+        const channel = await channelForClub(clean(req.body?.clubId, 60), { slug: channelSlugOf(req) });
         if (!channel) return res.status(404).json({ error: 'Canal no disponible.' });
         const video = await findPublishedVideo(channel.id, req.body?.slug);
         if (!video) return res.status(404).json({ error: 'Capacitación no encontrada.' });
@@ -506,7 +607,7 @@ const authorNameFor = async (identity) => {
 export const listComments = async (req, res) => {
     try {
         await ensureTrainingChannelSchema().catch(() => {});
-        const channel = await channelForClub(clean(req.query.clubId, 60));
+        const channel = await channelForClub(clean(req.query.clubId, 60), { slug: channelSlugOf(req) });
         if (!channel) return res.json({ comments: [] });
         const video = await findPublishedVideo(channel.id, req.query.slug);
         if (!video || !resolveCommentsEnabled(video, channel)) return res.json({ comments: [] });
@@ -528,7 +629,7 @@ export const postComment = async (req, res) => {
         if (!viewer.authenticated) {
             return res.status(401).json({ error: 'Inicia sesión para comentar.' });
         }
-        const channel = await channelForClub(clean(req.body?.clubId, 60));
+        const channel = await channelForClub(clean(req.body?.clubId, 60), { slug: channelSlugOf(req) });
         if (!channel) return res.status(404).json({ error: 'Canal no disponible.' });
         const video = await findPublishedVideo(channel.id, req.body?.slug);
         if (!video) return res.status(404).json({ error: 'Capacitación no encontrada.' });
@@ -593,7 +694,7 @@ export const signupFromLock = async (req, res) => {
         await auditLogin(req, { accountId: result.account.id, email, outcome: 'training_signup' });
 
         // La conversión la escribe el SERVIDOR: es el dato del panel.
-        const channel = await channelForClub(clean(req.body?.clubId, 60));
+        const channel = await channelForClub(clean(req.body?.clubId, 60), { slug: channelSlugOf(req) });
         if (channel) {
             let videoId = '';
             if (req.body?.slug) {
@@ -620,29 +721,49 @@ export const signupFromLock = async (req, res) => {
 // en un 404 de verdad en vez de un soft 404.
 export const trainingSeoFor = async (clubId, pathname) => {
     try {
-        await ensureTrainingChannelSchema();
-        const channel = await channelForClub(clubId);
-        const m = /^\/capacitaciones(?:\/([^/]+))?$/.exec(String(pathname || ''));
+        const m = /^\/capacitaciones(?:\/([^/]+))?(?:\/([^/]+))?\/?$/.exec(String(pathname || ''));
         if (!m) return null;
-        const slug = m[1] ? decodeURIComponent(m[1]) : null;
+        await ensureTrainingChannelSchema();
+        const first = m[1] ? decodeURIComponent(m[1]) : null;
+        const second = m[2] ? decodeURIComponent(m[2]) : null;
+        const channelSeo = (c) => ({
+            title: c.seoTitle || c.name,
+            description: c.seoDescription || clean(c.description, 300) || null,
+            image: c.bannerUrl || c.logoUrl || null,
+        });
+        const videoSeo = (video, c) => ({
+            title: video.title,
+            description: clean(video.description, 300) || c.seoDescription || null,
+            image: video.thumbUrl || video.mediaThumbUrl || c.bannerUrl || null,
+        });
 
-        if (!slug) {
-            if (!channel) return null;
-            return {
-                title: channel.seoTitle || channel.name,
-                description: channel.seoDescription || clean(channel.description, 300) || null,
-                image: channel.bannerUrl || null,
-            };
+        if (!first) {
+            const channel = await channelForClub(clubId);
+            return channel ? channelSeo(channel) : null;
         }
 
+        // v4.1423 — /capacitaciones/:canal y /capacitaciones/:canal/:curso|video.
+        const named = await channelForClub(clubId, { slug: first });
+        if (named) {
+            if (!second) return channelSeo(named);
+            const course = await publicCourse(named.id, second);
+            if (course) {
+                return {
+                    title: `${course.title} — ${named.name}`,
+                    description: clean(course.description, 300) || named.seoDescription || null,
+                    image: course.coverUrl || named.bannerUrl || null,
+                };
+            }
+            const video = await findPublishedVideo(named.id, second);
+            return video ? videoSeo(video, named) : { notFound: true };
+        }
+        if (second) return { notFound: true };
+
+        // El enlace de siempre: un video del canal principal.
+        const channel = await channelForClub(clubId);
         if (!channel) return { notFound: true };
-        const video = await findPublishedVideo(channel.id, slug);
-        if (!video) return { notFound: true };
-        return {
-            title: video.title,
-            description: clean(video.description, 300) || channel.seoDescription || null,
-            image: video.thumbUrl || video.mediaThumbUrl || channel.bannerUrl || null,
-        };
+        const video = await findPublishedVideo(channel.id, first);
+        return video ? videoSeo(video, channel) : { notFound: true };
     } catch (e) {
         console.error('[trainings] trainingSeoFor:', e?.message);
         return null;
@@ -653,12 +774,6 @@ export const trainingSeoFor = async (clubId, pathname) => {
 //
 // Mismo alcance que el resto de la Biblioteca: el sitio del token, y el
 // operador de la plataforma puede pararse en otro pasando `clubId`.
-const adminScopeOf = (req) => {
-    const asked = req.query.clubId || req.body?.clubId || null;
-    if (req.user.role === 'administrator') return asked || req.user.clubId || null;
-    return req.user.clubId || null;
-};
-
 export const getAdminChannel = async (req, res) => {
     try {
         await ensureTrainingChannelSchema();
@@ -718,38 +833,97 @@ export const getAdminChannel = async (req, res) => {
     }
 };
 
+// ── Crear un canal ───────────────────────────────────────────────────────────
+//
+// ⚠️ LA CAUSA DEL «No se pudo crear el canal» (v4.954 → v4.1423): este alta
+// insertaba SIEMPRE el slug fijo `capacitaciones`, y el índice único
+// ("clubId", slug) rechazaba el SEGUNDO canal del sitio con un 23505 que se
+// devolvía como un 500 genérico. El primer canal de cada sitio funcionaba; el
+// segundo, nunca. Ahora:
+//   · sólo el PRIMER canal del sitio recibe el slug reservado; los demás, el
+//     de su nombre, liberado con sufijo si ya está tomado;
+//   · la carpeta es OPCIONAL: un canal se puede crear desde Capacitaciones sin
+//     pasar por la Biblioteca;
+//   · es idempotente: activar dos veces la misma carpeta devuelve el canal que
+//     ya existe, y un nombre repetido sin carpeta responde 409 con el motivo;
+//   · un choque de índice que aún ocurra (dos pulsaciones a la vez) se dice
+//     como lo que es, no como un fallo del servidor.
+const sameName = (a, b) => clean(a, 200).toLowerCase() === clean(b, 200).toLowerCase();
+
 export const createChannel = async (req, res) => {
     try {
         await ensureTrainingChannelSchema();
         const clubId = adminScopeOf(req);
-        const folderId = clean(req.body?.folderId, 60);
-        if (!clubId || !folderId) return res.status(400).json({ error: 'Falta la carpeta.' });
+        if (!clubId) return res.status(400).json({ error: 'No se pudo determinar el sitio del canal.' });
+        const folderId = clean(req.body?.folderId, 60) || null;
 
-        // La carpeta tiene que ser del sitio: sin esto, un id ajeno crearía
-        // un canal sobre la biblioteca de otro.
-        const { rows: folders } = await db.query(
-            'SELECT id, name FROM "MediaFolder" WHERE id = $1 AND "clubId" IS NOT DISTINCT FROM $2 LIMIT 1',
-            [folderId, clubId]
-        );
-        if (!folders[0]) return res.status(404).json({ error: 'Carpeta no encontrada.' });
+        // La carpeta, si viene, tiene que ser del sitio: sin esto, un id ajeno
+        // crearía un canal sobre la biblioteca de otro.
+        let folder = null;
+        if (folderId) {
+            const { rows: folders } = await db.query(
+                'SELECT id, name FROM "MediaFolder" WHERE id = $1 AND "clubId" IS NOT DISTINCT FROM $2 LIMIT 1',
+                [folderId, clubId]
+            );
+            folder = folders[0] || null;
+            if (!folder) return res.status(404).json({ error: 'Carpeta no encontrada.' });
+        }
 
+        const { rows: existing } = await db.query(
+            'SELECT * FROM "MediaChannel" WHERE "clubId" = $1 ORDER BY "createdAt" ASC', [clubId]);
+        if (folder) {
+            const already = existing.find(c => c.folderId === folder.id);
+            if (already) return res.json({ ok: true, channel: already, existed: true });
+        }
+
+        const name = clean(req.body?.name, 160) || folder?.name || '';
+        if (!folder && existing.some(c => sameName(c.name, name))) {
+            return res.status(409).json({ error: 'Ya existe un canal con ese nombre en este sitio.', code: 'CHANNEL_NAME_TAKEN' });
+        }
         const { fields, errors } = sanitizeChannelPatch({
-            name: req.body?.name || folders[0].name,
+            name,
             description: req.body?.description ?? '',
-            slug: req.body?.slug || 'capacitaciones',
+            ...(req.body?.ownerClubProfileId ? { ownerClubProfileId: req.body.ownerClubProfileId } : {}),
+            ...(Array.isArray(req.body?.partners) ? { partners: req.body.partners } : {}),
         });
         if (errors.length) return res.status(400).json({ error: errors.join(' ') });
 
-        const { rows } = await db.query(
-            `INSERT INTO "MediaChannel" ("clubId", "folderId", slug, name, description, "createdBy")
-             VALUES ($1,$2,$3,$4,$5,$6)
-             ON CONFLICT ("clubId", "folderId") DO UPDATE SET "updatedAt" = NOW()
+        // El slug no puede coincidir con el de un VIDEO ya publicado en el
+        // canal principal: /capacitaciones/:slug es la dirección de los dos.
+        const primary = existing.find(c => c.slug === PRIMARY_CHANNEL_SLUG) || existing[0] || null;
+        const videoSlugs = primary
+            ? (await db.query('SELECT slug FROM "MediaChannelVideo" WHERE "channelId" = $1', [primary.id])).rows.map(r => r.slug)
+            : [];
+        const taken = [...existing.map(c => c.slug), ...videoSlugs];
+        let slug = slugForNewChannel({ requested: req.body?.slug, name: fields.name, taken: existing.length ? taken : [] });
+
+        const insert = (useSlug) => db.query(
+            `INSERT INTO "MediaChannel" ("clubId", "folderId", slug, name, description, "ownerClubProfileId", partners, status, active, "createdBy")
+             VALUES ($1,$2,$3,$4,$5,$6,$7,'borrador',false,$8)
              RETURNING *`,
-            [clubId, folderId, fields.slug || 'capacitaciones', fields.name, fields.description ?? '', req.user.id || req.user.email || null]
+            [clubId, folder?.id || null, useSlug, fields.name, fields.description ?? '', fields.ownerClubProfileId || null,
+                fields.partners || '[]', req.user.id || req.user.email || null]
         );
+        let rows;
+        try {
+            ({ rows } = await insert(slug));
+        } catch (e) {
+            if (e?.code !== '23505') throw e;
+            // Dos altas a la vez: o la carpeta ya quedó como canal (se
+            // devuelve ése) o el slug se tomó en el intervalo (se libera otro).
+            const { rows: now } = await db.query('SELECT * FROM "MediaChannel" WHERE "clubId" = $1', [clubId]);
+            const twin = folder ? now.find(c => c.folderId === folder.id) : null;
+            if (twin) return res.json({ ok: true, channel: twin, existed: true });
+            slug = freeChannelSlug(slug, [...now.map(c => c.slug), ...videoSlugs]);
+            try { ({ rows } = await insert(slug)); }
+            catch (e2) {
+                if (e2?.code !== '23505') throw e2;
+                return res.status(409).json({ error: 'Ya existe un canal con esa dirección en este sitio. Cambia el nombre e inténtalo de nuevo.', code: 'CHANNEL_SLUG_TAKEN' });
+            }
+        }
         return res.json({ ok: true, channel: rows[0] });
     } catch (e) {
-        console.error('[trainings] createChannel:', e?.message);
+        console.error('[trainings] createChannel:', e?.code || '', e?.message);
         return res.status(500).json({ error: 'No se pudo crear el canal.', detail: clean(e?.message, 200) });
     }
 };
@@ -758,22 +932,41 @@ export const patchChannel = async (req, res) => {
     try {
         await ensureTrainingChannelSchema();
         const clubId = adminScopeOf(req);
+        const channelId = clean(req.params.id, 60);
         const { fields, errors } = sanitizeChannelPatch(req.body || {});
         if (errors.length) return res.status(400).json({ error: errors.join(' ') });
         const keys = Object.keys(fields);
         if (!keys.length) return res.status(400).json({ error: 'Nada que guardar.' });
+
+        // Una dirección tomada se dice ANTES de escribir (regla v4.873), no
+        // como un 500 del índice único.
+        if (fields.slug) {
+            const { rows: clash } = await db.query(
+                'SELECT id FROM "MediaChannel" WHERE "clubId" = $1 AND slug = $2 AND id <> $3 LIMIT 1', [clubId, fields.slug, channelId]);
+            if (clash[0]) return res.status(409).json({ error: 'Otro canal de este sitio ya usa esa dirección.', code: 'CHANNEL_SLUG_TAKEN' });
+        }
+        // Los clubes se relacionan por su identificador REAL del directorio:
+        // un id que no existe no se guarda.
+        const wantedClubs = [fields.ownerClubProfileId, ...(fields.participantClubIds || [])].filter(Boolean);
+        if (wantedClubs.length) {
+            const { rows: found } = await db.query('SELECT id FROM "DistrictClubProfile" WHERE id = ANY($1)', [wantedClubs]);
+            const ok = new Set(found.map(r => r.id));
+            if (fields.ownerClubProfileId && !ok.has(fields.ownerClubProfileId)) return res.status(400).json({ error: 'El club responsable no existe en el directorio.' });
+            if (fields.participantClubIds) fields.participantClubIds = fields.participantClubIds.filter(id => ok.has(id));
+        }
 
         const sets = keys.map((k, i) => `"${k}" = $${i + 1}`).join(', ');
         const { rows } = await db.query(
             `UPDATE "MediaChannel" SET ${sets}, "updatedAt" = NOW()
               WHERE id = $${keys.length + 1} AND "clubId" = $${keys.length + 2}
               RETURNING *`,
-            [...keys.map(k => fields[k]), clean(req.params.id, 60), clubId]
+            [...keys.map(k => fields[k]), channelId, clubId]
         );
         if (!rows[0]) return res.status(404).json({ error: 'Canal no encontrado.' });
         return res.json({ ok: true, channel: rows[0] });
     } catch (e) {
         console.error('[trainings] patchChannel:', e?.message);
+        if (e?.code === '23505') return res.status(409).json({ error: 'Otro canal de este sitio ya usa esa dirección.', code: 'CHANNEL_SLUG_TAKEN' });
         return res.status(500).json({ error: 'No se pudo guardar el canal.', detail: clean(e?.message, 200) });
     }
 };
@@ -1049,7 +1242,8 @@ export const extractVideoFrame = async (req, res) => {
 };
 
 export default {
-    viewerFromRequest, getPublicChannel, getPublicVideo, watchVideo,
+    viewerFromRequest, getPublicChannel, getPublicVideo, resolvePublicPath,
+    getPublicCourse, getPublicChannelsByClub, watchVideo,
     reportProgress, trackEvent, toggleLike, listComments, postComment,
     signupFromLock, trainingSeoFor, getAdminChannel, createChannel,
     patchChannel, createVideoFicha, patchVideoFicha, reorderVideos,

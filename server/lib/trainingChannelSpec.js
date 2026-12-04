@@ -94,8 +94,18 @@ export const DEFAULT_COMPLETION_PCT = 90;
 export const METRIC_TYPES = [
     'channel_view', 'video_view', 'preview_lock', 'login_from_lock',
     'signup_from_lock', 'completion', 'comment', 'watch_seconds', 'share',
+    // v4.1423 — canales con fuentes externas. `player_open` es la APERTURA de
+    // un reproductor ajeno (Drive, YouTube, Vimeo): NO es una reproducción
+    // verificada —el proveedor no nos dice si alguien le dio «play»— y por eso
+    // no se suma jamás a `video_view`, que sólo cuenta el reproductor propio.
+    'course_open', 'doc_open', 'external_click', 'player_open',
 ];
-export const CLIENT_METRIC_TYPES = ['channel_view', 'video_view', 'preview_lock', 'login_from_lock', 'share'];
+export const CLIENT_METRIC_TYPES = [
+    'channel_view', 'video_view', 'preview_lock', 'login_from_lock', 'share',
+    'course_open', 'doc_open', 'external_click', 'player_open',
+];
+/** Lo que el proveedor SÍ nos deja medir frente a lo que es sólo una apertura. */
+export const VERIFIED_METRIC_TYPES = ['video_view', 'completion', 'watch_seconds'];
 
 /** Estados de un comentario. `borrado` conserva la fila: sus respuestas cuelgan de ella. */
 export const COMMENT_STATES = ['visible', 'oculto', 'spam', 'borrado'];
@@ -432,11 +442,230 @@ export const sanitizeChannelPatch = (input = {}) => {
         else out.completionPct = p;
     }
     if (has('commentsEnabled')) out.commentsEnabled = Boolean(input.commentsEnabled);
-    if (has('active')) out.active = Boolean(input.active);
+    // `status` y `active` son la MISMA decisión: sólo `publicado` sale al
+    // público. Los paneles de antes mandan `active`; los nuevos, `status`.
+    if (has('status')) {
+        if (!CHANNEL_STATES.includes(input.status)) errors.push('Estado del canal desconocido.');
+        else { out.status = input.status; out.active = input.status === 'publicado'; }
+    } else if (has('active')) {
+        out.active = Boolean(input.active);
+        out.status = out.active ? 'publicado' : 'oculto';
+    }
+    if (has('logoUrl')) out.logoUrl = safeHttpUrl(input.logoUrl);
+    if (has('credits')) out.credits = clean(input.credits, 2000);
+    if (has('ownerClubProfileId')) out.ownerClubProfileId = clean(input.ownerClubProfileId, 60) || null;
+    if (has('participantClubIds')) out.participantClubIds = listOf(input.participantClubIds, 60, 40);
+    if (has('partners')) out.partners = JSON.stringify(sanitizePartners(input.partners));
+    if (has('categories')) out.categories = listOf(input.categories, 60, 20);
+    if (has('tags')) out.tags = listOf(input.tags, 50, 30);
+    if (has('sortOrder')) out.sortOrder = toInt(input.sortOrder);
     if (has('seoTitle')) out.seoTitle = clean(input.seoTitle, 160) || null;
     if (has('seoDescription')) out.seoDescription = clean(input.seoDescription, 300) || null;
     return { fields: out, errors };
 };
+
+// ════════════════════════════════════════════════════════════════════════════
+// v4.1423 — VARIOS canales por sitio, cursos y fuentes externas
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Estados de un canal y de un curso. Sólo `publicado` existe para el público. */
+export const CHANNEL_STATES = ['borrador', 'publicado', 'oculto', 'archivado'];
+export const CHANNEL_STATE_LABELS = { borrador: 'Borrador', publicado: 'Publicado', oculto: 'Oculto', archivado: 'Archivado' };
+
+/**
+ * Qué ES una carpeta sincronizada: un `curso` (se puede publicar), material de
+ * `referencia` administrativa (licencias: NUNCA sale al público, ni por
+ * accidente) o la carpeta de `portadas` (imágenes que se ofrecen como portada).
+ */
+export const COURSE_KINDS = ['curso', 'referencia', 'portadas'];
+export const COURSE_KIND_LABELS = { curso: 'Curso', referencia: 'Referencia administrativa', portadas: 'Portadas' };
+
+export const ITEM_KINDS = ['video', 'documento', 'enlace', 'imagen'];
+export const ITEM_PROVIDERS = ['google_drive', 'youtube', 'vimeo', 'library', 'link'];
+
+/** El slug reservado del canal principal del sitio: su dirección es /capacitaciones. */
+export const PRIMARY_CHANNEL_SLUG = 'capacitaciones';
+
+const listOf = (v, max, cap) => Array.isArray(v)
+    ? [...new Set(v.map(x => clean(x, max)).filter(Boolean))].slice(0, cap)
+    : [];
+
+/** Sólo http(s), sin credenciales. Lo demás (javascript:, data:, …) es `null`. */
+export const safeHttpUrl = (value) => {
+    const raw = clean(value, 800);
+    if (!raw) return null;
+    try {
+        const u = new URL(raw);
+        if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+        if (u.username || u.password) return null;
+        return u.toString();
+    } catch { return null; }
+};
+
+/** Organizaciones aliadas: nombre obligatorio; web y logotipo sólo si son URLs válidas. Nada se inventa. */
+export const sanitizePartners = (input) => (Array.isArray(input) ? input : [])
+    .map(p => ({ name: clean(p?.name, 160), url: safeHttpUrl(p?.url), logoUrl: safeHttpUrl(p?.logoUrl) }))
+    .filter(p => p.name)
+    .slice(0, 12);
+
+/**
+ * El slug libre de un canal nuevo. LA CAUSA del «No se pudo crear el canal»
+ * (v4.954 → v4.1423): todo canal nacía con el slug fijo `capacitaciones` y el
+ * índice único ("clubId", slug) rechazaba el SEGUNDO canal del sitio. Ahora
+ * sólo el primero recibe el slug reservado; los demás, el de su nombre, con
+ * sufijo si ya está tomado.
+ */
+export const freeChannelSlug = (wanted, taken = []) => {
+    const used = new Set(taken.map(t => String(t || '').toLowerCase()));
+    const base = trainingSlug(wanted) || 'canal';
+    if (!used.has(base)) return base;
+    for (let i = 2; i <= 200; i++) if (!used.has(`${base}-${i}`)) return `${base}-${i}`;
+    return `${base}-${Date.now()}`;
+};
+
+/** Con qué slug nace un canal: el pedido; si no, el reservado para el PRIMERO del sitio y el del nombre para los demás. */
+export const slugForNewChannel = ({ requested, name, taken = [] }) => {
+    if (clean(requested, 120)) return freeChannelSlug(requested, taken);
+    if (!taken.length) return PRIMARY_CHANNEL_SLUG;
+    const s = freeChannelSlug(name, taken);
+    return s === PRIMARY_CHANNEL_SLUG ? freeChannelSlug(`${name} canal`, taken) : s;
+};
+
+/** El canal PRINCIPAL del sitio: el del slug reservado y, si no hay, el más antiguo. */
+export const pickPrimaryChannel = (channels = []) => {
+    const list = channels.filter(Boolean);
+    return list.find(c => c.slug === PRIMARY_CHANNEL_SLUG)
+        || [...list].sort((a, b) => (Date.parse(a.createdAt || 0) || 0) - (Date.parse(b.createdAt || 0) || 0))[0]
+        || null;
+};
+
+export const isChannelPublic = (c) => Boolean(c) && c.active === true && (c.status || 'publicado') === 'publicado';
+
+/** Sólo un CURSO publicado se lista; la referencia administrativa y las portadas, nunca. */
+export const isCoursePublic = (c) => Boolean(c) && c.kind === 'curso' && c.status === 'publicado';
+
+const norm = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+/** Clasifica una carpeta por su NOMBRE real: «Licencias» → referencia; «Portada(s) …» → portadas; el resto, curso. */
+export const classifyFolderName = (name) => {
+    const n = norm(name);
+    if (/^licencias?\b/.test(n)) return 'referencia';
+    if (/^portadas?\b/.test(n)) return 'portadas';
+    return 'curso';
+};
+
+const GOOGLE_DOC_MIMES = {
+    'application/vnd.google-apps.document': 'document',
+    'application/vnd.google-apps.presentation': 'presentation',
+    'application/vnd.google-apps.spreadsheet': 'spreadsheets',
+};
+export const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+/** Qué tipo de material es un archivo de Drive según su MIME. */
+export const itemKindFromMime = (mime) => {
+    const m = String(mime || '').toLowerCase();
+    if (m.startsWith('video/')) return 'video';
+    if (m.startsWith('image/')) return 'imagen';
+    return 'documento';
+};
+
+/** La URL CANÓNICA de un archivo de Drive, construida con su id (nunca una que escribió alguien). */
+export const driveUrlFor = ({ id, mimeType, resourceKey }) => {
+    if (!/^[A-Za-z0-9_-]{10,200}$/.test(String(id || ''))) return null;
+    const rk = /^[A-Za-z0-9_-]{1,120}$/.test(String(resourceKey || '')) ? `?resourcekey=${resourceKey}` : '';
+    if (mimeType === DRIVE_FOLDER_MIME) return `https://drive.google.com/drive/folders/${id}${rk}`;
+    const doc = GOOGLE_DOC_MIMES[mimeType];
+    if (doc) return `https://docs.google.com/${doc}/d/${id}/edit${rk}`;
+    return `https://drive.google.com/file/d/${id}/view${rk}`;
+};
+
+/** Miniatura pública de una imagen de Drive (sólo carga si el archivo es visible con el enlace). */
+export const driveThumbFor = (id, width = 1200) =>
+    /^[A-Za-z0-9_-]{10,200}$/.test(String(id || '')) ? `https://drive.google.com/thumbnail?id=${id}&sz=w${Math.round(width)}` : null;
+
+/**
+ * El plan de una sincronización, PURO: compara lo que ya está guardado con lo
+ * que el proveedor lista hoy. No borra jamás: lo que ya no aparece queda
+ * marcado `inaccesible` (el administrador decide), lo nuevo entra en BORRADOR
+ * y lo que cambió de fecha queda `modificado`. La clave es el id del
+ * proveedor: sincronizar dos veces no duplica nada.
+ *
+ * @param existing  [{ id, externalId, externalModifiedAt, syncState }]
+ * @param listing   [{ id, name, mimeType, modifiedTime, … }]
+ */
+export const planSync = (existing = [], listing = []) => {
+    const byExt = new Map(existing.filter(e => e.externalId).map(e => [e.externalId, e]));
+    const seen = new Set();
+    const create = [], update = [], unchanged = [];
+    for (const f of listing) {
+        if (!f?.id || seen.has(f.id)) continue;
+        seen.add(f.id);
+        const prev = byExt.get(f.id);
+        if (!prev) { create.push(f); continue; }
+        const a = Date.parse(prev.externalModifiedAt || 0) || 0;
+        const b = Date.parse(f.modifiedTime || 0) || 0;
+        if (b && a && b !== a) update.push({ row: prev, file: f });
+        else unchanged.push({ row: prev, file: f });
+    }
+    const missing = existing.filter(e => e.externalId && !seen.has(e.externalId));
+    return { create, update, unchanged, missing };
+};
+
+/** Lo editable de un CURSO. */
+export const sanitizeCoursePatch = (input = {}) => {
+    const out = {};
+    const errors = [];
+    const has = (k) => Object.prototype.hasOwnProperty.call(input, k);
+    if (has('title')) { out.title = clean(input.title, 160); if (!out.title) errors.push('El curso necesita un título.'); }
+    if (has('description')) out.description = clean(input.description, 4000);
+    if (has('slug')) { const s = trainingSlug(input.slug || ''); if (!s) errors.push('El slug no puede quedar vacío.'); else out.slug = s; }
+    if (has('coverUrl')) out.coverUrl = safeHttpUrl(input.coverUrl);
+    if (has('kind')) { if (!COURSE_KINDS.includes(input.kind)) errors.push('Tipo de curso desconocido.'); else out.kind = input.kind; }
+    if (has('status')) { if (!CHANNEL_STATES.includes(input.status)) errors.push('Estado desconocido.'); else out.status = input.status; }
+    if (has('category')) out.category = clean(input.category, 80) || null;
+    if (has('tags')) out.tags = listOf(input.tags, 50, 15);
+    if (has('sortOrder')) out.sortOrder = toInt(input.sortOrder);
+    return { fields: out, errors };
+};
+
+/** Lo editable de un MATERIAL. La referencia (url, proveedor, archivo) no se edita: se quita y se vuelve a agregar. */
+export const sanitizeItemPatch = (input = {}) => {
+    const out = {};
+    const errors = [];
+    const has = (k) => Object.prototype.hasOwnProperty.call(input, k);
+    if (has('title')) out.title = clean(input.title, 200);
+    if (has('description')) out.description = clean(input.description, 4000);
+    if (has('thumbUrl')) out.thumbUrl = safeHttpUrl(input.thumbUrl);
+    if (has('kind')) { if (!ITEM_KINDS.includes(input.kind)) errors.push('Tipo de material desconocido.'); else out.kind = input.kind; }
+    if (has('status')) { if (!CHANNEL_STATES.includes(input.status)) errors.push('Estado desconocido.'); else out.status = input.status; }
+    if (has('courseId')) out.courseId = clean(input.courseId, 60) || null;
+    if (has('complementary')) out.complementary = Boolean(input.complementary);
+    if (has('sortOrder')) out.sortOrder = toInt(input.sortOrder);
+    return { fields: out, errors };
+};
+
+/**
+ * ¿Se puede PUBLICAR? Un material sin título no sale (no se inventa uno), y
+ * uno que se SABE inaccesible tampoco. Devuelve el motivo o `null`.
+ */
+export const publishBlocker = (item) => {
+    if (!clean(item?.title, 200)) return 'Escribe el título antes de publicar: no se inventa uno.';
+    const st = item?.external?.status;
+    if (st === 'not_found') return 'El proveedor ya no encuentra este archivo.';
+    if (st === 'invalid') return 'El enlace no apunta a un archivo.';
+    return null;
+};
+
+const orderOf = (a, b) => {
+    const sa = toInt(a?.sortOrder), sb = toInt(b?.sortOrder);
+    if (sa !== null && sb !== null && sa !== sb) return sa - sb;
+    if (sa !== null && sb === null) return -1;
+    if (sa === null && sb !== null) return 1;
+    const t = String(a?.title || '').localeCompare(String(b?.title || ''), 'es', { numeric: true, sensitivity: 'base' });
+    return t || String(a?.id || '').localeCompare(String(b?.id || ''));
+};
+/** Orden manual primero; a igualdad, por título con números naturales («Curso 2» antes que «Curso 10»). */
+export const compareByOrder = orderOf;
 
 // ── La vista pública ─────────────────────────────────────────────────────────
 
@@ -473,4 +702,11 @@ export default {
     matchesSearch, applyProgress, resumePosition, validateComment,
     buildCommentTree, sanitizeVideoPatch, sanitizeChannelPatch, videoCard,
     fmtDuration,
+    CHANNEL_STATES, CHANNEL_STATE_LABELS, COURSE_KINDS, COURSE_KIND_LABELS,
+    ITEM_KINDS, ITEM_PROVIDERS, PRIMARY_CHANNEL_SLUG, VERIFIED_METRIC_TYPES,
+    safeHttpUrl, sanitizePartners, freeChannelSlug, slugForNewChannel,
+    pickPrimaryChannel, isChannelPublic, isCoursePublic, classifyFolderName,
+    itemKindFromMime, driveUrlFor, driveThumbFor, planSync,
+    sanitizeCoursePatch, sanitizeItemPatch, publishBlocker, compareByOrder,
+    DRIVE_FOLDER_MIME,
 };

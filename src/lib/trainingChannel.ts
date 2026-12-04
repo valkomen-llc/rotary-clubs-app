@@ -132,3 +132,68 @@ export interface TrainingCard {
     resumeAt?: number;
     pctWatched?: number;
 }
+
+// ── v4.1423 — varios canales por sitio, cursos y fuentes externas ────────────
+
+export interface ChannelCardData {
+    slug: string; name: string; description: string; bannerUrl: string | null; logoUrl: string | null;
+    categories: string[]; tags: string[]; commentsEnabled: boolean; url: string; primary: boolean;
+    coursesCount?: number; partners?: string[];
+}
+export interface CourseCardData {
+    slug: string; title: string; description: string; coverUrl: string | null;
+    category: string | null; tags: string[]; itemsCount: number | null;
+}
+export interface MaterialData {
+    id: string; kind: 'video' | 'documento' | 'enlace' | 'imagen'; provider: string; title: string; description: string;
+    thumbUrl: string | null; complementary: boolean; courseId: string | null;
+    embedUrl: string | null; openUrl: string | null; mediaUrl?: string | null; status: string | null; statusDetail?: string;
+}
+export interface ClubRef { id: string; name: string; city: string | null; logoUrl: string | null; websiteUrl: string | null; directoryUrl: string | null }
+export interface InstitutionData {
+    owner: ClubRef | null; participants: ClubRef[];
+    partners: { name: string; url: string | null; logoUrl: string | null }[];
+    logoUrl: string | null; credits: string;
+}
+
+export const CHANNEL_STATE_LABELS: Record<string, string> = { borrador: 'Borrador', publicado: 'Publicado', oculto: 'Oculto', archivado: 'Archivado' };
+export const COURSE_KIND_LABELS: Record<string, string> = { curso: 'Curso', referencia: 'Referencia administrativa', portadas: 'Portadas' };
+export const ITEM_KIND_LABELS: Record<string, string> = { video: 'Video', documento: 'Documento', enlace: 'Enlace', imagen: 'Imagen' };
+export const PROVIDER_LABELS: Record<string, string> = { google_drive: 'Google Drive', youtube: 'YouTube', vimeo: 'Vimeo', library: 'Biblioteca de Medios', link: 'Enlace externo' };
+
+/**
+ * Los eventos del canal. Qué significa cada uno, sin adornos:
+ *  · `video_view`  → alguien le dio «play» en el reproductor PROPIO (verificado).
+ *  · `player_open` → se abrió el visor de un proveedor ajeno (Drive, YouTube,
+ *    Vimeo). El proveedor no nos dice si se reprodujo: es una APERTURA.
+ *  · `doc_open`, `course_open`, `external_click` → consultas y clics.
+ * Se cuentan en el servidor (contador diario) y, si el sitio tiene Google
+ * Analytics, se envían también ahí con el mismo nombre.
+ */
+export type TrainingEvent = 'channel_view' | 'video_view' | 'course_open' | 'doc_open' | 'external_click' | 'player_open' | 'share';
+export const trackTraining = (clubId: string | undefined, type: TrainingEvent, extra: { channel?: string; course?: string; itemId?: string; slug?: string } = {}) => {
+    if (!clubId) return;
+    postTraining('public/track', { clubId, type, ...extra }).catch(() => {});
+    try { (window as any).gtag?.('event', `capacitacion_${type}`, { canal: extra.channel || 'capacitaciones', curso: extra.course, material: extra.itemId || extra.slug }); } catch { /* sin analítica del sitio */ }
+};
+
+/** Llamada autenticada del panel al módulo de canales (sesión de la plataforma). */
+export const adminTraining = async (method: string, path: string, body?: unknown, clubId?: string | null) => {
+    const token = (() => { try { return localStorage.getItem(TOKEN_KEY.platform); } catch { return null; } })();
+    const sep = path.includes('?') ? '&' : '?';
+    const url = `${API()}/trainings/${path}${clubId ? `${sep}clubId=${encodeURIComponent(clubId)}` : ''}`;
+    const res = await fetch(url, {
+        method,
+        headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let data: any = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* HTML de error */ }
+    if (!res.ok) {
+        const err: any = new Error(data?.error || `Error ${res.status}`);
+        err.status = res.status; err.code = data?.code;
+        throw err;
+    }
+    return data;
+};
