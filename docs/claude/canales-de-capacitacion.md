@@ -187,3 +187,37 @@ publicar seleccionados → publicar el canal).
 - **Visor del curso**: debajo del reproductor ya no se repite el título ni
   «Abrir en …» (redundante); queda la descripción si la hay, compartir y
   anterior/siguiente.
+
+## v4.1426 — Un canal de CURSOS vive en `/cursos/<canal>`
+
+Pedido del cliente: «cuando el tipo de canal sea de cursos, el slug cambie de
+capacitaciones a cursos». Lo que cambia es el **prefijo** de la dirección
+pública, no el slug del canal: el canal de Cali Pance pasa de
+`/capacitaciones/club-rotario-cali-pance-zoologico-de-cali` a
+`/cursos/club-rotario-cali-pance-zoologico-de-cali`.
+
+- **La dirección la decide `mode`**: `channelBaseOf` / `channelUrlOf`
+  (`trainingChannelStore.js`). Cursos → `/cursos/<slug>`; capacitaciones →
+  `/capacitaciones/<slug>`, y sólo el principal de capacitaciones a secas en
+  `/capacitaciones`. `channelCard` suma `mode` y `base`; el panel recibe
+  `publicUrl` ya correcto. En el cliente, `channelBase()` (`trainingChannel.ts`).
+- **`/cursos` lo comparte con el LMS** (v4.1302: `/cursos`,
+  `/cursos/colecciones/:slug`, `/cursos/:slug/aprender`, `/cursos/:slug`).
+  `/cursos/:slug` monta `CursoOCanal`: pregunta UNA vez a `public/resolve`; si
+  es un canal de cursos publicado muestra el canal, si no (o si falla) la ficha
+  del LMS de siempre. `/cursos/:slug/:sub[/:lesson]` es del canal
+  (`CapacitacionCanal`). Un curso del canal con slug `aprender` quedaría tapado
+  por la ruta literal del LMS (caso marginal, no reservado).
+- **Sin choques**: un canal de cursos no toma `colecciones` ni el slug de un
+  `LearningCourse` del MISMO sitio (`siteId`): al crearlo se le libera otro
+  slug; al cambiar slug o tipo en Configuración, 409
+  `CHANNEL_SLUG_COURSE_CLASH`. Tampoco nace con el slug reservado
+  `capacitaciones` (quedaría `/cursos/capacitaciones`).
+- **Enlaces anteriores**: `public/resolve` devuelve `mode` y `base`; si el
+  prefijo abierto no es el del tipo, `CapacitacionCanal` redirige (`replace`)
+  a la dirección canónica conservando curso, lección y query. Funciona en los
+  dos sentidos (un canal que vuelve a capacitaciones también).
+- **SEO en el servidor**: `courseChannelSeoFor` (desde `trainingSeoFor`) y el
+  guard de `seoServe.js` cubren `/cursos/`; devuelve `null` cuando el primer
+  segmento no es un canal de cursos, así nunca marca 404 una página del LMS.
+- Pruebas: sección 9 de `test-training-channels-e2e.mjs` (114 OK).

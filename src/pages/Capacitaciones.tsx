@@ -13,7 +13,7 @@ import Footer from '../sections/Footer';
 import { PAGE_HEADER_BACKGROUND } from '../lib/pageHeader';
 import { useClub } from '../contexts/ClubContext';
 import { useSEO } from '../hooks/useSEO';
-import { fetchTraining, postTraining, fmtDuration, type TrainingCard, type ChannelCardData, type CourseCardData, type InstitutionData } from '../lib/trainingChannel';
+import { fetchTraining, postTraining, fmtDuration, channelBase, type TrainingCard, type ChannelCardData, type CourseCardData, type InstitutionData } from '../lib/trainingChannel';
 import { ChannelGrid, CourseGrid, InstitutionLinks } from '../components/training/ChannelBlocks';
 import { onLoginSuccess } from '../lib/loginModal';
 
@@ -285,7 +285,7 @@ const Capacitaciones = () => {
                 {(data.courses?.length ?? 0) > 0 && (
                     <section className="mb-10">
                         <h2 className="text-xl font-light text-gray-800 mb-4">Cursos</h2>
-                        <CourseGrid courses={data.courses!} base="/capacitaciones/capacitaciones" />
+                        <CourseGrid courses={data.courses!} base={data.channel ? channelBase(data.channel) : '/capacitaciones/capacitaciones'} />
                     </section>
                 )}
 

@@ -45,7 +45,7 @@ import {
     driveConsentUrl, completeDriveOAuth, driveCredentialFor, driveGet, driveList,
 } from '../lib/driveSource.js';
 
-console.log('[trainingCoursesController] v4.1425.0 cargado — títulos de archivo sin el «_» final, cursos desde las subcarpetas de la Biblioteca (detectar → vista previa → importar sin duplicar), publicación de cursos seleccionados con resumen, materiales por referencia (Biblioteca, Google Drive, YouTube, Vimeo, enlaces) y fuentes externas con sincronización que no borra ni duplica.');
+console.log('[trainingCoursesController] v4.1426.0 cargado — la dirección pública de un canal de cursos es /cursos/<canal>, títulos de archivo sin el «_» final, cursos desde las subcarpetas de la Biblioteca (detectar → vista previa → importar sin duplicar), publicación de cursos seleccionados con resumen, materiales por referencia (Biblioteca, Google Drive, YouTube, Vimeo, enlaces) y fuentes externas con sincronización que no borra ni duplica.');
 
 const fail = (res, e, fallback) => {
     if (e instanceof DriveError) return res.status(e.status).json({ error: e.message, code: e.code });
