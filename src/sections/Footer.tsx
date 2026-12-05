@@ -31,6 +31,27 @@ export const withSolidarityLink = (items: any[] = [], href: string = solidarityP
     return out;
 };
 
+// ── «Cursos y capacitaciones» en «Realiza una Acción» (v4.1428) ─────────
+//
+// Pedido del cliente: el pie del sitio del Distrito 4281 enlaza, por ahora,
+// DIRECTO a los cursos del canal del Club Rotario Cali Pance con la Fundación
+// Zoológico de Cali. Mismo criterio que «Rotario ayuda a Rotario»: el skin es
+// compartido por todos los sitios de distrito, así que el enlace se agrega al
+// pintar y sólo en ese sitio, ABSOLUTO al dominio público (desde
+// app.clubplatform.org una ruta relativa llevaría a otro lado). Cuando haya
+// más canales, el destino pasará a ser el directorio de cursos.
+export const COURSES_FOOTER_URL = 'https://www.rotary4281.org/cursos/club-rotario-cali-pance-zoologico-de-cali';
+/** Agrega «Cursos y capacitaciones» después de «Rotario ayuda a Rotario» (o al final), sin duplicarlo. */
+export const withCoursesLink = (items: any[] = [], href: string = COURSES_FOOTER_URL) => {
+    const isCourses = (i: any) => /\/cursos(\/|$)|\/capacitaciones(\/|$)/.test(String(i?.href || '')) || /^cursos y capacitaciones$/i.test(String(i?.label || '').trim());
+    // Si alguien ya lo escribió en el skin, se respeta su lugar pero se corrige el destino.
+    if (items.some(isCourses)) return items.map(i => isCourses(i) ? { ...i, href, external: false } : i);
+    const idx = items.findIndex(i => String(i?.href || '').includes(SOLIDARITY_PATH));
+    const out = [...items];
+    out.splice(idx >= 0 ? idx + 1 : out.length, 0, { label: 'Cursos y capacitaciones', href });
+    return out;
+};
+
 // ── Skin del pie de página, compartido (v4.659) ──────────────────────
 //
 // El `type` del club llega vacío en el primer render y con su valor real en
@@ -177,7 +198,7 @@ const Footer = () => {
             menu2Items: (fc.menu2Items && fc.menu2Items.length) ? fc.menu2Items : localDefaults.menu2Items,
         }
         : (config || localDefaults);
-    const menu2Items = showSolidarity ? withSolidarityLink(activeConfig.menu2Items, solidarityPublicUrl(club)) : activeConfig.menu2Items;
+    const menu2Items = showSolidarity ? withCoursesLink(withSolidarityLink(activeConfig.menu2Items, solidarityPublicUrl(club))) : activeConfig.menu2Items;
     // Un sitio Evento/Convención tiene su propio color configurable y conserva
     // el suyo; el resto usa el del sitio, que sale de `siteChrome.ts` para que
     // la vista previa del panel no se separe del pie de verdad.
