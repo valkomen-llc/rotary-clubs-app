@@ -45,14 +45,14 @@ import {
 import {
     adminScopeOf, channelSlugOf, channelForClub, publishedChannels, channelCard,
     institutionOf, publicCourses, courseCard, publicCourse, publicItems, itemView,
-    publicItemById, courseModules,
+    publicItemById, courseModules, channelBaseOf,
 } from '../lib/trainingChannelStore.js';
 import { JWT_SECRET, PLATFORM_AUDIENCE, PORTAL_AUDIENCE } from '../middleware/auth.js';
 import {
     ATTENDEE_AUDIENCE, ensureAttendeeAccount, issueAttendeeSession, auditLogin,
 } from './eventAttendeeController.js';
 
-console.log('[trainingChannelController] v4.1425.0 cargado — tipo de canal al crearlo (capacitaciones o cursos), eliminar un canal archivado, canales de capacitación: cursos desde las SUBCARPETAS de la Biblioteca (módulos incluidos), VARIOS canales por sitio (el segundo ya no choca con el slug reservado), con o sin carpeta de la Biblioteca, cursos y fuentes externas; fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso, comentarios y métricas.');
+console.log('[trainingChannelController] v4.1426.0 cargado — los canales de CURSOS viven en /cursos/<canal> (los enlaces /capacitaciones/… redirigen), tipo de canal al crearlo (capacitaciones o cursos), eliminar un canal archivado, canales de capacitación: cursos desde las SUBCARPETAS de la Biblioteca (módulos incluidos), VARIOS canales por sitio (el segundo ya no choca con el slug reservado), con o sin carpeta de la Biblioteca, cursos y fuentes externas; fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso, comentarios y métricas.');
 
 const clean = (v, max = 300) => String(v ?? '').trim().slice(0, max);
 
@@ -241,9 +241,13 @@ export const resolvePublicPath = async (req, res) => {
         const sub = clean(req.query.sub, 120);
         const named = slug ? await channelForClub(clubId, { slug }) : null;
         if (!named) return res.json({ kind: sub ? 'none' : 'video' });
-        if (!sub) return res.json({ kind: 'channel', channel: named.slug });
+        // El tipo y la dirección canónica viajan con la respuesta (v4.1426):
+        // un canal de cursos abierto por /capacitaciones/… se redirige a
+        // /cursos/…, y /cursos/<slug> sólo es canal si el canal es de cursos.
+        const meta = { channel: named.slug, mode: named.mode === 'cursos' ? 'cursos' : 'videos', base: channelBaseOf(named) };
+        if (!sub) return res.json({ kind: 'channel', ...meta });
         const course = await publicCourse(named.id, sub);
-        return res.json({ kind: course ? 'course' : 'video', channel: named.slug });
+        return res.json({ kind: course ? 'course' : 'video', ...meta });
     } catch (e) {
         console.error('[trainings] resolvePublicPath:', e?.message);
         return res.json({ kind: 'video' });
@@ -721,8 +725,44 @@ export const signupFromLock = async (req, res) => {
 // tarjeta se resuelve en el servidor. DEGRADA siempre — corre en el catch-all
 // de toda página pública. `notFound: true` es lo que convierte un slug muerto
 // en un 404 de verdad en vez de un soft 404.
+// v4.1426 — Un canal de CURSOS vive en /cursos/:canal[/:curso[/:leccion]].
+// /cursos es también la biblioteca del LMS: aquí sólo se responde cuando el
+// primer segmento es un canal de cursos publicado del sitio; si no, `null`
+// y el SEO del LMS (o el genérico) sigue como antes. Nunca marca 404 por
+// algo que no es suyo.
+const RESERVED_COURSE_CHANNEL_SLUGS = new Set(['colecciones']);
+export const courseChannelSeoFor = async (clubId, pathname) => {
+    try {
+        const m = /^\/cursos\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?\/?$/.exec(String(pathname || ''));
+        if (!m) return null;
+        const first = decodeURIComponent(m[1]);
+        if (RESERVED_COURSE_CHANNEL_SLUGS.has(first)) return null;
+        await ensureTrainingChannelSchema();
+        const named = await channelForClub(clubId, { slug: first });
+        if (!named || named.mode !== 'cursos') return null;
+        if (!m[2]) {
+            return {
+                title: named.seoTitle || named.name,
+                description: named.seoDescription || clean(named.description, 300) || null,
+                image: named.bannerUrl || named.logoUrl || null,
+            };
+        }
+        const course = await publicCourse(named.id, decodeURIComponent(m[2]));
+        if (!course) return { notFound: true };
+        return {
+            title: `${course.title} — ${named.name}`,
+            description: clean(course.description, 300) || named.seoDescription || null,
+            image: course.coverUrl || named.bannerUrl || null,
+        };
+    } catch (e) {
+        console.error('[trainings] courseChannelSeoFor:', e?.message);
+        return null;
+    }
+};
+
 export const trainingSeoFor = async (clubId, pathname) => {
     try {
+        if (/^\/cursos\//.test(String(pathname || ''))) return courseChannelSeoFor(clubId, pathname);
         const m = /^\/capacitaciones(?:\/([^/]+))?(?:\/([^/]+))?\/?$/.exec(String(pathname || ''));
         if (!m) return null;
         await ensureTrainingChannelSchema();
@@ -850,6 +890,20 @@ export const getAdminChannel = async (req, res) => {
 //     ya existe, y un nombre repetido sin carpeta responde 409 con el motivo;
 //   · un choque de índice que aún ocurra (dos pulsaciones a la vez) se dice
 //     como lo que es, no como un fallo del servidor.
+// v4.1426 — Un canal de CURSOS comparte el prefijo /cursos con la biblioteca
+// del LMS (Cursos y capacitaciones): su slug no puede ser «colecciones» ni el
+// de un curso del LMS del MISMO sitio, o uno de los dos dejaría de verse.
+// Si la tabla del LMS aún no existe, no hay choque posible.
+const courseRouteSlugsOf = async (clubId) => {
+    const out = [...RESERVED_COURSE_CHANNEL_SLUGS];
+    try {
+        const { rows } = await db.query('SELECT slug FROM "LearningCourse" WHERE "siteId" = $1', [clubId]);
+        out.push(...rows.map(r => r.slug).filter(Boolean));
+    } catch { /* sin LMS en esta base */ }
+    return out;
+};
+const COURSE_SLUG_CLASH = { error: 'Esa dirección ya la usa la biblioteca de Cursos de este sitio (/cursos/…). Elige otra dirección para el canal.', code: 'CHANNEL_SLUG_COURSE_CLASH' };
+
 const sameName = (a, b) => clean(a, 200).toLowerCase() === clean(b, 200).toLowerCase();
 
 export const createChannel = async (req, res) => {
@@ -900,6 +954,15 @@ export const createChannel = async (req, res) => {
             : [];
         const taken = [...existing.map(c => c.slug), ...videoSlugs];
         let slug = slugForNewChannel({ requested: req.body?.slug, name: fields.name, taken: existing.length ? taken : [] });
+        // Un canal de cursos vive en /cursos/<slug> (v4.1426): no toma el slug
+        // reservado del canal principal (quedaría /cursos/capacitaciones) ni
+        // uno que ya sea de la biblioteca de Cursos del sitio.
+        if (mode === 'cursos') {
+            const courseTaken = await courseRouteSlugsOf(clubId);
+            if (slug === PRIMARY_CHANNEL_SLUG || courseTaken.includes(slug)) {
+                slug = freeChannelSlug(fields.name, [...taken, PRIMARY_CHANNEL_SLUG, ...courseTaken]);
+            }
+        }
 
         const insert = (useSlug) => db.query(
             `INSERT INTO "MediaChannel" ("clubId", "folderId", slug, name, description, "ownerClubProfileId", partners, status, active, "createdBy", mode)
@@ -981,6 +1044,19 @@ export const patchChannel = async (req, res) => {
             const { rows: clash } = await db.query(
                 'SELECT id FROM "MediaChannel" WHERE "clubId" = $1 AND slug = $2 AND id <> $3 LIMIT 1', [clubId, fields.slug, channelId]);
             if (clash[0]) return res.status(409).json({ error: 'Otro canal de este sitio ya usa esa dirección.', code: 'CHANNEL_SLUG_TAKEN' });
+        }
+        // Pasar a cursos o cambiar la dirección de un canal de cursos: la
+        // dirección resultante /cursos/<slug> no puede pisar la biblioteca del
+        // LMS (v4.1426). Sólo se valida cuando cambia slug o tipo.
+        if (fields.slug || fields.mode) {
+            const { rows: cur } = await db.query('SELECT slug, mode FROM "MediaChannel" WHERE id = $1 AND "clubId" = $2 LIMIT 1', [channelId, clubId]);
+            if (cur[0]) {
+                const nextMode = fields.mode || cur[0].mode;
+                const nextSlug = fields.slug || cur[0].slug;
+                if (nextMode === 'cursos' && (await courseRouteSlugsOf(clubId)).includes(nextSlug)) {
+                    return res.status(409).json(COURSE_SLUG_CLASH);
+                }
+            }
         }
         // Los clubes se relacionan por su identificador REAL del directorio:
         // un id que no existe no se guarda.

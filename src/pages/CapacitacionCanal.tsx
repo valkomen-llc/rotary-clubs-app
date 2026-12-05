@@ -1,5 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════
 // Canales de capacitación — /capacitaciones/:slug y /capacitaciones/:slug/:sub
+// (v4.1426: un canal de CURSOS vive en /cursos/:slug[/:curso[/:leccion]])
 // (v4.1423.0)
 //
 // La misma dirección sirve tres cosas, y quien decide cuál es el SERVIDOR
@@ -13,7 +14,7 @@
 // archivo no deja verse sin sesión, se dice y se ofrece abrirlo en el proveedor.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Download, ExternalLink, GraduationCap, Search, Share2 } from 'lucide-react';
 import Navbar from '../sections/Navbar';
 import Footer from '../sections/Footer';
@@ -21,7 +22,7 @@ import { PAGE_HEADER_BACKGROUND } from '../lib/pageHeader';
 import { useClub } from '../contexts/ClubContext';
 import { useSEO } from '../hooks/useSEO';
 import {
-    fetchTraining, trackTraining, PROVIDER_LABELS,
+    fetchTraining, trackTraining, PROVIDER_LABELS, channelBase,
     type ChannelCardData, type CourseCardData, type InstitutionData, type MaterialData, type TrainingCard,
 } from '../lib/trainingChannel';
 import { CourseGrid, InstitutionLinks, MaterialList, VideoGrid, institutionLine } from '../components/training/ChannelBlocks';
@@ -190,7 +191,7 @@ const ChannelView = ({ slug }: { slug: string }) => {
     useSEO({
         title: data?.channel?.name || 'Capacitaciones',
         description: data?.channel?.description || undefined,
-        path: `/capacitaciones/${slug}`,
+        path: data?.channel ? channelBase(data.channel) : `/capacitaciones/${slug}`,
         image: data?.channel?.bannerUrl || undefined,
     });
 
@@ -203,7 +204,8 @@ const ChannelView = ({ slug }: { slug: string }) => {
     if (!club || !data) return <Spinner />;
     if (!data.channel) return <Missing text="Este canal no está publicado." />;
     const { channel, institution } = data;
-    const base = `/capacitaciones/${channel.slug}`;
+    const base = channelBase(channel);
+    const isCourses = channel.mode === 'cursos';
     const filters = [...new Set([...courseCategories, ...data.categories])];
     const empty = !courses.length && !videos.length && !materials.length;
 
@@ -220,9 +222,9 @@ const ChannelView = ({ slug }: { slug: string }) => {
 
     return (
         <Shell>
-            <ChannelHeader channel={channel} institution={institution} clubId={club.id} eyebrow="Capacitaciones · Canal educativo" title={channel.name} subtitle={channel.description} />
+            <ChannelHeader channel={channel} institution={institution} clubId={club.id} eyebrow={isCourses ? 'Cursos · Canal educativo' : 'Capacitaciones · Canal educativo'} title={channel.name} subtitle={channel.description} />
             <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-                <Link to="/capacitaciones" className="mb-5 inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 hover:text-rotary-blue"><ArrowLeft className="h-4 w-4" /> Todas las capacitaciones</Link>
+                <Link to="/capacitaciones" className="mb-5 inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 hover:text-rotary-blue"><ArrowLeft className="h-4 w-4" /> {isCourses ? 'Todos los canales' : 'Todas las capacitaciones'}</Link>
                 <div className="mb-8 flex flex-wrap items-center gap-3">
                     <div className="relative min-w-[240px] max-w-md flex-1">
                         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -334,7 +336,7 @@ const CourseView = ({ channelSlug, courseSlug, lessonId }: { channelSlug: string
     useSEO({
         title: data ? `${data.course.title} — ${data.channel.name}` : 'Capacitaciones',
         description: data?.course.description || undefined,
-        path: `/capacitaciones/${channelSlug}/${courseSlug}`,
+        path: data ? `${channelBase(data.channel)}/${courseSlug}` : `/capacitaciones/${channelSlug}/${courseSlug}`,
         image: data?.course.coverUrl || data?.channel.bannerUrl || undefined,
     });
 
@@ -343,7 +345,7 @@ const CourseView = ({ channelSlug, courseSlug, lessonId }: { channelSlug: string
     if (!club || !data || state === 'loading') return <Spinner />;
 
     const { channel, institution, course, items, courses } = data;
-    const base = `/capacitaciones/${channel.slug}`;
+    const base = channelBase(channel);
     const idx = courses.findIndex(c => c.slug === course.slug);
     const prev = idx > 0 ? courses[idx - 1] : null;
     const next = idx >= 0 && idx < courses.length - 1 ? courses[idx + 1] : null;
@@ -381,7 +383,7 @@ const CourseView = ({ channelSlug, courseSlug, lessonId }: { channelSlug: string
         <Shell>
             <ChannelHeader channel={channel} institution={institution} clubId={club.id} eyebrow={channel.name} title={course.title} subtitle={course.description} />
             <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-                <Link to={channel.primary ? '/capacitaciones' : base} className="mb-5 inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 hover:text-rotary-blue"><ArrowLeft className="h-4 w-4" /> Volver al canal</Link>
+                <Link to={channel.primary && channel.mode !== 'cursos' ? '/capacitaciones' : base} className="mb-5 inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 hover:text-rotary-blue"><ArrowLeft className="h-4 w-4" /> Volver al canal</Link>
                 {items.length === 0 ? (
                     <p className="rounded-2xl border border-dashed border-gray-200 bg-white p-10 text-center text-sm text-gray-500">Este curso todavía no tiene materiales publicados.</p>
                 ) : (
@@ -425,23 +427,41 @@ const CourseView = ({ channelSlug, courseSlug, lessonId }: { channelSlug: string
 
 // ── La ruta ──────────────────────────────────────────────────────────────────
 
-const CapacitacionCanal = () => {
+export interface Resolved { kind: string; mode?: string; base?: string }
+
+/** `preResolved`: lo que ya resolvió `CursoOCanal` en /cursos/:slug, para no preguntar dos veces. */
+const CapacitacionCanal = ({ preResolved }: { preResolved?: Resolved } = {}) => {
     const { slug = '', sub = '', lesson = '' } = useParams();
     const { club } = useClub();
-    const [kind, setKind] = useState<string | null>(null);
+    const { pathname, search } = useLocation();
+    const [resolved, setResolved] = useState<Resolved | null>(preResolved || null);
+    // v4.1426 — la misma vista sirve /capacitaciones/… y /cursos/…: el prefijo
+    // correcto lo decide el TIPO del canal, no la dirección que se abrió.
+    const underCourses = pathname.startsWith('/cursos/');
 
     useEffect(() => {
-        if (!club?.id || !slug) return;
+        if (!club?.id || !slug || preResolved) return;
         let alive = true;
-        setKind(null);
+        setResolved(null);
         fetchTraining('public/resolve', { clubId: club.id, slug, ...(sub ? { sub } : {}) })
-            .then(res => { if (alive) setKind(res?.kind || 'video'); })
+            .then(res => { if (alive) setResolved({ kind: res?.kind || 'video', mode: res?.mode, base: res?.base }); })
             // Si la resolución falla, el enlace de siempre (un video) sigue funcionando.
-            .catch(() => { if (alive) setKind(sub ? 'none' : 'video'); });
+            .catch(() => { if (alive) setResolved({ kind: sub ? 'none' : 'video' }); });
         return () => { alive = false; };
-    }, [club?.id, slug, sub]);
+    }, [club?.id, slug, sub, preResolved]);
 
-    if (!kind) return <Spinner />;
+    if (!resolved) return <Spinner />;
+    const { kind, mode, base } = resolved;
+    const isChannel = kind === 'channel' || ((kind === 'course' || kind === 'video') && !!base);
+    // Un canal abierto con el prefijo que no es el de su tipo se lleva a su
+    // dirección canónica (los enlaces /capacitaciones/… de un canal de cursos
+    // que ya circulan siguen funcionando).
+    if (isChannel && base && ((mode === 'cursos') !== underCourses)) {
+        const rest = [sub, lesson].filter(Boolean).map(encodeURIComponent).join('/');
+        return <Navigate to={`${base}${rest ? `/${rest}` : ''}${search}`} replace />;
+    }
+    // Bajo /cursos sólo viven canales de cursos: lo demás no es de aquí.
+    if (underCourses && !isChannel) return <Missing text="Esta dirección no corresponde a ningún canal ni curso publicado." />;
     if (kind === 'channel') return <ChannelView slug={slug} />;
     if (kind === 'course') return <CourseView channelSlug={slug} courseSlug={sub} lessonId={lesson || undefined} />;
     if (kind === 'none') return <Missing text="Esta dirección no corresponde a ningún canal ni curso publicado." />;

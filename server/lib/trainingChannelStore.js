@@ -64,8 +64,17 @@ export const adminChannel = async (clubId, channelId) => {
     return rows[0] || null;
 };
 
+/**
+ * El prefijo público lo decide el TIPO del canal (v4.1426): un canal de
+ * cursos vive en `/cursos/<slug>` y uno de capacitaciones en
+ * `/capacitaciones[/<slug>]`. Sólo el canal principal de capacitaciones
+ * ocupa `/capacitaciones` a secas: `/cursos` es la biblioteca de Cursos y
+ * capacitaciones (LMS) y no se le quita.
+ */
+export const channelBaseOf = (channel) =>
+    channel?.mode === 'cursos' ? `/cursos/${channel.slug}` : `/capacitaciones/${channel.slug}`;
 export const channelUrlOf = (channel) =>
-    channel.slug === PRIMARY_CHANNEL_SLUG ? '/capacitaciones' : `/capacitaciones/${channel.slug}`;
+    channel?.mode !== 'cursos' && channel.slug === PRIMARY_CHANNEL_SLUG ? '/capacitaciones' : channelBaseOf(channel);
 
 /** Fichas del directorio (DistrictClubProfile) por id: sólo lo PUBLICADO y sólo lo verificable. Degrada a vacío. */
 export const clubProfilesByIds = async (ids = []) => {
@@ -108,7 +117,9 @@ export const channelCard = (channel) => ({
     bannerUrl: channel.bannerUrl || null, logoUrl: channel.logoUrl || null,
     categories: channel.categories || [], tags: channel.tags || [],
     commentsEnabled: channel.commentsEnabled !== false,
-    url: channelUrlOf(channel), primary: channel.slug === PRIMARY_CHANNEL_SLUG,
+    url: channelUrlOf(channel), base: channelBaseOf(channel),
+    mode: channel.mode === 'cursos' ? 'cursos' : 'videos',
+    primary: channel.slug === PRIMARY_CHANNEL_SLUG,
 });
 
 /**
@@ -218,7 +229,7 @@ export const adminContents = async (channelId) => {
 };
 
 export default {
-    clean, adminScopeOf, channelSlugOf, channelForClub, publishedChannels, adminChannel, channelUrlOf,
+    clean, adminScopeOf, channelSlugOf, channelForClub, publishedChannels, adminChannel, channelUrlOf, channelBaseOf,
     clubProfilesByIds, institutionOf, channelCard, itemView, publicCourses, courseCard, publicCourse,
     publicItems, publicItemById, adminContents, courseModules,
 };

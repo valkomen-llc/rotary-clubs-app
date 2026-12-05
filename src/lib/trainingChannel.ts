@@ -138,6 +138,8 @@ export interface TrainingCard {
 export interface ChannelCardData {
     slug: string; name: string; description: string; bannerUrl: string | null; logoUrl: string | null;
     categories: string[]; tags: string[]; commentsEnabled: boolean; url: string; primary: boolean;
+    /** v4.1426 — el tipo y la dirección base: /cursos/<slug> o /capacitaciones/<slug>. */
+    mode?: 'videos' | 'cursos'; base?: string;
     coursesCount?: number; partners?: string[];
 }
 export interface CourseCardData {
@@ -197,3 +199,7 @@ export const adminTraining = async (method: string, path: string, body?: unknown
     }
     return data;
 };
+
+/** v4.1426 — la dirección base de un canal: un canal de cursos vive en /cursos/<slug>. */
+export const channelBase = (channel: { slug: string; mode?: string; base?: string }) =>
+    channel.base || (channel.mode === 'cursos' ? `/cursos/${channel.slug}` : `/capacitaciones/${channel.slug}`);

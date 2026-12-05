@@ -95,8 +95,9 @@ export async function renderPublicDocument({ html, host, path, protocol = 'https
     // rastreadores no ejecutan JavaScript). `notFound` convierte un slug
     // muerto en un 404 DE VERDAD — un 200 con «no encontrado» es el soft 404
     // que la propia auditoría del módulo reporta. Lo escrito a mano en
-    // SeoPageMeta sigue mandando.
-    if (club?.id && /^\/capacitaciones(\/|$)/.test(pathname)) {
+    // SeoPageMeta sigue mandando. v4.1426: también /cursos/:canal de un canal
+    // de cursos (si no es un canal de cursos, devuelve null y no toca nada).
+    if (club?.id && /^\/(capacitaciones(\/|$)|cursos\/)/.test(pathname)) {
         try {
             const { trainingSeoFor } = await import('../controllers/trainingChannelController.js');
             const trainingSeo = await trainingSeoFor(club.id, pathname);

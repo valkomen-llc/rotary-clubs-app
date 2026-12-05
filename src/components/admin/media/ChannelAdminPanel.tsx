@@ -34,7 +34,7 @@ interface VideoRow {
 }
 
 interface Channel {
-    id: string; slug: string; name: string; description: string;
+    id: string; slug: string; name: string; description: string; mode?: string;
     bannerUrl: string | null; active: boolean; defaultPreviewSec: number;
     completionPct: number; commentsEnabled: boolean;
     seoTitle: string | null; seoDescription: string | null;
@@ -248,7 +248,10 @@ const ChannelAdminPanel = ({ folderId, folderName, clubId, onClose }: Props) => 
     useEffect(() => { if (tab === 'metricas') cargarMetricas(); }, [tab, cargarMetricas]);
 
     // La dirección REAL del canal (v4.1424): sólo el principal vive en /capacitaciones; los demás, en /capacitaciones/<slug>.
-    const publicBase = `${window.location.origin}/capacitaciones${channel && channel.slug && channel.slug !== 'capacitaciones' ? `/${channel.slug}` : ''}`;
+    // v4.1426: un canal de CURSOS vive en /cursos/<slug>.
+    const publicBase = channel?.mode === 'cursos' && channel.slug
+        ? `${window.location.origin}/cursos/${channel.slug}`
+        : `${window.location.origin}/capacitaciones${channel && channel.slug && channel.slug !== 'capacitaciones' ? `/${channel.slug}` : ''}`;
     const copiar = (text: string, msg: string) => { navigator.clipboard.writeText(text); flash(msg); };
 
     const subirBanner = async (files: FileList | null) => {
@@ -439,7 +442,7 @@ const ChannelAdminPanel = ({ folderId, folderName, clubId, onClose }: Props) => 
                                                         <input className={inputCls} value={ficha.title || ''} onChange={e => setFicha(v => ({ ...v, title: e.target.value }))} />
                                                     </div>
                                                     <div>
-                                                        <label className={labelCls}>Slug (la dirección /capacitaciones/…)</label>
+                                                        <label className={labelCls}>Slug (la dirección {channel?.mode === 'cursos' ? '/cursos/…' : '/capacitaciones/…'})</label>
                                                         <input className={inputCls} value={ficha.slug || ''} onChange={e => setFicha(v => ({ ...v, slug: e.target.value }))} data-no-translate />
                                                     </div>
                                                     <div className="sm:col-span-2">

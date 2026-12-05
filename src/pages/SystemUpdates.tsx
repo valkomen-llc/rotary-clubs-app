@@ -34,13 +34,28 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1425.0 | 2026-12-05 (Canales: tipo capacitaciones/cursos, eliminar archivados, títulos limpios)
+// UI V4.1426.0 | 2026-12-05 (Canales de cursos en /cursos/<canal>; /capacitaciones/… redirige)
 // Cache bust: 2026-12-05
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1426.0',
+        title: 'Los canales de cursos ahora tienen su dirección en /cursos',
+        description: 'La dirección pública de un canal la decide su tipo: un canal de cursos se ve en /cursos/<canal> (y sus cursos y lecciones debajo), y un canal de capacitaciones sigue en /capacitaciones/<canal>. Al cambiar el tipo en Configuración, la dirección cambia sola. Los enlaces /capacitaciones/… de un canal de cursos que ya circulaban siguen funcionando: llevan a la dirección nueva. La biblioteca de Cursos y capacitaciones (/cursos) no se ve afectada: un canal de cursos no puede tomar la dirección de uno de sus cursos.',
+        date: new Date().toISOString(),
+        tags: ['capacitaciones', 'cursos', 'canales'],
+        type: 'improvement',
+        impact: 'Media: cambia la dirección pública de los canales de cursos; los enlaces anteriores redirigen.',
+        changes: [
+            { type: 'improved', text: 'Canal de cursos en /cursos/<canal>, con sus cursos en /cursos/<canal>/<curso>; canal de capacitaciones en /capacitaciones/<canal>.' },
+            { type: 'added', text: 'Los enlaces /capacitaciones/… de un canal de cursos redirigen a /cursos/…, también los de cada curso y lección.' },
+            { type: 'improved', text: 'Configuración, la Biblioteca y la lista de canales muestran la dirección según el tipo; el título y la descripción para buscadores también se sirven en /cursos.' },
+            { type: 'added', text: 'Un canal de cursos no puede usar «colecciones» ni la dirección de un curso de la biblioteca de Cursos del mismo sitio.' },
+        ],
+    },
     {
         version: '4.1425.0',
         title: 'Canales: elegir si son de capacitaciones o de cursos, eliminar los archivados y títulos limpios',

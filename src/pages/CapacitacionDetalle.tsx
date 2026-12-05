@@ -9,7 +9,7 @@
 // no hay un segundo sistema de usuarios.
 // ════════════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, Lock, Eye, CheckCircle2, MessageCircle, Send, GraduationCap, Play, ThumbsUp, Share2, Link2 } from 'lucide-react';
 import Navbar from '../sections/Navbar';
 import Footer from '../sections/Footer';
@@ -64,7 +64,11 @@ const CapacitacionDetalle = ({ channelSlug, videoSlug }: { channelSlug?: string;
     const slug = videoSlug || params.slug || '';
     const { club } = useClub();
     const chan = useMemo(() => { const o: Record<string, string> = {}; if (channelSlug) o.channel = channelSlug; return o; }, [channelSlug]);
-    const base = channelSlug ? `/capacitaciones/${channelSlug}` : '/capacitaciones';
+    // v4.1426 — un canal de cursos vive en /cursos/:canal (la ruta ya llegó
+    // por su prefijo canónico: CapacitacionCanal redirige el otro).
+    const { pathname } = useLocation();
+    const prefix = pathname.startsWith('/cursos/') ? '/cursos' : '/capacitaciones';
+    const base = channelSlug ? `${prefix}/${channelSlug}` : '/capacitaciones';
     const [data, setData] = useState<VideoData | null>(null);
     const [notFound, setNotFound] = useState(false);
     const [failed, setFailed] = useState(false);

@@ -362,6 +362,46 @@ const quedan = await db.query('SELECT (SELECT COUNT(*) FROM "MediaChannel" WHERE
 check('archivado, se elimina con sus referencias', r.status === 200 && quedan.rows[0].ch === 0 && quedan.rows[0].co === 0);
 check('eliminar un canal no borra ningún archivo de la Biblioteca', (await db.query('SELECT COUNT(*)::int AS n FROM "Media"')).rows[0].n === mediaAntes);
 check('el título de un archivo pierde el «_» final', spec.fileTitle('Módulo 1_.mp4') === 'Módulo 1' && spec.fileTitle('Lección 8.mp4') === 'Lección 8');
+
+// ▸ 9 — v4.1426: un canal de CURSOS vive en /cursos/<slug>.
+console.log('\n▸ 9. La dirección /cursos de un canal de cursos');
+await db.query(`DROP TABLE IF EXISTS "LearningCourse"`);
+await db.query(`CREATE TABLE "LearningCourse" (id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text, slug TEXT UNIQUE NOT NULL, "siteId" TEXT NOT NULL)`);
+await db.query(`INSERT INTO "LearningCourse" (slug, "siteId") VALUES ('curso-lms', 'site-4281'), ('curso-ajeno', 'site-otro')`);
+r = await call(ctl.patchChannel, { user: admin, params: { id: seeded.id }, body: { mode: 'videos' } });
+r = await call(ctl.getPublicChannelsByClub, { query: { clubId: 'site-4281', profileId: 'club-pance' } });
+check('un canal de capacitaciones sigue en /capacitaciones/<slug>', r.body.channels?.[0]?.url === `/capacitaciones/${seeded.slug}` && r.body.channels[0].mode === 'videos', JSON.stringify(r.body.channels?.[0]?.url));
+r = await call(ctl.patchChannel, { user: admin, params: { id: seeded.id }, body: { mode: 'cursos' } });
+check('pasar el canal a «cursos» desde Configuración', r.status === 200 && r.body?.channel?.mode === 'cursos', JSON.stringify(r.body));
+r = await call(ctl.getPublicChannelsByClub, { query: { clubId: 'site-4281', profileId: 'club-pance' } });
+check('…y su dirección pública pasa a /cursos/<slug>', r.body.channels?.[0]?.url === `/cursos/${seeded.slug}` && r.body.channels[0].base === `/cursos/${seeded.slug}` && r.body.channels[0].mode === 'cursos', JSON.stringify(r.body.channels?.[0]));
+r = await call(adm.listChannels, { user: admin });
+check('la administración muestra la dirección /cursos', r.body.channels?.find(c => c.id === seeded.id)?.publicUrl === `/cursos/${seeded.slug}`);
+r = await call(ctl.resolvePublicPath, { query: { clubId: 'site-4281', slug: seeded.slug } });
+check('resolver dice el tipo y la dirección canónica (para redirigir /capacitaciones/…)', r.body.kind === 'channel' && r.body.mode === 'cursos' && r.body.base === `/cursos/${seeded.slug}`, JSON.stringify(r.body));
+r = await call(ctl.resolvePublicPath, { query: { clubId: 'site-4281', slug: seeded.slug, sub: curso1.slug } });
+check('…también para un curso del canal', r.body.kind === 'course' && r.body.base === `/cursos/${seeded.slug}`);
+r = await call(ctl.resolvePublicPath, { query: { clubId: 'site-4281', slug: 'curso-lms' } });
+check('un curso del LMS no es un canal (sigue su ficha de siempre)', r.body.kind !== 'channel');
+let s9 = await ctl.trainingSeoFor('site-4281', `/cursos/${seeded.slug}/${curso1.slug}`);
+check('el <head> de /cursos/<canal>/<curso> se resuelve en el servidor', /Curso 1/.test(s9?.title || ''), JSON.stringify(s9));
+check('…y el del canal', (await ctl.trainingSeoFor('site-4281', `/cursos/${seeded.slug}`))?.title?.length > 0);
+check('un curso inexistente del canal es un 404 de verdad', (await ctl.trainingSeoFor('site-4281', `/cursos/${seeded.slug}/no-existe`))?.notFound === true);
+check('/cursos/<curso del LMS> no lo toca el SEO de canales (null, nunca 404)', (await ctl.trainingSeoFor('site-4281', '/cursos/curso-lms')) === null && (await ctl.trainingSeoFor('site-4281', '/cursos/colecciones/x')) === null && (await ctl.trainingSeoFor('site-4281', '/cursos/curso-lms/aprender')) === null);
+r = await call(ctl.patchChannel, { user: admin, params: { id: seeded.id }, body: { slug: 'curso-lms' } });
+check('un canal de cursos no puede tomar el slug de un curso del LMS del sitio: 409', r.status === 409 && r.body.code === 'CHANNEL_SLUG_COURSE_CLASH', JSON.stringify(r.body));
+r = await call(ctl.patchChannel, { user: admin, params: { id: seeded.id }, body: { slug: 'colecciones' } });
+check('…ni «colecciones»', r.status === 409 && r.body.code === 'CHANNEL_SLUG_COURSE_CLASH');
+r = await call(ctl.patchChannel, { user: admin, params: { id: seeded.id }, body: { slug: 'curso-ajeno' } });
+check('el slug de un curso del LMS de OTRO sitio no choca', r.status === 200 && r.body.channel.slug === 'curso-ajeno', JSON.stringify(r.body));
+await call(ctl.patchChannel, { user: admin, params: { id: seeded.id }, body: { slug: seeded.slug } });
+r = await call(ctl.createChannel, { user: admin, body: { name: 'Curso LMS', mode: 'cursos' } });
+check('crear un canal de cursos con el nombre de un curso del LMS: recibe otra dirección', r.status === 200 && r.body.channel.slug !== 'curso-lms' && /^curso-lms-/.test(r.body.channel.slug), r.body.channel?.slug);
+r = await call(ctl.createChannel, { user: { id: 'u3', role: 'club_admin', clubId: 'site-nuevo' }, body: { name: 'Primeros cursos', mode: 'cursos' } });
+check('el primer canal de un sitio, si es de cursos, no queda en /cursos/capacitaciones', r.status === 200 && r.body.channel.slug === 'primeros-cursos', r.body.channel?.slug);
+r = await call(ctl.patchChannel, { user: admin, params: { id: scratch.id }, body: { slug: 'curso-lms' } });
+check('un canal de CAPACITACIONES sí puede usar ese slug (vive en /capacitaciones)', r.status === 200);
+
 console.log(`\n${pass} OK, ${fail} fallas`);
 await db.pool.end();
 process.exit(fail ? 1 : 0);

@@ -252,7 +252,8 @@ const TrainingChannelsAdmin = lazyWithRetry(() => import('./pages/admin/Training
 // Cursos y capacitaciones (LMS, v4.1302): biblioteca pública, ficha, aula, gestor del club y panel del comité.
 const CursosBiblioteca = lazyWithRetry(() => import('./pages/CursosBiblioteca'), 'CursosBiblioteca');
 const ColeccionPublica = lazyWithRetry(() => import('./pages/ColeccionPublica'), 'ColeccionPublica');
-const CursoPublico = lazyWithRetry(() => import('./pages/CursoPublico'), 'CursoPublico');
+// v4.1426 — /cursos/:slug puede ser un curso del LMS o un canal de CURSOS; /cursos/:canal/:curso[/:leccion] es del canal.
+const CursoOCanal = lazyWithRetry(() => import('./pages/CursoOCanal'), 'CursoOCanal');
 const CursoAprender = lazyWithRetry(() => import('./pages/CursoAprender'), 'CursoAprender');
 const MisCursos = lazyWithRetry(() => import('./pages/MisCursos'), 'MisCursos');
 const GestionEducativaAdmin = lazyWithRetry(() => import('./pages/admin/GestionEducativaAdmin'), 'GestionEducativaAdmin');
@@ -759,7 +760,9 @@ function App() {
                 <Route path="/cursos" element={<CursosBiblioteca />} />
                 <Route path="/cursos/colecciones/:slug" element={<ColeccionPublica />} />
                 <Route path="/cursos/:slug/aprender" element={<CursoAprender />} />
-                <Route path="/cursos/:slug" element={<CursoPublico />} />
+                <Route path="/cursos/:slug" element={<CursoOCanal />} />
+                <Route path="/cursos/:slug/:sub" element={<CapacitacionCanal />} />
+                <Route path="/cursos/:slug/:sub/:lesson" element={<CapacitacionCanal />} />
                 <Route path="/mis-cursos" element={<MisCursos view="overview" />} />
                 <Route path="/mis-cursos/colecciones/:id" element={<MisCursos view="collection" />} />
                 <Route path="/mis-cursos/cursos/:id" element={<MisCursos view="course" />} />
