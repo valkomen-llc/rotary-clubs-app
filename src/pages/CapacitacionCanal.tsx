@@ -13,8 +13,8 @@
 // archivo no deja verse sin sesión, se dice y se ofrece abrirlo en el proveedor.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ExternalLink, GraduationCap, Search } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, Download, ExternalLink, GraduationCap, Search, Share2 } from 'lucide-react';
 import Navbar from '../sections/Navbar';
 import Footer from '../sections/Footer';
 import { PAGE_HEADER_BACKGROUND } from '../lib/pageHeader';
@@ -110,6 +110,18 @@ const MaterialViewer = ({ material, onPlay, onOpenExternal }: { material: Materi
     let body: ReactNode;
     if (material.provider === 'library' && material.kind === 'video' && material.mediaUrl) {
         body = <div className="aspect-video overflow-hidden rounded-2xl bg-black"><video key={material.id} src={material.mediaUrl} controls playsInline preload="metadata" onPlay={onPlay} className="h-full w-full" /></div>;
+    } else if (material.provider === 'library' && material.mediaUrl) {
+        // Un archivo PROPIO de la Biblioteca (v4.1424): audio con su reproductor, PDF en el visor del navegador, lo demás para abrir o descargar.
+        const isPdf = /\.pdf(\?|$)/i.test(material.mediaUrl);
+        body = (
+            <div className="space-y-3">
+                {material.kind === 'audio' && <audio key={material.id} src={material.mediaUrl} controls preload="metadata" onPlay={onPlay} className="w-full" />}
+                {material.kind === 'imagen' && <img src={material.mediaUrl} alt={material.title} className="w-full rounded-2xl bg-gray-100 object-contain" />}
+                {material.kind === 'documento' && isPdf && <iframe key={material.id} src={material.mediaUrl} title={material.title} className="h-[70vh] w-full rounded-2xl border border-gray-100 bg-white" />}
+                {material.kind === 'documento' && !isPdf && <p className="rounded-2xl border border-gray-100 bg-white p-8 text-center text-sm text-gray-500">Este documento se abre o se descarga desde la Biblioteca del sitio.</p>}
+                <a href={material.mediaUrl} target="_blank" rel="noopener noreferrer" onClick={onOpenExternal} className="inline-flex items-center gap-1.5 text-sm font-bold text-rotary-blue hover:underline"><Download className="h-4 w-4" /> Abrir o descargar</a>
+            </div>
+        );
     } else if (material.embedUrl || (material.provider !== 'library' && material.provider !== 'link')) {
         body = (
             <div className={material.kind === 'video' ? 'aspect-video overflow-hidden rounded-2xl bg-black' : ''}>
@@ -263,11 +275,23 @@ const ChannelView = ({ slug }: { slug: string }) => {
 
 interface CoursePayload {
     channel: ChannelCardData; institution: InstitutionData | null; course: CourseCardData;
-    items: MaterialData[]; courses: CourseCardData[];
+    items: MaterialData[]; courses: CourseCardData[]; modules?: { id: string; title: string }[];
 }
 
-const CourseView = ({ channelSlug, courseSlug }: { channelSlug: string; courseSlug: string }) => {
+/** El contenido del curso en el orden en que se recorre: primero lo del curso, luego cada módulo (v4.1424). */
+const lessonGroups = (items: MaterialData[], modules: { id: string; title: string }[]) => {
+    const known = new Set(modules.map(m => m.id));
+    const groups: { id: string; title: string | null; items: MaterialData[] }[] = [
+        { id: '', title: null, items: items.filter(i => !i.moduleId || !known.has(i.moduleId)) },
+        ...modules.map(m => ({ id: m.id, title: m.title, items: items.filter(i => i.moduleId === m.id) })),
+    ];
+    return groups.filter(g => g.items.length);
+};
+
+const CourseView = ({ channelSlug, courseSlug, lessonId }: { channelSlug: string; courseSlug: string; lessonId?: string }) => {
     const { club } = useClub();
+    const navigate = useNavigate();
+    const [copied, setCopied] = useState(false);
     const [data, setData] = useState<CoursePayload | null>(null);
     const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'failed'>('loading');
     const [activeId, setActiveId] = useState<string | null>(null);
@@ -282,8 +306,9 @@ const CourseView = ({ channelSlug, courseSlug }: { channelSlug: string; courseSl
                 if (!alive) return;
                 setData(res);
                 setState('ok');
-                // Se abre el primer material PRINCIPAL que se puede ver aquí.
-                const first = res.items.find(i => !i.complementary && i.kind !== 'enlace') || res.items.find(i => i.kind !== 'enlace') || null;
+                // La lección del enlace, si existe; si no, el primer material PRINCIPAL que se puede ver aquí.
+                const asked = lessonId ? res.items.find(i => i.id === lessonId && i.kind !== 'enlace') : null;
+                const first = asked || res.items.find(i => !i.complementary && i.kind !== 'enlace') || res.items.find(i => i.kind !== 'enlace') || null;
                 setActiveId(first?.id || null);
                 trackTraining(club.id, 'course_open', { channel: channelSlug, course: courseSlug });
             })
@@ -292,6 +317,14 @@ const CourseView = ({ channelSlug, courseSlug }: { channelSlug: string; courseSl
     }, [club?.id, channelSlug, courseSlug]);
 
     const active = useMemo(() => data?.items.find(i => i.id === activeId) || null, [data?.items, activeId]);
+    const groups = useMemo(() => lessonGroups((data?.items || []).filter(i => !i.complementary), data?.modules || []), [data?.items, data?.modules]);
+    // El recorrido «anterior / siguiente»: todo lo que se ve aquí, en el orden de la lista (los enlaces salen a otra pestaña).
+    const sequence = useMemo(() => groups.flatMap(g => g.items).filter(i => i.kind !== 'enlace'), [groups]);
+
+    // Volver o avanzar con el navegador entre lecciones.
+    useEffect(() => {
+        if (lessonId && data?.items.some(i => i.id === lessonId && i.kind !== 'enlace')) setActiveId(lessonId);
+    }, [lessonId, data?.items]);
 
     // La apertura de un visor ajeno o de un documento se cuenta UNA vez por material y visita.
     useEffect(() => {
@@ -317,9 +350,12 @@ const CourseView = ({ channelSlug, courseSlug }: { channelSlug: string; courseSl
     const idx = courses.findIndex(c => c.slug === course.slug);
     const prev = idx > 0 ? courses[idx - 1] : null;
     const next = idx >= 0 && idx < courses.length - 1 ? courses[idx + 1] : null;
-    const main = items.filter(i => !i.complementary);
     const extra = items.filter(i => i.complementary);
+    const pos = active ? sequence.findIndex(i => i.id === active.id) : -1;
+    const prevLesson = pos > 0 ? sequence[pos - 1] : null;
+    const nextLesson = pos >= 0 && pos < sequence.length - 1 ? sequence[pos + 1] : null;
 
+    // Cambia la lección SIN recargar: sólo el reproductor y la dirección (que se puede compartir).
     const pick = (m: MaterialData) => {
         if (m.kind === 'enlace') {
             trackTraining(club.id, 'external_click', { channel: channelSlug, itemId: m.id });
@@ -327,6 +363,16 @@ const CourseView = ({ channelSlug, courseSlug }: { channelSlug: string; courseSl
             return;
         }
         setActiveId(m.id);
+        navigate(`${base}/${course.slug}/${m.id}`, { replace: true });
+    };
+    const share = async () => {
+        const url = window.location.href;
+        try {
+            if (navigator.share) { await navigator.share({ title: active?.title || course.title, url }); return; }
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch { /* la persona canceló */ }
     };
     const onPlay = () => {
         if (!active || played.current.has(active.id)) return;
@@ -343,13 +389,31 @@ const CourseView = ({ channelSlug, courseSlug }: { channelSlug: string; courseSl
                     <p className="rounded-2xl border border-dashed border-gray-200 bg-white p-10 text-center text-sm text-gray-500">Este curso todavía no tiene materiales publicados.</p>
                 ) : (
                     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-                        <div className="min-w-0">
+                        <div className="min-w-0 space-y-4">
                             {active
                                 ? <MaterialViewer material={active} onPlay={onPlay} onOpenExternal={() => trackTraining(club.id, 'external_click', { channel: channelSlug, itemId: active.id })} />
                                 : <p className="rounded-2xl border border-dashed border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Elige un material de la lista.</p>}
+                            {active && (
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <h2 className="text-lg font-bold text-gray-900">{active.title}</h2>
+                                        {active.description && <p className="mt-1 text-sm text-gray-500">{active.description}</p>}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <button type="button" onClick={share} className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50"><Share2 className="h-3.5 w-3.5" /> {copied ? 'Enlace copiado' : 'Compartir'}</button>
+                                        <button type="button" aria-label="Lección anterior" disabled={!prevLesson} onClick={() => prevLesson && pick(prevLesson)} className="rounded-full border border-gray-200 bg-white p-2 text-gray-600 hover:bg-gray-50 disabled:opacity-40"><ArrowLeft className="h-4 w-4" /></button>
+                                        <button type="button" aria-label="Lección siguiente" disabled={!nextLesson} onClick={() => nextLesson && pick(nextLesson)} className="rounded-full border border-gray-200 bg-white p-2 text-gray-600 hover:bg-gray-50 disabled:opacity-40"><ArrowRight className="h-4 w-4" /></button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                         <aside className="space-y-5">
-                            {main.length > 0 && <div><h2 className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-gray-400">Contenido del curso</h2><MaterialList items={main} activeId={activeId} onPick={pick} /></div>}
+                            {groups.map(g => (
+                                <div key={g.id || 'curso'}>
+                                    <h2 className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-gray-400">{g.title || 'Contenido del curso'}</h2>
+                                    <MaterialList items={g.items} activeId={activeId} onPick={pick} />
+                                </div>
+                            ))}
                             {extra.length > 0 && <div><h2 className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-gray-400">Material complementario</h2><MaterialList items={extra} activeId={activeId} onPick={pick} /></div>}
                         </aside>
                     </div>
@@ -369,7 +433,7 @@ const CourseView = ({ channelSlug, courseSlug }: { channelSlug: string; courseSl
 // ── La ruta ──────────────────────────────────────────────────────────────────
 
 const CapacitacionCanal = () => {
-    const { slug = '', sub = '' } = useParams();
+    const { slug = '', sub = '', lesson = '' } = useParams();
     const { club } = useClub();
     const [kind, setKind] = useState<string | null>(null);
 
@@ -386,7 +450,7 @@ const CapacitacionCanal = () => {
 
     if (!kind) return <Spinner />;
     if (kind === 'channel') return <ChannelView slug={slug} />;
-    if (kind === 'course') return <CourseView channelSlug={slug} courseSlug={sub} />;
+    if (kind === 'course') return <CourseView channelSlug={slug} courseSlug={sub} lessonId={lesson || undefined} />;
     if (kind === 'none') return <Missing text="Esta dirección no corresponde a ningún canal ni curso publicado." />;
     return sub ? <CapacitacionDetalle channelSlug={slug} videoSlug={sub} /> : <CapacitacionDetalle />;
 };

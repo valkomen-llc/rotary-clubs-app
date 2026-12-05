@@ -348,6 +348,34 @@ check('toda ruta de administración nueva pasa por authMiddleware + requireSiteA
     rutas.split('\n').filter(l => /router\.(get|post|patch|delete)\('\/admin\//.test(l)).every(l => l.includes('authMiddleware, requireSiteAdmin')));
 check('el módulo del panel está registrado', appTsx.includes(`path="/admin/canales-capacitacion"`));
 
+// ── v4.1424: cursos desde una carpeta de la Biblioteca ──────────────
+{
+    const { planFolderCourses, diffFolderImport, naturalCompare, itemKindFromMedia } = spec;
+    check('orden natural: «Curso 2» antes que «Curso 10»', naturalCompare('Curso 2', 'Curso 10') < 0);
+    check('cada archivo con su tipo real (no todo es video)',
+        itemKindFromMedia('video', 'a.mp4') === 'video' && itemKindFromMedia('document', 'a.pdf') === 'documento'
+        && itemKindFromMedia('audio', 'a.mp3') === 'audio' && itemKindFromMedia('image', 'a.jpg') === 'imagen');
+    const folders = [
+        { id: 'c10', name: 'Curso 10', parentId: 'R' }, { id: 'c2', name: 'Curso 2', parentId: 'R' },
+        { id: 'm', name: 'Módulo A', parentId: 'c2' }, { id: 'deep', name: 'Anexos', parentId: 'm' },
+        { id: 'lic', name: 'Licencias', parentId: 'R' }, { id: 'x', name: 'Ciclo', parentId: 'y' }, { id: 'y', name: 'Ciclo2', parentId: 'x' },
+    ];
+    const media = [
+        { id: 'v1', folderId: 'c2', type: 'video', filename: '1.mp4', title: '1' }, { id: 'v2', folderId: 'm', type: 'video', filename: '2.mp4', title: '2' },
+        { id: 'p', folderId: 'deep', type: 'document', filename: 'p.pdf', title: 'p' }, { id: 'l', folderId: 'lic', type: 'document', filename: 'l.pdf', title: 'l' },
+        { id: 's', folderId: 'R', type: 'video', filename: 's.mp4', title: 's' },
+    ];
+    const plan = planFolderCourses({ rootId: 'R', folders, media });
+    check('subcarpeta = curso, en orden natural; Licencias es referencia', plan.courses.map(c => c.name).join('|') === 'Curso 2|Curso 10|Licencias' && plan.courses[2].kind === 'referencia');
+    check('subcarpeta de 2.º nivel = módulo; lo más profundo se agrupa en el módulo', plan.courses[0].modules.length === 1 && plan.courses[0].modules[0].files.length === 2 && plan.deepFolders === 1);
+    check('los ciclos de carpetas ajenos al árbol no se recorren', plan.totals.total === 5 && plan.loose.length === 1);
+    const d1 = diffFolderImport({ plan, existingCourses: [], existingItems: [] });
+    const d2 = diffFolderImport({ plan, existingCourses: d1.courses.create.map((c, i) => ({ id: `k${i}`, externalId: `mediafolder:${c.folderId}`, title: c.name, sourceName: c.name })), existingItems: d1.items.create.map((f, i) => ({ id: `i${i}`, externalKey: `media:${f.mediaId}`, mediaId: f.mediaId })) });
+    check('repetir la detección no duplica nada', d1.courses.create.length === 4 && d2.courses.create.length === 0 && d2.items.create.length === 0);
+    const d3 = diffFolderImport({ plan, existingCourses: [], existingItems: [], include: ['c2'], exclude: ['v1'] });
+    check('se incorpora sólo lo elegido y se excluye el archivo marcado', d3.courses.create.every(c => c.folderId === 'c2' || c.parentFolderId === 'c2') && !d3.items.create.some(f => f.mediaId === 'v1'));
+}
+
 // ════════════════════════════════════════════════════════════════════
 console.log(`\n${pass} OK, ${fail} FALLA(s)\n`);
 process.exit(fail ? 1 : 0);

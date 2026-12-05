@@ -247,7 +247,8 @@ const ChannelAdminPanel = ({ folderId, folderName, clubId, onClose }: Props) => 
 
     useEffect(() => { if (tab === 'metricas') cargarMetricas(); }, [tab, cargarMetricas]);
 
-    const publicBase = `${window.location.origin}/capacitaciones`;
+    // La dirección REAL del canal (v4.1424): sólo el principal vive en /capacitaciones; los demás, en /capacitaciones/<slug>.
+    const publicBase = `${window.location.origin}/capacitaciones${channel && channel.slug && channel.slug !== 'capacitaciones' ? `/${channel.slug}` : ''}`;
     const copiar = (text: string, msg: string) => { navigator.clipboard.writeText(text); flash(msg); };
 
     const subirBanner = async (files: FileList | null) => {
@@ -292,6 +293,12 @@ const ChannelAdminPanel = ({ folderId, folderName, clubId, onClose }: Props) => 
                     <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100"><X className="w-5 h-5" /></button>
                 </div>
 
+                {channel && (
+                    <div className="mx-6 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+                        <span className="flex-1 min-w-[220px]">Aquí se administran los videos SUELTOS de la carpeta. Si la carpeta tiene subcarpetas (Curso 1, Curso 2…), organízala como canal de cursos: cada subcarpeta será un curso con sus videos, documentos y audios.</span>
+                        <a href={`/admin/canales-capacitacion?canal=${channel.id}&tab=resumen`} className="px-3 py-1.5 rounded-lg bg-rotary-blue text-white text-xs font-bold hover:opacity-90">Organizar como canal de cursos</a>
+                    </div>
+                )}
                 {notice && <div className="mx-6 mt-4 px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-700 text-sm font-bold">{notice}</div>}
                 {error && <div className="mx-6 mt-4 px-4 py-2.5 rounded-xl bg-red-50 text-red-600 text-sm font-bold">{error}</div>}
 

@@ -32,7 +32,7 @@ const Shell = ({ children }: { children: ReactNode }) => (
 );
 
 interface ChannelData {
-    channel: { slug: string; name: string; description: string; bannerUrl: string | null } | null;
+    channel: (ChannelCardData & { slug: string; name: string; description: string; bannerUrl: string | null }) | null;
     videos: TrainingCard[];
     categories: string[];
     continueWatching: TrainingCard[];
@@ -184,6 +184,35 @@ const Capacitaciones = () => {
 
     if (!data) {
         return <Shell><div className="min-h-[50vh] flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-rotary-blue" /></div></Shell>;
+    }
+
+    // v4.1424 — Sin canal PRINCIPAL publicado, /capacitaciones es el DIRECTORIO
+    // de los canales del sitio. Antes mostraba el primer canal publicado como si
+    // fuera el principal, con direcciones de cursos y videos que no eran suyas.
+    if (data.channel && data.channel.primary === false) {
+        const all = [data.channel, ...(data.channels || [])];
+        const q = term.trim().toLowerCase();
+        const shown = q ? all.filter(c => [c.name, c.description, ...(c.partners || []), ...(c.categories || [])].filter(Boolean).join(' ').toLowerCase().includes(q)) : all;
+        return (
+            <Shell>
+                <header style={PAGE_HEADER_BACKGROUND} className="relative px-4 py-8 text-white sm:px-6 sm:py-10">
+                    <div className="relative max-w-6xl mx-auto lg:px-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/70">Formación</p>
+                        <h1 className="mt-1.5 text-2xl font-bold leading-tight sm:text-3xl">Capacitaciones</h1>
+                        <p className="mt-2 max-w-2xl text-sm text-white/85">Canales educativos del sitio.</p>
+                    </div>
+                </header>
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    {all.length > 3 && (
+                        <div className="relative mb-8 max-w-md">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                            <input value={term} onChange={e => setTerm(e.target.value)} placeholder="Buscar un canal…" className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-sky-300" />
+                        </div>
+                    )}
+                    {shown.length ? <ChannelGrid channels={shown} /> : <p className="py-16 text-center text-gray-500">Ningún canal coincide con la búsqueda.</p>}
+                </div>
+            </Shell>
+        );
     }
 
     const { channel, categories, continueWatching } = data;

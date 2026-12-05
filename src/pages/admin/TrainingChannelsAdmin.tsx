@@ -17,20 +17,22 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
     AlertTriangle, Archive, ArrowDown, ArrowUp, BarChart3, BookOpen, Cloud, ExternalLink, Eye, EyeOff, FolderPlus,
-    GraduationCap, Link2, Loader2, Plus, RefreshCw, Settings, ShieldCheck, Trash2, Users,
+    FolderSearch, GraduationCap, LayoutDashboard, Link2, Loader2, Plus, RefreshCw, Settings, ShieldCheck, Trash2, Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import AdminLayout from '../../components/admin/AdminLayout';
 import MediaPicker from '../../components/admin/content-studio/MediaPicker';
+import { FolderCoursesDialog, PublishCoursesDialog } from '../../components/training/ChannelCourseTools';
 import { useAuth } from '../../hooks/useAuth';
 import { useClub } from '../../contexts/ClubContext';
 import { EXTERNAL_STATUSES, parseExternal, type ExternalStatus } from '../../lib/externalContent';
 import { adminTraining, CHANNEL_STATE_LABELS, COURSE_KIND_LABELS, ITEM_KIND_LABELS, PROVIDER_LABELS, type ClubRef } from '../../lib/trainingChannel';
 import { campo, btnPrimario, btnSecundario, btnPeligro, Campo, Cargando, Vacio, Dialogo, TARJETA } from '../../components/learning/learningUi';
 
-type Tab = 'canales' | 'contenidos' | 'fuentes' | 'aliados' | 'analitica' | 'config';
+type Tab = 'canales' | 'resumen' | 'contenidos' | 'fuentes' | 'aliados' | 'analitica' | 'config';
 const TABS: { id: Tab; label: string; icon: typeof BookOpen }[] = [
     { id: 'canales', label: 'Canales', icon: GraduationCap },
+    { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
     { id: 'contenidos', label: 'Cursos y contenidos', icon: BookOpen },
     { id: 'fuentes', label: 'Fuentes externas', icon: Cloud },
     { id: 'aliados', label: 'Clubes y aliados', icon: Users },
@@ -43,15 +45,15 @@ interface Channel {
     id: string; slug: string; name: string; description: string; status: string; active: boolean; folderId: string | null; folderName?: string | null;
     bannerUrl: string | null; logoUrl: string | null; credits: string; partners: Partner[]; categories: string[]; tags: string[];
     ownerClubProfileId: string | null; participantClubIds: string[]; commentsEnabled: boolean; seoTitle: string | null; seoDescription: string | null;
-    publicUrl: string; owner?: ClubRef | null; coursesCount?: number; itemsCount?: number; videosCount?: number; sourcesCount?: number;
+    publicUrl: string; mode?: string; owner?: ClubRef | null; coursesCount?: number; itemsCount?: number; videosCount?: number; sourcesCount?: number;
 }
-interface Course { id: string; slug: string; title: string; description: string; coverUrl: string | null; kind: string; status: string; category: string | null; syncState: string | null; sourceId: string | null }
+interface Course { id: string; slug: string; title: string; description: string; coverUrl: string | null; kind: string; status: string; category: string | null; syncState: string | null; sourceId: string | null; parentId?: string | null; sourceName?: string | null }
 interface Item {
-    id: string; courseId: string | null; kind: string; provider: string; title: string; description: string; status: string; complementary: boolean;
+    id: string; courseId: string | null; moduleId?: string | null; kind: string; provider: string; title: string; description: string; status: string; complementary: boolean;
     url: string | null; syncState: string | null; external: { status?: string; detail?: string; checkedAt?: string } | null;
     view: { openUrl: string | null; embedUrl: string | null };
 }
-interface Source { id: string; kind: string; url: string; label: string; mode: string; autoSync: boolean; lastSyncAt: string | null; lastSyncStatus: string | null; lastSyncDetail: string | null; lastSyncStats: any }
+interface Source { id: string; provider?: string; externalId?: string; syncHistory?: { at: string; status: string; stats: any }[]; kind: string; url: string; label: string; mode: string; autoSync: boolean; lastSyncAt: string | null; lastSyncStatus: string | null; lastSyncDetail: string | null; lastSyncStats: any }
 interface Full {
     channel: Channel; courses: Course[]; items: Item[]; sources: Source[]; covers: { id: string; title: string; url: string }[];
     clubs: { owner: ClubRef | null; participants: ClubRef[] };
@@ -62,7 +64,9 @@ const STATE_TONE: Record<string, string> = {
     borrador: 'bg-gray-100 text-gray-600 border-gray-200', publicado: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     oculto: 'bg-amber-50 text-amber-700 border-amber-200', archivado: 'bg-slate-100 text-slate-500 border-slate-200',
 };
-const SYNC_LABEL: Record<string, string> = { nuevo: 'Nuevo', modificado: 'Modificado en Drive', inaccesible: 'Ya no está en la fuente' };
+const SYNC_LABEL: Record<string, string> = { nuevo: 'Nuevo · por revisar', modificado: 'Cambió en la fuente', inaccesible: 'Ya no está en la fuente' };
+const libraryStats = (st: any) => st ? `${st.coursesNew || 0} cursos nuevos · ${st.modulesNew || 0} módulos · ${st.itemsNew || 0} archivos nuevos · ${st.itemsKept || 0} sin cambios · ${st.renamed || 0} renombradas · ${(st.coursesMissing || 0) + (st.itemsMissing || 0)} ya no están · ${st.restored || 0} recuperados` : '';
+const NO_FILTER = { kind: '', provider: '', status: '', sync: '' };
 const SYNC_TONE: Record<string, string> = { nuevo: 'bg-sky-50 text-sky-700 border-sky-200', modificado: 'bg-amber-50 text-amber-700 border-amber-200', inaccesible: 'bg-rose-50 text-rose-700 border-rose-200' };
 const EXT_TONE: Record<string, string> = { emerald: 'text-emerald-700', gray: 'text-gray-500', amber: 'text-amber-700', rose: 'text-rose-700' };
 const chip = 'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold';
@@ -149,6 +153,10 @@ const TrainingChannelsAdmin = () => {
     const [clubResults, setClubResults] = useState<ClubRef[]>([]);
     const [metrics, setMetrics] = useState<any | null>(null);
     const [days, setDays] = useState(30);
+    const [detectOpen, setDetectOpen] = useState(false);
+    const [selected, setSelected] = useState<string[]>([]);
+    const [publishIds, setPublishIds] = useState<string[] | null>(null);
+    const [filter, setFilter] = useState(NO_FILTER);
 
     const api = useCallback((method: string, path: string, body?: unknown) => adminTraining(method, path, body, scope), [scope]);
 
@@ -170,7 +178,16 @@ const TrainingChannelsAdmin = () => {
     }, [api]);
 
     useEffect(() => { if (user) loadChannels(); }, [user, loadChannels]);
-    useEffect(() => { setFull(null); setMetrics(null); if (activeId) loadFull(activeId); }, [activeId, loadFull]);
+    // Enlace directo desde la Biblioteca («Administrar canal» → ?canal=<id>&tab=…).
+    useEffect(() => {
+        const canal = params.get('canal'); const t = params.get('tab') as Tab | null;
+        if (!canal && !t) return;
+        if (canal) setActiveId(canal);
+        if (t && TABS.some(x => x.id === t)) setTab(t);
+        params.delete('canal'); params.delete('tab');
+        setParams(params, { replace: true });
+    }, [params, setParams]);
+    useEffect(() => { setFull(null); setMetrics(null); setSelected([]); setFilter(NO_FILTER); if (activeId) loadFull(activeId); }, [activeId, loadFull]);
 
     // Retorno del consentimiento de Google Drive.
     useEffect(() => {
@@ -217,6 +234,30 @@ const TrainingChannelsAdmin = () => {
         for (const it of full?.items || []) { const k = it.courseId || ''; if (!map.has(k)) map.set(k, []); map.get(k)!.push(it); }
         return map;
     }, [full?.items]);
+    const modulesByCourse = useMemo(() => {
+        const map = new Map<string, Course[]>();
+        for (const c of full?.courses || []) if (c.parentId) { if (!map.has(c.parentId)) map.set(c.parentId, []); map.get(c.parentId)!.push(c); }
+        return map;
+    }, [full?.courses]);
+    const topCourses = useMemo(() => (full?.courses || []).filter(c => !c.parentId), [full?.courses]);
+    const filtering = Boolean(filter.kind || filter.provider || filter.status || filter.sync);
+    const passes = useCallback((it: Item) => (!filter.kind || it.kind === filter.kind) && (!filter.provider || it.provider === filter.provider)
+        && (!filter.status || it.status === filter.status) && (!filter.sync || (filter.sync === 'ninguno' ? !it.syncState : it.syncState === filter.sync)), [filter]);
+    const librarySource = useMemo(() => (full?.sources || []).find(s => s.provider === 'library') || null, [full?.sources]);
+    const summary = useMemo(() => {
+        if (!full) return null;
+        const cursos = full.courses.filter(c => c.kind === 'curso');
+        const items = full.items;
+        const count = (f: (i: Item) => boolean) => items.filter(f).length;
+        return {
+            courses: cursos.length, coursesPublished: cursos.filter(c => c.status === 'publicado').length, modules: full.courses.filter(c => c.kind === 'modulo').length,
+            reference: full.courses.filter(c => c.kind === 'referencia' || c.kind === 'portadas').length,
+            videos: count(i => i.kind === 'video'), docs: count(i => i.kind === 'documento'), audio: count(i => i.kind === 'audio'), links: count(i => i.kind === 'enlace'),
+            published: count(i => i.status === 'publicado'), pending: count(i => i.syncState === 'nuevo' || i.syncState === 'modificado'),
+            drafts: count(i => i.status === 'borrador'), missing: count(i => i.syncState === 'inaccesible'),
+            unavailable: count(i => ['needs_permission', 'not_found', 'unavailable', 'invalid'].includes(String(i.external?.status || ''))),
+        };
+    }, [full]);
     const linkPreview = useMemo(() => (addTo?.text || '').split('\n').map(l => l.trim()).filter(Boolean).map(line => {
         const i = line.lastIndexOf('|');
         const url = (i >= 0 ? line.slice(i + 1) : line).trim();
@@ -236,7 +277,7 @@ const TrainingChannelsAdmin = () => {
         run(() => api('POST', `admin/channel/${activeId}/order`, { items: list.map(x => x.id) }));
     };
     const moveCourse = (course: Course, dir: -1 | 1) => {
-        const list = [...(full?.courses || [])];
+        const list = [...topCourses];
         const i = list.findIndex(x => x.id === course.id); const j = i + dir;
         if (i < 0 || j < 0 || j >= list.length) return;
         [list[i], list[j]] = [list[j], list[i]];
@@ -327,7 +368,7 @@ const TrainingChannelsAdmin = () => {
                                     <div><dt className="inline font-semibold">Dirección: </dt><dd className="inline" data-no-translate>{c.publicUrl}</dd></div>
                                 </dl>
                                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-                                    <button type="button" className={btnSecundario} onClick={() => { setActiveId(c.id); setTab('contenidos'); }}>Administrar</button>
+                                    <button type="button" className={btnSecundario} onClick={() => { setActiveId(c.id); setTab('resumen'); }}>Administrar</button>
                                     {c.status === 'publicado'
                                         ? <button type="button" className={btnSecundario} disabled={busy} onClick={() => { setActiveId(c.id); run(() => api('PATCH', `admin/channel/${c.id}`, { status: 'oculto' }), 'Canal oculto.'); }}><EyeOff className="h-4 w-4" /> Ocultar</button>
                                         : <button type="button" className={btnSecundario} disabled={busy || c.status === 'archivado'} onClick={() => { setActiveId(c.id); run(() => api('PATCH', `admin/channel/${c.id}`, { status: 'publicado' }), 'Canal publicado.'); }}><Eye className="h-4 w-4" /> Publicar</button>}
@@ -344,24 +385,75 @@ const TrainingChannelsAdmin = () => {
                 {needsChannel && channels && channels.length === 0 && <Vacio texto="Crea un canal para empezar." />}
                 {needsChannel && active && !full && <Cargando />}
 
+                {/* ── Resumen ─────────────────────────────────────────────── */}
+                {tab === 'resumen' && full && summary && (
+                    <div className="space-y-4">
+                        <section className={`${TARJETA} flex flex-wrap items-start justify-between gap-3`}>
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold text-gray-900">{full.channel.name}</h2><StateChip status={full.channel.status} /><span className={`${chip} border-gray-200 bg-white text-gray-600`}>{full.channel.mode === 'cursos' ? 'Canal de cursos' : 'Canal de videos'}</span></div>
+                                <p className="mt-1 text-xs text-gray-500">Carpeta de origen: {full.channel.folderId ? (active?.folderName || 'Biblioteca de Medios') : librarySource ? librarySource.label : 'Ninguna'} · Última sincronización: {fecha(librarySource?.lastSyncAt)}</p>
+                                <p className="mt-1 text-xs text-gray-500">Dirección pública: <a href={full.channel.publicUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-rotary-blue hover:underline" data-no-translate>{full.channel.publicUrl}</a>{full.channel.status !== 'publicado' && ' (no visible hasta publicar el canal)'}</p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <button type="button" className={btnPrimario} onClick={() => setDetectOpen(true)}><FolderSearch className="h-4 w-4" /> Detectar cursos desde {full.channel.folderId || librarySource ? 'esta carpeta' : 'una carpeta'}</button>
+                                {librarySource && <button type="button" className={btnSecundario} disabled={busy} onClick={() => run(() => api('POST', `admin/sources/${librarySource.id}/sync`, {}), (r) => `Sincronizado: ${libraryStats(r.stats)}.`)}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Sincronizar</button>}
+                            </div>
+                        </section>
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                            {[
+                                ['Cursos detectados', summary.courses, `${summary.modules} módulos · ${summary.reference} de referencia`],
+                                ['Cursos publicados', summary.coursesPublished, `de ${summary.courses}`],
+                                ['Videos', summary.videos, `${summary.docs} documentos · ${summary.audio} audios · ${summary.links} enlaces`],
+                                ['Materiales publicados', summary.published, `${summary.drafts} en borrador`],
+                                ['Pendientes de revisión', summary.pending, 'nuevos o cambiados en la fuente'],
+                                ['Incidencias', summary.missing + summary.unavailable, `${summary.missing} ya no están · ${summary.unavailable} sin acceso`],
+                            ].map(([label, value, hint]) => (
+                                <div key={String(label)} className={TARJETA}><p className="text-xs font-semibold text-gray-500">{label}</p><p className="mt-1 text-2xl font-bold text-gray-900">{value}</p><p className="text-[11px] text-gray-400">{hint}</p></div>
+                            ))}
+                        </div>
+                        {librarySource?.syncHistory && librarySource.syncHistory.length > 0 && (
+                            <section className={TARJETA}>
+                                <h3 className="font-bold text-gray-900">Historial de sincronización</h3>
+                                <ul className="mt-2 divide-y divide-gray-100 text-xs text-gray-600">
+                                    {librarySource.syncHistory.map((h, k) => <li key={k} className="flex flex-wrap gap-x-3 py-1.5"><span className="font-semibold">{fecha(h.at)}</span><span>{h.status === 'ok' ? 'Completa' : h.status}</span><span>{libraryStats(h.stats)}</span></li>)}
+                                </ul>
+                            </section>
+                        )}
+                    </div>
+                )}
+
                 {/* ── Cursos y contenidos ─────────────────────────────────── */}
                 {tab === 'contenidos' && full && (
                     <div className="space-y-4">
                         <div className="flex flex-wrap items-center gap-2">
                             <button type="button" className={btnPrimario} onClick={() => setNewCourse('')}><FolderPlus className="h-4 w-4" /> Nuevo curso</button>
+                            <button type="button" className={btnSecundario} onClick={() => setDetectOpen(true)}><FolderSearch className="h-4 w-4" /> Detectar cursos desde una carpeta</button>
                             <button type="button" className={btnSecundario} onClick={() => setAddTo({ courseId: null, text: '' })}><Link2 className="h-4 w-4" /> Agregar enlaces</button>
                             <button type="button" className={btnSecundario} onClick={() => setPicker({ kind: 'items', courseId: null })}><Plus className="h-4 w-4" /> Desde la Biblioteca</button>
                             <button type="button" className={btnSecundario} disabled={busy} onClick={() => run(() => api('POST', `admin/channel/${activeId}/verify`, {}), (r) => `Disponibilidad verificada en ${r.checked} archivos${r.skipped ? ` (${r.skipped} pendientes)` : ''}.`)}>
                                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Verificar disponibilidad
                             </button>
-                            {full.channel.folderId && <span className="text-xs text-gray-500">Los videos de la carpeta «{active?.folderName}» se administran desde la Biblioteca («Administrar canal»).</span>}
+                            {selected.length > 0 && <button type="button" className={btnPrimario} onClick={() => setPublishIds([...selected])}><Eye className="h-4 w-4" /> Publicar cursos seleccionados ({selected.length})</button>}
                         </div>
-                        {full.courses.length === 0 && (itemsByCourse.get('') || []).length === 0 && <Vacio texto="Sin cursos ni materiales. Crea un curso, agrega enlaces o vincula una carpeta de Google Drive en «Fuentes externas»." />}
-                        {full.courses.map(course => {
-                            const items = itemsByCourse.get(course.id) || [];
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-semibold text-gray-500">Filtrar materiales:</span>
+                            <select aria-label="Tipo" value={filter.kind} onChange={e => setFilter(f => ({ ...f, kind: e.target.value }))} className="rounded-lg border border-gray-200 bg-white px-2 py-1"><option value="">Todo tipo</option>{Object.entries(ITEM_KIND_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                            <select aria-label="Proveedor" value={filter.provider} onChange={e => setFilter(f => ({ ...f, provider: e.target.value }))} className="rounded-lg border border-gray-200 bg-white px-2 py-1"><option value="">Todo origen</option>{Object.entries(PROVIDER_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                            <select aria-label="Estado" value={filter.status} onChange={e => setFilter(f => ({ ...f, status: e.target.value }))} className="rounded-lg border border-gray-200 bg-white px-2 py-1"><option value="">Todo estado</option>{Object.entries(CHANNEL_STATE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                            <select aria-label="Sincronización" value={filter.sync} onChange={e => setFilter(f => ({ ...f, sync: e.target.value }))} className="rounded-lg border border-gray-200 bg-white px-2 py-1"><option value="">Toda sincronización</option><option value="ninguno">Sin novedades</option>{Object.entries(SYNC_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                            {filtering && <button type="button" className="font-bold text-rotary-blue hover:underline" onClick={() => setFilter(NO_FILTER)}>Quitar filtros</button>}
+                        </div>
+                        {full.courses.length === 0 && (itemsByCourse.get('') || []).length === 0 && <Vacio texto="Sin cursos ni materiales. Detecta los cursos de una carpeta de la Biblioteca, crea un curso, agrega enlaces o vincula una carpeta de Google Drive en «Fuentes externas»." />}
+                        {topCourses.map(course => {
+                            const all = itemsByCourse.get(course.id) || [];
+                            const items = all.filter(passes);
+                            const modules = modulesByCourse.get(course.id) || [];
+                            const own = items.filter(it => !it.moduleId);
+                            if (filtering && !items.length) return null;
                             return (
                                 <section key={course.id} className="overflow-hidden rounded-2xl border border-gray-100 bg-white">
                                     <header className="flex flex-wrap items-center gap-2 border-b border-gray-100 bg-gray-50/60 px-3 py-2.5">
+                                        {course.kind === 'curso' && <input type="checkbox" aria-label={`Seleccionar ${course.title}`} checked={selected.includes(course.id)} onChange={e => setSelected(sel => e.target.checked ? [...sel, course.id] : sel.filter(x => x !== course.id))} />}
                                         <div className="flex flex-col">
                                             <button type="button" aria-label="Subir curso" disabled={busy} onClick={() => moveCourse(course, -1)} className="text-gray-300 hover:text-gray-600"><ArrowUp className="h-3.5 w-3.5" /></button>
                                             <button type="button" aria-label="Bajar curso" disabled={busy} onClick={() => moveCourse(course, 1)} className="text-gray-300 hover:text-gray-600"><ArrowDown className="h-3.5 w-3.5" /></button>
@@ -369,7 +461,7 @@ const TrainingChannelsAdmin = () => {
                                         {course.coverUrl && <img src={course.coverUrl} alt="" referrerPolicy="no-referrer" className="h-10 w-16 flex-none rounded-md object-cover" />}
                                         <div className="min-w-[180px] flex-1">
                                             <h3 className="font-bold text-gray-900">{course.title}</h3>
-                                            <p className="text-[11px] text-gray-400">{COURSE_KIND_LABELS[course.kind] || course.kind} · {items.length} {items.length === 1 ? 'material' : 'materiales'}{course.kind !== 'curso' ? ' · no se publica' : ''}</p>
+                                            <p className="text-[11px] text-gray-400">{COURSE_KIND_LABELS[course.kind] || course.kind} · {all.length} {all.length === 1 ? 'material' : 'materiales'}{modules.length ? ` · ${modules.length} módulos` : ''}{course.kind !== 'curso' ? ' · no se publica' : ''}{course.sourceName && course.sourceName !== course.title ? ` · carpeta «${course.sourceName}»` : ''}</p>
                                         </div>
                                         {course.syncState && <span className={`${chip} ${SYNC_TONE[course.syncState] || ''}`}>{SYNC_LABEL[course.syncState] || course.syncState}</span>}
                                         <button type="button" className="text-xs font-bold text-rotary-blue hover:underline" onClick={() => setCourseEdit(course)}>Editar</button>
@@ -379,14 +471,28 @@ const TrainingChannelsAdmin = () => {
                                     </header>
                                     {items.length === 0
                                         ? <p className="px-4 py-4 text-sm text-gray-400">Sin materiales.</p>
-                                        : <ul className="divide-y divide-gray-100">{items.map(it => <ItemRow key={it.id} item={it} courses={full.courses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} />)}</ul>}
+                                        : (
+                                            <>
+                                                {own.length > 0 && <ul className="divide-y divide-gray-100">{own.map(it => <ItemRow key={it.id} item={it} courses={topCourses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} />)}</ul>}
+                                                {modules.map(m => {
+                                                    const mi = items.filter(it => it.moduleId === m.id);
+                                                    if (!mi.length) return null;
+                                                    return (
+                                                        <div key={m.id} className="border-t border-gray-100">
+                                                            <p className="bg-gray-50/40 px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-gray-500">Módulo · {m.title}{m.syncState ? ` · ${SYNC_LABEL[m.syncState] || m.syncState}` : ''}</p>
+                                                            <ul className="divide-y divide-gray-100">{mi.map(it => <ItemRow key={it.id} item={it} courses={topCourses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} />)}</ul>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </>
+                                        )}
                                 </section>
                             );
                         })}
-                        {(itemsByCourse.get('') || []).length > 0 && (
+                        {(itemsByCourse.get('') || []).filter(passes).length > 0 && (
                             <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white">
                                 <header className="border-b border-gray-100 bg-gray-50/60 px-4 py-2.5"><h3 className="font-bold text-gray-900">Material del canal (sin curso)</h3></header>
-                                <ul className="divide-y divide-gray-100">{(itemsByCourse.get('') || []).map(it => <ItemRow key={it.id} item={it} courses={full.courses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} />)}</ul>
+                                <ul className="divide-y divide-gray-100">{(itemsByCourse.get('') || []).filter(passes).map(it => <ItemRow key={it.id} item={it} courses={topCourses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} />)}</ul>
                             </section>
                         )}
                     </div>
@@ -412,7 +518,7 @@ const TrainingChannelsAdmin = () => {
                                     <button type="button" className={btnPrimario} disabled={busy || !sourceForm.url.trim()} onClick={() => run(() => api('POST', `admin/channel/${activeId}/sources`, sourceForm), 'Fuente vinculada.').then(r => { if (r) setSourceForm({ url: '', mode: 'manual', autoSync: false }); })}><Plus className="h-4 w-4" /> Vincular fuente</button>
                                 </div>
                             </section>
-                            {full.sources.length === 0 ? <Vacio texto="Este canal no tiene fuentes externas vinculadas." /> : full.sources.map(s => (
+                            {full.sources.filter(s => s.provider !== 'library').length === 0 ? <Vacio texto="Este canal no tiene fuentes externas vinculadas." /> : full.sources.filter(s => s.provider !== 'library').map(s => (
                                 <section key={s.id} className={TARJETA}>
                                     <div className="flex flex-wrap items-start justify-between gap-3">
                                         <div className="min-w-0">
@@ -612,6 +718,15 @@ const TrainingChannelsAdmin = () => {
                         {linkPreview.length > 0 && <ul className="space-y-1 text-xs">{linkPreview.map((l, i) => <li key={i} className="flex justify-between gap-3"><span className="truncate text-gray-600">{l.title || l.url}</span><span className="flex-none font-semibold text-gray-500">{l.what}</span></li>)}</ul>}
                     </div>
                 </Dialogo>
+            )}
+
+            {detectOpen && activeId && (
+                <FolderCoursesDialog api={api} channelId={activeId} folderId={full?.channel.folderId || librarySource?.externalId || null} folderName={active?.folderName || librarySource?.label || null}
+                    onClose={() => setDetectOpen(false)} onDone={() => { setDetectOpen(false); setTab('contenidos'); if (activeId) loadFull(activeId); loadChannels(); }} />
+            )}
+            {publishIds && activeId && (
+                <PublishCoursesDialog api={api} channelId={activeId} courseIds={publishIds}
+                    onClose={() => setPublishIds(null)} onDone={() => { setPublishIds(null); setSelected([]); if (activeId) loadFull(activeId); loadChannels(); }} />
             )}
 
             {/* UN solo MediaPicker por pantalla, con destino declarado (regla v4.700). */}
