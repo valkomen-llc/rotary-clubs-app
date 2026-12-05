@@ -50,6 +50,12 @@ export async function ensureTrainingChannelSchema() {
         ['MediaChannel', 'partners'], ['MediaChannel', 'logoUrl'], ['MediaChannel', 'credits'],
         ['MediaChannel', 'categories'], ['MediaChannel', 'tags'], ['MediaChannel', 'sortOrder'],
         ['MediaChannel', 'status'],
+        // v4.1424 — cursos desde las SUBCARPETAS de la Biblioteca: módulos
+        // (curso padre), el nombre de la carpeta de origen, el historial de
+        // sincronización y la modalidad del canal.
+        ['MediaChannelCourse', 'parentId'], ['MediaChannelCourse', 'sourceName'],
+        ['MediaChannelItem', 'moduleId'], ['MediaChannelSource', 'syncHistory'],
+        ['MediaChannel', 'mode'],
     ];
     const { rows } = await db.query(
         `SELECT ${OWNED_TABLES.map((t, i) => `to_regclass('public."${t}"') IS NOT NULL AS t${i}`).join(', ')},
@@ -309,6 +315,17 @@ export async function ensureTrainingChannelSchema() {
     // desde `active`, que era la única verdad hasta v4.1422.
     await db.query(`ALTER TABLE "MediaChannel" ADD COLUMN IF NOT EXISTS status TEXT;`);
     await db.query(`UPDATE "MediaChannel" SET status = CASE WHEN active THEN 'publicado' ELSE 'borrador' END WHERE status IS NULL;`);
+
+    // v4.1424 — un módulo es un curso con `parentId` (kind = 'modulo'); un
+    // material de un módulo guarda su curso en "courseId" y el módulo en
+    // "moduleId". `sourceName` es el nombre de la carpeta al importarla: el
+    // título público puede cambiar sin renombrar la carpeta.
+    await db.query(`ALTER TABLE "MediaChannelCourse" ADD COLUMN IF NOT EXISTS "parentId" TEXT;`);
+    await db.query(`ALTER TABLE "MediaChannelCourse" ADD COLUMN IF NOT EXISTS "sourceName" TEXT;`);
+    await db.query(`ALTER TABLE "MediaChannelItem" ADD COLUMN IF NOT EXISTS "moduleId" TEXT;`);
+    await db.query(`ALTER TABLE "MediaChannelSource" ADD COLUMN IF NOT EXISTS "syncHistory" JSONB NOT NULL DEFAULT '[]'::jsonb;`);
+    await db.query(`ALTER TABLE "MediaChannel" ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'videos';`);
+    await db.query(`UPDATE "MediaChannel" c SET mode = 'cursos' WHERE mode = 'videos' AND EXISTS (SELECT 1 FROM "MediaChannelCourse" k WHERE k."channelId" = c.id AND k.kind = 'curso');`);
 
     // Corre UNA vez, con la migración de arriba. Nunca tumba el ensure.
     await seedInstitutionalChannel().catch(e => console.warn('[trainings] canal institucional inicial:', e?.message));

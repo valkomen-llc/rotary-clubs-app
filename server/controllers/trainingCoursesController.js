@@ -35,6 +35,7 @@ import {
     CHANNEL_STATES, DRIVE_FOLDER_MIME, classifyFolderName, itemKindFromMime, driveUrlFor,
     planSync, sanitizeCoursePatch, sanitizeItemPatch, publishBlocker, safeHttpUrl,
     trainingSlug, freeChannelSlug, VERIFIED_METRIC_TYPES,
+    planFolderCourses, diffFolderImport, itemKindFromMedia, folderCourseKey, libraryItemKey, naturalCompare,
 } from '../lib/trainingChannelSpec.js';
 import {
     clean, adminScopeOf, adminChannel, adminContents, clubProfilesByIds, channelUrlOf,
@@ -44,7 +45,7 @@ import {
     driveConsentUrl, completeDriveOAuth, driveCredentialFor, driveGet, driveList,
 } from '../lib/driveSource.js';
 
-console.log('[trainingCoursesController] v4.1423.0 cargado — cursos, materiales por referencia (Biblioteca, Google Drive, YouTube, Vimeo, enlaces) y fuentes externas con sincronización que no borra ni duplica.');
+console.log('[trainingCoursesController] v4.1424.0 cargado — cursos desde las subcarpetas de la Biblioteca (detectar → vista previa → importar sin duplicar), publicación de cursos seleccionados con resumen, materiales por referencia (Biblioteca, Google Drive, YouTube, Vimeo, enlaces) y fuentes externas con sincronización que no borra ni duplica.');
 
 const fail = (res, e, fallback) => {
     if (e instanceof DriveError) return res.status(e.status).json({ error: e.message, code: e.code });
@@ -262,8 +263,10 @@ export const addItems = async (req, res) => {
                 const m = found.get(id);
                 if (!m) { rejected.push({ url: id, reason: 'El archivo no está en la Biblioteca de este sitio.' }); continue; }
                 prepared.push({
-                    kind: m.type === 'video' ? 'video' : (m.type === 'image' ? 'imagen' : 'documento'),
-                    provider: 'library', externalKey: `media:${m.id}`, externalId: null, mediaId: m.id,
+                    kind: itemKindFromMedia(m.type, m.filename),
+                    // Con `share` (decisión del administrador) el MISMO archivo entra a otro
+                    // curso con su propia referencia: el archivo no se duplica.
+                    provider: 'library', externalKey: req.body?.share === true && courseId ? `${libraryItemKey(m.id)}@${courseId}` : libraryItemKey(m.id), externalId: null, mediaId: m.id,
                     url: null, title: stripExt(m.filename), external: null,
                 });
             }
@@ -296,6 +299,8 @@ export const patchItem = async (req, res) => {
             const { rows } = await db.query('SELECT id FROM "MediaChannelCourse" WHERE id = $1 AND "channelId" = $2', [fields.courseId, scope.row.channelId]);
             if (!rows[0]) return res.status(404).json({ error: 'Curso no encontrado.' });
         }
+        // Llevado a otro curso, el material deja el módulo del curso anterior (v4.1424).
+        if ('courseId' in fields && fields.courseId !== scope.row.courseId) fields.moduleId = null;
         if (fields.status === 'publicado') {
             const why = publishBlocker({ ...scope.row, ...fields });
             if (why) return res.status(400).json({ error: why });
@@ -520,6 +525,11 @@ export const syncSourceNow = async (req, res) => {
     try {
         scope = await scopedChild(req, res, 'MediaChannelSource', req.params.id);
         if (!scope) return;
+        // Una carpeta de la BIBLIOTECA se sincroniza con su propio recorrido (v4.1424).
+        if (scope.row.provider === 'library') {
+            const out = await importLibraryFolder({ clubId: scope.clubId, channel: scope.channel, folderId: scope.row.externalId, actor: req.user?.id || req.user?.email || null });
+            return res.json({ ok: true, stats: out.stats });
+        }
         const stats = await syncSource({ source: scope.row, channel: scope.channel, clubId: scope.clubId });
         await recordSync(scope.row.id, stats.partial ? 'parcial' : 'ok', stats.partial ? 'La carpeta es grande: se importó una parte. Vuelve a sincronizar para continuar.' : '', stats);
         return res.json({ ok: true, stats });
@@ -552,6 +562,251 @@ export const runScheduledSourceSync = async ({ limit = 20, budgetMs = 90000 } = 
         }
     }
     return out;
+};
+
+
+// ── Cursos desde una carpeta de la Biblioteca (v4.1424) ──────────────────────
+//
+// CAUSA del canal vacío: el canal de carpeta (v4.954) sólo listaba los videos
+// DIRECTOS de su carpeta. La de Cali Pance tiene todo en diez subcarpetas.
+// Aquí: detectar (vista previa, no escribe) → importar lo elegido (idempotente
+// por id de carpeta y de archivo) → sincronizar después sin pisar lo editado.
+
+/** La carpeta y TODO su árbol, sólo del sitio. Profundidad y cantidad acotadas; los ciclos los corta `planFolderCourses`. */
+const loadFolderTree = async (clubId, folderId) => {
+    const { rows: roots } = await db.query(
+        'SELECT id, name FROM "MediaFolder" WHERE id = $1 AND "clubId" IS NOT DISTINCT FROM $2 LIMIT 1', [clean(folderId, 60), clubId]);
+    if (!roots[0]) return null;
+    const { rows: folders } = await db.query(
+        `WITH RECURSIVE t AS (
+            SELECT id, name, "parentId", 1 AS depth FROM "MediaFolder"
+             WHERE "parentId" = $1 AND "clubId" IS NOT DISTINCT FROM $2
+            UNION
+            SELECT f.id, f.name, f."parentId", t.depth + 1 FROM "MediaFolder" f JOIN t ON f."parentId" = t.id
+             WHERE t.depth < 6 AND f."clubId" IS NOT DISTINCT FROM $2
+        ) SELECT DISTINCT ON (id) id, name, "parentId" FROM t LIMIT 500`,
+        [roots[0].id, clubId]
+    );
+    const ids = [roots[0].id, ...folders.map(f => f.id)];
+    const { rows: media } = await db.query(
+        `SELECT id, filename, type, "folderId", "thumbUrl" FROM "Media"
+          WHERE "folderId" = ANY($1) AND "clubId" IS NOT DISTINCT FROM $2 LIMIT 5000`,
+        [ids, clubId]
+    );
+    return { root: roots[0], folders, media };
+};
+
+/** La carpeta de la que sale el canal: la suya; un canal SIN carpeta puede elegir una del sitio. */
+const folderForChannel = (channel, asked) => channel.folderId || clean(asked, 60) || null;
+
+const channelRows = async (channelId) => {
+    const [c, i] = await Promise.all([
+        db.query('SELECT * FROM "MediaChannelCourse" WHERE "channelId" = $1', [channelId]),
+        db.query('SELECT id, "courseId", "moduleId", provider, "externalKey", "mediaId", "sourceId", "syncState", status FROM "MediaChannelItem" WHERE "channelId" = $1', [channelId]),
+    ]);
+    return { courses: c.rows, items: i.rows };
+};
+
+const presentPlan = (plan, existingKeys) => ({
+    loose: plan.loose.length,
+    totals: plan.totals, deepFolders: plan.deepFolders, cycles: plan.cycles, truncated: plan.truncated,
+    courses: plan.courses.map(c => ({
+        folderId: c.folderId, name: c.name, kind: c.kind, counts: c.counts,
+        existing: existingKeys.has(folderCourseKey(c.folderId)),
+        files: c.files.map(f => ({ mediaId: f.mediaId, title: f.title, kind: f.kind })),
+        modules: c.modules.map(m => ({ folderId: m.folderId, name: m.name, counts: m.counts, files: m.files.map(f => ({ mediaId: f.mediaId, title: f.title, kind: f.kind })) })),
+    })),
+});
+
+/** «Detectar cursos desde esta carpeta»: la PROPUESTA. No escribe nada. */
+export const detectFolderCourses = async (req, res) => {
+    try {
+        const scope = await scopedChannel(req, res, req.params.id);
+        if (!scope) return;
+        const folderId = folderForChannel(scope.channel, req.body?.folderId);
+        if (!folderId) return res.status(400).json({ error: 'Este canal no tiene carpeta de la Biblioteca: elige una.' });
+        const tree = await loadFolderTree(scope.clubId, folderId);
+        if (!tree) return res.status(404).json({ error: 'La carpeta no existe en la Biblioteca de este sitio.' });
+        const plan = planFolderCourses({ rootId: tree.root.id, folders: tree.folders, media: tree.media });
+        const existing = await channelRows(scope.channel.id);
+        const diff = diffFolderImport({ plan, existingCourses: existing.courses, existingItems: existing.items });
+        return res.json({
+            folder: tree.root,
+            plan: presentPlan(plan, new Set(existing.courses.map(c => c.externalId))),
+            diff: {
+                coursesNew: diff.courses.create.filter(c => !c.parentFolderId).length,
+                modulesNew: diff.courses.create.filter(c => c.parentFolderId).length,
+                renamed: diff.courses.renamed.map(r => ({ id: r.row.id, title: r.row.title, name: r.name })),
+                itemsNew: diff.items.create.length, itemsKept: diff.items.keep,
+                coursesMissing: diff.courses.missing.map(c => ({ id: c.id, title: c.title })),
+                itemsMissing: diff.items.missing.length,
+            },
+            // Se SUGIERE; la decisión es del administrador al importar.
+            suggestedMode: plan.courses.some(c => c.kind === 'curso') ? 'cursos' : 'videos',
+        });
+    } catch (e) { return fail(res, e, 'No se pudo analizar la carpeta.'); }
+};
+
+/**
+ * Aplica la propuesta. IDEMPOTENTE: la clave de un curso es el id de su carpeta
+ * y la de un material el id del archivo. Lo existente no se pisa (título,
+ * descripción, portada, orden, estado); lo nuevo entra en BORRADOR; lo que ya
+ * no está se marca «inaccesible» y no se borra.
+ */
+export const importLibraryFolder = async ({ clubId, channel, folderId, include = null, exclude = [], actor = null }) => {
+    const tree = await loadFolderTree(clubId, folderId);
+    if (!tree) { const e = new Error('La carpeta no existe en la Biblioteca de este sitio.'); e.status = 404; throw e; }
+    const plan = planFolderCourses({ rootId: tree.root.id, folders: tree.folders, media: tree.media });
+    const existing = await channelRows(channel.id);
+    const firstImport = !existing.courses.some(c => String(c.externalId || '').startsWith('mediafolder:'));
+    const diff = diffFolderImport({ plan, existingCourses: existing.courses, existingItems: existing.items, include, exclude });
+
+    // La fuente «Biblioteca» del canal: guarda la última sincronización y su historial.
+    const { rows: src } = await db.query(
+        `INSERT INTO "MediaChannelSource" ("channelId", provider, kind, "externalId", url, label, mode, "createdBy")
+         VALUES ($1, 'library', 'folder', $2, '/admin/media', $3, 'library', $4)
+         ON CONFLICT ("channelId", provider, "externalId") DO UPDATE SET label = EXCLUDED.label, "updatedAt" = NOW()
+         RETURNING id`,
+        [channel.id, tree.root.id, clean(tree.root.name, 160), actor]
+    );
+    const sourceId = src[0].id;
+    const syncState = firstImport ? null : 'nuevo';
+    const stats = { coursesNew: 0, modulesNew: 0, renamed: 0, itemsNew: 0, itemsKept: diff.items.keep, coursesMissing: 0, itemsMissing: 0, restored: 0, totals: plan.totals, deepFolders: plan.deepFolders, cycles: plan.cycles, truncated: plan.truncated };
+
+    const idByFolder = new Map(existing.courses.filter(c => String(c.externalId || '').startsWith('mediafolder:')).map(c => [c.externalId.slice(12), c.id]));
+    const takenSlugs = existing.courses.map(c => c.slug);
+    const maxOrder = existing.courses.reduce((m, c) => Math.max(m, Number(c.sortOrder) || 0), 0);
+    const order = new Map(plan.courses.map((c, i) => [c.folderId, i + 1]));
+    // Primero los cursos, luego sus módulos (necesitan el id del padre).
+    const toCreate = [...diff.courses.create].sort((a, b) => (a.parentFolderId ? 1 : 0) - (b.parentFolderId ? 1 : 0));
+    let moduleIdx = 0;
+    for (const c of toCreate) {
+        const slug = freeChannelSlug(c.name, takenSlugs);
+        takenSlugs.push(slug);
+        const parentId = c.parentFolderId ? idByFolder.get(c.parentFolderId) || null : null;
+        const sortOrder = c.parentFolderId ? ++moduleIdx : (firstImport ? order.get(c.folderId) : maxOrder + (order.get(c.folderId) || 0));
+        const { rows } = await db.query(
+            `INSERT INTO "MediaChannelCourse" ("channelId", "sourceId", "externalId", slug, title, "sourceName", kind, status, "sortOrder", "parentId", "syncState")
+             VALUES ($1,$2,$3,$4,$5,$5,$6,'borrador',$7,$8,$9) RETURNING id`,
+            [channel.id, sourceId, folderCourseKey(c.folderId), slug, clean(c.name, 160) || 'Curso', c.kind, sortOrder, parentId, syncState]
+        );
+        idByFolder.set(c.folderId, rows[0].id);
+        if (c.parentFolderId) stats.modulesNew++; else stats.coursesNew++;
+    }
+    for (const r of diff.courses.renamed) {
+        // El título público NO cambia: sólo se avisa que la carpeta se renombró.
+        await db.query(`UPDATE "MediaChannelCourse" SET "sourceName" = $1, "syncState" = 'modificado', "updatedAt" = NOW() WHERE id = $2`, [clean(r.name, 160), r.row.id]);
+        stats.renamed++;
+    }
+    const posInFolder = new Map();
+    for (const f of diff.items.create) {
+        const courseId = idByFolder.get(f.courseFolderId) || null;
+        const moduleId = f.moduleFolderId ? idByFolder.get(f.moduleFolderId) || null : null;
+        const k = moduleId || courseId || '';
+        posInFolder.set(k, (posInFolder.get(k) || 0) + 1);
+        const { rows } = await db.query(
+            `INSERT INTO "MediaChannelItem" ("channelId", "courseId", "moduleId", "sourceId", kind, provider, "externalKey", "mediaId", title, "thumbUrl", status, "sortOrder", "syncState")
+             VALUES ($1,$2,$3,$4,$5,'library',$6,$7,$8,$9,'borrador',$10,$11)
+             ON CONFLICT ("channelId", "externalKey") DO NOTHING RETURNING id`,
+            [channel.id, courseId, moduleId, sourceId, f.kind, libraryItemKey(f.mediaId), f.mediaId, clean(f.title, 200), f.thumbUrl, posInFolder.get(k), syncState]
+        );
+        if (rows[0]) stats.itemsNew++;
+    }
+    for (const c of diff.courses.missing) {
+        await db.query(`UPDATE "MediaChannelCourse" SET "syncState" = 'inaccesible', "updatedAt" = NOW() WHERE id = $1`, [c.id]);
+        stats.coursesMissing++;
+    }
+    for (const i of diff.items.missing) {
+        await db.query(`UPDATE "MediaChannelItem" SET "syncState" = 'inaccesible', "updatedAt" = NOW() WHERE id = $1`, [i.id]);
+        stats.itemsMissing++;
+    }
+    // Lo que había desaparecido y volvió deja de estar «inaccesible».
+    const present = tree.media.map(m => m.id);
+    if (present.length) {
+        const { rowCount } = await db.query(
+            `UPDATE "MediaChannelItem" SET "syncState" = NULL, "updatedAt" = NOW()
+              WHERE "channelId" = $1 AND provider = 'library' AND "syncState" = 'inaccesible' AND "mediaId" = ANY($2)`, [channel.id, present]);
+        stats.restored = rowCount || 0;
+    }
+    if (stats.coursesNew && channel.mode !== 'cursos') {
+        await db.query(`UPDATE "MediaChannel" SET mode = 'cursos', "updatedAt" = NOW() WHERE id = $1`, [channel.id]);
+    }
+    const entry = { at: new Date().toISOString(), by: actor, status: plan.truncated ? 'parcial' : 'ok', stats };
+    await db.query(
+        `UPDATE "MediaChannelSource" SET "lastSyncAt" = NOW(), "lastSyncStatus" = $1, "lastSyncDetail" = $2, "lastSyncStats" = $3,
+                "syncHistory" = (jsonb_build_array($4::jsonb) || COALESCE("syncHistory", '[]'::jsonb)) - 20, "updatedAt" = NOW()
+          WHERE id = $5`,
+        [entry.status, plan.truncated ? 'La carpeta es muy grande: se recorrió una parte.' : '', JSON.stringify(stats), JSON.stringify(entry), sourceId]
+    );
+    return { stats, sourceId };
+};
+
+export const importFolderCourses = async (req, res) => {
+    try {
+        const scope = await scopedChannel(req, res, req.params.id);
+        if (!scope) return;
+        const folderId = folderForChannel(scope.channel, req.body?.folderId);
+        if (!folderId) return res.status(400).json({ error: 'Este canal no tiene carpeta de la Biblioteca: elige una.' });
+        const include = Array.isArray(req.body?.include) ? req.body.include.map(i => clean(i, 60)).filter(Boolean) : null;
+        const exclude = Array.isArray(req.body?.exclude) ? req.body.exclude.map(i => clean(i, 60)).filter(Boolean).slice(0, 5000) : [];
+        if (include && !include.length) return res.status(400).json({ error: 'Elige al menos una carpeta para incorporar.' });
+        const out = await importLibraryFolder({ clubId: scope.clubId, channel: scope.channel, folderId, include, exclude, actor: req.user?.id || req.user?.email || null });
+        return res.json({ ok: true, ...out });
+    } catch (e) {
+        if (e?.status === 404) return res.status(404).json({ error: e.message });
+        return fail(res, e, 'No se pudieron incorporar los cursos.');
+    }
+};
+
+/** Las carpetas del sitio, para elegir la de un canal que no nació de una carpeta. */
+export const listLibraryFolders = async (req, res) => {
+    try {
+        const clubId = adminScopeOf(req);
+        const { rows } = await db.query(
+            'SELECT id, name, "parentId" FROM "MediaFolder" WHERE "clubId" IS NOT DISTINCT FROM $1 ORDER BY name LIMIT 1000', [clubId]);
+        return res.json({ folders: rows.sort((a, b) => naturalCompare(a.name, b.name)) });
+    } catch (e) { return fail(res, e, 'No se pudieron cargar las carpetas.'); }
+};
+
+/**
+ * «Publicar cursos seleccionados». Con `dryRun` devuelve el RESUMEN de lo que
+ * quedaría visible (por curso: videos, documentos, audios y lo que NO se
+ * publicará y por qué). Publicar un curso no publica el canal: se avisa.
+ */
+export const publishCourses = async (req, res) => {
+    try {
+        const scope = await scopedChannel(req, res, req.params.id);
+        if (!scope) return;
+        const ids = (Array.isArray(req.body?.courseIds) ? req.body.courseIds : []).map(i => clean(i, 60)).filter(Boolean).slice(0, 200);
+        if (!ids.length) return res.status(400).json({ error: 'Elige al menos un curso.' });
+        const withItems = req.body?.withItems !== false;
+        const { rows: courses } = await db.query(
+            `SELECT * FROM "MediaChannelCourse" WHERE "channelId" = $1 AND id = ANY($2)`, [scope.channel.id, ids]);
+        const notCourses = courses.filter(c => c.kind !== 'curso');
+        const target = courses.filter(c => c.kind === 'curso');
+        const { rows: items } = target.length ? await db.query(
+            `SELECT id, "courseId", kind, provider, title, status, external, "syncState" FROM "MediaChannelItem"
+              WHERE "channelId" = $1 AND "courseId" = ANY($2) AND kind <> 'imagen'`, [scope.channel.id, target.map(c => c.id)]) : { rows: [] };
+        const toPublish = [];
+        const summary = target.sort((a, b) => naturalCompare(a.title, b.title)).map(c => {
+            const mine = items.filter(i => i.courseId === c.id);
+            const out = { id: c.id, title: c.title, alreadyPublished: c.status === 'publicado', video: 0, documento: 0, audio: 0, enlace: 0, blocked: [] };
+            for (const i of mine) {
+                const why = i.syncState === 'inaccesible' ? 'Ya no está en su carpeta de origen.' : publishBlocker(i);
+                if (why) { out.blocked.push({ id: i.id, title: i.title || '(sin título)', reason: why }); continue; }
+                out[i.kind] = (out[i.kind] || 0) + 1;
+                if (i.status !== 'publicado') toPublish.push(i.id);
+            }
+            return out;
+        });
+        const warnings = [];
+        if (!(scope.channel.active && (scope.channel.status || 'publicado') === 'publicado')) warnings.push('El canal sigue sin publicar: los cursos no se verán hasta publicarlo.');
+        if (notCourses.length) warnings.push(`${notCourses.length} carpeta(s) de referencia, portadas o módulos no se publican.`);
+        if (req.body?.dryRun) return res.json({ ok: true, dryRun: true, summary, warnings, itemsToPublish: withItems ? toPublish.length : 0 });
+        if (target.length) await db.query(`UPDATE "MediaChannelCourse" SET status = 'publicado', "syncState" = NULL, "updatedAt" = NOW() WHERE id = ANY($1)`, [target.map(c => c.id)]);
+        if (withItems && toPublish.length) await db.query(`UPDATE "MediaChannelItem" SET status = 'publicado', "syncState" = NULL, "updatedAt" = NOW() WHERE id = ANY($1) AND "channelId" = $2`, [toPublish, scope.channel.id]);
+        return res.json({ ok: true, summary, warnings, published: { courses: target.length, items: withItems ? toPublish.length : 0 } });
+    } catch (e) { return fail(res, e, 'No se pudieron publicar los cursos.'); }
 };
 
 // ── Conexión autorizada de Google Drive (OAuth) ──────────────────────────────
@@ -648,6 +903,7 @@ export const channelAnalytics = async (req, res) => {
 export default {
     listChannels, getChannelFull, searchClubs, createCourse, patchCourse, reorderContents, addItems, patchItem,
     removeItem, verifyChannelItems, addSource, patchSource, removeSource, syncSource, syncSourceNow,
-    runScheduledSourceSync, driveStatus, driveOAuthStart, driveOAuthCallback, driveDisconnect, channelAnalytics,
+    runScheduledSourceSync, detectFolderCourses, importFolderCourses, importLibraryFolder, listLibraryFolders, publishCourses,
+    driveStatus, driveOAuthStart, driveOAuthCallback, driveDisconnect, channelAnalytics,
     CHANNEL_STATES,
 };

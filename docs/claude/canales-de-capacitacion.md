@@ -101,3 +101,70 @@ pegando el enlace autorizado: el código no conoce esa URL.
 Permisos por usuario a nivel de canal (hoy: administrador del sitio);
 comentarios sólo en videos de la Biblioteca; subcarpetas de Drive más allá de
 un nivel dentro de un curso se cuentan (`skippedFolders`) y no se importan.
+
+## v4.1424 — Canal multicurso desde una carpeta de la Biblioteca
+
+**Causa raíz del canal vacío (Cali Pance).** No era una sola:
+
+1. El canal de carpeta (v4.954) lista sólo los videos DIRECTOS de su carpeta
+   (`m."folderId" = $1 AND m.type = 'video'` en `trainingChannelController.js`).
+   La carpeta del piloto tiene todo en diez subcarpetas y ningún archivo suelto.
+2. El canal estaba inactivo (borrador): es un estado, no un error.
+3. `ChannelAdminPanel.tsx` armaba la dirección con `/capacitaciones` fijo: para
+   un canal que no es el principal mostraba y copiaba direcciones ajenas.
+4. `/capacitaciones` sin canal principal publicado presentaba el primer canal
+   publicado como si fuera el principal (cursos en `/capacitaciones/capacitaciones/…`).
+   Ahora, en ese caso, es el DIRECTORIO de canales.
+
+**Modelo (sin tablas nuevas, sólo columnas — todas en `OWNED_COLUMNS`):**
+
+- `MediaChannelCourse.parentId` + `kind = 'modulo'`: un módulo es un curso hijo.
+- `MediaChannelCourse.sourceName`: el nombre ACTUAL de la carpeta. Si cambia, se
+  marca `syncState = 'modificado'` y se actualiza `sourceName`; el `title` público
+  NO se toca.
+- `MediaChannelItem.moduleId`: un material de un módulo tiene `courseId` = el curso
+  y `moduleId` = el módulo. Moverlo a otro curso limpia `moduleId`.
+- `MediaChannelSource` con `provider = 'library'`, `mode = 'library'`,
+  `externalId` = id de la carpeta: guarda `lastSync*` y `syncHistory` (últimas 20).
+- `MediaChannel.mode`: `videos` | `cursos` (pasa a `cursos` al incorporar el primero).
+
+**Claves idempotentes:** curso/módulo = `mediafolder:<folderId>` en `externalId`;
+material = `media:<mediaId>` en `externalKey` (`media:<id>@<courseId>` si se
+comparte a propósito en otro curso). Repetir la detección no duplica.
+
+**Mapeo** (`planFolderCourses` en `trainingChannelSpec.js`): subcarpeta = curso,
+subcarpeta de 2.º nivel = módulo, lo más profundo se agrupa en su módulo
+(`deepFolders`); archivos sueltos = material del canal. Tipo por `itemKindFromMedia`
+(video/documento/audio/imagen, nunca «todo es video»). Orden natural
+(`naturalCompare`, «Curso 2» < «Curso 10»). Carpetas «Licencias», «Portadas»…
+se clasifican como referencia/portadas y NUNCA se publican. El árbol se lee sólo
+del sitio (CTE con `clubId`), profundidad < 6, tope 500 carpetas / 5000 archivos,
+ciclos cortados.
+
+**Endpoints** (todos `authMiddleware, requireSiteAdmin`, alcance por sesión):
+
+- `GET  /api/trainings/admin/library-folders`
+- `POST /api/trainings/admin/channel/:id/folder/detect` — propuesta, NO escribe.
+- `POST /api/trainings/admin/channel/:id/folder/import` — `{ folderId?, include?, exclude? }`.
+- `POST /api/trainings/admin/channel/:id/publish-courses` — `{ courseIds, dryRun? }`;
+  publica sólo cursos `kind = 'curso'` y sus materiales publicables; lo bloqueado
+  (sin título, inaccesible, sin permiso) se lista con su razón.
+- `POST /api/trainings/admin/sources/:id/sync` con una fuente `library` re-ejecuta
+  la importación: lo nuevo entra en borrador con `syncState = 'nuevo'`, lo que ya
+  no está queda `inaccesible` (no se borra) y lo que vuelve se recupera.
+
+**Panel:** pestaña «Resumen» (deep link `?canal=<id>&tab=resumen`, el que usa el
+botón «Organizar como canal de cursos» del modal de la Biblioteca), asistente
+`FolderCoursesDialog` y `PublishCoursesDialog` en
+`src/components/training/ChannelCourseTools.tsx`, módulos anidados y filtros en
+«Cursos y contenidos».
+
+**Público:** `/capacitaciones/:canal/:curso/:leccion` (id del material). Cambiar de
+lección actualiza la dirección con `replace` sin recargar; anterior/siguiente
+recorre el orden de la lista (módulos incluidos); los enlaces se abren aparte.
+
+**No implementado (a propósito o pendiente):** asistente de IA para títulos,
+progreso de aprendizaje de los materiales de curso, arrastrar y soltar (el orden
+es con flechas), y la verificación del piloto EN PRODUCCIÓN (la hace un
+administrador desde el panel: detectar → revisar → incorporar → editar títulos →
+publicar seleccionados → publicar el canal).

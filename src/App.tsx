@@ -754,6 +754,7 @@ function App() {
                 <Route path="/capacitaciones" element={<Capacitaciones />} />
                 <Route path="/capacitaciones/:slug" element={<CapacitacionCanal />} />
                 <Route path="/capacitaciones/:slug/:sub" element={<CapacitacionCanal />} />
+                <Route path="/capacitaciones/:slug/:sub/:lesson" element={<CapacitacionCanal />} />
                 {/* Cursos y capacitaciones (v4.1302): biblioteca, colección, ficha y aula; el gestor del club exige sesión. */}
                 <Route path="/cursos" element={<CursosBiblioteca />} />
                 <Route path="/cursos/colecciones/:slug" element={<ColeccionPublica />} />

@@ -459,6 +459,7 @@ export const sanitizeChannelPatch = (input = {}) => {
     if (has('categories')) out.categories = listOf(input.categories, 60, 20);
     if (has('tags')) out.tags = listOf(input.tags, 50, 30);
     if (has('sortOrder')) out.sortOrder = toInt(input.sortOrder);
+    if (has('mode')) { if (!CHANNEL_MODES.includes(input.mode)) errors.push('Modalidad del canal desconocida.'); else out.mode = input.mode; }
     if (has('seoTitle')) out.seoTitle = clean(input.seoTitle, 160) || null;
     if (has('seoDescription')) out.seoDescription = clean(input.seoDescription, 300) || null;
     return { fields: out, errors };
@@ -477,10 +478,13 @@ export const CHANNEL_STATE_LABELS = { borrador: 'Borrador', publicado: 'Publicad
  * `referencia` administrativa (licencias: NUNCA sale al público, ni por
  * accidente) o la carpeta de `portadas` (imágenes que se ofrecen como portada).
  */
-export const COURSE_KINDS = ['curso', 'referencia', 'portadas'];
-export const COURSE_KIND_LABELS = { curso: 'Curso', referencia: 'Referencia administrativa', portadas: 'Portadas' };
+export const COURSE_KINDS = ['curso', 'referencia', 'portadas', 'modulo'];
+export const COURSE_KIND_LABELS = { curso: 'Curso', referencia: 'Referencia administrativa', portadas: 'Portadas', modulo: 'Módulo' };
 
-export const ITEM_KINDS = ['video', 'documento', 'enlace', 'imagen'];
+/** Modalidad de un canal (v4.1424): `videos` (archivos directos, como v4.954) o `cursos` (subcarpetas → cursos). */
+export const CHANNEL_MODES = ['videos', 'cursos'];
+
+export const ITEM_KINDS = ['video', 'documento', 'enlace', 'imagen', 'audio'];
 export const ITEM_PROVIDERS = ['google_drive', 'youtube', 'vimeo', 'library', 'link'];
 
 /** El slug reservado del canal principal del sitio: su dirección es /capacitaciones. */
@@ -664,6 +668,150 @@ const orderOf = (a, b) => {
     const t = String(a?.title || '').localeCompare(String(b?.title || ''), 'es', { numeric: true, sensitivity: 'base' });
     return t || String(a?.id || '').localeCompare(String(b?.id || ''));
 };
+
+// ── Cursos desde una carpeta de la Biblioteca (v4.1424) ──────────────────────
+//
+// LA CAUSA del canal vacío de Cali Pance: el canal de carpeta (v4.954) sólo
+// leía los archivos DIRECTOS de la carpeta (`"folderId" = carpeta`). Esa
+// carpeta no tiene archivos sueltos: todo está en diez subcarpetas. Aquí se
+// recorre el árbol: carpeta → canal, subcarpeta → curso, sub-subcarpeta →
+// módulo. Nada se mueve ni se copia: el resultado son REFERENCIAS.
+
+/** Qué es un archivo de la Biblioteca para el canal. `Media.type` es image | video | audio | document. */
+export const itemKindFromMedia = (type, filename = '') => {
+    const t = String(type || '').toLowerCase();
+    if (t === 'video') return 'video';
+    if (t === 'image') return 'imagen';
+    if (t === 'audio') return 'audio';
+    if (/\.(mp4|mov|m4v|webm)$/i.test(filename)) return 'video';
+    return 'documento';
+};
+
+/** Orden natural: «Curso 2» antes que «Curso 10». */
+export const naturalCompare = (a, b) => String(a || '').localeCompare(String(b || ''), 'es', { numeric: true, sensitivity: 'base' });
+
+const countKinds = (files) => {
+    const c = { video: 0, documento: 0, imagen: 0, audio: 0, total: files.length };
+    for (const f of files) c[f.kind] = (c[f.kind] || 0) + 1;
+    return c;
+};
+
+/**
+ * El ÁRBOL de una carpeta, como propuesta de cursos. Puro: recibe las carpetas
+ * y archivos del sitio y no toca la base.
+ *
+ *  • Nivel 1 → curso (o referencia/portadas por su nombre: `classifyFolderName`).
+ *  • Nivel 2 → módulo del curso.
+ *  • Más hondo → sus archivos se suman al módulo de nivel 2 (`deepFolders` los cuenta).
+ *  • Una carpeta ya visitada no se vuelve a recorrer (protección contra ciclos
+ *    `parentId` mal formados) y hay un tope de carpetas.
+ *
+ * @returns {{ loose, courses:[{folderId,name,kind,files,modules:[{folderId,name,files,counts}],counts}], deepFolders, cycles, truncated }}
+ */
+export const planFolderCourses = ({ rootId, folders = [], media = [], maxFolders = 400 } = {}) => {
+    const byParent = new Map();
+    for (const f of folders) {
+        if (!f?.id) continue;
+        const k = f.parentId || '';
+        if (!byParent.has(k)) byParent.set(k, []);
+        byParent.get(k).push(f);
+    }
+    const filesOf = new Map();
+    for (const m of media) {
+        if (!m?.id || !m.folderId) continue;
+        if (!filesOf.has(m.folderId)) filesOf.set(m.folderId, []);
+        filesOf.get(m.folderId).push({ mediaId: m.id, filename: m.filename || '', title: String(m.filename || '').replace(/\.[a-z0-9]{2,5}$/i, ''), kind: itemKindFromMedia(m.type, m.filename), thumbUrl: m.thumbUrl || null });
+    }
+    const sortFiles = (list) => [...list].sort((a, b) => naturalCompare(a.filename, b.filename));
+    const visited = new Set([rootId]);
+    let cycles = 0, deepFolders = 0, seen = 0, truncated = false;
+    const kids = (id) => (byParent.get(id) || []).filter(f => {
+        if (visited.has(f.id)) { cycles++; return false; }
+        if (++seen > maxFolders) { truncated = true; return false; }
+        visited.add(f.id);
+        return true;
+    }).sort((a, b) => naturalCompare(a.name, b.name));
+    // Todo lo que cuelga de una carpeta de nivel 2, aplanado.
+    const deepFiles = (id) => {
+        const out = [];
+        for (const f of kids(id)) { deepFolders++; out.push(...(filesOf.get(f.id) || []), ...deepFiles(f.id)); }
+        return out;
+    };
+    const courses = kids(rootId).map(c => {
+        const modules = kids(c.id).map(m => {
+            const files = sortFiles([...(filesOf.get(m.id) || []), ...deepFiles(m.id)]);
+            return { folderId: m.id, name: m.name, files, counts: countKinds(files) };
+        });
+        const files = sortFiles(filesOf.get(c.id) || []);
+        const all = [...files, ...modules.flatMap(m => m.files)];
+        return { folderId: c.id, name: c.name, kind: classifyFolderName(c.name), files, modules, counts: countKinds(all) };
+    });
+    const loose = sortFiles(filesOf.get(rootId) || []);
+    return { loose, courses, deepFolders, cycles, truncated, totals: countKinds([...loose, ...courses.flatMap(c => [...c.files, ...c.modules.flatMap(m => m.files)])]) };
+};
+
+export const folderCourseKey = (folderId) => `mediafolder:${folderId}`;
+export const libraryItemKey = (mediaId) => `media:${mediaId}`;
+
+/**
+ * Qué cambia al aplicar la propuesta sobre lo que ya existe. Puro e
+ * IDEMPOTENTE: la clave de un curso es el id de su carpeta y la de un material
+ * el id del archivo, nunca el nombre. Lo que ya existe NO se toca (título,
+ * descripción, portada, orden y estado son de la persona); sólo se informa si
+ * la carpeta cambió de nombre. Lo que ya no está, se marca: no se borra.
+ *
+ * @param plan            planFolderCourses(...)
+ * @param existingCourses filas de MediaChannelCourse del canal
+ * @param existingItems   filas de MediaChannelItem del canal
+ * @param include         ids de carpetas de nivel 1 elegidas (null = todas)
+ * @param exclude         ids de archivos excluidos
+ */
+export const diffFolderImport = ({ plan, existingCourses = [], existingItems = [], include = null, exclude = [] } = {}) => {
+    const courseByKey = new Map(existingCourses.filter(c => c.externalId).map(c => [c.externalId, c]));
+    const itemByKey = new Map(existingItems.map(i => [i.externalKey, i]));
+    const skip = new Set(exclude);
+    const want = include ? new Set(include) : null;
+    const courses = { create: [], renamed: [], keep: [], missing: [] };
+    const items = { create: [], keep: 0, missing: [] };
+    const presentFolders = new Set();
+    const presentMedia = new Set();
+    const handleFolder = (folder, kind, parentFolderId) => {
+        presentFolders.add(folder.folderId);
+        const prev = courseByKey.get(folderCourseKey(folder.folderId));
+        if (!prev) courses.create.push({ folderId: folder.folderId, name: folder.name, kind, parentFolderId });
+        else if ((prev.sourceName || prev.title) !== folder.name) courses.renamed.push({ row: prev, name: folder.name });
+        else courses.keep.push(prev);
+    };
+    const handleFiles = (files, courseFolderId, moduleFolderId) => {
+        for (const f of files) {
+            presentMedia.add(f.mediaId);
+            if (skip.has(f.mediaId)) continue;
+            if (itemByKey.has(libraryItemKey(f.mediaId))) { items.keep++; continue; }
+            items.create.push({ ...f, courseFolderId, moduleFolderId });
+        }
+    };
+    for (const c of plan.courses) {
+        if (want && !want.has(c.folderId)) continue;
+        handleFolder(c, c.kind, null);
+        handleFiles(c.files, c.folderId, null);
+        for (const m of c.modules) {
+            handleFolder(m, 'modulo', c.folderId);
+            handleFiles(m.files, c.folderId, m.folderId);
+        }
+    }
+    // Sólo se marca como faltante lo que vino de la Biblioteca y ya no está en el árbol.
+    if (!want) {
+        for (const c of existingCourses) {
+            if (String(c.externalId || '').startsWith('mediafolder:') && !presentFolders.has(c.externalId.slice(12)) && c.syncState !== 'inaccesible') courses.missing.push(c);
+        }
+    }
+    for (const i of existingItems) {
+        if (i.provider !== 'library' || !i.sourceId || !String(i.externalKey).startsWith('media:') || i.syncState === 'inaccesible') continue;
+        if (!presentMedia.has(i.mediaId)) items.missing.push(i);
+    }
+    return { courses, items };
+};
+
 /** Orden manual primero; a igualdad, por título con números naturales («Curso 2» antes que «Curso 10»). */
 export const compareByOrder = orderOf;
 
@@ -708,5 +856,6 @@ export default {
     pickPrimaryChannel, isChannelPublic, isCoursePublic, classifyFolderName,
     itemKindFromMime, driveUrlFor, driveThumbFor, planSync,
     sanitizeCoursePatch, sanitizeItemPatch, publishBlocker, compareByOrder,
-    DRIVE_FOLDER_MIME,
+    DRIVE_FOLDER_MIME, CHANNEL_MODES, itemKindFromMedia, naturalCompare, planFolderCourses,
+    folderCourseKey, libraryItemKey, diffFolderImport,
 };

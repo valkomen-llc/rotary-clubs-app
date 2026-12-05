@@ -34,13 +34,32 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1423.0 | 2026-12-04 (Canales de capacitación: creación reparada, canales independientes y Google Drive)
-// Cache bust: 2026-12-04
+// UI V4.1424.0 | 2026-12-05 (Canales de capacitación multicurso: cursos desde una carpeta de la Biblioteca)
+// Cache bust: 2026-12-05
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1424.0',
+        title: 'Canales de capacitación multicurso: cada subcarpeta de la Biblioteca es un curso',
+        description: 'El canal «Club Rotario Cali Pance y Fundación Zoológico de Cali» salía vacío aunque su carpeta tenía diez cursos con siete archivos cada uno: el canal de carpeta sólo mostraba los videos sueltos de la carpeta principal y todo estaba en subcarpetas. Ahora «Detectar cursos desde esta carpeta» propone cada subcarpeta como un curso y cada subcarpeta interna como un módulo, reconoce el tipo real de cada archivo (video, PDF, audio, imagen), muestra el inventario antes de confirmar y permite excluir carpetas o archivos. Nada se mueve, copia ni vuelve a subir: se crean referencias en borrador, y repetirlo no duplica. Los cursos se publican de forma selectiva con un resumen previo de lo que quedará visible y lo que no (Licencias y documentos administrativos nunca se publican). La sincronización conserva títulos, descripciones, portadas, orden y estados y deja historial. El curso público agrupa las lecciones por módulo, permite pasar a la anterior o la siguiente sin recargar y compartir el enlace de cada lección.',
+        date: new Date().toISOString(),
+        tags: ['capacitaciones', 'cursos', 'biblioteca de medios', 'canales'],
+        type: 'feature',
+        impact: 'Media: un canal de carpeta puede organizarse como canal de cursos. Los canales, videos y enlaces existentes se conservan.',
+        changes: [
+            { type: 'fixed', text: 'Un canal de carpeta con todo en subcarpetas ya no queda vacío: sus subcarpetas se incorporan como cursos.' },
+            { type: 'fixed', text: 'El administrador de canal de la Biblioteca mostraba siempre /capacitaciones como dirección: ahora muestra la del canal.' },
+            { type: 'fixed', text: '/capacitaciones sin canal principal publicado muestra el directorio de canales, en vez de presentar otro canal con direcciones que no eran suyas.' },
+            { type: 'added', text: '«Detectar cursos desde esta carpeta»: vista previa con cursos, módulos e inventario por tipo, selección y exclusión, incorporación idempotente en borrador.' },
+            { type: 'added', text: 'Sección «Resumen» del canal: estado, carpeta de origen, cursos detectados y publicados, videos y documentos, pendientes de revisión, incidencias, última sincronización con su historial y dirección pública.' },
+            { type: 'added', text: '«Publicar cursos seleccionados» con resumen previo por curso y la razón de todo lo que no se publica.' },
+            { type: 'added', text: 'Página del curso con módulos, lección anterior y siguiente, enlace propio por lección (/capacitaciones/canal/curso/lección) y visor de audios, imágenes y PDF de la Biblioteca.' },
+            { type: 'improved', text: 'Filtros de materiales por tipo, origen, estado y sincronización; el cambio de nombre de una carpeta se registra sin tocar el título público.' },
+        ],
+    },
     {
         version: '4.1423.0',
         title: 'Canales de capacitación: se crean sin error, sin carpeta y con Google Drive',

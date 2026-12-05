@@ -142,11 +142,11 @@ export interface ChannelCardData {
 }
 export interface CourseCardData {
     slug: string; title: string; description: string; coverUrl: string | null;
-    category: string | null; tags: string[]; itemsCount: number | null;
+    category: string | null; tags: string[]; itemsCount: number | null; videosCount?: number | null;
 }
 export interface MaterialData {
-    id: string; kind: 'video' | 'documento' | 'enlace' | 'imagen'; provider: string; title: string; description: string;
-    thumbUrl: string | null; complementary: boolean; courseId: string | null;
+    id: string; kind: 'video' | 'documento' | 'enlace' | 'imagen' | 'audio'; provider: string; title: string; description: string;
+    thumbUrl: string | null; complementary: boolean; courseId: string | null; moduleId?: string | null;
     embedUrl: string | null; openUrl: string | null; mediaUrl?: string | null; status: string | null; statusDetail?: string;
 }
 export interface ClubRef { id: string; name: string; city: string | null; logoUrl: string | null; websiteUrl: string | null; directoryUrl: string | null }
@@ -157,8 +157,8 @@ export interface InstitutionData {
 }
 
 export const CHANNEL_STATE_LABELS: Record<string, string> = { borrador: 'Borrador', publicado: 'Publicado', oculto: 'Oculto', archivado: 'Archivado' };
-export const COURSE_KIND_LABELS: Record<string, string> = { curso: 'Curso', referencia: 'Referencia administrativa', portadas: 'Portadas' };
-export const ITEM_KIND_LABELS: Record<string, string> = { video: 'Video', documento: 'Documento', enlace: 'Enlace', imagen: 'Imagen' };
+export const COURSE_KIND_LABELS: Record<string, string> = { curso: 'Curso', referencia: 'Referencia administrativa', portadas: 'Portadas', modulo: 'Módulo' };
+export const ITEM_KIND_LABELS: Record<string, string> = { video: 'Video', documento: 'Documento', enlace: 'Enlace', imagen: 'Imagen', audio: 'Audio' };
 export const PROVIDER_LABELS: Record<string, string> = { google_drive: 'Google Drive', youtube: 'YouTube', vimeo: 'Vimeo', library: 'Biblioteca de Medios', link: 'Enlace externo' };
 
 /**

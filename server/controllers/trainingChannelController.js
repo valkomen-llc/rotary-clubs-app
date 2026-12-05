@@ -45,14 +45,14 @@ import {
 import {
     adminScopeOf, channelSlugOf, channelForClub, publishedChannels, channelCard,
     institutionOf, publicCourses, courseCard, publicCourse, publicItems, itemView,
-    publicItemById,
+    publicItemById, courseModules,
 } from '../lib/trainingChannelStore.js';
 import { JWT_SECRET, PLATFORM_AUDIENCE, PORTAL_AUDIENCE } from '../middleware/auth.js';
 import {
     ATTENDEE_AUDIENCE, ensureAttendeeAccount, issueAttendeeSession, auditLogin,
 } from './eventAttendeeController.js';
 
-console.log('[trainingChannelController] v4.1423.0 cargado — canales de capacitación: VARIOS por sitio (el segundo ya no choca con el slug reservado), con o sin carpeta de la Biblioteca, cursos y fuentes externas; fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso, comentarios y métricas.');
+console.log('[trainingChannelController] v4.1424.0 cargado — canales de capacitación: cursos desde las SUBCARPETAS de la Biblioteca (módulos incluidos), VARIOS canales por sitio (el segundo ya no choca con el slug reservado), con o sin carpeta de la Biblioteca, cursos y fuentes externas; fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso, comentarios y métricas.');
 
 const clean = (v, max = 300) => String(v ?? '').trim().slice(0, max);
 
@@ -262,10 +262,11 @@ export const getPublicCourse = async (req, res) => {
         if (!channel) return res.status(404).json({ error: 'Canal no disponible.' });
         const course = await publicCourse(channel.id, req.query.course);
         if (!course) return res.status(404).json({ error: 'Curso no encontrado.' });
-        const [items, courses, institution] = await Promise.all([
+        const [items, courses, institution, modules] = await Promise.all([
             publicItems(channel.id, course.id),
             publicCourses(channel.id),
             institutionOf(channel).catch(() => null),
+            courseModules(channel.id, course.id).catch(() => []),
         ]);
         return res.json({
             channel: channelCard(channel),
@@ -273,6 +274,7 @@ export const getPublicCourse = async (req, res) => {
             course: { ...courseCard(course), itemsCount: items.length },
             items: items.map(itemView),
             courses: courses.map(courseCard),
+            modules,
         });
     } catch (e) {
         console.error('[trainings] getPublicCourse:', e?.message);

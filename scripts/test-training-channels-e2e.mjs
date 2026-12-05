@@ -16,6 +16,9 @@
  *  4) Las diez carpetas «Curso N» como cursos; «Licencias» fuera del público.
  *  5) La asociación con el directorio, la publicación y la lectura pública.
  *  6) El aislamiento entre sitios y la analítica por eventos reales.
+ *  7) (v4.1424) Cursos desde las SUBCARPETAS de la Biblioteca: detectar,
+ *     importar sin duplicar, sincronizar sin pisar lo editado, publicar por
+ *     selección con resumen y leer el curso con sus módulos.
  */
 process.env.JWT_SECRET ||= 'prueba-local';
 if (!process.env.DATABASE_URL || /neon\.tech|amazonaws|supabase/i.test(process.env.DATABASE_URL)) {
@@ -39,7 +42,7 @@ const call = async (handler, { user, body = {}, query = {}, params = {}, headers
 // ── Tablas ajenas mínimas (las reales son de Prisma o de otros módulos) ──────
 await db.query(`DROP TABLE IF EXISTS "MediaChannel","MediaChannelVideo","MediaChannelComment","MediaChannelProgress","MediaChannelMetric","MediaChannelCourse","MediaChannelItem","MediaChannelSource","MediaChannelDriveAuth","Media","MediaFolder","DistrictClubProfile" CASCADE`);
 await db.query(`CREATE TABLE "Media" (id TEXT PRIMARY KEY, filename TEXT, url TEXT, type TEXT, size INT, "clubId" TEXT, "folderId" TEXT, "thumbUrl" TEXT, "createdAt" TIMESTAMPTZ DEFAULT NOW())`);
-await db.query(`CREATE TABLE "MediaFolder" (id TEXT PRIMARY KEY, name TEXT, "clubId" TEXT, "createdAt" TIMESTAMPTZ DEFAULT NOW())`);
+await db.query(`CREATE TABLE "MediaFolder" (id TEXT PRIMARY KEY, name TEXT, "clubId" TEXT, "parentId" TEXT, "createdAt" TIMESTAMPTZ DEFAULT NOW())`);
 await db.query(`CREATE TABLE "DistrictClubProfile" (id TEXT PRIMARY KEY, "officialName" TEXT, "shortName" TEXT, slug TEXT, "organizationType" TEXT, "logoUrl" TEXT, "websiteUrl" TEXT, city TEXT, status TEXT)`);
 await db.query(`INSERT INTO "MediaFolder" (id, name, "clubId") VALUES ('f-general','Capacitaciones','site-4281'), ('f-pance','Club Rotario Cali Pance y Fundación Zoológico de Cali','site-4281'), ('f-otro','Videos','site-otro')`);
 await db.query(`INSERT INTO "Media" (id, filename, url, type, size, "clubId", "folderId") VALUES ('m1','Bienvenida.mp4','https://s3.example/bienvenida.mp4','video',10,'site-4281','f-general'), ('m2','Guia.pdf','https://s3.example/guia.pdf','document',10,'site-4281',NULL), ('m9','Ajeno.mp4','https://s3.example/ajeno.mp4','video',10,'site-otro','f-otro')`);
@@ -235,6 +238,106 @@ r = await call(adm.listChannels, { user: admin, query: {} });
 check('el listado del administrador trae los cuatro canales de SU sitio', r.body.channels?.length === 4 && r.body.channels.every(c => c.clubId === 'site-4281'));
 r = await call(adm.removeSource, { user: admin, params: { id: source.id } });
 check('desvincular la fuente conserva lo importado', r.status === 200 && (await db.query(`SELECT COUNT(*)::int n FROM "MediaChannelItem" WHERE "channelId" = $1`, [seeded.id])).rows[0].n === 27);
+
+// ════════════════════════════════════════════════════════════════════
+console.log('\n▸ 7. Cursos desde las subcarpetas de la Biblioteca (v4.1424)');
+// La carpeta real de Cali Pance: sin archivos sueltos, diez subcarpetas de 7 archivos.
+const lib = (await db.query(`SELECT * FROM "MediaChannel" WHERE "folderId" = 'f-nueva'`)).rows[0];
+const folderRows = [], mediaRows = [];
+for (let i = 1; i <= 10; i++) {
+    folderRows.push(`('lc${i}','Curso ${i}','site-4281','f-nueva')`);
+    for (let j = 1; j <= 7; j++) {
+        const type = j <= 5 ? 'video' : (j === 6 ? 'document' : 'image');
+        const ext = type === 'video' ? 'mp4' : (type === 'document' ? 'pdf' : 'jpg');
+        mediaRows.push(`('lm${i}_${j}','Lección ${j}.${ext}','https://s3.example/${i}_${j}.${ext}','${type}',1,'site-4281','lc${i}')`);
+    }
+}
+folderRows.push(`('llic','Licencias','site-4281','f-nueva')`, `('lpor','Portada Cursos','site-4281','f-nueva')`, `('lmod','Módulo A','site-4281','lc3')`, `('ldeep','Anexos','site-4281','lmod')`, `('lajena','Curso 99','site-otro','f-nueva')`);
+mediaRows.push(`('llic1','Licencia.pdf','https://s3.example/lic.pdf','document',1,'site-4281','llic')`, `('lpor1','Portada 1.jpg','https://s3.example/p1.jpg','image',1,'site-4281','lpor')`,
+    `('lmod1','Guía del módulo.pdf','https://s3.example/mod.pdf','document',1,'site-4281','lmod')`, `('ldeep1','Anexo.pdf','https://s3.example/anexo.pdf','document',1,'site-4281','ldeep')`, `('lajena1','Ajeno.mp4','https://s3.example/x.mp4','video',1,'site-otro','lajena')`);
+await db.query(`INSERT INTO "MediaFolder" (id, name, "clubId", "parentId") VALUES ${folderRows.join(',')}`);
+await db.query(`INSERT INTO "Media" (id, filename, url, type, size, "clubId", "folderId") VALUES ${mediaRows.join(',')}`);
+
+// La consulta de v4.954: sólo archivos DIRECTOS de la carpeta → vacío (la causa del canal vacío).
+const directos = (await db.query(`SELECT COUNT(*)::int n FROM "Media" WHERE "folderId" = 'f-nueva' AND type = 'video'`)).rows[0].n;
+check('CAUSA: la consulta del canal de carpeta (sólo archivos directos) no ve NADA en esta carpeta', directos === 0);
+
+r = await call(adm.detectFolderCourses, { user: admin, params: { id: lib.id }, body: {} });
+const plan = r.body.plan;
+const nombres = plan?.courses.map(c => c.name) || [];
+check('detectar recorre las subcarpetas: 12 carpetas de primer nivel del sitio (la ajena no)', r.status === 200 && nombres.length === 12 && !nombres.includes('Curso 99'), JSON.stringify(nombres));
+check('orden NATURAL: Curso 1, Curso 2 … Curso 10 (no «Curso 10» tras «Curso 1»)', nombres.indexOf('Curso 2') === 1 && nombres.indexOf('Curso 10') === 9, JSON.stringify(nombres));
+check('cada curso cuenta sus 7 archivos y los clasifica (5 videos, 1 documento, 1 imagen)', plan.courses.filter(c => /^Curso \d+$/.test(c.name) && c.name !== 'Curso 3').every(c => c.counts.total === 7 && c.counts.video === 5 && c.counts.documento === 1 && c.counts.imagen === 1));
+check('«Licencias» es referencia administrativa y «Portada Cursos», portadas', plan.courses.find(c => c.name === 'Licencias')?.kind === 'referencia' && plan.courses.find(c => c.name === 'Portada Cursos')?.kind === 'portadas');
+const c3 = plan.courses.find(c => c.name === 'Curso 3');
+check('una sub-subcarpeta es MÓDULO y lo más hondo se suma a él', c3?.modules.length === 1 && c3.modules[0].counts.total === 2 && c3.counts.total === 9 && plan.deepFolders === 1);
+check('el total coincide con los registros reales del sitio (70 + 4)', plan.totals.total === 74, String(plan.totals.total));
+check('detectar NO escribe nada', (await db.query(`SELECT COUNT(*)::int n FROM "MediaChannelCourse" WHERE "channelId" = $1`, [lib.id])).rows[0].n === 0);
+check('sugiere la modalidad de cursos sin imponerla', r.body.suggestedMode === 'cursos' && (await db.query(`SELECT mode FROM "MediaChannel" WHERE id = $1`, [lib.id])).rows[0].mode === 'videos');
+r = await call(adm.detectFolderCourses, { user: other, params: { id: lib.id }, body: {} });
+check('otro sitio no puede analizar la carpeta (404)', r.status === 404);
+r = await call(adm.detectFolderCourses, { user: admin, params: { id: scratch.id }, body: { folderId: 'f-otro' } });
+check('un canal sin carpeta no puede usar la carpeta de OTRO sitio', r.status === 404);
+
+r = await call(adm.importFolderCourses, { user: admin, params: { id: lib.id }, body: { exclude: ['lm1_7'] } });
+check('importar crea 12 cursos y 1 módulo, en BORRADOR', r.status === 200 && r.body.stats.coursesNew === 12 && r.body.stats.modulesNew === 1, JSON.stringify(r.body));
+check('importar referencia 73 archivos (uno excluido), sin copiarlos', r.body.stats.itemsNew === 73);
+const libCourses = (await db.query(`SELECT * FROM "MediaChannelCourse" WHERE "channelId" = $1`, [lib.id])).rows;
+const byName = (n) => libCourses.find(c => c.title === n);
+check('todo nace en borrador y el orden inicial es el natural', libCourses.every(c => c.status === 'borrador') && byName('Curso 2').sortOrder < byName('Curso 10').sortOrder);
+check('el canal pasa a modalidad «cursos» al incorporar cursos', (await db.query(`SELECT mode FROM "MediaChannel" WHERE id = $1`, [lib.id])).rows[0].mode === 'cursos');
+check('los archivos siguen en su carpeta (la Biblioteca no se toca)', (await db.query(`SELECT COUNT(*)::int n FROM "Media" WHERE "folderId" = 'lc1'`)).rows[0].n === 7);
+const modItem = (await db.query(`SELECT * FROM "MediaChannelItem" WHERE "channelId" = $1 AND "mediaId" = 'ldeep1'`, [lib.id])).rows[0];
+check('el archivo del módulo guarda su curso y su módulo', modItem?.courseId === byName('Curso 3').id && modItem.moduleId === byName('Módulo A').id);
+
+r = await call(adm.importFolderCourses, { user: admin, params: { id: lib.id }, body: { exclude: ['lm1_7'] } });
+check('importar OTRA vez no duplica nada', r.body.stats.coursesNew === 0 && r.body.stats.itemsNew === 0 && r.body.stats.modulesNew === 0, JSON.stringify(r.body.stats));
+
+// La persona edita; luego la carpeta cambia en la Biblioteca.
+await call(adm.patchCourse, { user: admin, params: { id: byName('Curso 1').id }, body: { title: 'Bienvenida al voluntariado', description: 'Escrita por el comité.' } });
+await db.query(`UPDATE "MediaFolder" SET name = 'Curso 01' WHERE id = 'lc1'`);
+await db.query(`INSERT INTO "Media" (id, filename, url, type, size, "clubId", "folderId") VALUES ('lm1_8','Lección 8.mp4','https://s3.example/1_8.mp4','video',1,'site-4281','lc1')`);
+await db.query(`DELETE FROM "Media" WHERE id = 'lm2_1'`);
+await db.query(`INSERT INTO "MediaFolder" (id, name, "clubId", "parentId") VALUES ('lc11','Curso 11','site-4281','f-nueva')`);
+const libSource = (await db.query(`SELECT * FROM "MediaChannelSource" WHERE "channelId" = $1 AND provider = 'library'`, [lib.id])).rows[0];
+r = await call(adm.syncSourceNow, { user: admin, params: { id: libSource.id } });
+const st = r.body.stats || {};
+check('sincronizar detecta el curso nuevo, el archivo nuevo, el eliminado y la carpeta renombrada', r.status === 200 && st.coursesNew === 1 && st.itemsNew === 2 && st.itemsMissing === 1 && st.renamed === 1, JSON.stringify(st));
+const c1 = (await db.query(`SELECT * FROM "MediaChannelCourse" WHERE id = $1`, [byName('Curso 1').id])).rows[0];
+check('sincronizar NO pisa el título ni la descripción editados (sólo avisa del cambio de nombre)', c1.title === 'Bienvenida al voluntariado' && c1.description === 'Escrita por el comité.' && c1.syncState === 'modificado' && c1.sourceName === 'Curso 01');
+check('lo nuevo entra marcado «nuevo» y en borrador; lo eliminado queda «inaccesible», no se borra',
+    (await db.query(`SELECT "syncState", status FROM "MediaChannelItem" WHERE "channelId" = $1 AND "mediaId" = 'lm1_8'`, [lib.id])).rows[0]?.syncState === 'nuevo'
+    && (await db.query(`SELECT "syncState" FROM "MediaChannelItem" WHERE "channelId" = $1 AND "mediaId" = 'lm2_1'`, [lib.id])).rows[0]?.syncState === 'inaccesible');
+check('la sincronización queda en el historial de la fuente', (await db.query(`SELECT jsonb_array_length("syncHistory") n, "lastSyncAt" FROM "MediaChannelSource" WHERE id = $1`, [libSource.id])).rows[0].n === 3);
+
+// Publicar por selección: primero el RESUMEN.
+const ids = [byName('Curso 2').id, byName('Curso 3').id, byName('Licencias').id];
+r = await call(adm.publishCourses, { user: admin, params: { id: lib.id }, body: { courseIds: ids, dryRun: true } });
+const s2 = r.body.summary?.find(x => x.title === 'Curso 2');
+check('el resumen previo cuenta lo que quedará visible y lo que no (el eliminado), sin las imágenes', r.status === 200 && s2?.video === 4 && s2.documento === 1 && s2.blocked.length === 1 && r.body.summary.length === 2, JSON.stringify(r.body.summary));
+check('el resumen avisa que el canal sigue sin publicar y que «Licencias» no se publica', r.body.warnings.length === 2);
+check('el resumen NO publica nada', (await db.query(`SELECT COUNT(*)::int n FROM "MediaChannelCourse" WHERE "channelId" = $1 AND status = 'publicado'`, [lib.id])).rows[0].n === 0);
+r = await call(adm.publishCourses, { user: admin, params: { id: lib.id }, body: { courseIds: ids } });
+check('publicar: dos cursos y sus materiales publicables', r.status === 200 && r.body.published.courses === 2 && r.body.published.items === 5 + 8, JSON.stringify(r.body.published));
+check('«Licencias» sigue sin publicar', (await db.query(`SELECT status FROM "MediaChannelCourse" WHERE id = $1`, [byName('Licencias').id])).rows[0].status === 'borrador');
+r = await call(ctl.getPublicChannel, { query: { clubId: 'site-4281', channel: lib.slug } });
+check('con el canal en borrador, el público no ve nada aunque haya cursos publicados', r.status === 404 || !r.body?.channel);
+await call(ctl.patchChannel, { user: admin, params: { id: lib.id }, body: { status: 'publicado' } });
+r = await call(ctl.getPublicChannel, { query: { clubId: 'site-4281', channel: lib.slug } });
+check('publicado el canal, se ven SÓLO los dos cursos publicados, en orden natural', r.body?.courses?.map(c => c.title).join('|') === 'Curso 2|Curso 3', JSON.stringify(r.body?.courses?.map(c => c.title)));
+r = await call(ctl.getPublicCourse, { query: { clubId: 'site-4281', channel: lib.slug, course: byName('Curso 3').slug } });
+check('el curso trae SUS materiales (sin imágenes) y sus módulos', r.status === 200 && r.body.items.length === 8 && r.body.modules?.[0]?.title === 'Módulo A' && r.body.items.some(i => i.moduleId === r.body.modules[0].id), JSON.stringify({ n: r.body.items?.length, m: r.body.modules }));
+check('un video de la Biblioteca se reproduce desde su archivo, sin copiarlo', r.body.items.some(i => i.kind === 'video' && i.mediaUrl?.startsWith('https://s3.example/')));
+r = await call(ctl.getPublicCourse, { query: { clubId: 'site-4281', channel: lib.slug, course: byName('Curso 4').slug } });
+check('un curso en borrador no se ve aunque el canal esté publicado', r.status === 404);
+r = await call(ctl.getPublicCourse, { query: { clubId: 'site-4281', channel: lib.slug, course: byName('Licencias').slug } });
+check('la referencia administrativa nunca se ve', r.status === 404);
+
+// El mismo archivo en otro curso: sólo si el administrador lo decide, y sin duplicarlo.
+r = await call(adm.addItems, { user: admin, params: { id: lib.id }, body: { courseId: byName('Curso 4').id, mediaIds: ['lm3_1'] } });
+check('sin «compartir», el archivo que ya está en el canal no entra dos veces', r.body.duplicates === 1);
+r = await call(adm.addItems, { user: admin, params: { id: lib.id }, body: { courseId: byName('Curso 4').id, mediaIds: ['lm3_1'], share: true } });
+check('con «compartir», queda en los dos cursos apuntando al MISMO archivo', r.body.created?.length === 1 && r.body.created[0].mediaId === 'lm3_1');
 
 console.log(`\n${pass} OK, ${fail} fallas`);
 await db.pool.end();

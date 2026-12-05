@@ -121,6 +121,7 @@ export const itemView = (row) => {
         id: row.id, kind: row.kind, provider: row.provider, title: row.title,
         description: row.description || '', thumbUrl: row.thumbUrl || null,
         complementary: row.complementary === true, courseId: row.courseId || null,
+        moduleId: row.moduleId || null,
     };
     if (row.provider === 'library') {
         return { ...base, mediaUrl: row.mediaUrl || null, thumbUrl: base.thumbUrl || row.mediaThumbUrl || null, embedUrl: null, openUrl: row.mediaUrl || null, status: row.mediaUrl ? 'available' : 'not_found' };
@@ -140,7 +141,9 @@ const ITEM_SELECT = `SELECT i.*, m.url AS "mediaUrl", m."thumbUrl" AS "mediaThum
 export const publicCourses = async (channelId) => {
     const { rows } = await db.query(
         `SELECT c.*, (SELECT COUNT(*)::int FROM "MediaChannelItem" i
-                       WHERE i."courseId" = c.id AND i.status = 'publicado') AS "itemsCount"
+                       WHERE i."courseId" = c.id AND i.status = 'publicado' AND i.kind <> 'imagen') AS "itemsCount",
+                    (SELECT COUNT(*)::int FROM "MediaChannelItem" i
+                       WHERE i."courseId" = c.id AND i.status = 'publicado' AND i.kind = 'video') AS "videosCount"
            FROM "MediaChannelCourse" c
           WHERE c."channelId" = $1 AND c.kind = 'curso' AND c.status = 'publicado'`,
         [channelId]
@@ -151,7 +154,16 @@ export const publicCourses = async (channelId) => {
 export const courseCard = (c) => ({
     slug: c.slug, title: c.title, description: c.description || '', coverUrl: c.coverUrl || null,
     category: c.category || null, tags: c.tags || [], itemsCount: c.itemsCount ?? null,
+    videosCount: c.videosCount ?? null,
 });
+
+/** Los MÓDULOS de un curso (subcarpetas de segundo nivel), en su orden: sólo agrupan, no publican nada por sí solos. */
+export const courseModules = async (channelId, courseId) => {
+    const { rows } = await db.query(
+        `SELECT id, title, "sortOrder" FROM "MediaChannelCourse" WHERE "channelId" = $1 AND "parentId" = $2 AND kind = 'modulo'`,
+        [channelId, courseId]);
+    return rows.sort(compareByOrder).map(m => ({ id: m.id, title: m.title }));
+};
 
 /** Un curso PUBLICADO por slug. La referencia administrativa y las portadas no existen para el público. */
 export const publicCourse = async (channelId, slug) => {
@@ -208,5 +220,5 @@ export const adminContents = async (channelId) => {
 export default {
     clean, adminScopeOf, channelSlugOf, channelForClub, publishedChannels, adminChannel, channelUrlOf,
     clubProfilesByIds, institutionOf, channelCard, itemView, publicCourses, courseCard, publicCourse,
-    publicItems, publicItemById, adminContents,
+    publicItems, publicItemById, adminContents, courseModules,
 };

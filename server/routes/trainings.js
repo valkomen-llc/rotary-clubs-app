@@ -21,7 +21,7 @@ import {
     extractVideoFrame, resolvePublicPath, getPublicCourse, getPublicChannelsByClub,
 } from '../controllers/trainingChannelController.js';
 import {
-    listChannels, getChannelFull, searchClubs, createCourse, patchCourse, reorderContents,
+    listChannels, detectFolderCourses, importFolderCourses, listLibraryFolders, publishCourses, getChannelFull, searchClubs, createCourse, patchCourse, reorderContents,
     addItems, patchItem, removeItem, verifyChannelItems, addSource, patchSource, removeSource,
     syncSourceNow, driveStatus, driveOAuthStart, driveOAuthCallback, driveDisconnect, channelAnalytics,
 } from '../controllers/trainingCoursesController.js';
@@ -74,6 +74,11 @@ router.post('/admin/channel/:id/items', authMiddleware, requireSiteAdmin, addIte
 router.post('/admin/channel/:id/sources', authMiddleware, requireSiteAdmin, addSource);
 router.post('/admin/channel/:id/order', authMiddleware, requireSiteAdmin, reorderContents);
 router.post('/admin/channel/:id/verify', authMiddleware, requireSiteAdmin, verifyChannelItems);
+// v4.1424 — cursos desde las subcarpetas de la Biblioteca y publicación por selección.
+router.get('/admin/library-folders', authMiddleware, requireSiteAdmin, listLibraryFolders);
+router.post('/admin/channel/:id/folder/detect', authMiddleware, requireSiteAdmin, detectFolderCourses);
+router.post('/admin/channel/:id/folder/import', authMiddleware, requireSiteAdmin, importFolderCourses);
+router.post('/admin/channel/:id/publish-courses', authMiddleware, requireSiteAdmin, publishCourses);
 router.patch('/admin/courses/:id', authMiddleware, requireSiteAdmin, patchCourse);
 router.patch('/admin/items/:id', authMiddleware, requireSiteAdmin, patchItem);
 router.delete('/admin/items/:id', authMiddleware, requireSiteAdmin, removeItem);
