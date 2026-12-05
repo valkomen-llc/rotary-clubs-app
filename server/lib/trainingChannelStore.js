@@ -171,9 +171,10 @@ export const courseCard = (c) => ({
 /** Los MÓDULOS de un curso (subcarpetas de segundo nivel), en su orden: sólo agrupan, no publican nada por sí solos. */
 export const courseModules = async (channelId, courseId) => {
     const { rows } = await db.query(
-        `SELECT id, title, "sortOrder" FROM "MediaChannelCourse" WHERE "channelId" = $1 AND "parentId" = $2 AND kind = 'modulo'`,
+        `SELECT id, title, "coverUrl", "sortOrder" FROM "MediaChannelCourse" WHERE "channelId" = $1 AND "parentId" = $2 AND kind = 'modulo'`,
         [channelId, courseId]);
-    return rows.sort(compareByOrder).map(m => ({ id: m.id, title: m.title }));
+    // v4.1427: la portada del módulo viaja con él (se elige en «Cursos y contenidos»).
+    return rows.sort(compareByOrder).map(m => ({ id: m.id, title: m.title, coverUrl: m.coverUrl || null }));
 };
 
 /** Un curso PUBLICADO por slug. La referencia administrativa y las portadas no existen para el público. */
