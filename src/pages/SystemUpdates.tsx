@@ -34,13 +34,26 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1427.0 | 2026-12-05 (Portadas de cursos, módulos y lecciones en los canales)
+// UI V4.1428.0 | 2026-12-05 («Cursos y capacitaciones» en «Realiza una Acción» del pie)
 // Cache bust: 2026-12-05
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1428.0',
+        title: '«Cursos y capacitaciones» en el menú «Realiza una Acción» del pie de página',
+        description: 'El pie del sitio del Distrito 4281 suma «Cursos y capacitaciones» en «Realiza una Acción», después de «Rotario ayuda a Rotario». Por ahora enlaza directo a los cursos del Club Rotario Cali Pance con la Fundación Zoológico de Cali (www.rotary4281.org/cursos/club-rotario-cali-pance-zoologico-de-cali), también cuando el sitio se abre desde el panel.',
+        date: new Date().toISOString(),
+        tags: ['capacitaciones', 'cursos', 'pie de página'],
+        type: 'improvement',
+        impact: 'Baja: un enlace más en el pie del sitio del Distrito 4281.',
+        changes: [
+            { type: 'added', text: '«Cursos y capacitaciones» en «Realiza una Acción», sólo en el sitio del Distrito 4281.' },
+            { type: 'improved', text: 'Si el enlace ya estaba escrito en el pie, se respeta su lugar y se corrige su destino; nunca sale dos veces.' },
+        ],
+    },
     {
         version: '4.1427.0',
         title: 'Portadas para los cursos, los módulos y cada lección de un canal',

@@ -249,3 +249,20 @@ cursos «y obviamente a cada módulo» (en el canal de Cali Pance los «Módulo
 - Un módulo no se publica (`patchCourse` lo impide si queda `publicado`): su
   portada se edita en borrador, que es su estado normal.
 - Pruebas: sección 10 de `test-training-channels-e2e.mjs` (121 OK).
+
+## v4.1428 — «Cursos y capacitaciones» en «Realiza una Acción» del pie
+
+Pedido del cliente: el menú «Realiza una Acción» del pie enlaza, POR AHORA,
+directo al canal de Cali Pance:
+`https://www.rotary4281.org/cursos/club-rotario-cali-pance-zoologico-de-cali`.
+
+- `withCoursesLink` + `COURSES_FOOTER_URL` en `src/sections/Footer.tsx`, con el
+  mismo criterio que «Rotario ayuda a Rotario» (v4.1398–v4.1403): el skin del
+  pie es COMPARTIDO por los sitios de distrito, así que el enlace se agrega al
+  pintar, sólo donde `isSolidarityCampaignSite` (el sitio del 4281), y es
+  ABSOLUTO para que desde app.clubplatform.org no lleve a otro host.
+- Va después de «Rotario ayuda a Rotario» (o al final). Si el skin ya tiene un
+  enlace a `/cursos` o `/capacitaciones` o rotulado «Cursos y capacitaciones»,
+  se respeta su lugar y se corrige el destino: nunca sale dos veces.
+- Cuando haya más canales, el destino pasará al directorio (`/capacitaciones`)
+  o a una lista de cursos: es un cambio de UNA constante.
