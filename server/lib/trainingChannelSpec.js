@@ -688,6 +688,13 @@ export const itemKindFromMedia = (type, filename = '') => {
 };
 
 /** Orden natural: «Curso 2» antes que «Curso 10». */
+/**
+ * El título de un archivo de la Biblioteca: su nombre sin la extensión y sin
+ * el «_» o los espacios que quedan al final («Módulo 1_.mp4» → «Módulo 1»).
+ * No se inventa nada: es el mismo nombre, limpio (v4.1425).
+ */
+export const fileTitle = (filename) => String(filename || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[\s_]+$/, '').trim();
+
 export const naturalCompare = (a, b) => String(a || '').localeCompare(String(b || ''), 'es', { numeric: true, sensitivity: 'base' });
 
 const countKinds = (files) => {
@@ -720,7 +727,7 @@ export const planFolderCourses = ({ rootId, folders = [], media = [], maxFolders
     for (const m of media) {
         if (!m?.id || !m.folderId) continue;
         if (!filesOf.has(m.folderId)) filesOf.set(m.folderId, []);
-        filesOf.get(m.folderId).push({ mediaId: m.id, filename: m.filename || '', title: String(m.filename || '').replace(/\.[a-z0-9]{2,5}$/i, ''), kind: itemKindFromMedia(m.type, m.filename), thumbUrl: m.thumbUrl || null });
+        filesOf.get(m.folderId).push({ mediaId: m.id, filename: m.filename || '', title: fileTitle(m.filename), kind: itemKindFromMedia(m.type, m.filename), thumbUrl: m.thumbUrl || null });
     }
     const sortFiles = (list) => [...list].sort((a, b) => naturalCompare(a.filename, b.filename));
     const visited = new Set([rootId]);
@@ -841,6 +848,7 @@ export const fmtDuration = (sec) => {
 };
 
 export default {
+    fileTitle,
     ACCESS_MODES, ACCESS_MODE_LABELS, VIDEO_STATES, VIDEO_STATE_LABELS,
     VIEWER_ROLES, VIEWER_ROLE_LABELS, REALM_ROLES, PREVIEW_CHOICES,
     DEFAULT_PREVIEW_SEC, DEFAULT_COMPLETION_PCT, METRIC_TYPES,

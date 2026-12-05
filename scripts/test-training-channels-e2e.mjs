@@ -67,6 +67,7 @@ const { ensureTrainingChannelSchema } = await import('../server/lib/ensureTraini
 await ensureTrainingChannelSchema();
 const ctl = await import('../server/controllers/trainingChannelController.js');
 const adm = await import('../server/controllers/trainingCoursesController.js');
+const { default: spec } = await import('../server/lib/trainingChannelSpec.js');
 const admin = { id: 'u1', role: 'club_admin', clubId: 'site-4281' };
 const other = { id: 'u2', role: 'club_admin', clubId: 'site-otro' };
 
@@ -339,6 +340,28 @@ check('sin «compartir», el archivo que ya está en el canal no entra dos veces
 r = await call(adm.addItems, { user: admin, params: { id: lib.id }, body: { courseId: byName('Curso 4').id, mediaIds: ['lm3_1'], share: true } });
 check('con «compartir», queda en los dos cursos apuntando al MISMO archivo', r.body.created?.length === 1 && r.body.created[0].mediaId === 'lm3_1');
 
+
+// ▸ 8 — v4.1425: tipo de canal, eliminar un canal archivado y títulos sin «_» final.
+console.log('\n▸ 8. Tipo de canal, eliminar y títulos');
+r = await call(ctl.createChannel, { user: admin, body: { name: 'Canal de cursos nuevo', mode: 'cursos' } });
+check('el canal nace con el tipo elegido', r.body?.channel?.mode === 'cursos');
+const borrable = r.body.channel;
+r = await call(ctl.createChannel, { user: admin, body: { name: 'Canal sin tipo' } });
+check('sin tipo elegido es un canal de capacitaciones', r.body?.channel?.mode === 'videos');
+r = await call(ctl.patchChannel, { user: admin, params: { id: borrable.id }, body: { mode: 'videos' } });
+check('el tipo se cambia desde Configuración', r.status === 200 && r.body?.channel?.mode === 'videos', JSON.stringify(r.body));
+await db.query(`INSERT INTO "MediaChannelCourse" ("channelId", slug, title, kind) VALUES ($1,'c-borrar','C','curso')`, [borrable.id]);
+r = await call(ctl.deleteChannel, { user: admin, params: { id: borrable.id } });
+check('un canal sin archivar no se elimina', r.status === 409 && r.body?.code === 'CHANNEL_NOT_ARCHIVED');
+r = await call(ctl.deleteChannel, { user: other, params: { id: borrable.id } });
+check('otro sitio no elimina el canal', r.status === 404);
+await call(ctl.patchChannel, { user: admin, params: { id: borrable.id }, body: { status: 'archivado' } });
+const mediaAntes = (await db.query('SELECT COUNT(*)::int AS n FROM "Media"')).rows[0].n;
+r = await call(ctl.deleteChannel, { user: admin, params: { id: borrable.id } });
+const quedan = await db.query('SELECT (SELECT COUNT(*) FROM "MediaChannel" WHERE id = $1)::int AS ch, (SELECT COUNT(*) FROM "MediaChannelCourse" WHERE "channelId" = $1)::int AS co', [borrable.id]);
+check('archivado, se elimina con sus referencias', r.status === 200 && quedan.rows[0].ch === 0 && quedan.rows[0].co === 0);
+check('eliminar un canal no borra ningún archivo de la Biblioteca', (await db.query('SELECT COUNT(*)::int AS n FROM "Media"')).rows[0].n === mediaAntes);
+check('el título de un archivo pierde el «_» final', spec.fileTitle('Módulo 1_.mp4') === 'Módulo 1' && spec.fileTitle('Lección 8.mp4') === 'Lección 8');
 console.log(`\n${pass} OK, ${fail} fallas`);
 await db.pool.end();
 process.exit(fail ? 1 : 0);

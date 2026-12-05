@@ -34,6 +34,23 @@ const OWNED_TABLES = [
     'MediaChannelCourse', 'MediaChannelItem', 'MediaChannelSource', 'MediaChannelDriveAuth',
 ];
 
+/**
+ * v4.1425 — Los títulos importados de la Biblioteca conservaban el «_» final
+ * del nombre del archivo («Módulo 1_»). Se limpia lo que TERMINA en «_» o en
+ * espacios; nada más. Idempotente: una segunda pasada no encuentra filas.
+ */
+let _titlesCleaned = false;
+async function cleanLibraryTitlesOnce() {
+    if (_titlesCleaned) return;
+    _titlesCleaned = true;
+    try {
+        await db.query(`UPDATE "MediaChannelItem" SET title = regexp_replace(title, '[[:space:]_]+$', ''), "updatedAt" = NOW()
+                         WHERE provider = 'library' AND title ~ '[[:space:]_]+$' AND regexp_replace(title, '[[:space:]_]+$', '') <> ''`);
+        await db.query(`UPDATE "MediaChannelCourse" SET title = regexp_replace(title, '[[:space:]_]+$', ''), "updatedAt" = NOW()
+                         WHERE "externalId" LIKE 'mediafolder:%' AND title ~ '[[:space:]_]+$' AND regexp_replace(title, '[[:space:]_]+$', '') <> ''`);
+    } catch (e) { console.warn('[trainings] limpieza de títulos:', e?.message); }
+}
+
 export async function ensureTrainingChannelSchema() {
     if (_ready) return;
 
@@ -64,7 +81,7 @@ export async function ensureTrainingChannelSchema() {
     );
     if (rows[0]
         && OWNED_TABLES.every((_, i) => rows[0][`t${i}`])
-        && OWNED_COLUMNS.every((_, i) => rows[0][`c${i}`])) { _ready = true; return; }
+        && OWNED_COLUMNS.every((_, i) => rows[0][`c${i}`])) { await cleanLibraryTitlesOnce(); _ready = true; return; }
 
     // El CANAL: una carpeta de la Biblioteca convertida en canal público.
     // Conceptualmente es un modulo de "canales multimedia" — Capacitaciones es
@@ -326,6 +343,8 @@ export async function ensureTrainingChannelSchema() {
     await db.query(`ALTER TABLE "MediaChannelSource" ADD COLUMN IF NOT EXISTS "syncHistory" JSONB NOT NULL DEFAULT '[]'::jsonb;`);
     await db.query(`ALTER TABLE "MediaChannel" ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'videos';`);
     await db.query(`UPDATE "MediaChannel" c SET mode = 'cursos' WHERE mode = 'videos' AND EXISTS (SELECT 1 FROM "MediaChannelCourse" k WHERE k."channelId" = c.id AND k.kind = 'curso');`);
+
+    await cleanLibraryTitlesOnce();
 
     // Corre UNA vez, con la migración de arriba. Nunca tumba el ensure.
     await seedInstitutionalChannel().catch(e => console.warn('[trainings] canal institucional inicial:', e?.message));

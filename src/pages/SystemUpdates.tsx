@@ -34,13 +34,28 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1424.0 | 2026-12-05 (Canales de capacitación multicurso: cursos desde una carpeta de la Biblioteca)
+// UI V4.1425.0 | 2026-12-05 (Canales: tipo capacitaciones/cursos, eliminar archivados, títulos limpios)
 // Cache bust: 2026-12-05
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1425.0',
+        title: 'Canales: elegir si son de capacitaciones o de cursos, eliminar los archivados y títulos limpios',
+        description: 'Al crear un canal se elige su tipo —canal de capacitaciones (videos) o canal de cursos— y se puede cambiar en Configuración; el tipo se ve en cada tarjeta. Un canal archivado ahora se puede eliminar definitivamente: se borran el canal y sus referencias, nunca los archivos de la Biblioteca ni de Google Drive. Los títulos tomados del nombre del archivo ya no terminan en «_» («Módulo 1_» → «Módulo 1»), también en lo ya importado. Debajo del video del curso ya no se repite el título ni «Abrir en Biblioteca de Medios».',
+        date: new Date().toISOString(),
+        tags: ['capacitaciones', 'cursos', 'canales'],
+        type: 'improvement',
+        impact: 'Baja: ajustes del administrador de canales y de la página del curso.',
+        changes: [
+            { type: 'added', text: 'Tipo de canal al crearlo y en Configuración: «Canal de capacitaciones» o «Canal de cursos».' },
+            { type: 'added', text: '«Eliminar» en los canales archivados, con confirmación; los archivos originales no se tocan.' },
+            { type: 'fixed', text: 'Títulos de los materiales sin el «_» final del nombre del archivo.' },
+            { type: 'improved', text: 'Sin el título repetido ni el enlace «Abrir en Biblioteca de Medios» debajo del reproductor.' },
+        ],
+    },
     {
         version: '4.1424.0',
         title: 'Canales de capacitación multicurso: cada subcarpeta de la Biblioteca es un curso',

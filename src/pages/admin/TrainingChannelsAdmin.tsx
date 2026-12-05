@@ -67,6 +67,9 @@ const STATE_TONE: Record<string, string> = {
 const SYNC_LABEL: Record<string, string> = { nuevo: 'Nuevo · por revisar', modificado: 'Cambió en la fuente', inaccesible: 'Ya no está en la fuente' };
 const libraryStats = (st: any) => st ? `${st.coursesNew || 0} cursos nuevos · ${st.modulesNew || 0} módulos · ${st.itemsNew || 0} archivos nuevos · ${st.itemsKept || 0} sin cambios · ${st.renamed || 0} renombradas · ${(st.coursesMissing || 0) + (st.itemsMissing || 0)} ya no están · ${st.restored || 0} recuperados` : '';
 const NO_FILTER = { kind: '', provider: '', status: '', sync: '' };
+// El TIPO del canal (v4.1425): lo elige quien lo crea y se cambia en Configuración.
+const MODE_LABELS: Record<string, string> = { videos: 'Canal de capacitaciones', cursos: 'Canal de cursos' };
+const MODE_HELP: Record<string, string> = { videos: 'Videos sueltos, uno detrás de otro.', cursos: 'Cursos con lecciones, módulos y materiales (por ejemplo, una carpeta con Curso 1, Curso 2…).' };
 const SYNC_TONE: Record<string, string> = { nuevo: 'bg-sky-50 text-sky-700 border-sky-200', modificado: 'bg-amber-50 text-amber-700 border-amber-200', inaccesible: 'bg-rose-50 text-rose-700 border-rose-200' };
 const EXT_TONE: Record<string, string> = { emerald: 'text-emerald-700', gray: 'text-gray-500', amber: 'text-amber-700', rose: 'text-rose-700' };
 const chip = 'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold';
@@ -142,7 +145,7 @@ const TrainingChannelsAdmin = () => {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const [newChannel, setNewChannel] = useState<{ name: string; description: string } | null>(null);
+    const [newChannel, setNewChannel] = useState<{ name: string; description: string; mode: string } | null>(null);
     const [newCourse, setNewCourse] = useState<string | null>(null);
     const [courseEdit, setCourseEdit] = useState<Course | null>(null);
     const [addTo, setAddTo] = useState<{ courseId: string | null; text: string } | null>(null);
@@ -287,7 +290,7 @@ const TrainingChannelsAdmin = () => {
         if (!newChannel?.name.trim()) return;
         setBusy(true);
         try {
-            const res = await api('POST', 'admin/channel', { name: newChannel.name, description: newChannel.description });
+            const res = await api('POST', 'admin/channel', { name: newChannel.name, description: newChannel.description, mode: newChannel.mode });
             toast.success('Canal creado en borrador.');
             setNewChannel(null);
             await loadChannels();
@@ -299,7 +302,7 @@ const TrainingChannelsAdmin = () => {
     const saveConfig = (extra: Record<string, unknown> = {}) => run(() => api('PATCH', `admin/channel/${activeId}`, {
         name: form.name, description: form.description || '', slug: form.slug, bannerUrl: form.bannerUrl || '', logoUrl: form.logoUrl || '', credits: form.credits || '',
         categories: lista(form.categoriesText || ''), tags: lista(form.tagsText || ''), commentsEnabled: form.commentsEnabled !== false,
-        seoTitle: form.seoTitle || '', seoDescription: form.seoDescription || '', ...extra,
+        seoTitle: form.seoTitle || '', seoDescription: form.seoDescription || '', mode: form.mode === 'cursos' ? 'cursos' : 'videos', ...extra,
     }), 'Canal guardado.');
     const saveClubs = (body: Record<string, unknown>) => run(() => api('PATCH', `admin/channel/${activeId}`, body), 'Guardado.');
     const submitLinks = () => {
@@ -317,6 +320,19 @@ const TrainingChannelsAdmin = () => {
         catch (e: any) { toast.error(e?.message || 'No se pudo iniciar la conexión.'); }
     };
 
+    /** Eliminar es definitivo y sólo para un canal ARCHIVADO (lo exige el servidor). */
+    const removeChannel = async (c: Channel) => {
+        if (!window.confirm(`¿Eliminar definitivamente «${c.name}»? Se borran el canal, sus cursos y sus referencias. Los archivos de la Biblioteca y de Google Drive NO se borran. No se puede deshacer.`)) return;
+        setBusy(true);
+        try {
+            await api('DELETE', `admin/channel/${c.id}`);
+            toast.success('Canal eliminado.');
+            if (activeId === c.id) { setActiveId(null); setFull(null); }
+            await loadChannels();
+        } catch (e: any) { toast.error(e?.message || 'No se pudo eliminar el canal.'); }
+        finally { setBusy(false); }
+    };
+
     const needsChannel = tab !== 'canales';
     const partners = full?.channel.partners || [];
     const driveReady = Boolean(full?.drive.connection || full?.drive.apiKeyConfigured);
@@ -329,7 +345,7 @@ const TrainingChannelsAdmin = () => {
                         <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900"><GraduationCap className="h-6 w-6 text-rotary-blue" /> Canales de capacitación</h1>
                         <p className="mt-1 text-sm text-gray-500">Espacios educativos del sitio. Los contenidos se muestran desde donde viven: Biblioteca de Medios, Google Drive, YouTube, Vimeo o un enlace.</p>
                     </div>
-                    <button type="button" className={btnPrimario} onClick={() => setNewChannel({ name: '', description: '' })}><Plus className="h-4 w-4" /> Nuevo canal</button>
+                    <button type="button" className={btnPrimario} onClick={() => setNewChannel({ name: '', description: '', mode: 'videos' })}><Plus className="h-4 w-4" /> Nuevo canal</button>
                 </div>
 
                 {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"><AlertTriangle className="mt-0.5 h-4 w-4 flex-none" /> {error}</div>}
@@ -352,13 +368,16 @@ const TrainingChannelsAdmin = () => {
 
                 {/* ── Canales ─────────────────────────────────────────────── */}
                 {tab === 'canales' && channels && (channels.length === 0 ? (
-                    <Vacio texto="Este sitio todavía no tiene canales de capacitación."><button type="button" className={btnPrimario} onClick={() => setNewChannel({ name: '', description: '' })}><Plus className="h-4 w-4" /> Crear el primer canal</button></Vacio>
+                    <Vacio texto="Este sitio todavía no tiene canales de capacitación."><button type="button" className={btnPrimario} onClick={() => setNewChannel({ name: '', description: '', mode: 'videos' })}><Plus className="h-4 w-4" /> Crear el primer canal</button></Vacio>
                 ) : (
                     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {channels.map(c => (
                             <article key={c.id} className={`${TARJETA} flex flex-col gap-3 ${c.id === activeId ? 'ring-2 ring-rotary-blue/30' : ''}`}>
                                 <div className="flex items-start justify-between gap-2">
-                                    <h2 className="font-bold leading-snug text-gray-900">{c.name}</h2>
+                                    <div className="min-w-0">
+                                        <h2 className="font-bold leading-snug text-gray-900">{c.name}</h2>
+                                        <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-rotary-blue">{MODE_LABELS[c.mode || 'videos'] || MODE_LABELS.videos}</p>
+                                    </div>
                                     <StateChip status={c.status} />
                                 </div>
                                 <dl className="space-y-1 text-xs text-gray-500">
@@ -373,7 +392,10 @@ const TrainingChannelsAdmin = () => {
                                         ? <button type="button" className={btnSecundario} disabled={busy} onClick={() => { setActiveId(c.id); run(() => api('PATCH', `admin/channel/${c.id}`, { status: 'oculto' }), 'Canal oculto.'); }}><EyeOff className="h-4 w-4" /> Ocultar</button>
                                         : <button type="button" className={btnSecundario} disabled={busy || c.status === 'archivado'} onClick={() => { setActiveId(c.id); run(() => api('PATCH', `admin/channel/${c.id}`, { status: 'publicado' }), 'Canal publicado.'); }}><Eye className="h-4 w-4" /> Publicar</button>}
                                     {c.status === 'archivado'
-                                        ? <button type="button" className={btnSecundario} disabled={busy} onClick={() => run(() => api('PATCH', `admin/channel/${c.id}`, { status: 'borrador' }), 'Canal restaurado a borrador.')}>Restaurar</button>
+                                        ? <>
+                                            <button type="button" className={btnSecundario} disabled={busy} onClick={() => run(() => api('PATCH', `admin/channel/${c.id}`, { status: 'borrador' }), 'Canal restaurado a borrador.')}>Restaurar</button>
+                                            <button type="button" className={btnPeligro} disabled={busy} onClick={() => { removeChannel(c); }}><Trash2 className="h-4 w-4" /> Eliminar</button>
+                                        </>
                                         : <button type="button" className={btnSecundario} disabled={busy} onClick={() => { if (window.confirm(`¿Archivar «${c.name}»? Deja de verse; no se borra nada.`)) run(() => api('PATCH', `admin/channel/${c.id}`, { status: 'archivado' }), 'Canal archivado.'); }}><Archive className="h-4 w-4" /> Archivar</button>}
                                     {c.status === 'publicado' && <a href={c.publicUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-rotary-blue hover:underline"><ExternalLink className="h-3.5 w-3.5" /> Ver</a>}
                                 </div>
@@ -653,6 +675,11 @@ const TrainingChannelsAdmin = () => {
                         </div>
                         <div className="grid gap-4 md:grid-cols-2">
                             <Campo label="Nombre"><input className={campo} value={form.name || ''} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></Campo>
+                            <Campo label="Tipo de canal" hint={MODE_HELP[form.mode === 'cursos' ? 'cursos' : 'videos']}>
+                                <select className={campo} value={form.mode === 'cursos' ? 'cursos' : 'videos'} onChange={e => setForm(f => ({ ...f, mode: e.target.value }))}>
+                                    {Object.entries(MODE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                                </select>
+                            </Campo>
                             <Campo label="Dirección pública" hint={form.slug === 'capacitaciones' ? 'Es el canal principal: se ve en /capacitaciones' : `/capacitaciones/${form.slug || ''}`}><input className={campo} value={form.slug || ''} onChange={e => setForm(f => ({ ...f, slug: e.target.value }))} /></Campo>
                             <Campo label="Descripción" className="md:col-span-2"><textarea className={campo} rows={3} value={form.description || ''} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></Campo>
                             <Campo label="Portada"><div className="flex gap-2"><input className={campo} value={form.bannerUrl || ''} onChange={e => setForm(f => ({ ...f, bannerUrl: e.target.value }))} placeholder="https://…" /><button type="button" className={btnSecundario} onClick={() => setPicker({ kind: 'banner' })}>Biblioteca</button></div></Campo>
@@ -675,6 +702,15 @@ const TrainingChannelsAdmin = () => {
                         <p className="text-sm text-gray-500">No necesita una carpeta de la Biblioteca. Nace en borrador; después eliges sus fuentes, cursos, club responsable y aliados.</p>
                         <Campo label="Nombre del canal"><input autoFocus className={campo} value={newChannel.name} onChange={e => setNewChannel(c => c && ({ ...c, name: e.target.value }))} /></Campo>
                         <Campo label="Descripción (opcional)"><textarea className={campo} rows={3} value={newChannel.description} onChange={e => setNewChannel(c => c && ({ ...c, description: e.target.value }))} /></Campo>
+                        <fieldset>
+                            <legend className="mb-1 text-xs font-semibold text-gray-600">Tipo de canal</legend>
+                            {Object.entries(MODE_LABELS).map(([k, l]) => (
+                                <label key={k} className="flex items-start gap-2 py-1 text-sm text-gray-700">
+                                    <input type="radio" name="tipo-canal" className="mt-1" checked={newChannel.mode === k} onChange={() => setNewChannel(c => c && ({ ...c, mode: k }))} />
+                                    <span><b>{l}</b> — {MODE_HELP[k]}</span>
+                                </label>
+                            ))}
+                        </fieldset>
                     </div>
                 </Dialogo>
             )}

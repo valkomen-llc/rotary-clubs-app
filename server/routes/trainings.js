@@ -16,7 +16,7 @@ import { authMiddleware, requireSiteAdmin } from '../middleware/auth.js';
 import {
     getPublicChannel, getPublicVideo, watchVideo, reportProgress, trackEvent,
     toggleLike, listComments, postComment, signupFromLock,
-    getAdminChannel, createChannel, patchChannel, createVideoFicha,
+    getAdminChannel, createChannel, deleteChannel, patchChannel, createVideoFicha,
     patchVideoFicha, reorderVideos, adminComments, moderateComment, adminMetrics,
     extractVideoFrame, resolvePublicPath, getPublicCourse, getPublicChannelsByClub,
 } from '../controllers/trainingChannelController.js';
@@ -50,6 +50,7 @@ router.get('/drive/oauth/callback', driveOAuthCallback);
 // ── Administración (Biblioteca Multimedia) ───────────────────────────────────
 router.get('/admin/channel', authMiddleware, requireSiteAdmin, getAdminChannel);
 router.post('/admin/channel', authMiddleware, requireSiteAdmin, createChannel);
+router.delete('/admin/channel/:id', authMiddleware, requireSiteAdmin, deleteChannel);
 router.patch('/admin/channel/:id', authMiddleware, requireSiteAdmin, patchChannel);
 router.post('/admin/channel/:id/videos', authMiddleware, requireSiteAdmin, createVideoFicha);
 router.post('/admin/channel/:id/reorder', authMiddleware, requireSiteAdmin, reorderVideos);

@@ -168,3 +168,22 @@ progreso de aprendizaje de los materiales de curso, arrastrar y soltar (el orden
 es con flechas), y la verificación del piloto EN PRODUCCIÓN (la hace un
 administrador desde el panel: detectar → revisar → incorporar → editar títulos →
 publicar seleccionados → publicar el canal).
+
+## v4.1425 — Tipo de canal, eliminar un canal archivado, títulos limpios
+
+- **Tipo de canal** (`MediaChannel.mode`): `videos` = «Canal de capacitaciones»,
+  `cursos` = «Canal de cursos». Se elige al crear (`createChannel` acepta `mode`,
+  por defecto `videos`) y se cambia en Configuración (`patchChannel`). Detectar
+  cursos de una carpeta lo sigue pasando a `cursos`.
+- **Eliminar** (`DELETE /api/trainings/admin/channel/:id`, `deleteChannel`): SÓLO
+  un canal `archivado` (409 `CHANNEL_NOT_ARCHIVED` si no). En una transacción borra
+  comentarios y progreso de sus fichas, métricas, materiales, cursos, fuentes,
+  fichas y el canal. Nunca `Media` ni Google Drive.
+- **Títulos**: `fileTitle` (spec) quita la extensión y el `_`/espacios finales
+  («Módulo 1_.mp4» → «Módulo 1»). Lo ya importado se limpia con
+  `cleanLibraryTitlesOnce` (ensure, una vez por proceso, también por el atajo;
+  idempotente: sólo filas `provider = 'library'` o cursos `mediafolder:` que
+  terminan en `_`).
+- **Visor del curso**: debajo del reproductor ya no se repite el título ni
+  «Abrir en …» (redundante); queda la descripción si la hay, compartir y
+  anterior/siguiente.
