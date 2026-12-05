@@ -52,7 +52,7 @@ import {
     ATTENDEE_AUDIENCE, ensureAttendeeAccount, issueAttendeeSession, auditLogin,
 } from './eventAttendeeController.js';
 
-console.log('[trainingChannelController] v4.1426.0 cargado — los canales de CURSOS viven en /cursos/<canal> (los enlaces /capacitaciones/… redirigen), tipo de canal al crearlo (capacitaciones o cursos), eliminar un canal archivado, canales de capacitación: cursos desde las SUBCARPETAS de la Biblioteca (módulos incluidos), VARIOS canales por sitio (el segundo ya no choca con el slug reservado), con o sin carpeta de la Biblioteca, cursos y fuentes externas; fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso, comentarios y métricas.');
+console.log('[trainingChannelController] v4.1427.0 cargado — la portada de cada módulo viaja en la lectura pública, los canales de CURSOS viven en /cursos/<canal> (los enlaces /capacitaciones/… redirigen), tipo de canal al crearlo (capacitaciones o cursos), eliminar un canal archivado, canales de capacitación: cursos desde las SUBCARPETAS de la Biblioteca (módulos incluidos), VARIOS canales por sitio (el segundo ya no choca con el slug reservado), con o sin carpeta de la Biblioteca, cursos y fuentes externas; fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso, comentarios y métricas.');
 
 const clean = (v, max = 300) => String(v ?? '').trim().slice(0, max);
 

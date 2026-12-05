@@ -221,3 +221,31 @@ pública, no el slug del canal: el canal de Cali Pance pasa de
   guard de `seoServe.js` cubren `/cursos/`; devuelve `null` cuando el primer
   segmento no es un canal de cursos, así nunca marca 404 una página del LMS.
 - Pruebas: sección 9 de `test-training-channels-e2e.mjs` (114 OK).
+
+## v4.1427 — Portadas de cursos, módulos y lecciones
+
+Pedido del cliente: en «Cursos y contenidos», poder poner carátulas a los
+cursos «y obviamente a cada módulo» (en el canal de Cali Pance los «Módulo
+1…7» son LECCIONES, materiales de cada curso; los módulos de verdad son cursos
+`kind = 'modulo'` con `parentId`). Se cubren los tres:
+
+- **Sin columnas nuevas**: curso y módulo → `MediaChannelCourse.coverUrl`;
+  lección → `MediaChannelItem.thumbUrl`. Ya eran editables por
+  `sanitizeCoursePatch` / `sanitizeItemPatch` (sólo `http(s)`, vacío = quitar);
+  faltaba la interfaz. `courseModules` ahora entrega `coverUrl`.
+- **`CoverDialog`** (`src/components/training/CoverDialog.tsx`): vista previa
+  16:9, «Subir imagen» por `uploadMediaFiles` a la RAÍZ de la Biblioteca (en la
+  carpeta del canal la detección/sincronización la tomaría como un material),
+  «Elegir de la Biblioteca» con el `MediaPicker` único de la pantalla (destinos
+  `cover` y `courseCover`), portadas de la carpeta de la fuente, dirección a
+  mano y «Quitar». Sin portada propia, la lección muestra la miniatura
+  automática del archivo (`view.thumbUrl`, rotulada así).
+- **Panel**: recuadro clicable en la cabecera del curso + enlace «Portada»;
+  «Portada» en la franja de cada módulo; recuadro a la izquierda de cada
+  lección. El diálogo «Editar» del curso suma «Biblioteca».
+- **Público**: `MaterialList` muestra la portada de la lección (oculta si la
+  imagen falla); `<video poster>` en el visor; portada del módulo sobre su
+  grupo; la del curso ya salía en `CourseGrid`.
+- Un módulo no se publica (`patchCourse` lo impide si queda `publicado`): su
+  portada se edita en borrador, que es su estado normal.
+- Pruebas: sección 10 de `test-training-channels-e2e.mjs` (121 OK).

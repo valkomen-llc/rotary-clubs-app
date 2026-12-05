@@ -136,7 +136,15 @@ export const MaterialList = ({ items, activeId, onPick }: { items: MaterialData[
                         aria-current={activeId === m.id ? 'true' : undefined}
                         className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-sky-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${activeId === m.id ? 'bg-sky-50' : ''}`}
                     >
-                        <span className={`mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-lg ${activeId === m.id ? 'bg-rotary-blue text-white' : 'bg-gray-100 text-gray-500'}`}><Icon className="h-4 w-4" /></span>
+                        {/* v4.1427 — con portada, la lección se reconoce por su imagen; el ícono queda encima. */}
+                        {m.thumbUrl ? (
+                            <span className={`relative mt-0.5 flex h-11 w-[72px] flex-none overflow-hidden rounded-lg bg-gray-100 ${activeId === m.id ? 'ring-2 ring-rotary-blue' : ''}`}>
+                                <img src={m.thumbUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="h-full w-full object-cover" />
+                                <span className={`absolute bottom-1 left-1 flex h-5 w-5 items-center justify-center rounded-md ${activeId === m.id ? 'bg-rotary-blue text-white' : 'bg-white/90 text-gray-700'}`}><Icon className="h-3 w-3" /></span>
+                            </span>
+                        ) : (
+                            <span className={`mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-lg ${activeId === m.id ? 'bg-rotary-blue text-white' : 'bg-gray-100 text-gray-500'}`}><Icon className="h-4 w-4" /></span>
+                        )}
                         <span className="min-w-0 flex-1">
                             <span className="block text-sm font-bold leading-snug text-gray-900">{m.title}</span>
                             <span className="mt-0.5 block text-[11px] text-gray-400">

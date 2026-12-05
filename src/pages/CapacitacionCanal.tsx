@@ -110,7 +110,7 @@ const MaterialViewer = ({ material, onPlay, onOpenExternal }: { material: Materi
     );
     let body: ReactNode;
     if (material.provider === 'library' && material.kind === 'video' && material.mediaUrl) {
-        body = <div className="aspect-video overflow-hidden rounded-2xl bg-black"><video key={material.id} src={material.mediaUrl} controls playsInline preload="metadata" onPlay={onPlay} className="h-full w-full" /></div>;
+        body = <div className="aspect-video overflow-hidden rounded-2xl bg-black"><video key={material.id} src={material.mediaUrl} poster={material.thumbUrl || undefined} controls playsInline preload="metadata" onPlay={onPlay} className="h-full w-full" /></div>;
     } else if (material.provider === 'library' && material.mediaUrl) {
         // Un archivo PROPIO de la Biblioteca (v4.1424): audio con su reproductor, PDF en el visor del navegador, lo demás para abrir o descargar.
         const isPdf = /\.pdf(\?|$)/i.test(material.mediaUrl);
@@ -274,15 +274,15 @@ const ChannelView = ({ slug }: { slug: string }) => {
 
 interface CoursePayload {
     channel: ChannelCardData; institution: InstitutionData | null; course: CourseCardData;
-    items: MaterialData[]; courses: CourseCardData[]; modules?: { id: string; title: string }[];
+    items: MaterialData[]; courses: CourseCardData[]; modules?: { id: string; title: string; coverUrl?: string | null }[];
 }
 
 /** El contenido del curso en el orden en que se recorre: primero lo del curso, luego cada módulo (v4.1424). */
-const lessonGroups = (items: MaterialData[], modules: { id: string; title: string }[]) => {
+const lessonGroups = (items: MaterialData[], modules: { id: string; title: string; coverUrl?: string | null }[]) => {
     const known = new Set(modules.map(m => m.id));
-    const groups: { id: string; title: string | null; items: MaterialData[] }[] = [
+    const groups: { id: string; title: string | null; coverUrl?: string | null; items: MaterialData[] }[] = [
         { id: '', title: null, items: items.filter(i => !i.moduleId || !known.has(i.moduleId)) },
-        ...modules.map(m => ({ id: m.id, title: m.title, items: items.filter(i => i.moduleId === m.id) })),
+        ...modules.map(m => ({ id: m.id, title: m.title, coverUrl: m.coverUrl || null, items: items.filter(i => i.moduleId === m.id) })),
     ];
     return groups.filter(g => g.items.length);
 };
@@ -405,6 +405,7 @@ const CourseView = ({ channelSlug, courseSlug, lessonId }: { channelSlug: string
                         <aside className="space-y-5">
                             {groups.map(g => (
                                 <div key={g.id || 'curso'}>
+                                    {g.coverUrl && <img src={g.coverUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="mb-2 aspect-video w-full rounded-xl object-cover" />}
                                     <h2 className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-gray-400">{g.title || 'Contenido del curso'}</h2>
                                     <MaterialList items={g.items} activeId={activeId} onPick={pick} />
                                 </div>

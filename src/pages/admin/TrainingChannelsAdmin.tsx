@@ -16,13 +16,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-    AlertTriangle, Archive, ArrowDown, ArrowUp, BarChart3, BookOpen, Cloud, ExternalLink, Eye, EyeOff, FolderPlus,
+    AlertTriangle, Archive, ArrowDown, ArrowUp, BarChart3, BookOpen, Cloud, ExternalLink, Eye, EyeOff, FolderPlus, ImageIcon,
     FolderSearch, GraduationCap, LayoutDashboard, Link2, Loader2, Plus, RefreshCw, Settings, ShieldCheck, Trash2, Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import AdminLayout from '../../components/admin/AdminLayout';
 import MediaPicker from '../../components/admin/content-studio/MediaPicker';
 import { FolderCoursesDialog, PublishCoursesDialog } from '../../components/training/ChannelCourseTools';
+import CoverDialog, { type CoverTarget } from '../../components/training/CoverDialog';
 import { useAuth } from '../../hooks/useAuth';
 import { useClub } from '../../contexts/ClubContext';
 import { EXTERNAL_STATUSES, parseExternal, type ExternalStatus } from '../../lib/externalContent';
@@ -51,7 +52,8 @@ interface Course { id: string; slug: string; title: string; description: string;
 interface Item {
     id: string; courseId: string | null; moduleId?: string | null; kind: string; provider: string; title: string; description: string; status: string; complementary: boolean;
     url: string | null; syncState: string | null; external: { status?: string; detail?: string; checkedAt?: string } | null;
-    view: { openUrl: string | null; embedUrl: string | null };
+    thumbUrl?: string | null;
+    view: { openUrl: string | null; embedUrl: string | null; thumbUrl?: string | null };
 }
 interface Source { id: string; provider?: string; externalId?: string; syncHistory?: { at: string; status: string; stats: any }[]; kind: string; url: string; label: string; mode: string; autoSync: boolean; lastSyncAt: string | null; lastSyncStatus: string | null; lastSyncDetail: string | null; lastSyncStats: any }
 interface Full {
@@ -93,8 +95,9 @@ const ExternalBadge = ({ item }: { item: Item }) => {
     return <span className={`text-[11px] font-semibold ${EXT_TONE[spec.tone] || 'text-gray-500'}`} title={`${spec.help}${item.external?.detail ? ` ${item.external.detail}` : ''}`}>{spec.label}</span>;
 };
 
-const ItemRow = ({ item, courses, busy, onPatch, onRemove, onMove }: {
+const ItemRow = ({ item, courses, busy, onPatch, onRemove, onMove, onCover }: {
     item: Item; courses: Course[]; busy: boolean; onPatch: (id: string, body: Record<string, unknown>) => void; onRemove: (item: Item) => void; onMove: (item: Item, dir: -1 | 1) => void;
+    onCover: (item: Item) => void;
 }) => {
     const [title, setTitle] = useState(item.title);
     useEffect(() => { setTitle(item.title); }, [item.title]);
@@ -104,6 +107,14 @@ const ItemRow = ({ item, courses, busy, onPatch, onRemove, onMove }: {
                 <button type="button" aria-label="Subir" disabled={busy} onClick={() => onMove(item, -1)} className="text-gray-300 hover:text-gray-600 disabled:opacity-40"><ArrowUp className="h-3.5 w-3.5" /></button>
                 <button type="button" aria-label="Bajar" disabled={busy} onClick={() => onMove(item, 1)} className="text-gray-300 hover:text-gray-600 disabled:opacity-40"><ArrowDown className="h-3.5 w-3.5" /></button>
             </div>
+            {/* v4.1427 — la portada de la lección: propia, o la miniatura automática del archivo. */}
+            <button type="button" onClick={() => onCover(item)} disabled={busy} title={item.thumbUrl ? 'Cambiar la portada' : 'Agregar portada'}
+                className="group relative flex h-11 w-[72px] flex-none items-center justify-center overflow-hidden rounded-lg border border-dashed border-gray-200 bg-gray-50 text-gray-400 hover:border-rotary-blue hover:text-rotary-blue">
+                {item.thumbUrl || item.view?.thumbUrl
+                    ? <img src={item.thumbUrl || item.view?.thumbUrl || ''} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-full w-full object-cover" />
+                    : <span className="flex flex-col items-center text-[9px] font-bold uppercase leading-tight"><ImageIcon className="h-4 w-4" />Portada</span>}
+                {(item.thumbUrl || item.view?.thumbUrl) && <span className="absolute inset-0 hidden items-center justify-center bg-black/50 text-[10px] font-bold text-white group-hover:flex">Cambiar</span>}
+            </button>
             <div className="min-w-[220px] flex-1">
                 <input
                     aria-label="Título del material" value={title} placeholder="Escribe el título (obligatorio para publicar)" disabled={busy}
@@ -148,8 +159,10 @@ const TrainingChannelsAdmin = () => {
     const [newChannel, setNewChannel] = useState<{ name: string; description: string; mode: string } | null>(null);
     const [newCourse, setNewCourse] = useState<string | null>(null);
     const [courseEdit, setCourseEdit] = useState<Course | null>(null);
+    // v4.1427 — portada de un curso, módulo o lección.
+    const [coverEdit, setCoverEdit] = useState<CoverTarget | null>(null);
     const [addTo, setAddTo] = useState<{ courseId: string | null; text: string } | null>(null);
-    const [picker, setPicker] = useState<{ kind: 'items'; courseId: string | null } | { kind: 'banner' | 'logo' } | null>(null);
+    const [picker, setPicker] = useState<{ kind: 'items'; courseId: string | null } | { kind: 'banner' | 'logo' | 'cover' | 'courseCover' } | null>(null);
     const [sourceForm, setSourceForm] = useState({ url: '', mode: 'manual', autoSync: false });
     const [form, setForm] = useState<Partial<Channel> & { categoriesText?: string; tagsText?: string }>({});
     const [clubQuery, setClubQuery] = useState('');
@@ -271,6 +284,16 @@ const TrainingChannelsAdmin = () => {
     }), [addTo?.text]);
 
     const patchItem = (id: string, body: Record<string, unknown>) => { run(() => api('PATCH', `admin/items/${id}`, body)); };
+    const coverOfItem = (it: Item) => setCoverEdit({ kind: 'item', id: it.id, title: it.title || 'Lección', url: it.thumbUrl || '', fallbackUrl: it.view?.thumbUrl && it.view.thumbUrl !== it.thumbUrl ? it.view.thumbUrl : null });
+    const coverOfCourse = (c: Course) => setCoverEdit({ kind: c.kind === 'modulo' ? 'module' : 'course', id: c.id, title: c.title, url: c.coverUrl || '' });
+    const saveCover = () => {
+        const t = coverEdit;
+        if (!t) return;
+        const req = t.kind === 'item'
+            ? api('PATCH', `admin/items/${t.id}`, { thumbUrl: t.url.trim() })
+            : api('PATCH', `admin/courses/${t.id}`, { coverUrl: t.url.trim() });
+        run(() => req, t.url.trim() ? 'Portada guardada.' : 'Portada quitada.').then(r => { if (r) setCoverEdit(null); });
+    };
     const removeItem = (item: Item) => { if (window.confirm(`¿Quitar «${item.title || 'este material'}» del canal? El archivo original no se borra.`)) run(() => api('DELETE', `admin/items/${item.id}`), 'Material quitado del canal.'); };
     const moveItem = (item: Item, dir: -1 | 1) => {
         const list = [...(itemsByCourse.get(item.courseId || '') || [])];
@@ -480,13 +503,17 @@ const TrainingChannelsAdmin = () => {
                                             <button type="button" aria-label="Subir curso" disabled={busy} onClick={() => moveCourse(course, -1)} className="text-gray-300 hover:text-gray-600"><ArrowUp className="h-3.5 w-3.5" /></button>
                                             <button type="button" aria-label="Bajar curso" disabled={busy} onClick={() => moveCourse(course, 1)} className="text-gray-300 hover:text-gray-600"><ArrowDown className="h-3.5 w-3.5" /></button>
                                         </div>
-                                        {course.coverUrl && <img src={course.coverUrl} alt="" referrerPolicy="no-referrer" className="h-10 w-16 flex-none rounded-md object-cover" />}
+                                        <button type="button" onClick={() => coverOfCourse(course)} title={course.coverUrl ? 'Cambiar la portada del curso' : 'Agregar portada al curso'}
+                                            className="flex h-10 w-16 flex-none items-center justify-center overflow-hidden rounded-md border border-dashed border-gray-200 bg-white text-gray-400 hover:border-rotary-blue hover:text-rotary-blue">
+                                            {course.coverUrl ? <img src={course.coverUrl} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <ImageIcon className="h-4 w-4" />}
+                                        </button>
                                         <div className="min-w-[180px] flex-1">
                                             <h3 className="font-bold text-gray-900">{course.title}</h3>
                                             <p className="text-[11px] text-gray-400">{COURSE_KIND_LABELS[course.kind] || course.kind} · {all.length} {all.length === 1 ? 'material' : 'materiales'}{modules.length ? ` · ${modules.length} módulos` : ''}{course.kind !== 'curso' ? ' · no se publica' : ''}{course.sourceName && course.sourceName !== course.title ? ` · carpeta «${course.sourceName}»` : ''}</p>
                                         </div>
                                         {course.syncState && <span className={`${chip} ${SYNC_TONE[course.syncState] || ''}`}>{SYNC_LABEL[course.syncState] || course.syncState}</span>}
                                         <button type="button" className="text-xs font-bold text-rotary-blue hover:underline" onClick={() => setCourseEdit(course)}>Editar</button>
+                                        <button type="button" className="text-xs font-bold text-rotary-blue hover:underline" onClick={() => coverOfCourse(course)}>Portada</button>
                                         <button type="button" className="text-xs font-bold text-rotary-blue hover:underline" onClick={() => setAddTo({ courseId: course.id, text: '' })}>+ Enlaces</button>
                                         <button type="button" className="text-xs font-bold text-rotary-blue hover:underline" onClick={() => setPicker({ kind: 'items', courseId: course.id })}>+ Biblioteca</button>
                                         <StateSelect label="Estado del curso" value={course.status} disabled={busy || course.kind !== 'curso'} onChange={v => run(() => api('PATCH', `admin/courses/${course.id}`, { status: v }))} />
@@ -495,14 +522,18 @@ const TrainingChannelsAdmin = () => {
                                         ? <p className="px-4 py-4 text-sm text-gray-400">Sin materiales.</p>
                                         : (
                                             <>
-                                                {own.length > 0 && <ul className="divide-y divide-gray-100">{own.map(it => <ItemRow key={it.id} item={it} courses={topCourses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} />)}</ul>}
+                                                {own.length > 0 && <ul className="divide-y divide-gray-100">{own.map(it => <ItemRow key={it.id} item={it} courses={topCourses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} onCover={coverOfItem} />)}</ul>}
                                                 {modules.map(m => {
                                                     const mi = items.filter(it => it.moduleId === m.id);
                                                     if (!mi.length) return null;
                                                     return (
                                                         <div key={m.id} className="border-t border-gray-100">
-                                                            <p className="bg-gray-50/40 px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-gray-500">Módulo · {m.title}{m.syncState ? ` · ${SYNC_LABEL[m.syncState] || m.syncState}` : ''}</p>
-                                                            <ul className="divide-y divide-gray-100">{mi.map(it => <ItemRow key={it.id} item={it} courses={topCourses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} />)}</ul>
+                                                            <div className="flex items-center gap-2 bg-gray-50/40 px-4 py-1.5">
+                                                                {m.coverUrl && <img src={m.coverUrl} alt="" referrerPolicy="no-referrer" className="h-6 w-10 flex-none rounded object-cover" />}
+                                                                <p className="flex-1 text-xs font-bold uppercase tracking-wide text-gray-500">Módulo · {m.title}{m.syncState ? ` · ${SYNC_LABEL[m.syncState] || m.syncState}` : ''}</p>
+                                                                <button type="button" className="text-[11px] font-bold text-rotary-blue hover:underline" onClick={() => coverOfCourse(m)}>{m.coverUrl ? 'Cambiar portada' : 'Portada'}</button>
+                                                            </div>
+                                                            <ul className="divide-y divide-gray-100">{mi.map(it => <ItemRow key={it.id} item={it} courses={topCourses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} onCover={coverOfItem} />)}</ul>
                                                         </div>
                                                     );
                                                 })}
@@ -514,7 +545,7 @@ const TrainingChannelsAdmin = () => {
                         {(itemsByCourse.get('') || []).filter(passes).length > 0 && (
                             <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white">
                                 <header className="border-b border-gray-100 bg-gray-50/60 px-4 py-2.5"><h3 className="font-bold text-gray-900">Material del canal (sin curso)</h3></header>
-                                <ul className="divide-y divide-gray-100">{(itemsByCourse.get('') || []).filter(passes).map(it => <ItemRow key={it.id} item={it} courses={topCourses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} />)}</ul>
+                                <ul className="divide-y divide-gray-100">{(itemsByCourse.get('') || []).filter(passes).map(it => <ItemRow key={it.id} item={it} courses={topCourses} busy={busy} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} onCover={coverOfItem} />)}</ul>
                             </section>
                         )}
                     </div>
@@ -729,7 +760,7 @@ const TrainingChannelsAdmin = () => {
                         <Campo label="Descripción" className="md:col-span-2"><textarea className={campo} rows={3} value={courseEdit.description || ''} onChange={e => setCourseEdit(c => c && ({ ...c, description: e.target.value }))} /></Campo>
                         <Campo label="Tipo" hint="Sólo un «Curso» se puede publicar."><select className={campo} value={courseEdit.kind} onChange={e => setCourseEdit(c => c && ({ ...c, kind: e.target.value }))}>{Object.entries(COURSE_KIND_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Campo>
                         <Campo label="Categoría"><input className={campo} value={courseEdit.category || ''} onChange={e => setCourseEdit(c => c && ({ ...c, category: e.target.value }))} /></Campo>
-                        <Campo label="Portada (URL)" className="md:col-span-2"><input className={campo} value={courseEdit.coverUrl || ''} onChange={e => setCourseEdit(c => c && ({ ...c, coverUrl: e.target.value }))} placeholder="https://…" /></Campo>
+                        <Campo label="Portada" className="md:col-span-2"><div className="flex gap-2">{courseEdit.coverUrl && <img src={courseEdit.coverUrl} alt="" referrerPolicy="no-referrer" className="h-10 w-16 flex-none rounded-md object-cover" />}<input className={campo} value={courseEdit.coverUrl || ''} onChange={e => setCourseEdit(c => c && ({ ...c, coverUrl: e.target.value }))} placeholder="https://…" /><button type="button" className={btnSecundario} onClick={() => setPicker({ kind: 'courseCover' })}>Biblioteca</button></div></Campo>
                         {(full?.covers.length ?? 0) > 0 && (
                             <div className="md:col-span-2">
                                 <p className="mb-2 text-xs font-semibold text-gray-600">Portadas de la carpeta de la fuente</p>
@@ -744,6 +775,13 @@ const TrainingChannelsAdmin = () => {
                         )}
                     </div>
                 </Dialogo>
+            )}
+
+            {coverEdit && (
+                <CoverDialog target={coverEdit} busy={busy} clubId={scope} suggestions={full?.covers || []}
+                    onChange={url => setCoverEdit(t => t && ({ ...t, url }))}
+                    onPickFromLibrary={() => setPicker({ kind: 'cover' })}
+                    onSave={saveCover} onClose={() => setCoverEdit(null)} />
             )}
 
             {addTo && (
@@ -777,6 +815,8 @@ const TrainingChannelsAdmin = () => {
                     if (!target || !items.length) return;
                     if (target.kind === 'banner') setForm(f => ({ ...f, bannerUrl: items[0].url }));
                     else if (target.kind === 'logo') setForm(f => ({ ...f, logoUrl: items[0].url }));
+                    else if (target.kind === 'cover') setCoverEdit(t => t && ({ ...t, url: items[0].url }));
+                    else if (target.kind === 'courseCover') setCourseEdit(c => c && ({ ...c, coverUrl: items[0].url }));
                     else if (target.kind === 'items') run(() => api('POST', `admin/channel/${activeId}/items`, { courseId: target.courseId, mediaIds: items.map(i => i.id) }), (r) => `${r.created.length} archivos de la Biblioteca referenciados${r.duplicates ? ` · ${r.duplicates} ya estaban` : ''}.`);
                 }}
             />

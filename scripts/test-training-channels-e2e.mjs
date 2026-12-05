@@ -402,6 +402,29 @@ check('el primer canal de un sitio, si es de cursos, no queda en /cursos/capacit
 r = await call(ctl.patchChannel, { user: admin, params: { id: scratch.id }, body: { slug: 'curso-lms' } });
 check('un canal de CAPACITACIONES sí puede usar ese slug (vive en /capacitaciones)', r.status === 200);
 
+
+// ▸ 10 — v4.1427: portadas de cursos, módulos y lecciones.
+console.log('\n▸ 10. Portadas de cursos, módulos y lecciones');
+r = await call(ctl.getPublicCourse, { query: { clubId: 'site-4281', channel: seeded.slug, course: curso1.slug } });
+const leccion = r.body.items.find(i => i.provider !== 'link') || r.body.items[0];
+r = await call(adm.patchItem, { user: admin, params: { id: leccion.id }, body: { thumbUrl: 'https://s3.example/portada-leccion.jpg' } });
+check('la portada de una lección se guarda', r.status === 200, JSON.stringify(r.body));
+r = await call(ctl.getPublicCourse, { query: { clubId: 'site-4281', channel: seeded.slug, course: curso1.slug } });
+check('…y el público la recibe en el contenido del curso', r.body.items.find(i => i.id === leccion.id)?.thumbUrl === 'https://s3.example/portada-leccion.jpg');
+r = await call(adm.patchItem, { user: admin, params: { id: leccion.id }, body: { thumbUrl: 'javascript:alert(1)' } });
+check('una dirección que no es http(s) no se guarda como portada', (await db.query('SELECT "thumbUrl" FROM "MediaChannelItem" WHERE id = $1', [leccion.id])).rows[0].thumbUrl === null);
+r = await call(adm.patchItem, { user: other, params: { id: leccion.id }, body: { thumbUrl: 'https://s3.example/robada.jpg' } });
+check('otro sitio no cambia la portada de una lección', r.status === 404 && (await db.query('SELECT "thumbUrl" FROM "MediaChannelItem" WHERE id = $1', [leccion.id])).rows[0].thumbUrl === null);
+const mod = (await db.query(`INSERT INTO "MediaChannelCourse" ("channelId", "parentId", slug, title, kind, status) VALUES ($1,$2,'modulo-portada','Módulo con portada','modulo','borrador') RETURNING id`, [seeded.id, curso1.id])).rows[0];
+await db.query('UPDATE "MediaChannelItem" SET "moduleId" = $1 WHERE id = $2', [mod.id, leccion.id]);
+r = await call(adm.patchCourse, { user: admin, params: { id: mod.id }, body: { coverUrl: 'https://s3.example/portada-modulo.jpg' } });
+check('la portada de un módulo se guarda', r.status === 200, JSON.stringify(r.body));
+r = await call(ctl.getPublicCourse, { query: { clubId: 'site-4281', channel: seeded.slug, course: curso1.slug } });
+check('…y viaja con el módulo en la lectura pública', r.body.modules?.find(m => m.id === mod.id)?.coverUrl === 'https://s3.example/portada-modulo.jpg', JSON.stringify(r.body.modules));
+r = await call(adm.patchCourse, { user: admin, params: { id: curso1.id }, body: { coverUrl: 'https://s3.example/portada-curso.jpg' } });
+r = await call(ctl.getPublicChannel, { query: { clubId: 'site-4281', channel: seeded.slug } });
+check('la portada del curso se ve en la tarjeta del canal', r.body.courses?.find(c => c.slug === curso1.slug)?.coverUrl === 'https://s3.example/portada-curso.jpg');
+
 console.log(`\n${pass} OK, ${fail} fallas`);
 await db.pool.end();
 process.exit(fail ? 1 : 0);

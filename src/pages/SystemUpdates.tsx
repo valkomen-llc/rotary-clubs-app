@@ -34,13 +34,27 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1426.0 | 2026-12-05 (Canales de cursos en /cursos/<canal>; /capacitaciones/… redirige)
+// UI V4.1427.0 | 2026-12-05 (Portadas de cursos, módulos y lecciones en los canales)
 // Cache bust: 2026-12-05
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1427.0',
+        title: 'Portadas para los cursos, los módulos y cada lección de un canal',
+        description: 'En «Cursos y contenidos» cada curso, cada módulo y cada lección (por ejemplo «Módulo 1» del Curso 1) tiene su recuadro de portada: se sube una imagen nueva o se elige una de la Biblioteca, de las portadas de la carpeta de la fuente o pegando su dirección, y se puede quitar. En el sitio, la portada del curso se ve en su tarjeta, la de la lección en «Contenido del curso» y como imagen del video antes de reproducirlo, y la del módulo junto a su nombre. Los archivos de los cursos no se mueven ni se duplican.',
+        date: new Date().toISOString(),
+        tags: ['capacitaciones', 'cursos', 'canales'],
+        type: 'improvement',
+        impact: 'Baja: portadas opcionales; sin portada todo se ve como antes.',
+        changes: [
+            { type: 'added', text: 'Recuadro «Portada» en cada curso y cada lección, y «Portada» en cada módulo, con subir, Biblioteca, portadas de la fuente, dirección y quitar.' },
+            { type: 'improved', text: 'La lista «Contenido del curso» muestra la portada de cada lección; el video la usa como imagen antes de reproducirse.' },
+            { type: 'added', text: 'La portada del módulo se ve junto a su nombre en la página del curso.' },
+        ],
+    },
     {
         version: '4.1426.0',
         title: 'Los canales de cursos ahora tienen su dirección en /cursos',
