@@ -52,7 +52,7 @@ import {
     ATTENDEE_AUDIENCE, ensureAttendeeAccount, issueAttendeeSession, auditLogin,
 } from './eventAttendeeController.js';
 
-console.log('[trainingChannelController] v4.1424.0 cargado — canales de capacitación: cursos desde las SUBCARPETAS de la Biblioteca (módulos incluidos), VARIOS canales por sitio (el segundo ya no choca con el slug reservado), con o sin carpeta de la Biblioteca, cursos y fuentes externas; fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso, comentarios y métricas.');
+console.log('[trainingChannelController] v4.1425.0 cargado — tipo de canal al crearlo (capacitaciones o cursos), eliminar un canal archivado, canales de capacitación: cursos desde las SUBCARPETAS de la Biblioteca (módulos incluidos), VARIOS canales por sitio (el segundo ya no choca con el slug reservado), con o sin carpeta de la Biblioteca, cursos y fuentes externas; fichas relacionadas (MediaChannelVideo → Media), veredicto de acceso en el servidor, progreso, comentarios y métricas.');
 
 const clean = (v, max = 300) => String(v ?? '').trim().slice(0, max);
 
@@ -879,6 +879,8 @@ export const createChannel = async (req, res) => {
         }
 
         const name = clean(req.body?.name, 160) || folder?.name || '';
+        // El TIPO lo elige quien crea el canal (v4.1425): capacitaciones (videos) o cursos.
+        const mode = req.body?.mode === 'cursos' ? 'cursos' : 'videos';
         if (!folder && existing.some(c => sameName(c.name, name))) {
             return res.status(409).json({ error: 'Ya existe un canal con ese nombre en este sitio.', code: 'CHANNEL_NAME_TAKEN' });
         }
@@ -900,11 +902,11 @@ export const createChannel = async (req, res) => {
         let slug = slugForNewChannel({ requested: req.body?.slug, name: fields.name, taken: existing.length ? taken : [] });
 
         const insert = (useSlug) => db.query(
-            `INSERT INTO "MediaChannel" ("clubId", "folderId", slug, name, description, "ownerClubProfileId", partners, status, active, "createdBy")
-             VALUES ($1,$2,$3,$4,$5,$6,$7,'borrador',false,$8)
+            `INSERT INTO "MediaChannel" ("clubId", "folderId", slug, name, description, "ownerClubProfileId", partners, status, active, "createdBy", mode)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,'borrador',false,$8,$9)
              RETURNING *`,
             [clubId, folder?.id || null, useSlug, fields.name, fields.description ?? '', fields.ownerClubProfileId || null,
-                fields.partners || '[]', req.user.id || req.user.email || null]
+                fields.partners || '[]', req.user.id || req.user.email || null, mode]
         );
         let rows;
         try {
@@ -928,6 +930,39 @@ export const createChannel = async (req, res) => {
         console.error('[trainings] createChannel:', e?.code || '', e?.message);
         return res.status(500).json({ error: 'No se pudo crear el canal.', detail: clean(e?.message, 200) });
     }
+};
+
+/**
+ * Eliminar un canal (v4.1425). Sólo un canal ARCHIVADO: archivar es el paso
+ * reversible y eliminar, el definitivo. Se borran el canal y sus REFERENCIAS
+ * (cursos, materiales, fuentes, fichas, métricas, comentarios y progreso).
+ * Los archivos de la Biblioteca y de Google Drive NO se tocan.
+ */
+export const deleteChannel = async (req, res) => {
+    const client = await db.pool.connect();
+    try {
+        await ensureTrainingChannelSchema();
+        const clubId = adminScopeOf(req);
+        const id = clean(req.params.id, 60);
+        const { rows } = await client.query('SELECT id, name, status FROM "MediaChannel" WHERE id = $1 AND "clubId" = $2 LIMIT 1', [id, clubId]);
+        const channel = rows[0];
+        if (!channel) return res.status(404).json({ error: 'Canal no encontrado.' });
+        if (channel.status !== 'archivado') return res.status(409).json({ error: 'Archiva el canal antes de eliminarlo.', code: 'CHANNEL_NOT_ARCHIVED' });
+        await client.query('BEGIN');
+        await client.query('DELETE FROM "MediaChannelComment" WHERE "videoId" IN (SELECT id FROM "MediaChannelVideo" WHERE "channelId" = $1)', [id]);
+        await client.query('DELETE FROM "MediaChannelProgress" WHERE "videoId" IN (SELECT id FROM "MediaChannelVideo" WHERE "channelId" = $1)', [id]);
+        for (const t of ['MediaChannelMetric', 'MediaChannelItem', 'MediaChannelCourse', 'MediaChannelSource', 'MediaChannelVideo']) {
+            await client.query(`DELETE FROM "${t}" WHERE "channelId" = $1`, [id]);
+        }
+        await client.query('DELETE FROM "MediaChannel" WHERE id = $1 AND "clubId" = $2', [id, clubId]);
+        await client.query('COMMIT');
+        console.log(`[trainings] canal eliminado: ${channel.name} (${id}) por ${req.user?.id || req.user?.email || '?'}`);
+        return res.json({ ok: true });
+    } catch (e) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('[trainings] deleteChannel:', e?.message);
+        return res.status(500).json({ error: 'No se pudo eliminar el canal.' });
+    } finally { client.release(); }
 };
 
 export const patchChannel = async (req, res) => {
@@ -1247,7 +1282,7 @@ export default {
     viewerFromRequest, getPublicChannel, getPublicVideo, resolvePublicPath,
     getPublicCourse, getPublicChannelsByClub, watchVideo,
     reportProgress, trackEvent, toggleLike, listComments, postComment,
-    signupFromLock, trainingSeoFor, getAdminChannel, createChannel,
+    signupFromLock, trainingSeoFor, getAdminChannel, createChannel, deleteChannel,
     patchChannel, createVideoFicha, patchVideoFicha, reorderVideos,
     adminComments, moderateComment, adminMetrics, extractVideoFrame,
 };

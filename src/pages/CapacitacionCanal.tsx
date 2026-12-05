@@ -145,16 +145,13 @@ const MaterialViewer = ({ material, onPlay, onOpenExternal }: { material: Materi
             </div>
         );
     }
+    // v4.1425 — Debajo del reproductor ya no se repite el título ni «Abrir en …»:
+    // el material se está viendo ahí mismo. Un material externo que no se puede
+    // mostrar conserva su enlace dentro del propio reproductor.
     return (
         <div>
             {body}
-            <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <h2 className="text-lg font-bold leading-snug text-gray-900">{material.title}</h2>
-                    {material.description && <p className="mt-1 whitespace-pre-line text-sm text-gray-600">{material.description}</p>}
-                </div>
-                {material.provider !== 'link' && openLink}
-            </div>
+            {material.description && <p className="mt-4 whitespace-pre-line text-sm text-gray-600">{material.description}</p>}
         </div>
     );
 };
@@ -394,11 +391,7 @@ const CourseView = ({ channelSlug, courseSlug, lessonId }: { channelSlug: string
                                 ? <MaterialViewer material={active} onPlay={onPlay} onOpenExternal={() => trackTraining(club.id, 'external_click', { channel: channelSlug, itemId: active.id })} />
                                 : <p className="rounded-2xl border border-dashed border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Elige un material de la lista.</p>}
                             {active && (
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <h2 className="text-lg font-bold text-gray-900">{active.title}</h2>
-                                        {active.description && <p className="mt-1 text-sm text-gray-500">{active.description}</p>}
-                                    </div>
+                                <div className="flex flex-wrap items-center justify-end gap-3">
                                     <div className="flex items-center gap-2">
                                         <button type="button" onClick={share} className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50"><Share2 className="h-3.5 w-3.5" /> {copied ? 'Enlace copiado' : 'Compartir'}</button>
                                         <button type="button" aria-label="Lección anterior" disabled={!prevLesson} onClick={() => prevLesson && pick(prevLesson)} className="rounded-full border border-gray-200 bg-white p-2 text-gray-600 hover:bg-gray-50 disabled:opacity-40"><ArrowLeft className="h-4 w-4" /></button>
