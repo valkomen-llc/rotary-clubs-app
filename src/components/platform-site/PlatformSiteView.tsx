@@ -35,7 +35,7 @@ import { SOCIAL_NETWORKS, SocialIcon } from './SocialIcons';
 import { InstitutionalVideoPending, InstitutionalVideoPlayer } from './InstitutionalVideo';
 import HeroMediaView, { HeroOriginalWindow } from './HeroMedia';
 import TalentBlock from './TalentBlock';
-import { ACCENTS, BACKGROUND_CLASS, FOOTER_DEFAULTS, footerCopyright, isDarkBackground, processAccentHex, type ResolvedFooter, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
+import { ACCENTS, BACKGROUND_CLASS, FOOTER_DEFAULTS, FOOTER_LOGO_FILTER, footerCopyright, isDarkBackground, processAccentHex, type ResolvedFooter, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
@@ -673,7 +673,7 @@ export const InstitutionalFooter = ({ chrome }: { chrome: ResolvedChrome }) => {
             <div className={`${wrap} py-[var(--pf-pady)] min-[992px]:flex`}>
                 <div className="min-[992px]:w-1/3">
                     <a href={chrome.home} className="inline-flex items-stretch focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold rounded-sm" aria-label={`${chrome.name}: inicio`}>
-                        {f.logoUrl ? <img src={f.logoUrl} alt="" style={{ height: f.logoHeight || FOOTER_DEFAULTS.logoHeight }} className="w-auto" /> : <span className="text-[22px] font-bold leading-tight self-center" data-no-translate>{chrome.name}</span>}
+                        {f.logoUrl ? <img src={f.logoUrl} alt="" data-logo-tone={f.logoTone || 'white'} style={{ height: f.logoHeight || FOOTER_DEFAULTS.logoHeight, filter: FOOTER_LOGO_FILTER[f.logoTone || 'white'] || 'none' }} className="w-auto" /> : <span className="text-[22px] font-bold leading-tight self-center" data-no-translate>{chrome.name}</span>}
                         {f.label ? <span className="flex items-center text-[18px] font-normal before:content-[''] before:block before:w-px before:self-stretch before:bg-current before:mx-3">{f.label}</span> : null}
                     </a>
                     {social.length ? (

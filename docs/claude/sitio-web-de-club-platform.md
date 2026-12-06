@@ -202,6 +202,20 @@ Por eso:
   línea» y «Aporte confirmado»; la IA CONSULTA la memoria (Cerebros), no se
   entrena con ella; nada promete recursos ni pagos en todos los países. Lo
   comprueba `test:platform-site`.
+- **Color del logotipo del pie (v4.1435).** Pedido del cliente: que el logotipo
+  del pie quede todo en blanco, como el pie de My Rotary, SIN subir una versión
+  blanca. `settings.footer.logoTone` (lista cerrada `FOOTER_LOGO_TONES`: `white`
+  de fábrica, `gray`, `grayscale`, `original`; desconocido o ausente → `white`,
+  así que lo ya guardado pasa a blanco sin migración). Se pinta con un filtro CSS
+  sobre el MISMO archivo (`FOOTER_LOGO_FILTER` en el cliente): blanco =
+  `brightness(0) invert(1)` —todo píxel visible a blanco puro, la transparencia
+  se conserva—, gris claro = lo mismo con `opacity(0.72)`, escala de grises =
+  `grayscale(1)`. Nada se sube ni se procesa en el servidor. Requisito: fondo
+  transparente; con fondo sólido el filtro daría un rectángulo (lo dice la ayuda
+  del editor). Editor: «Diseño» → «Pie» → «Logotipo», botones de opción con la
+  vista previa en vivo. El `<img>` lleva `data-logo-tone`. Prueba: sección
+  «Color del logotipo del pie» de `test-platform-site`.
+
 - **«Cómo funciona» con los azules del Bloque 04 (v4.1432).** Pedido del
   cliente: las cuatro animaciones toman el azul de fondo del bloque 04
   (`bg-rotary-blue`, #004080) y el celeste de los íconos de sus beneficios

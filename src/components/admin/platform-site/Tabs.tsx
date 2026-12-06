@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { api, fecha, setPath, type Payload } from './api';
 import { ButtonEditor } from './EditorTab';
 import { Tarjeta, Campo, campo, btnPrimario, btnSecundario, btnPeligro, Toggle, ImageField, Cargando } from '../programas/ui';
-import { ACCENTS, FOOTER_DEFAULTS, FOOTER_LIMITS, FOOTER_SOCIAL, FOOTER_STYLES, HEADER_BUTTON_STYLES, LOGO_SIZE, NAV_CHILDREN_MAX, PREVIEW_BASE, ROLE_LABELS, type ResolvedChrome, type ResolvedFooter, type Site, type SiteBlock } from '../../../lib/platformSiteSpec';
+import { ACCENTS, FOOTER_DEFAULTS, FOOTER_LIMITS, FOOTER_SOCIAL, FOOTER_LOGO_TONES, FOOTER_STYLES, HEADER_BUTTON_STYLES, LOGO_SIZE, NAV_CHILDREN_MAX, PREVIEW_BASE, ROLE_LABELS, type ResolvedChrome, type ResolvedFooter, type Site, type SiteBlock } from '../../../lib/platformSiteSpec';
 import { InstitutionalFooter, SiteHeaderBar } from '../../platform-site/PlatformSiteView';
 import { SOCIAL_NETWORKS } from '../../platform-site/SocialIcons';
 
@@ -346,7 +346,15 @@ const FooterCard = ({ site, set, ro }: { site: Site; set: (path: string, v: any)
 
                         <fieldset className="rounded-xl border border-gray-100 p-3 space-y-3">
                             <legend className="text-xs font-semibold text-gray-700 px-1">Logotipo</legend>
-                            <ImageField label="Logotipo para fondo oscuro (opcional)" value={f.logoUrl || ''} onChange={v => set('footer.logoUrl', v)} hint="Versión blanca o clara, en https. Sin logotipo se muestra el nombre del sitio en texto blanco." />
+                            <ImageField label="Logotipo del pie (opcional)" value={f.logoUrl || ''} onChange={v => set('footer.logoUrl', v)} hint="Puede ser el logotipo a color: «Color del logotipo» lo pasa a blanco sin subir otra versión. Mejor en PNG o SVG con fondo transparente. Sin logotipo se muestra el nombre del sitio en texto blanco." />
+                            <Campo label="Color del logotipo" hint="Se aplica al pintar sobre el mismo archivo: nada se sube ni se modifica. Blanco y gris claro necesitan un fondo transparente (con fondo sólido se vería un rectángulo).">
+                                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Color del logotipo">
+                                    {FOOTER_LOGO_TONES.map(t => {
+                                        const on = (f.logoTone || 'white') === t.id;
+                                        return <button key={t.id} type="button" role="radio" aria-checked={on} disabled={ro} onClick={() => set('footer.logoTone', t.id)} className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${on ? 'border-[#17458f] bg-[#17458f] text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50'} disabled:opacity-60`}>{t.label}</button>;
+                                    })}
+                                </div>
+                            </Campo>
                             <Rango label="Alto del logotipo" k="logoHeight" value={f.logoHeight || D.logoHeight} onChange={n => set('footer.logoHeight', n)} ro={ro} />
                             <Campo label="Texto complementario (opcional)" hint="Va a la derecha del logotipo, tras una línea vertical, como «Para socios» en My Rotary."><input className={campo} maxLength={40} value={f.label || ''} disabled={ro} onChange={e => set('footer.label', e.target.value)} /></Campo>
                         </fieldset>
