@@ -140,6 +140,15 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(read('server/routes/media.js').includes("code: 'MEDIA_IN_USE'") && read('src/pages/admin/MediaLibrary.tsx').includes("'MEDIA_IN_USE'"), 'hero: borrar un archivo que usa el sitio pide confirmación');
 }
 
+// ── 1ag. Las animaciones de «Cómo funciona» con los azules del Bloque 04 (v4.1432) ──
+{
+    const az = S.PROCESS_ACCENTS.find(x => x.id === 'azure');
+    ok(az && az.light === '#004080' && az.dark === '#4fb8f0', 'cómo funciona (v4.1432): «Azul Rotary» es el azul de fondo del bloque 04 (#004080) sobre claro y el celeste de sus íconos (#4fb8f0) sobre azul');
+    const css = readFileSync(new URL('../src/components/platform-site/how-we-work/how-we-work.module.css', import.meta.url), 'utf8');
+    ok(css.includes('--cp-sky: #4fb8f0') && css.includes('--cp-fill: var(--process-light)'), 'cómo funciona (v4.1432): los dos azules del bloque 04 como variables de la identidad, el lleno sigue al acento elegido');
+    for (const sel of ['.marker', '.conveyor .domain', '.projectCard', '.review', ".member[data-state='work']", '.entry']) ok(css.includes(`.section[data-identity]:not([data-tone='geo']) ${sel.startsWith('.member') ? '.teamCore ' : ''}${sel}`), `cómo funciona (v4.1432): ${sel} toma el azul del bloque 04`);
+}
+
 // ── 1af. Bloque 04 — Tecnología al servicio del talento rotario (v4.1431) ──
 {
     const T = S.BLOCK_TYPES.talent;
