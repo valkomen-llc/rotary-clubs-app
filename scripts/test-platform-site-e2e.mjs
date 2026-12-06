@@ -250,6 +250,50 @@ try {
         const noOverflow = async (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
         const PUB = `http://clubplatform.org:${PORT}`; const APP = `http://app.clubplatform.org:${PORT}`;
 
+        // v4.1437: «Soluciones → Distritos». Primero tal como nace (sin categorías verificadas
+        // ni casos autorizados) y luego, SÓLO en esta base de pruebas, con todo marcado para ver los siete bloques.
+        for (const full of [false, true]) {
+            if (full) { const cur = (await call('/admin', { t: T.admin })).json; const d = structuredClone(cur.draft); const dp = d.pages.find(p => p.slug === 'soluciones/distritos');
+                dp.blocks.find(b => b.type === 'capabilities').content.items.forEach(i => { i.verified = true; });
+                dp.blocks.find(b => b.type === 'cases').content.items.forEach(i => { i.authorized = true; });
+                ok((await call('/admin/save-publish', { method: 'PUT', t: T.admin, body: { site: d, baseVersion: cur.draftVersion } })).status === 200, 'distritos: (prueba) categorías y casos marcados y publicados'); resetLiveSiteCache(); }
+            for (const [name, vp] of [['escritorio', { width: 1440, height: 900 }], ['tableta', { width: 820, height: 1100 }], ['movil', { width: 390, height: 844 }]]) {
+                const { ctx, page } = await open(vp, SHOTS ? 2 : 1);
+                const res = await page.goto(`${PUB}/soluciones/distritos`, { waitUntil: 'networkidle' });
+                if (!full && name === 'escritorio') {
+                    const html = await res.text();
+                    ok(/<title>Club Platform para distritos rotarios \| Gestión y comunicación distrital<\/title>/.test(html) && html.includes('rel="canonical"') && html.includes('/soluciones/distritos') && html.includes('"FAQPage"'), 'distritos: título, canónica y FAQPage resueltos en el servidor');
+                    ok((await call('/public/sitemap.xml')).text.includes('<loc>https://clubplatform.org/soluciones/distritos</loc>'), 'distritos: está en el sitemap');
+                    ok(await page.locator('nav >> text=Soluciones').count() >= 1, 'distritos: el menú tiene «Soluciones»');
+                }
+                ok(await page.locator('h1', { hasText: 'Conecta a tus clubes' }).count() === 1, `distritos ${name}${full ? ' (completa)' : ''}: portada con su H1`);
+                const types = await page.locator('main section[data-block]').evaluateAll(els => els.map(e => e.getAttribute('data-block')));
+                ok(full ? types.join() === 'hero,purpose,capabilities,ecosystem,cases,support,faq' : types.join() === 'hero,purpose,ecosystem,support,faq', `distritos ${name}: bloques ${types.join(', ')}`);
+                ok(await noOverflow(page), `distritos ${name}: sin desborde horizontal`);
+                ok(await page.locator('text=Vista previa:').count() === 0, `distritos ${name}: sin avisos de edición`);
+                const svgVisible = await page.locator('section[data-block="ecosystem"] svg[role="img"]').isVisible();
+                ok(name === 'movil' ? !svgVisible : svgVisible, `distritos ${name}: ${name === 'movil' ? 'versión vertical' : 'diagrama vectorial'} de Rotary en Acción`);
+                if (full && name === 'escritorio') {
+                    const btn = page.locator('section[data-block="capabilities"] button[aria-expanded]').first();
+                    await btn.click(); ok(await btn.getAttribute('aria-expanded') === 'true', 'distritos: el detalle de una categoría se despliega');
+                }
+                await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 120)); } window.scrollTo(0, 0); });
+                await page.waitForTimeout(900);
+                if (SHOTS) {
+                    await page.screenshot({ path: `${SHOTS}/distritos-${full ? 'completa' : 'publica'}-${name}.png`, fullPage: true });
+                    if (full) { const eco = page.locator('section[data-block="ecosystem"]'); await eco.scrollIntoViewIfNeeded(); await page.waitForTimeout(5200); await eco.screenshot({ path: `${SHOTS}/distritos-rotary-en-accion-${name}.png` }); }
+                }
+                await ctx.close();
+            }
+        }
+        // Con «Reducir movimiento», el diagrama queda quieto.
+        { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }); const page = await ctx.newPage();
+            await page.route(/googletagmanager|google-analytics|fonts\.g/, r => r.abort());
+            await page.goto(`${PUB}/soluciones/distritos`, { waitUntil: 'networkidle' });
+            await page.locator('section[data-block="ecosystem"]').scrollIntoViewIfNeeded(); await page.waitForTimeout(3000);
+            ok(await page.locator('[data-eco-step]').getAttribute('data-eco-step') === 'still', 'distritos: con «Reducir movimiento» la animación no corre');
+            await ctx.close(); }
+
         // Sitio público, en vivo.
         // v4.1378: tras la reversión, «Cómo trabajamos» se vuelve a mostrar para verlo en los tres anchos.
         { const cur = (await call('/admin', { t: T.admin })).json; const d = structuredClone(cur.draft); const x = d.pages[0].blocks.find(b => b.type === 'process'); x.enabled = true; x.content.items[2].labels = ['Socios y juntas'];

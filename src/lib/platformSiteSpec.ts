@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 13;
+export const SITE_SCHEMA_VERSION = 14;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
@@ -80,7 +80,21 @@ export const BLOCK_TYPES: Record<string, BlockTypeSpec> = {
     process: { id: 'process', label: 'Cómo trabajamos (animado)', single: true, source: null, help: 'Cuatro etapas numeradas, cada una con su animación: diagnóstico, ecosistema, conexión y medición. El bloque «Cómo trabajamos» de Valkomerce, con los conceptos de Club Platform.' },
     // v4.1431 — Bloque 04 de la portada.
     talent: { id: 'talent', label: 'Tecnología al servicio del talento rotario', single: true, source: null, help: 'Sobre azul institucional: antetítulo, titular con un fragmento destacado, descripción y cierre; dos fotografías circulares (la de personas, más grande) y una cuadrícula de beneficios con ícono, sin tarjetas.' },
+    // v4.1437 — la plantilla de las páginas de SOLUCIONES (la primera: «Soluciones → Distritos»).
+    purpose: { id: 'purpose', label: 'Propósito de la solución', single: true, source: null, help: 'Relato institucional con fotografía real y, debajo, dos columnas comparables (p. ej. comunicación interna y externa) con públicos, contenidos y propósito.' },
+    capabilities: { id: 'capabilities', label: 'Soluciones y capacidades', single: true, source: null, help: 'Cuadrícula de categorías con ícono y detalle desplegable, y el esquema «equipo → inteligencia institucional → asistentes». Sólo las categorías verificadas se publican.' },
+    ecosystem: { id: 'ecosystem', label: 'Rotary en Acción (ecosistema animado)', single: true, source: null, help: 'Animación vectorial: los clubes publican, el distrito revisa, integra y amplifica. Con los pasos del recorrido y un botón.' },
+    cases: { id: 'cases', label: 'Experiencias reales', single: true, source: null, help: 'Casos de implementación con captura real, organización, capacidades y enlace. Sólo los autorizados se publican.' },
+    support: { id: 'support', label: 'Acompañamiento y continuidad', single: true, source: null, help: 'Acompañamiento con fotografía y cuatro dimensiones, el esquema de continuidad entre periodos y el llamado final con dos botones.' },
 };
+/** Los contenedores de las páginas de soluciones (v4.1437). */
+export const SOLUTION_BLOCK_TYPES = ['purpose', 'capabilities', 'ecosystem', 'cases', 'support'];
+/** El estado REAL de un asistente de IA. Espejo de `ASSISTANT_STATUSES` del servidor. */
+export const ASSISTANT_STATUSES: Labeled[] = [
+    { id: 'available', label: 'Disponible' },
+    { id: 'pilot', label: 'En piloto' },
+    { id: 'upcoming', label: 'Próximamente' },
+];
 export const BLOCK_TYPE_IDS = Object.keys(BLOCK_TYPES);
 
 // ─── «Tecnología al servicio del talento rotario» (v4.1431). Espejo del servidor. ───
@@ -317,6 +331,10 @@ export const BACKGROUND_CLASS: Record<string, { section: string; dark: boolean }
 export const isDarkBackground = (bg: string) => Boolean(BACKGROUND_CLASS[bg]?.dark);
 
 export const slugify = (v: string) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+/** La dirección de una página con tramos (v4.1437): `soluciones/distritos`. Espejo de `slugifyPath`. */
+export const slugifyPath = (v: string) => String(v ?? '').split('/').map(slugify).filter(Boolean).slice(0, 3).join('/').slice(0, 80).replace(/[-/]+$/, '');
+/** Mientras se escribe, una «/» final se conserva para poder seguir con el siguiente tramo. */
+export const slugifyPathTyping = (v: string) => { const out = slugifyPath(v); return /\/\s*$/.test(v) && out && out.split('/').length < 3 ? `${out}/` : out; };
 
 /** Lo que el editor avisa antes de ir al servidor (el servidor repite y amplía la validación). */
 export const validateSiteLight = (site: Site): { pageId: string; blockId: string | null; message: string }[] => {
