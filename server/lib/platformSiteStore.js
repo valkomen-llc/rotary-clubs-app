@@ -23,7 +23,7 @@ export async function audit(action, actor, detail = {}) {
     } catch (e) { console.error('[platform-site] no se pudo escribir la bitácora:', e.message); }
 }
 
-const hydrate = (row) => (row ? { ...row, draft: shapeSite(row.draft), published: row.published ? shapeSite(row.published) : null } : null);
+const hydrate = (row) => (row ? { ...row, draft: shapeSite(row.draft, { draft: true }), published: row.published ? shapeSite(row.published) : null } : null);
 
 export async function getSite() {
     await ensurePlatformSiteSchema();
@@ -92,10 +92,13 @@ export async function publish({ actor, baseVersion, note = '' }) {
     try {
         await client.query('BEGIN');
         const r = await client.query(
-            `UPDATE "PlatformSite" SET published = draft, "publishedVersion" = COALESCE("publishedVersion", 0) + 1, "publishedDraftVersion" = "draftVersion",
+            // v4.1431: se publica el borrador SANEADO —el que se revisó en la vista previa,
+            // con sus migraciones aplicadas—, no el JSON crudo de la base: una migración
+            // que sólo toca el borrador (esquema 11 → 12) llega así tal como se vio.
+            `UPDATE "PlatformSite" SET draft = $5::jsonb, published = $5::jsonb, "publishedVersion" = COALESCE("publishedVersion", 0) + 1, "publishedDraftVersion" = "draftVersion",
                     "publishedBy" = $2, "publishedByName" = $3, "publishedAt" = NOW()
               WHERE id = $1 AND "draftVersion" = $4 RETURNING ${COLS}`,
-            [ID, a.id, a.name, cur.draftVersion]
+            [ID, a.id, a.name, cur.draftVersion, JSON.stringify(cur.draft)]
         );
         if (!r.rows[0]) throw new Error('El borrador cambió mientras publicabas. Recarga y vuelve a intentar.');
         await writeVersion(client, { version: r.rows[0].publishedVersion, config: r.rows[0].published, summary, note, a });
@@ -120,7 +123,7 @@ export async function mediaUsage({ url = '', id = '' } = {}) {
         const row = r.rows[0]; if (!row) return { published: [], draft: [] };
         return {
             published: row.published ? mediaUsageIn(shapeSite(row.published), { url, id }) : [],
-            draft: mediaUsageIn(shapeSite(row.draft), { url, id }),
+            draft: mediaUsageIn(shapeSite(row.draft, { draft: true }), { url, id }),
         };
     } catch { return { published: [], draft: [] }; }
 }

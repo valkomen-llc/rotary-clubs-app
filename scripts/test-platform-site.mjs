@@ -34,7 +34,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 // ── 1. El sitio inicial ──────────────────────────────────────────────
 const site = S.defaultSite();
 ok(site.pages.length === 1 && site.pages[0].slug === '', 'nace con la portada en «/»');
-eq(site.pages[0].blocks.map(b => b.type), ['hero', 'logos', 'about', 'solutions', 'steps', 'process', 'architecture', 'benefits', 'sites', 'faq', 'contact'], 'las nueve secciones del encargo, en orden, con la franja de logos bajo la portada (v4.1371) y «Cómo trabajamos» OCULTO tras «Cómo funciona» (v4.1378)');
+eq(site.pages[0].blocks.map(b => b.type), ['hero', 'logos', 'about', 'solutions', 'steps', 'process', 'talent', 'architecture', 'benefits', 'sites', 'faq', 'contact'], 'las nueve secciones del encargo, en orden, con la franja de logos bajo la portada (v4.1371), «Cómo trabajamos» OCULTO tras «Cómo funciona» (v4.1378) y el Bloque 04 «Talento rotario» después (v4.1431)');
 ok(site.settings.name === 'Club Platform for Rotary' && site.settings.language === 'es', 'nombre e idioma inicial');
 ok(S.validateSite(site).ok, 'el sitio inicial es un borrador válido');
 ok(S.publishChecklist(site).ok, 'y no tiene bloqueos para publicar');
@@ -95,7 +95,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     const h10 = v10.pages[0].blocks.find(b => b.type === 'hero'); h10.content.video = { ...h10.content.video, playButton: true, allowUnmute: true, controls: true, autoplay: false, loop: false, alwaysPlay: false };
     const a10 = v10.pages[0].blocks.find(b => b.type === 'about'); a10.content.video = { ...a10.content.video, mode: 'player', soundButton: true };
     const m11 = S.shapeSite(v10); const mh = m11.pages[0].blocks.find(b => b.type === 'hero').content.video; const ma = m11.pages[0].blocks.find(b => b.type === 'about').content.video;
-    ok(m11.schemaVersion === 11 && mh.autoplay && mh.loop && mh.alwaysPlay && !mh.playButton && !mh.allowUnmute && !mh.controls, 'hero: la migración 10 → 11 deja el video de la portada siempre en reproducción y sin mandos');
+    ok(m11.schemaVersion >= 11 && mh.autoplay && mh.loop && mh.alwaysPlay && !mh.playButton && !mh.allowUnmute && !mh.controls, 'hero: la migración 10 → 11 deja el video de la portada siempre en reproducción y sin mandos');
     ok(ma.mode === 'ambient' && ma.soundButton === false, 'qué es: la migración 10 → 11 deja el video en «ambiente» y sin botón de sonido');
     const on = structuredClone(m11); on.pages[0].blocks.find(b => b.type === 'hero').content.video.playButton = true; on.pages[0].blocks.find(b => b.type === 'about').content.video.soundButton = true;
     const r11 = S.shapeSite(on);
@@ -138,6 +138,80 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(M.includes('playsInline') && M.includes('IntersectionObserver') && M.includes('video.alwaysPlay !== false') && M.includes("const showBigPlay = !noControls && state === 'blocked'"), 'hero: dentro de la página, montado al acercarse, siempre en reproducción y sin botón grande cuando no hay mandos');
     ok(M.includes('onBroken') && M.includes('fallback'), 'hero: si el recurso falla, la portada o la ventana original (nunca un reproductor roto)');
     ok(read('server/routes/media.js').includes("code: 'MEDIA_IN_USE'") && read('src/pages/admin/MediaLibrary.tsx').includes("'MEDIA_IN_USE'"), 'hero: borrar un archivo que usa el sitio pide confirmación');
+}
+
+// ── 1af. Bloque 04 — Tecnología al servicio del talento rotario (v4.1431) ──
+{
+    const T = S.BLOCK_TYPES.talent;
+    ok(T && T.single && S.SITE_SCHEMA_VERSION >= 12, 'talento: tipo propio, uno por página, esquema 12');
+    for (const id of ['shield', 'megaphone', 'handshake', 'clock', 'archive', 'brain']) ok(S.ICON_IDS.includes(id), `talento: ícono «${id}» en la lista cerrada`);
+    const nb = S.newBlock('talent');
+    ok(nb.content.eyebrow === 'POTENCIAMOS EL TALENTO ROTARIO' && nb.content.title === 'El talento es humano. La tecnología lo potencia.' && nb.content.highlight === 'La tecnología lo potencia', 'talento: los textos del encargo, con el fragmento destacado');
+    eq(nb.content.items.map(i => i.title), ['Fortalece tu imagen pública', 'Amplifica tus historias', 'Genera nuevas oportunidades', 'Dedica más tiempo a servir', 'Preserva tu legado', 'Potencia tus capacidades'], 'talento: los seis beneficios, en orden');
+    eq(nb.content.items.map(i => i.icon), ['shield', 'megaphone', 'handshake', 'clock', 'archive', 'brain'], 'talento: cada beneficio con su ícono');
+    ok(!nb.content.imagePrimary.url && !nb.content.imageSecondary.url, 'talento: nace SIN fotografías (nunca una de relleno)');
+    ok(nb.style.background === 'blue' && nb.content.columns === 3 && nb.content.motion === 'subtle' && nb.content.decor && nb.content.outlines && nb.content.shape === 'circle', 'talento: azul institucional, 3 columnas, animación sutil, decoración y contornos circulares');
+    // Saneado: lista cerrada en todo.
+    const sucio = S.shapeBlock({ type: 'talent', content: { title: 'X', titleColor: '#ff0000', iconColor: 'rojo', columns: 7, motion: 'loco', shape: 'estrella', maxWidth: '9999px', items: Array.from({ length: 15 }, () => ({ title: 't', icon: 'robot' })), replaced: ['ok-id', 'NO VALE', 'ok-id'], imagePrimary: { url: 'javascript:alert(1)', enabled: 'si' } } });
+    ok(sucio.content.titleColor === 'white' && sucio.content.iconColor === 'sky' && sucio.content.columns === 3 && sucio.content.motion === 'subtle' && sucio.content.shape === 'circle' && sucio.content.maxWidth === 'standard', 'talento: colores, columnas, animación, forma y ancho fuera de catálogo vuelven a lo seguro');
+    ok(sucio.content.items.length === 9 && sucio.content.items.every(i => i.icon === 'check' && i.enabled === true), 'talento: máximo 9 beneficios, ícono desconocido → check, activos por omisión');
+    ok(sucio.content.imagePrimary.url === '' && sucio.content.imagePrimary.enabled === true, 'talento: ninguna dirección peligrosa en las fotos');
+    eq(sucio.content.replaced, ['ok-id'], 'talento: «reemplazados» sólo ids válidos y sin repetir');
+    // Migración 11 → 12: visible en el BORRADOR con la propuesta; oculto en lo PUBLICADO, que no cambia.
+    const viejo = JSON.parse(JSON.stringify(S.defaultSite())); viejo.schemaVersion = 11;
+    viejo.pages[0].blocks = viejo.pages[0].blocks.filter(b => b.type !== 'talent');
+    viejo.pages[0].blocks.find(b => b.type === 'process').enabled = true;
+    const pubAntes = S.shapeSite({ ...viejo, schemaVersion: 12 });
+    const borr = S.shapeSite(viejo, { draft: true }); const pub = S.shapeSite(viejo);
+    const tipos = (x) => x.pages[0].blocks.map(b => `${b.type}${b.enabled ? '' : '·off'}`);
+    const tb = borr.pages[0].blocks.find(b => b.type === 'talent');
+    ok(tb && tb.enabled && borr.pages[0].blocks.indexOf(tb) === borr.pages[0].blocks.findIndex(b => b.type === 'process') + 1, 'migración 12: en el borrador, visible justo después del «Cómo funciona» que se ve');
+    ok(!borr.pages[0].blocks.find(b => b.type === 'benefits').enabled && !borr.pages[0].blocks.find(b => b.type === 'architecture').enabled, 'migración 12: «Beneficios» y «Tecnología y arquitectura» quedan OCULTOS en el borrador (propuesta)');
+    eq([...tb.content.replaced].sort(), ['beneficios', 'tecnologia'], 'migración 12: y se recuerda cuáles, para restaurarlos');
+    ok(borr.pages[0].blocks.length === viejo.pages[0].blocks.length + 1, 'migración 12: nada se borra');
+    const tp = pub.pages[0].blocks.find(b => b.type === 'talent');
+    ok(tp && !tp.enabled && tp.content.replaced.length === 0, 'migración 12: en lo publicado entra OCULTO y sin propuesta');
+    eq(tipos(pub).filter(t => !t.startsWith('talent')), tipos(pubAntes), 'migración 12: lo publicado queda exactamente como estaba');
+    ok(JSON.stringify(S.resolvePage(pub, '', {}).blocks.map(b => b.id)) === JSON.stringify(S.resolvePage(pubAntes, '', {}).blocks.map(b => b.id)), 'migración 12: el sitio en vivo pinta los mismos contenedores');
+    ok(JSON.stringify(S.shapeSite(borr, { draft: true })) === JSON.stringify(borr) && JSON.stringify(S.shapeSite(borr)) === JSON.stringify(borr), 'migración 12: una sola vez (idempotente)');
+    // Sin «Cómo trabajamos» visible, después de «Cómo funciona» (pasos).
+    const sinProc = JSON.parse(JSON.stringify(viejo)); sinProc.pages[0].blocks.find(b => b.type === 'process').enabled = false;
+    const bp = S.shapeSite(sinProc, { draft: true }).pages[0].blocks;
+    ok(bp.findIndex(b => b.type === 'talent') === bp.findIndex(b => b.type === 'steps') + 1, 'migración 12: sin «Cómo trabajamos» visible, tras «Cómo funciona» (pasos)');
+    // Público frente a vista previa: marcadores sólo en la vista previa.
+    const prev = S.resolvePage(borr, '', {}, { preview: true }).blocks.find(b => b.type === 'talent');
+    ok(prev.data.imagePrimary.placeholder && prev.data.imageSecondary.placeholder && prev.notes.some(n => n.includes('marcadores')), 'talento: en la vista previa, marcadores con su aviso');
+    const vivo = S.resolvePage(borr, '', {}).blocks.find(b => b.type === 'talent');
+    ok(vivo && vivo.data.imagePrimary === null && vivo.data.imageSecondary === null && vivo.notes.length === 0, 'talento: en público, sin fotos no llega ningún marcador ni aviso');
+    ok(vivo.data.items.length === 6 && vivo.data.highlight === 'La tecnología lo potencia', 'talento: seis beneficios y el destacado');
+    // Fotos, beneficios desactivados, destacado que ya no está, texto alternativo.
+    const d2 = JSON.parse(JSON.stringify(borr)); const t2 = d2.pages[0].blocks.find(b => b.type === 'talent');
+    t2.content.imagePrimary = { url: 'https://cdn.example.org/personas.jpg', alt: '', focalX: 30, focalY: 40, enabled: true };
+    t2.content.imageSecondary.enabled = false; t2.content.items[1].enabled = false; t2.content.highlight = 'no está';
+    const s2 = S.shapeSite(d2);
+    ok(S.validateSite(s2).errors.some(e => e.message.includes('texto alternativo')), 'talento: una foto sin texto alternativo no se puede guardar');
+    t2.content.imagePrimary.alt = 'Socios rotarios en una jornada de servicio';
+    const r2 = S.resolvePage(S.shapeSite(d2), '', {}).blocks.find(b => b.type === 'talent');
+    ok(r2.data.imagePrimary.url.endsWith('personas.jpg') && r2.data.imagePrimary.focalX === 30 && r2.data.imageSecondary === null, 'talento: la foto cargada llega con su encuadre; la oculta, no');
+    ok(r2.data.items.length === 5 && !r2.data.items.some(i => i.title === 'Amplifica tus historias'), 'talento: un beneficio desactivado se conserva pero no se pinta');
+    ok(r2.data.highlight === '' && S.blockReadiness(S.shapeSite(d2).pages[0].blocks.find(b => b.type === 'talent')).notes.some(n => n.includes('fragmento destacado')), 'talento: si el destacado ya no está en el titular, no se destaca nada y se avisa');
+    ok(S.mediaUsageIn(S.shapeSite(d2), { url: 'https://cdn.example.org/personas.jpg' }).length === 1, 'talento: la Biblioteca sabe que el sitio usa esa foto');
+    // El asistente reescribe los textos nuevos y nunca toca fotos ni la propuesta.
+    const ctrl = read('server/controllers/platformSiteController.js');
+    ok(/TEXT_KEYS = \[[^\]]*'highlight'[^\]]*'closing'/.test(ctrl) && ctrl.includes("'imagePrimary', 'imageSecondary'") && ctrl.includes("'replaced'"), 'talento: el asistente propone destacado y cierre, sin tocar fotos ni la propuesta');
+    // Publicar publica el borrador SANEADO (el de la vista previa).
+    const store = read('server/lib/platformSiteStore.js');
+    ok(store.includes("shapeSite(row.draft, { draft: true })") && store.includes('published = $5::jsonb') && store.includes('JSON.stringify(cur.draft)'), 'talento: el borrador se sanea como borrador y se publica tal como se vio');
+    // Navegador: espejo, componente y editor.
+    const C = read('src/lib/platformSiteSpec.ts');
+    for (const name of ['TALENT_COLORS', 'TALENT_SHAPES', 'TALENT_MOTION', 'TALENT_WIDTHS']) ok(C.includes(`export const ${name}`), `talento: el navegador espeja ${name}`);
+    for (const k of ['title', 'highlight', 'text', 'icon', 'decor']) eq([...(C.match(new RegExp(`\\n    ${k}: \\[([^\\]]*)\\]`))?.[1] || '').matchAll(/id: '([a-z]+)'/g)].map(m => m[1]), S.TALENT_COLORS[k].map(x => x.id), `talento: espejo de colores «${k}»`);
+    const V = read('src/components/platform-site/TalentBlock.tsx');
+    ok(V.includes('grid-cols-1 sm:grid-cols-2') && V.includes("'lg:grid-cols-3'") && V.includes('placeholder') && V.includes('prefers-reduced-motion') && V.includes('border-dashed') && V.includes('strokeDasharray'), 'talento: 1 → 2 → 3 columnas, marcadores, movimiento reducido, contornos discontinuos y arco punteado');
+    ok(!/(?:bg|text|border)-rotary-[a-z]+\/\d+/.test(V) && !/font-family|fontFamily/.test(V), 'talento: ninguna clase rotary-* con opacidad ni otra tipografía');
+    const F = read('src/components/admin/platform-site/TalentFields.tsx');
+    ok(F.includes('ImageField') && F.includes('Restaurar los bloques reemplazados') && F.includes('Agregar beneficio') && F.includes('focalX') && F.includes('TALENT_COLORS.decor'), 'talento: el editor tiene fotos de la Biblioteca con encuadre, beneficios, colores y restaurar');
+    ok(read('src/components/admin/platform-site/EditorTab.tsx').includes("if (block.type === 'talent') return <TalentFields"), 'talento: el editor de contenedores lo usa');
 }
 
 // ── 1ad. «Qué es»: video institucional (v4.1384) ─────────────────────
@@ -729,6 +803,23 @@ try {
 
     const ev = await St.events(200);
     for (const a of ['site_created', 'draft_saved', 'review_approved', 'published', 'rolled_back', 'version_restored_to_draft', 'config_updated', 'member_granted', 'member_removed', 'lead_updated']) check(`bitácora: ${a}`, ev.some(e => e.action === a));
+    // v4.1431: un sitio guardado en esquema 11 (sin el Bloque 04). El borrador lo
+    // muestra con la propuesta; lo publicado sigue igual; publicar saca lo que se vio.
+    {
+        const v11 = JSON.parse(JSON.stringify(S.defaultSite())); v11.schemaVersion = 11;
+        v11.pages[0].blocks = v11.pages[0].blocks.filter(b => b.type !== 'talent');
+        v11.pages[0].blocks.find(b => b.type === 'process').enabled = true;
+        await db.query(`UPDATE "PlatformSite" SET draft = $1::jsonb, published = $1::jsonb`, [JSON.stringify(v11)]);
+        const g = await St.getSite();
+        const tal = (x) => x.pages[0].blocks.find(b => b.type === 'talent');
+        check('esquema 12: el borrador muestra «Talento rotario» con la propuesta', tal(g.draft)?.enabled === true && tal(g.draft).content.replaced.length === 2 && !g.draft.pages[0].blocks.find(b => b.type === 'benefits').enabled);
+        check('esquema 12: lo publicado lo trae OCULTO y no cambia nada más', tal(g.published)?.enabled === false && g.published.pages[0].blocks.find(b => b.type === 'benefits').enabled === true);
+        const raw = (await db.query(`SELECT draft FROM "PlatformSite"`)).rows[0].draft;
+        check('esquema 12: leer no escribe en la base', raw.schemaVersion === 11);
+        const pub = await St.publish({ actor: admin, baseVersion: g.draftVersion, note: 'Bloque 04' });
+        check('esquema 12: publicar saca EXACTAMENTE lo revisado en la vista previa', pub.ok && tal(pub.site.published).enabled === true && !pub.site.published.pages[0].blocks.find(b => b.type === 'benefits').enabled && JSON.stringify(pub.site.published) === JSON.stringify(g.draft));
+        check('esquema 12: y la versión guardada es la saneada', (await db.query(`SELECT config FROM "PlatformSiteVersion" ORDER BY version DESC LIMIT 1`)).rows[0].config.schemaVersion === S.SITE_SCHEMA_VERSION);
+    }
     check('ninguna fila nueva en la tabla de clubes', (await db.query(`SELECT COUNT(*)::int n FROM "Club" WHERE type = 'platform' OR name ILIKE '%Club Platform%'`)).rows[0].n === 0);
     console.log(`✓ [test-platform-site] integración: ${m} comprobaciones.`);
 } finally {

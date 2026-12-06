@@ -34,6 +34,7 @@ import HowWeWorkBlock from './how-we-work/HowWeWorkBlock';
 import { SOCIAL_NETWORKS, SocialIcon } from './SocialIcons';
 import { InstitutionalVideoPending, InstitutionalVideoPlayer } from './InstitutionalVideo';
 import HeroMediaView, { HeroOriginalWindow } from './HeroMedia';
+import TalentBlock from './TalentBlock';
 import { ACCENTS, BACKGROUND_CLASS, FOOTER_DEFAULTS, footerCopyright, isDarkBackground, processAccentHex, type ResolvedFooter, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
 
 const API = import.meta.env.VITE_API_URL || '/api';
@@ -732,6 +733,7 @@ const BlockSwitch = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
         case 'faq': return <FaqBlock block={block} />;
         case 'contact': return <ContactBlock block={block} ctx={ctx} />;
         case 'process': return <ProcessBlock block={block} />;
+        case 'talent': return <TalentBlock block={block} />;
         default: return null;
     }
 };
