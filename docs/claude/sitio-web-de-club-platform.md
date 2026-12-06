@@ -232,6 +232,12 @@ Por eso:
   trazos en celeste. Los rótulos fijos —«Organizando la memoria», el dominio, el
   proyecto del club, «Revisión del equipo»— siguen azul lleno: no son selección.
   La prueba exige que no vuelva un relleno azul en lo seleccionado.
+  **v4.1434 (segunda corrección):** tampoco los rótulos fijos llevan fondo azul
+  —«Memoria institucional», el dominio, «Proyecto del club», «Revisión del
+  equipo» vuelven al diseño claro anterior, y el procesador ya no se pinta—.
+  NINGÚN fondo azul en las animaciones: los dos azules sólo en íconos,
+  conexiones, pulsos de transferencia, halo y trazos. La prueba rechaza
+  cualquier `background`/`fill` con `--cp-fill` en la sección v4.1432.
 
 - **Bloque 04 — «Tecnología al servicio del talento rotario» (v4.1431).** Tipo
   de contenedor `talent` (uno por página), componente

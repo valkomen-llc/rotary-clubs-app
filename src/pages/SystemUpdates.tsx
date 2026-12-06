@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1434.0 | 2026-12-06 («Cómo funciona» sin fondos azules: los azules sólo en líneas, íconos y pulsos)
 // UI V4.1433.0 | 2026-12-06 («Cómo funciona»: la selección conserva su gris, los azules del Bloque 04 en los detalles)
 // UI V4.1432.0 | 2026-12-06 (Las animaciones de «Cómo funciona» con los azules del Bloque 04)
 // UI V4.1431.0 | 2026-12-06 (Bloque 04 «Tecnología al servicio del talento rotario» en la portada del sitio institucional)
@@ -46,6 +47,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1434.0',
+        title: '«Cómo funciona» sin fondos azules',
+        description: 'Las animaciones de «Cómo funciona» vuelven a su diseño anterior: ningún elemento lleva fondo azul. Los azules del bloque «Talento rotario» quedan en las líneas, los íconos y los pulsos de transferencia.',
+        date: new Date().toISOString(),
+        tags: ['sitio institucional', 'portada', 'diseño'],
+        type: 'improvement',
+        impact: 'Baja: sólo el aspecto de las animaciones del sitio de Club Platform.',
+        changes: [
+            { type: 'changed', text: '«Memoria institucional», el dominio, «Proyecto del club» y «Revisión del equipo» vuelven a su diseño claro, sin fondo azul.' },
+            { type: 'changed', text: 'Los azules del bloque 04 quedan en los íconos, las conexiones y los pulsos que viajan entre elementos (como en la animación 03).' },
+        ],
+    },
     {
         version: '4.1433.0',
         title: '«Cómo funciona»: la selección vuelve a su gris y los azules quedan en los detalles',
