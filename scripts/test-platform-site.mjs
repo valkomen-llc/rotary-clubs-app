@@ -674,6 +674,26 @@ ok(!read('server/lib/entityTypes.js').includes("'platform'"), 'NO se agregó un 
     ok(read('src/components/platform-site/PlatformSiteView.tsx').includes('FOOTER_LOGO_FILTER[f.logoTone'), 'pie (v4.1435): el pie aplica el filtro al logotipo');
 }
 
+// ── «Beneficios» en el azul pizarra del pie de rotary.org (v4.1436) ──
+{
+    ok(S.BACKGROUND_IDS.includes('slate') && S.SITE_SCHEMA_VERSION >= 13, 'beneficios: fondo «slate» en el catálogo y esquema 13');
+    const fab = S.defaultSite();
+    const bf = fab?.pages?.[0]?.blocks?.find(b => b.type === 'benefits');
+    ok(bf && bf.style.background === 'slate', 'beneficios: de fábrica en azul pizarra');
+    const viejo = { schemaVersion: 12, settings: {}, pages: [{ id: 'inicio', slug: '', title: 'Inicio', blocks: [
+        { id: 'b1', type: 'benefits', name: 'B', style: { background: 'white' }, content: { items: [{ title: 'x' }] } },
+        { id: 'b2', type: 'benefits', name: 'B2', style: { background: 'gray' }, content: { items: [{ title: 'y' }] } },
+    ] }] };
+    const m = S.shapeSite(viejo, { draft: false });
+    const [m1, m2] = m.pages[0].blocks.filter(b => b.type === 'benefits');
+    ok(m1.style.background === 'slate' && m2.style.background === 'gray', 'beneficios: migración 12 → 13 sólo cambia el blanco de fábrica');
+    const again = S.shapeSite({ ...m, pages: m.pages.map(p => ({ ...p, blocks: p.blocks.map(b => b.id === m1.id ? { ...b, style: { ...b.style, background: 'white' } } : b) })) }, { draft: false });
+    ok(again.pages[0].blocks.find(b => b.id === m1.id).style.background === 'white', 'beneficios: después de migrar, el blanco elegido a mano se respeta');
+    const ts = read('src/lib/platformSiteSpec.ts');
+    ok(ts.includes("slate: { section: 'bg-[#212C3F]', dark: true }") && ts.includes("{ id: 'slate'"), 'beneficios: espejo TS con #212C3F oscuro');
+    ok(/text-white\/85/.test(read('src/components/platform-site/PlatformSiteView.tsx')), 'beneficios: textos claros sobre fondo oscuro');
+}
+
 // ── Pie institucional con el patrón de My Rotary (v4.1386) ───────────
 {
     const d = S.defaultSite(); const f = d.settings.footer;

@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 12;
+export const SITE_SCHEMA_VERSION = 13;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
@@ -19,6 +19,7 @@ export const BACKGROUNDS: Labeled[] = [
     { id: 'geo', label: 'Azul institucional con textura (como «Somos gente de acción»)' },
     { id: 'blue', label: 'Azul institucional' },
     { id: 'navy', label: 'Azul marino' },
+    { id: 'slate', label: 'Azul pizarra #212C3F (como el pie de rotary.org)' },
 ];
 export const ICONS: Labeled[] = [
     { id: 'globe', label: 'Mundo / sitio web' }, { id: 'monitor', label: 'Pantalla' }, { id: 'layout', label: 'Panel' }, { id: 'chart', label: 'Analítica' },
@@ -311,6 +312,7 @@ export const BACKGROUND_CLASS: Record<string, { section: string; dark: boolean }
     geo: { section: '', dark: true },
     blue: { section: 'bg-rotary-blue', dark: true },
     navy: { section: 'bg-rotary-navy', dark: true },
+    slate: { section: 'bg-[#212C3F]', dark: true },
 };
 export const isDarkBackground = (bg: string) => Boolean(BACKGROUND_CLASS[bg]?.dark);
 

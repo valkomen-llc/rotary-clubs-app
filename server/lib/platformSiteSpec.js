@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 12;
+export const SITE_SCHEMA_VERSION = 13;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -64,6 +64,7 @@ export const BACKGROUNDS = [
     { id: 'geo', label: 'Azul institucional con textura (como «Somos gente de acción»)' },
     { id: 'blue', label: 'Azul institucional' },
     { id: 'navy', label: 'Azul marino' },
+    { id: 'slate', label: 'Azul pizarra #212C3F (como el pie de rotary.org)' },
 ];
 export const BACKGROUND_IDS = BACKGROUNDS.map(b => b.id);
 
@@ -201,7 +202,7 @@ const STYLE_DEFAULTS = {
     solutions: { background: 'gray', align: 'center', imageSide: 'right' },
     steps: { background: 'white', align: 'center', imageSide: 'right' },
     architecture: { background: 'geo', align: 'center', imageSide: 'right' },
-    benefits: { background: 'white', align: 'center', imageSide: 'right' },
+    benefits: { background: 'slate', align: 'center', imageSide: 'right' },
     sites: { background: 'light', align: 'center', imageSide: 'right' },
     logos: { background: 'white', align: 'center', imageSide: 'right' },
     feature: { background: 'white', align: 'left', imageSide: 'right' },
@@ -932,6 +933,12 @@ export const shapeSite = (raw, { draft = false } = {}) => {
         const talent = shapeBlock({ id: 'talento-rotario', type: 'talent', name: 'Bloque 04 — Talento rotario', enabled: draft, content: { ...DEFAULT_TALENT_CONTENT, replaced } });
         while (home.blocks.some(b => b.id === talent.id)) talent.id = `${talent.id}-x`;
         if (home.blocks.length < 30) home.blocks.splice(after !== undefined ? after + 1 : home.blocks.length, 0, talent);
+    }
+    // Esquema 12 → 13 (v4.1436, pedido del cliente): «Beneficios» pasa al azul
+    // pizarra #212C3F del pie de rotary.org con los textos en blanco. Una vez,
+    // borrador y publicado; sólo el que seguía en el blanco de fábrica.
+    if ((Number(s.schemaVersion) || 1) < 13) {
+        for (const p of pages) for (const b of p.blocks) if (b.type === 'benefits' && b.style.background === 'white') b.style = { ...b.style, background: 'slate' };
     }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings, pages };
 };
