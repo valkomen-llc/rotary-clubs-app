@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1432.0 | 2026-12-06 (Las animaciones de «Cómo funciona» con los azules del Bloque 04)
 // UI V4.1431.0 | 2026-12-06 (Bloque 04 «Tecnología al servicio del talento rotario» en la portada del sitio institucional)
 // UI V4.1430.0 | 2026-12-06 (Videos del sitio institucional siempre en reproducción, en bucle, sin sonido y sin mandos)
 // UI V4.1429.0 | 2026-12-06 (Recurso multimedia del Hero del sitio institucional: ventana original, imagen o video)
@@ -44,6 +45,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1432.0',
+        title: 'Las animaciones de «Cómo funciona» con los azules del bloque «Talento rotario»',
+        description: 'Las cuatro animaciones de «Cómo funciona» en la portada de Club Platform toman el azul de fondo del bloque 04 y el celeste de sus íconos, para que la portada, «Qué es», «Cómo funciona» y el bloque 04 se vean como un mismo sistema.',
+        date: new Date().toISOString(),
+        tags: ['sitio institucional', 'portada', 'diseño'],
+        type: 'improvement',
+        impact: 'Baja: sólo el aspecto de las animaciones del sitio de Club Platform.',
+        changes: [
+            { type: 'changed', text: 'Lo seleccionado en cada animación (la fila que se lee, el dominio, el servicio activo, el proyecto del club, el área que trabaja, la categoría del medio y «Revisión del equipo») va en el azul del bloque 04, con texto blanco e ícono celeste.' },
+            { type: 'changed', text: 'Las líneas, los pulsos y los trazos de las animaciones, en el celeste de los íconos del bloque 04; lo terminado sigue en el dorado de Rotary.' },
+            { type: 'changed', text: 'El acento «Azul Rotary» del editor es ahora el azul del bloque 04 (#004080) y, sobre el fondo azul con textura, el celeste (#4fb8f0). Si se elige otro acento, lo seleccionado toma ese color.' },
+            { type: 'fixed', text: 'El texto de una fila que se ilumina pasa a blanco a mitad del llenado: nunca queda gris sobre un azul a medias.' },
+        ],
+    },
     {
         version: '4.1431.0',
         title: 'Nuevo bloque «Tecnología al servicio del talento rotario» en la portada de Club Platform',

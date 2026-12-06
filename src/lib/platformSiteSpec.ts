@@ -130,7 +130,7 @@ export const PROCESS_IDENTITY_TONES = ['light', 'concrete', 'geo'];
 /** Sobre blanco o gris, el acento oscuro; sobre azul o negro, el claro. */
 export const isLightProcessTone = (tone: string) => tone === 'light' || tone === 'concrete';
 export const PROCESS_ACCENTS: (Labeled & { dark: string; light: string })[] = [
-    { id: 'azure', label: 'Azul Rotary', dark: '#8fb4ff', light: '#17458f' },
+    { id: 'azure', label: 'Azul Rotary', dark: '#4fb8f0', light: '#004080' },
     { id: 'sky', label: 'Celeste Rotary', dark: '#4fb8f0', light: '#0067c8' },
     { id: 'gold', label: 'Dorado Rotary', dark: '#f7a81b', light: '#a86b00' },
 ];

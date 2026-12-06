@@ -390,7 +390,7 @@ export const PROCESS_TONES = [
 export const PROCESS_IDENTITY_TONES = ['light', 'concrete', 'geo'];
 /** El acento, de la identidad de Rotary; un tono por fondo para que se lea igual en los dos. */
 export const PROCESS_ACCENTS = [
-    { id: 'azure', label: 'Azul Rotary', dark: '#8fb4ff', light: '#17458f' },
+    { id: 'azure', label: 'Azul Rotary', dark: '#4fb8f0', light: '#004080' },
     { id: 'sky', label: 'Celeste Rotary', dark: '#4fb8f0', light: '#0067c8' },
     { id: 'gold', label: 'Dorado Rotary', dark: '#f7a81b', light: '#a86b00' },
 ];

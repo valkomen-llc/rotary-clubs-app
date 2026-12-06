@@ -202,6 +202,29 @@ Por eso:
   línea» y «Aporte confirmado»; la IA CONSULTA la memoria (Cerebros), no se
   entrena con ella; nada promete recursos ni pagos en todos los países. Lo
   comprueba `test:platform-site`.
+- **«Cómo funciona» con los azules del Bloque 04 (v4.1432).** Pedido del
+  cliente: las cuatro animaciones toman el azul de fondo del bloque 04
+  (`bg-rotary-blue`, #004080) y el celeste de los íconos de sus beneficios
+  (`TALENT_HEX.sky`, #4fb8f0), para que portada, «Qué es», «Cómo funciona» y el
+  bloque 04 se lean como un mismo sistema. Cómo:
+  - el acento «Azul Rotary» (`PROCESS_ACCENTS.azure`, servidor y cliente) pasa a
+    `light: '#004080'` / `dark: '#4fb8f0'`. El acento se resuelve AL PINTAR
+    (`processAccentHex`), así que no hace falta migrar nada y alcanza también a
+    lo publicado; elegir otro acento en el editor sigue mandando;
+  - en `how-we-work.module.css` (sección v4.1432, al final) la identidad suma
+    `--cp-fill` (= `--process-light`, el acento) y `--cp-sky`. En los tonos
+    claros (`light`, `concrete`) lo seleccionado es un «mini bloque 04»: azul
+    lleno, texto blanco e ícono celeste —el marcador de 01, el dominio y el
+    servicio del medio de 02, el área que trabaja y el proyecto del centro de 03,
+    la categoría del medio y «Revisión del equipo» de 04, y los rótulos—. Líneas,
+    pulsos, halo y trazos van en celeste; lo terminado sigue en dorado. En `geo`
+    sólo cambian las líneas y el halo: el acento ya es el celeste;
+  - las filas que se iluminan por `--hl` pasan el texto a blanco con un umbral
+    (`clamp((hl − 0.35) × 400 %)`), nunca gris sobre un azul a medias, y el área
+    de 03 transiciona también `color`. Medido en Chromium: 3 de 240 muestras sin
+    contraste, todas en plena transición.
+  Prueba: `test-platform-site` (sección 1ag).
+
 - **Bloque 04 — «Tecnología al servicio del talento rotario» (v4.1431).** Tipo
   de contenedor `talent` (uno por página), componente
   `src/components/platform-site/TalentBlock.tsx` y campos

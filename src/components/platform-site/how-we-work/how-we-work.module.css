@@ -2137,3 +2137,206 @@
   line-height: 1.2;
   color: var(--site-text);
 }
+
+/* ══ v4.1432: los colores del Bloque 04 «Tecnología al servicio del talento rotario» ══
+ * Las cuatro animaciones toman los dos azules del bloque 04 para que la portada,
+ * «Qué es», «Cómo funciona» y el bloque 04 se lean como un mismo sistema:
+ *   - `--cp-fill`: el azul de fondo del bloque 04 (`bg-rotary-blue`, #004080), que
+ *     ES el acento «Azul Rotary» (`PROCESS_ACCENTS`) — si se elige otro acento en
+ *     el editor, lo seleccionado toma ese otro;
+ *   - `--cp-sky`: el celeste de los íconos de sus seis beneficios (`TALENT_HEX.sky`).
+ * Lo seleccionado en cada dibujo es un «mini bloque 04»: azul lleno, texto blanco e
+ * ícono celeste. Las líneas, los pulsos y los trazos van en celeste. Lo terminado
+ * sigue en el dorado de Rotary. Sobre el azul con textura (`geo`) el fondo ya es
+ * azul: ahí lo seleccionado toma el celeste.
+ */
+.section[data-identity] {
+  --cp-fill: var(--process-light);
+  --cp-sky: #4fb8f0;
+  --cp-on-fill: #fff;
+}
+
+/* 01 — la fila que se lee: el marcador lleno de azul, la fila en blanco y su casilla en celeste. */
+.section[data-identity]:not([data-tone='geo']) .marker {
+  border-color: var(--cp-fill);
+  background: var(--cp-fill);
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--cp-fill) 70%, transparent);
+}
+
+.section[data-identity]:not([data-tone='geo']) .diagnosis .checkOn {
+  color: var(--cp-on-fill);
+}
+
+.section[data-identity]:not([data-tone='geo']) .diagnosis .checkOn svg {
+  color: var(--cp-sky);
+}
+
+.section[data-identity]:not([data-tone='geo']) .checkOn .note > span {
+  background: color-mix(in srgb, var(--cp-sky) 75%, transparent);
+}
+
+/* El rótulo de cada dibujo («Diagnóstico», «Revisión del equipo»): como un botón del sitio, azul lleno. */
+.section[data-identity]:not([data-tone='geo']) .tag {
+  border-color: var(--cp-fill);
+  background: var(--cp-fill);
+  color: var(--cp-on-fill);
+}
+
+.section[data-identity]:not([data-tone='geo']) .tag svg {
+  color: var(--cp-sky);
+}
+
+/* 02 — el dominio es el centro, azul; el servicio que pasa por el medio se llena de azul. */
+.section[data-identity]:not([data-tone='geo']) .conveyor .domain {
+  border-color: var(--cp-fill);
+  background-color: var(--cp-fill);
+  color: var(--cp-on-fill);
+}
+
+.section[data-identity]:not([data-tone='geo']) .conveyor .domain svg {
+  color: var(--cp-sky);
+}
+
+.section[data-identity]:not([data-tone='geo']) .conveyor .branch {
+  border-color: color-mix(in srgb, var(--cp-fill) calc(var(--hl, 0) * 100%), var(--cp-card-line));
+  background: color-mix(in srgb, var(--cp-fill) calc(var(--hl, 0) * 100%), var(--cp-card));
+  /* El texto pasa a blanco a mitad del llenado: nunca gris sobre un azul a medias. */
+  color: color-mix(in srgb, var(--cp-on-fill) clamp(0%, calc((var(--hl, 0) - 0.35) * 400%), 100%), var(--site-text));
+}
+
+.section[data-identity]:not([data-tone='geo']) .conveyor .branch::before,
+.section[data-identity]:not([data-tone='geo']) .tree::before,
+.section[data-identity]:not([data-tone='geo']) .domain::before {
+  background: color-mix(in srgb, var(--cp-sky) 80%, var(--site-line-strong, var(--site-line)));
+}
+
+.section[data-identity]:not([data-tone='geo']) .conveyor .icon,
+.section[data-identity]:not([data-tone='geo']) .conveyor .inbox {
+  color: color-mix(in srgb, var(--cp-sky) calc(var(--hl, 0) * 100%), var(--cp-fill));
+}
+
+.section[data-identity]:not([data-tone='geo']) .conveyor .inbox::after {
+  background: var(--cp-sky);
+  box-shadow: 0 0 0 0.12rem var(--cp-fill);
+}
+
+.section[data-identity]:not([data-tone='geo']) .conveyor .bar {
+  background: color-mix(
+    in srgb,
+    var(--cp-sky) calc(var(--hl, 0) * 100%),
+    color-mix(in srgb, var(--site-text) 18%, transparent)
+  );
+}
+
+/* 03 — el área que trabaja y el proyecto del centro, azules; los pulsos de salida en celeste. */
+.section[data-identity]:not([data-tone='geo']) .teamCore .member > svg {
+  color: var(--cp-fill);
+}
+
+.section[data-identity]:not([data-tone='geo']) .teamCore .member[data-state='work'] {
+  border-color: var(--cp-fill);
+  background: var(--cp-fill);
+  color: var(--cp-on-fill);
+}
+
+/* El texto acompaña al fondo: no se pone blanco sobre la tarjeta todavía clara. */
+.section[data-identity]:not([data-tone='geo']) .teamCore .member {
+  transition:
+    border-color 300ms ease,
+    background-color 300ms ease,
+    color 300ms ease;
+}
+
+.section[data-identity]:not([data-tone='geo']) .teamCore .member[data-state='work'] > svg,
+.section[data-identity]:not([data-tone='geo']) .teamCore .member[data-state='work'] .activities {
+  color: var(--cp-sky);
+}
+
+.section[data-identity]:not([data-tone='geo']) .projectCard,
+.section[data-identity]:not([data-tone='geo']) .teamCore[data-emit] .projectCard {
+  border-color: var(--cp-fill);
+  background: var(--cp-fill);
+  color: var(--cp-sky);
+}
+
+.section[data-identity]:not([data-tone='geo']) .projectLabel {
+  color: var(--cp-on-fill);
+}
+
+.section[data-identity] .wire {
+  stroke: color-mix(in srgb, var(--cp-sky) 45%, var(--site-line-strong, var(--site-line)));
+}
+
+.section[data-identity] .flowTail {
+  stroke: color-mix(in srgb, var(--cp-sky) 40%, transparent);
+}
+
+.section[data-identity] .flowBody {
+  stroke: color-mix(in srgb, var(--cp-sky) 80%, transparent);
+}
+
+.section[data-identity] .flowHead {
+  stroke: var(--cp-sky);
+}
+
+.section[data-identity] .halo {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--cp-sky) calc(var(--halo, 1) * 38%), transparent),
+    transparent
+  );
+}
+
+.section[data-identity]:not([data-tone='geo']) .chipBody {
+  fill: var(--cp-fill);
+  stroke: var(--cp-fill);
+}
+
+.section[data-identity]:not([data-tone='geo']) .chipTraces {
+  stroke: color-mix(in srgb, var(--cp-sky) 70%, transparent);
+}
+
+.section[data-identity]:not([data-tone='geo']) .chipTraces circle {
+  fill: var(--cp-sky);
+}
+
+.section[data-identity]:not([data-tone='geo']) .chipBevel,
+.section[data-identity]:not([data-tone='geo']) .chipGrid {
+  stroke: rgb(255 255 255 / 0.14);
+}
+
+.section[data-identity]:not([data-tone='geo']) .brain {
+  stroke: #fff;
+}
+
+/* 04 — la categoría del medio se llena de azul, su dibujo en celeste; la revisión, azul lleno. */
+.section[data-identity]:not([data-tone='geo']) .entry {
+  background: color-mix(in srgb, var(--cp-fill) calc(var(--hl, 0) * 100%), transparent);
+  /* El texto pasa a blanco a mitad del llenado: nunca gris sobre un azul a medias. */
+  color: color-mix(in srgb, var(--cp-on-fill) clamp(0%, calc((var(--hl, 0) - 0.35) * 400%), 100%), var(--site-text));
+}
+
+.section[data-identity]:not([data-tone='geo']) .entry > svg:first-child {
+  color: color-mix(in srgb, var(--cp-sky) calc(var(--hl, 0) * 100%), var(--cp-fill));
+}
+
+.section[data-identity]:not([data-tone='geo']) .mini {
+  color: color-mix(
+    in srgb,
+    var(--cp-sky) calc(var(--hl, 0) * 100%),
+    color-mix(in srgb, var(--cp-fill) 55%, transparent)
+  );
+}
+
+.section[data-identity]:not([data-tone='geo']) .review {
+  border-color: var(--cp-fill);
+  background: var(--cp-fill);
+  color: var(--cp-on-fill);
+  box-shadow: 0 0 calc(var(--review, 0) * 0.9rem)
+    color-mix(in srgb, var(--cp-sky) calc(var(--review, 0) * 55%), transparent);
+}
+
+.section[data-identity]:not([data-tone='geo']) .review > svg {
+  color: var(--cp-sky);
+  filter: drop-shadow(0 0 calc(var(--review, 0) * 3px) var(--cp-sky));
+}
