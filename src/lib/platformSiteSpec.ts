@@ -62,7 +62,7 @@ export const ACCENTS: (Labeled & { hex: string })[] = [{ id: 'gold', label: 'Dor
 
 export interface BlockTypeSpec { id: string; label: string; single: boolean; source: string | null; help: string }
 export const BLOCK_TYPES: Record<string, BlockTypeSpec> = {
-    hero: { id: 'hero', label: 'Portada', single: true, source: null, help: 'Antetítulo, título, descripción, dos botones y una composición visual del producto o una imagen real.' },
+    hero: { id: 'hero', label: 'Portada', single: true, source: null, help: 'Antetítulo, título, descripción, dos botones y el recurso multimedia: la ventana ilustrativa original, una imagen o un video.' },
     about: { id: 'about', label: 'Qué es Club Platform', single: false, source: null, help: 'Texto y, a su lado, un video institucional, una imagen o tres tarjetas (plataforma central → sitios → herramientas).' },
     solutions: { id: 'solutions', label: 'Ecosistema de soluciones', single: false, source: null, help: 'Tarjetas de capacidades. Sólo las marcadas como verificadas llegan al público.' },
     steps: { id: 'steps', label: 'Cómo funciona', single: false, source: null, help: 'Pasos numerados del proceso de adopción.' },
@@ -164,6 +164,37 @@ export interface InstitutionalVideo {
     url: string; mode?: 'ambient' | 'player'; poster: { url: string; alt: string; focalX?: number; focalY?: number } | null; title: string; aspect: string;
     controls: boolean; autoplay: boolean; loop: boolean; startMuted: boolean; fullscreen: boolean; captionsUrl: string;
 }
+
+// ─── Recurso multimedia de la portada (v4.1429). Espejo del servidor. ───
+export const HERO_VISUALS: Labeled[] = [
+    { id: 'product', label: 'Ventana ilustrativa original' },
+    { id: 'image', label: 'Imagen personalizada' },
+    { id: 'video', label: 'Video personalizado' },
+    { id: 'none', label: 'Sin recurso (sólo texto)' },
+];
+export const HERO_FRAMES: Labeled[] = [
+    { id: 'browser', label: 'Ventana de navegador' },
+    { id: 'clean', label: 'Contenedor limpio' },
+    { id: 'none', label: 'Multimedia sin marco' },
+];
+export const HERO_ASPECTS: Labeled[] = [...VIDEO_ASPECTS, { id: 'auto', label: 'Proporción original de la imagen' }];
+export const HERO_FITS: Labeled[] = [{ id: 'cover', label: 'Cubrir (llena el espacio, puede recortar)' }, { id: 'contain', label: 'Contener (se ve completo)' }];
+export const HERO_MOBILE: Labeled[] = [
+    { id: 'same', label: 'El mismo recurso' },
+    { id: 'poster', label: 'Sólo la imagen de portada (sin reproducir el video)' },
+    { id: 'image', label: 'Una imagen alternativa para móviles' },
+];
+export interface HeroImage { url: string; alt: string; focalX?: number; focalY?: number }
+export interface HeroVideo {
+    url: string; mediaId: string; fileName: string; size: number; poster: HeroImage | null; title: string;
+    autoplay: boolean; loop: boolean; startMuted: boolean; controls: boolean; playButton: boolean; allowUnmute: boolean; pauseOffscreen: boolean; captionsUrl: string;
+}
+export interface HeroMedia {
+    frame: 'browser' | 'clean' | 'none'; aspect: string; fit: 'cover' | 'contain'; focalX: number; focalY: number;
+    mobile: 'same' | 'poster' | 'image'; mobileImage: HeroImage | null;
+}
+export const DEFAULT_HERO_VIDEO: HeroVideo = { url: '', mediaId: '', fileName: '', size: 0, poster: { url: '', alt: '', focalX: 50, focalY: 50 }, title: '', autoplay: true, loop: true, startMuted: true, controls: false, playButton: true, allowUnmute: true, pauseOffscreen: true, captionsUrl: '' };
+export const DEFAULT_HERO_MEDIA: HeroMedia = { frame: 'browser', aspect: '16:9', fit: 'cover', focalX: 50, focalY: 50, mobile: 'same', mobileImage: { url: '', alt: '', focalX: 50, focalY: 50 } };
 
 // ─── Pie institucional (v4.1386). Espejo del servidor. ───
 export const FOOTER_STYLES: Labeled[] = [

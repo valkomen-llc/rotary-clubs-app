@@ -173,7 +173,7 @@ export const shapeImage = (raw) => {
 
 /** `single`: una sola instancia por página. `source`: de dónde toma datos reales. */
 export const BLOCK_TYPES = {
-    hero: { id: 'hero', label: 'Portada', single: true, source: null, help: 'Antetítulo, título, descripción, dos botones y una composición visual del producto o una imagen real.' },
+    hero: { id: 'hero', label: 'Portada', single: true, source: null, help: 'Antetítulo, título, descripción, dos botones y el recurso multimedia: la ventana ilustrativa original, una imagen o un video.' },
     about: { id: 'about', label: 'Qué es Club Platform', single: false, source: null, help: 'Texto y, a su lado, un video institucional, una imagen o tres tarjetas (plataforma central → sitios → herramientas).' },
     solutions: { id: 'solutions', label: 'Ecosistema de soluciones', single: false, source: null, help: 'Tarjetas de capacidades. Sólo las marcadas como verificadas llegan al público.' },
     steps: { id: 'steps', label: 'Cómo funciona', single: false, source: null, help: 'Pasos numerados del proceso de adopción.' },
@@ -277,6 +277,82 @@ const shapeVideo = (raw) => {
         fullscreen: bool(v.fullscreen, true),
         // Subtítulos WebVTT para un archivo propio (los de YouTube y Vimeo los pone su reproductor).
         captionsUrl: /^https:\/\/.+\.vtt(\?.*)?$/i.test(captions) ? captions : '',
+    };
+};
+
+// ─── Recurso multimedia de la portada (v4.1429) ─────────────────────────
+//
+// La columna derecha del Hero: la ventana ilustrativa original (`product`, de
+// fábrica y para todo lo ya guardado), una imagen personalizada o un video
+// personalizado, dentro de uno de tres contenedores. Lo no elegido se CONSERVA
+// (cambiar de tipo no borra la imagen ni el video). Un video o una imagen que
+// faltan nunca dejan un hueco: en público se ve la ventana original.
+
+/** Qué muestra la columna derecha de la portada. */
+export const HERO_VISUALS = [
+    { id: 'product', label: 'Ventana ilustrativa original' },
+    { id: 'image', label: 'Imagen personalizada' },
+    { id: 'video', label: 'Video personalizado' },
+    { id: 'none', label: 'Sin recurso (sólo texto)' },
+];
+/** El contenedor del recurso. `browser` es el MISMO marco de la ventana original (`BrowserFrame`). */
+export const HERO_FRAMES = [
+    { id: 'browser', label: 'Ventana de navegador' },
+    { id: 'clean', label: 'Contenedor limpio' },
+    { id: 'none', label: 'Multimedia sin marco' },
+];
+/** Proporción del recurso: las del video institucional y, para una imagen, la del propio archivo. */
+export const HERO_ASPECTS = [...VIDEO_ASPECTS, { id: 'auto', label: 'Proporción original de la imagen' }];
+export const HERO_FITS = [{ id: 'cover', label: 'Cubrir (llena el espacio, puede recortar)' }, { id: 'contain', label: 'Contener (se ve completo)' }];
+/** En el móvil: el mismo recurso, sólo la portada (sin reproducir) o una imagen propia. */
+export const HERO_MOBILE = [
+    { id: 'same', label: 'El mismo recurso' },
+    { id: 'poster', label: 'Sólo la imagen de portada (sin reproducir el video)' },
+    { id: 'image', label: 'Una imagen alternativa para móviles' },
+];
+const MEDIA_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** El video de la portada: archivo, portada y comportamiento. De fábrica, el recomendado. */
+const shapeHeroVideo = (raw) => {
+    const v = obj(raw);
+    const url = videoKind(v.url) ? normalizeLink(v.url) : '';
+    const captions = normalizeLink(v.captionsUrl) || '';
+    const n = (x, max) => { const k = Number(x); return Number.isFinite(k) && k > 0 ? Math.min(max, Math.round(k)) : 0; };
+    return {
+        url,
+        // El archivo de la Biblioteca de medios (si vino de ella): sólo su id y lo
+        // que se mostró al elegirlo. El archivo NUNCA se guarda en la base.
+        mediaId: url && MEDIA_ID.test(String(v.mediaId || '')) ? String(v.mediaId) : '',
+        fileName: url ? str(v.fileName, 160) : '',
+        size: url ? n(v.size, 2 ** 40) : 0,
+        poster: shapeImage(v.poster),
+        title: str(v.title, 120),
+        autoplay: bool(v.autoplay, true),
+        loop: bool(v.loop, true),
+        // La reproducción automática de los navegadores sólo funciona sin sonido.
+        startMuted: bool(v.startMuted, true),
+        controls: bool(v.controls, false),
+        playButton: bool(v.playButton, true),
+        allowUnmute: bool(v.allowUnmute, true),
+        pauseOffscreen: bool(v.pauseOffscreen, true),
+        captionsUrl: /^https:\/\/.+\.vtt(\?.*)?$/i.test(captions) ? captions : '',
+    };
+};
+
+/** Cómo se presenta el recurso (imagen o video) de la portada. */
+const shapeHeroMedia = (raw, visual) => {
+    const m = obj(raw);
+    // Una portada con imagen guardada ANTES de v4.1429 se veía sin barra de
+    // navegador y con la proporción del archivo: así se sigue viendo.
+    const legacyImage = visual === 'image' && !(raw && typeof raw === 'object');
+    return {
+        frame: oneOf(m.frame, HERO_FRAMES.map(x => x.id), legacyImage ? 'clean' : 'browser'),
+        aspect: oneOf(m.aspect, HERO_ASPECTS.map(a => a.id), legacyImage ? 'auto' : '16:9'),
+        fit: oneOf(m.fit, HERO_FITS.map(x => x.id), 'cover'),
+        focalX: clampInt(m.focalX, 0, 100, 50),
+        focalY: clampInt(m.focalY, 0, 100, 50),
+        mobile: oneOf(m.mobile, HERO_MOBILE.map(x => x.id), 'same'),
+        mobileImage: shapeImage(m.mobileImage),
     };
 };
 
@@ -386,8 +462,11 @@ const CONTENT_SHAPERS = {
         buttons: arr(c.buttons).slice(0, 2).map(b => shapeButton(b)),
         // `product`: una composición esquemática del panel (no es una captura ni
         // inventa cifras). `image`: una captura o fotografía REAL.
-        visual: oneOf(c.visual, ['product', 'image', 'none'], 'product'),
+        // v4.1429: `video` (un video personalizado) y la presentación del recurso.
+        visual: oneOf(c.visual, HERO_VISUALS.map(x => x.id), 'product'),
         image: shapeImage(c.image),
+        video: shapeHeroVideo(c.video),
+        media: shapeHeroMedia(c.media, c.visual),
     }),
     about: (c) => ({
         title: str(c.title, 120), description: multi(c.description, 1200),
@@ -768,6 +847,9 @@ export const validateSite = (site) => {
             for (const img of images) if (img.url && !img.alt) push(p.id, b.id, 'image', 'Cada imagen necesita texto alternativo (accesibilidad).');
             if (b.type === 'hero' && !c.title) push(p.id, b.id, 'title', 'La portada necesita un título.');
             if (b.type === 'hero' && c.visual === 'image' && !c.image.url) push(p.id, b.id, 'image', 'La portada está configurada con imagen, pero no tiene ninguna. Sube una o elige otra composición.');
+            // v4.1429: el poster y la imagen para móviles también se describen.
+            if (b.type === 'hero' && c.visual === 'video' && c.video.poster.url && !c.video.poster.alt) push(p.id, b.id, 'image', 'La imagen de portada del video necesita texto alternativo (accesibilidad).');
+            if (b.type === 'hero' && c.media.mobile === 'image' && c.media.mobileImage.url && !c.media.mobileImage.alt) push(p.id, b.id, 'image', 'La imagen para móviles de la portada necesita texto alternativo (accesibilidad).');
         }
     });
     return { ok: errors.length === 0, errors };
@@ -1007,7 +1089,13 @@ export const logosFor = (c, sitesById, forcedById = new Map()) => {
 
 export const blockReadiness = (b, sitesById = new Map(), forcedById = new Map()) => {
     const c = b.content; const notes = []; let ready = true;
-    if (b.type === 'hero') ready = Boolean(c.title);
+    if (b.type === 'hero') {
+        ready = Boolean(c.title);
+        // v4.1429: un recurso elegido pero incompleto no rompe la portada: se ve la ventana original.
+        if (c.visual === 'video' && !c.video.url) notes.push('Video personalizado sin video: en público se sigue viendo la ventana ilustrativa original.');
+        if (c.visual === 'video' && c.video.url && !c.video.poster.url) notes.push('El video no tiene imagen de portada: mientras carga, o si el navegador no puede reproducirlo, se verá la ventana ilustrativa original.');
+        if (c.visual === 'video' && c.media.mobile === 'image' && !c.media.mobileImage.url) notes.push('Elegiste una imagen para móviles, pero no hay ninguna: en el móvil se verá el mismo recurso.');
+    }
     else if (b.type === 'about' || b.type === 'feature') {
         ready = Boolean(c.title || c.description);
         if (b.type === 'about' && c.visualType === 'video' && !c.video.url) notes.push('Video institucional sin video: en público se siguen viendo las tarjetas hasta que cargues uno.');
@@ -1047,6 +1135,47 @@ export const blockReadiness = (b, sitesById = new Map(), forcedById = new Map())
 const img = (i, preview) => (i?.url ? { ...i, placeholder: false } : (preview ? { url: '', alt: '', focalX: 50, focalY: 50, placeholder: true } : null));
 
 /**
+ * Lo que de verdad pinta la columna derecha de la portada (v4.1429). Pura.
+ * Un video o una imagen que faltan vuelven a la ventana original en público (y
+ * a un aviso en la vista previa): nunca un hueco ni un reproductor vacío.
+ */
+export const heroVisual = (c, preview = false) => {
+    let visual = c.visual;
+    if (visual === 'video' && !c.video.url) visual = preview ? 'video-pending' : 'product';
+    if (visual === 'image' && !c.image.url) visual = preview ? 'image' : 'product';
+    const media = { ...c.media, mobile: c.media.mobile === 'image' && !c.media.mobileImage.url ? 'same' : c.media.mobile };
+    return {
+        visual,
+        image: visual === 'image' ? img(c.image, preview) : null,
+        video: visual === 'video' ? { ...c.video, poster: c.video.poster.url ? c.video.poster : null } : null,
+        media: { ...media, mobileImage: media.mobile === 'image' ? media.mobileImage : null },
+    };
+};
+
+/**
+ * Dónde usa el sitio un archivo de la Biblioteca (v4.1429). Pura. Antes de
+ * borrar un archivo se avisa si la portada (o cualquier otro contenedor) lo
+ * muestra. Se compara por la dirección y, si la hay, por el id del archivo.
+ */
+export const mediaUsageIn = (site, { url = '', id = '' } = {}) => {
+    const out = [];
+    if (!site || (!url && !id)) return out;
+    const same = (u) => Boolean(url) && Boolean(u) && String(u).split('?')[0] === String(url).split('?')[0];
+    for (const p of site.pages || []) for (const b of p.blocks || []) {
+        const c = b.content || {}; const where = `«${b.name}» de la página «${p.title}»`;
+        if (b.type === 'hero') {
+            if (same(c.video?.url) || (id && c.video?.mediaId === id)) out.push(`el video de la portada (${where})${c.visual === 'video' ? '' : ', guardado aunque no se muestre'}`);
+            if (same(c.video?.poster?.url)) out.push(`la imagen de portada del video (${where})`);
+            if (same(c.image?.url)) out.push(`la imagen de la portada (${where})${c.visual === 'image' ? '' : ', guardada aunque no se muestre'}`);
+            if (same(c.media?.mobileImage?.url)) out.push(`la imagen para móviles de la portada (${where})`);
+            continue;
+        }
+        if (url && JSON.stringify(c).includes(String(url).split('?')[0])) out.push(where);
+    }
+    return out;
+};
+
+/**
  * La página lista para pintar. En PÚBLICO un contenedor sin datos publicables
  * no se pinta y una capacidad sin verificar no llega; en VISTA PREVIA todo se
  * pinta con su aviso, para que quien edita vea qué falta.
@@ -1067,7 +1196,7 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
         if (!b.enabled) continue;
         const c = b.content; const { ready, notes } = blockReadiness(b, sitesById, forcedById); let data = c;
         if (!ready && !preview) continue;
-        if (b.type === 'hero') data = { ...c, buttons: c.buttons.map(rb).filter(Boolean), image: c.visual === 'image' ? img(c.image, preview) : null };
+        if (b.type === 'hero') data = { ...c, buttons: c.buttons.map(rb).filter(Boolean), ...heroVisual(c, preview) };
         else if (b.type === 'about') {
             // v4.1384: el visual que de verdad se pinta. Un video elegido pero sin
             // configurar NO deja un reproductor vacío en público: se ven las tarjetas
@@ -1265,6 +1394,7 @@ export default {
     PLATFORM_TOOLS, toolForUrl, logosFor, NAV_CHILDREN_MAX, contactContent, contactFaq,
     PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_IDENTITY_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, PROCESS_CONTENT_V1378, isFigureLabel,
     ABOUT_VISUAL_TYPES, VIDEO_ASPECTS, VIDEO_MODES, videoKind,
+    HERO_VISUALS, HERO_FRAMES, HERO_ASPECTS, HERO_FITS, HERO_MOBILE, heroVisual, mediaUsageIn,
     FOOTER_STYLES, FOOTER_SOCIAL, FOOTER_DEFAULTS, FOOTER_LIMITS, DEFAULT_FOOTER_LINKS,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

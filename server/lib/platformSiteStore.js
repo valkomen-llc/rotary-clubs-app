@@ -9,7 +9,7 @@
 // ════════════════════════════════════════════════════════════════════
 import db from './db.js';
 import { ensurePlatformSiteSchema } from './ensurePlatformSiteSchema.js';
-import { PLATFORM_SITE_ID as ID, shapeSite, defaultSite, diffSummary, normalizeHost, ASSIGNABLE_ROLES, DEFAULT_PUBLIC_HOST } from './platformSiteSpec.js';
+import { PLATFORM_SITE_ID as ID, shapeSite, defaultSite, diffSummary, normalizeHost, ASSIGNABLE_ROLES, DEFAULT_PUBLIC_HOST, mediaUsageIn } from './platformSiteSpec.js';
 
 const one = (r) => r.rows[0] || null;
 const actorCols = (actor) => ({ id: actor?.id || null, name: String(actor?.name || 'Administración').slice(0, 120) });
@@ -106,6 +106,23 @@ export async function publish({ actor, baseVersion, note = '' }) {
         await client.query('ROLLBACK').catch(() => {});
         return { ok: false, error: e.message };
     } finally { client.release(); }
+}
+
+/**
+ * v4.1429 — ¿El sitio institucional usa este archivo de la Biblioteca? Lo
+ * consulta la Biblioteca antes de borrar uno. Sin la tabla (entorno sin el
+ * sitio creado) o ante un error, responde «no se usa»: nunca bloquea un borrado
+ * por una consulta fallida, sólo AVISA cuando lo sabe.
+ */
+export async function mediaUsage({ url = '', id = '' } = {}) {
+    try {
+        const r = await db.query(`SELECT draft, published FROM "PlatformSite" WHERE id = $1`, [ID]);
+        const row = r.rows[0]; if (!row) return { published: [], draft: [] };
+        return {
+            published: row.published ? mediaUsageIn(shapeSite(row.published), { url, id }) : [],
+            draft: mediaUsageIn(shapeSite(row.draft), { url, id }),
+        };
+    } catch { return { published: [], draft: [] }; }
 }
 
 export async function versions() {

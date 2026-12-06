@@ -1991,6 +1991,23 @@ router.delete('/:id', authMiddleware, async (req, res) => {
         if (req.user.role !== 'administrator' && media.rows[0].clubId !== req.user.clubId) {
             return res.status(403).json({ error: 'No autorizado' });
         }
+        // v4.1429 — si el sitio institucional de Club Platform muestra este
+        // archivo (el video o la imagen de su portada, por ejemplo), se AVISA
+        // antes de borrarlo. Con `?force=1` (la persona confirmó) se borra igual;
+        // en público, la portada vuelve sola a su respaldo.
+        if (req.query.force !== '1') {
+            const { mediaUsage } = await import('../lib/platformSiteStore.js');
+            const usage = await mediaUsage({ url: media.rows[0].url, id: media.rows[0].id });
+            if (usage.published.length || usage.draft.length) {
+                return res.status(409).json({
+                    code: 'MEDIA_IN_USE',
+                    error: usage.published.length
+                        ? `El sitio institucional de Club Platform PUBLICADO usa este archivo: ${usage.published.join('; ')}.`
+                        : `El borrador del sitio institucional de Club Platform usa este archivo: ${usage.draft.join('; ')}.`,
+                    usage,
+                });
+            }
+        }
         if (media.rows[0].s3Key && media.rows[0].bucket) {
             try {
                 const { s3, DeleteObjectCommand } = await getUploadDeps();

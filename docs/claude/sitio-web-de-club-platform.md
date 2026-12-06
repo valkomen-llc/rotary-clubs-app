@@ -202,6 +202,54 @@ Por eso:
   línea» y «Aporte confirmado»; la IA CONSULTA la memoria (Cerebros), no se
   entrena con ella; nada promete recursos ni pagos en todos los países. Lo
   comprueba `test:platform-site`.
+- **Recurso multimedia del Hero (v4.1429).** La columna derecha de la portada
+  se administra desde Páginas y contenido → «Portada» → apartado «Recurso
+  multimedia del Hero» (`src/components/admin/platform-site/HeroMediaFields.tsx`).
+  **Diagnóstico previo:** la ventana era HTML/CSS/SVG (`ProductVisual` dentro de
+  `BrowserFrame`), sin captura ni datos; el Hero ya admitía `visual: product |
+  image | none`; el video de «Qué es» (v4.1384) ya resolvía YouTube/Vimeo/archivo
+  con `resolveEventVideo`; borrador → vista previa responsive → publicación con
+  versión inmutable → reversión ya existían. Nada paralelo: se extendió el
+  contenido del bloque `hero`. **Modelo** (`server/lib/platformSiteSpec.js`):
+  `visual` ∈ `HERO_VISUALS` (`product` de fábrica y para todo lo guardado,
+  `image`, `video`, `none`); `video` (`shapeHeroVideo`: url aceptada por
+  `videoKind`, `mediaId`/`fileName`/`size` del archivo de la Biblioteca —sólo
+  referencias, nunca el archivo—, `poster`, `title`, `autoplay`/`loop`/
+  `startMuted`/`playButton`/`allowUnmute`/`pauseOffscreen` en `true` y
+  `controls` en `false` de fábrica, `captionsUrl`); `media` (`shapeHeroMedia`:
+  `frame` `browser`/`clean`/`none`, `aspect` 16:9/4:3/1:1/`auto`, `fit`
+  cover/contain, `focalX/Y`, `mobile` `same`/`poster`/`image`, `mobileImage`).
+  Lo no elegido se CONSERVA. Una portada con imagen guardada antes de v4.1429
+  (sin `media`) se sanea a `clean` + `auto`: se sigue viendo como antes (sin
+  barra, proporción del archivo). Sin migración de esquema: los valores de
+  fábrica bastan. **Resolución** (`heroVisual`, pura): video sin archivo o
+  imagen sin URL → en público la ventana original, en vista previa un aviso; la
+  imagen para móviles sin archivo → «el mismo recurso». **Público**
+  (`src/components/platform-site/HeroMedia.tsx`): `HeroOriginalWindow` es la
+  ventana original (movida desde `PlatformSiteView`) y el RESPALDO; el contenedor
+  `browser` es el mismo `BrowserFrame` y el recurso reemplaza sólo la
+  ilustración. El `<video>` va `muted playsInline` (nunca pantalla completa
+  automática), se monta al acercarse (`IntersectionObserver`) y nunca retrasa el
+  texto; si `play()` se rechaza, o con «Reducir movimiento» o ahorro de datos
+  (`constrainedConnection`), se ve la portada con un botón grande; botones
+  discretos de pausa (abajo izquierda) y sonido (abajo derecha), visibles con el
+  cursor, el foco y siempre en táctiles; con «controles» se usan los nativos.
+  Fallo del video → la portada; sin portada → la ventana original. En el móvil
+  con `poster`/`image` el video NO se descarga. **Biblioteca:** el selector pinta
+  cada video con fotograma, nombre, duración, resolución, tamaño y fecha
+  (`VideoTile`); `DELETE /api/media/:id` responde 409 `MEDIA_IN_USE` si el sitio
+  (publicado o borrador) usa el archivo (`mediaUsageIn` + `mediaUsage`, por URL
+  sin consulta o por `mediaId`) y la Librería pide confirmar y reintenta con
+  `?force=1`. **Aislamiento:** vive en la fila única `PlatformSite`, sin
+  `clubId`; ningún sitio de club o distrito lo lee. El componente es reutilizable
+  (`HeroMediaView` no depende del sitio) pero no se habilitó en otros sitios.
+  **Cómo administrarlo:** Sitio institucional → Páginas y contenido → «Portada»
+  → «Recurso multimedia del Hero» → Video personalizado → «Subir video» /
+  «Biblioteca de medios» / enlace → imagen de portada → contenedor, aspecto y
+  encuadre → reproducción → móvil → vista previa en vivo (Escritorio/Móvil) →
+  Guardar borrador → «Vista previa» (escritorio, tableta, móvil) → Publicar.
+  «Restaurar ventana original» vuelve a `product` sin borrar el video. Lo
+  comprueba `test:platform-site` (sección 1ae).
 - **Video institucional en «Qué es» (v4.1384).** `about.content.visualType`
   (`cards` / `image` / `video`, `ABOUT_VISUAL_TYPES`) y `about.content.video`
   (url, portada con alt, título accesible, aspecto 16:9/4:3/1:1, controles,
