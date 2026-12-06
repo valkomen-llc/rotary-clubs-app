@@ -12,6 +12,7 @@ import { compressImage } from '../../utils/compressImage';
 import { validateFolderName, breadcrumbOf, type FolderRow } from '../../lib/mediaFolders';
 import { publicMediaUrl, prefersStableLink } from '../../lib/publicMedia';
 import { isHeicFile } from '../../lib/heicImages';
+import { leerJson } from '../../lib/leerJson';
 
 /**
  * Estado del recorte de un video (v4.934), tal como lo guarda el servidor en
@@ -1380,12 +1381,12 @@ const MediaLibrary: React.FC = () => {
         }
     };
 
-    const handleDelete = async (item: MediaItem) => {
-        if (!window.confirm('¿Estás seguro de eliminar este archivo permanentemente?')) return;
+    const handleDelete = async (item: MediaItem, force = false) => {
+        if (!force && !window.confirm('¿Estás seguro de eliminar este archivo permanentemente?')) return;
 
         try {
             const token = localStorage.getItem('rotary_token');
-            const response = await fetch(`${import.meta.env.VITE_API_URL || '/api'}/media/${item.id}`, {
+            const response = await fetch(`${import.meta.env.VITE_API_URL || '/api'}/media/${item.id}${force ? '?force=1' : ''}`, {
                 method: 'DELETE',
                 headers: { 'Authorization': `Bearer ${token}` }
             });
@@ -1394,7 +1395,15 @@ const MediaLibrary: React.FC = () => {
                 toast.success('Archivo eliminado');
                 setMedia(prev => prev.filter(m => m.id !== item.id));
                 setSelectedItem(null);
+                return;
             }
+            const data = (await leerJson<{ code?: string; error?: string }>(response).catch(() => null))?.data;
+            // v4.1429: el sitio institucional usa este archivo (por ejemplo, el video de su portada).
+            if (response.status === 409 && data?.code === 'MEDIA_IN_USE') {
+                if (window.confirm(`${data.error}\n\nSi lo eliminas, la portada mostrará su respaldo (la imagen de portada o la ventana ilustrativa original) hasta que elijas otro archivo.\n\n¿Eliminarlo de todos modos?`)) await handleDelete(item, true);
+                return;
+            }
+            toast.error(data?.error || 'No se pudo eliminar el archivo');
         } catch (error) {
             toast.error('Error al eliminar');
         }

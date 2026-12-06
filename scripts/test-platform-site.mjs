@@ -83,6 +83,51 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(/const SubLinks = /.test(read('src/components/admin/platform-site/Tabs.tsx')) && /withChildren \/>/.test(read('src/components/admin/platform-site/Tabs.tsx')), 'submenú: se edita en «Diseño → Menú»');
 }
 
+// ── 1ae. Recurso multimedia del Hero (v4.1429) ───────────────────────
+{
+    const d = S.defaultSite();
+    const hero = () => d.pages[0].blocks.find(b => b.type === 'hero');
+    const h = hero().content;
+    ok(h.visual === 'product' && h.media.frame === 'browser' && h.media.aspect === '16:9', 'hero: de fábrica, la ventana ilustrativa original en su marco de navegador');
+    ok(h.video.autoplay && h.video.loop && h.video.startMuted && !h.video.controls && h.video.playButton && h.video.allowUnmute && h.video.pauseOffscreen, 'hero: el video nace con la configuración recomendada (automático, bucle, sin sonido, sin controles, botón discreto)');
+    eq(S.HERO_VISUALS.map(x => x.id), ['product', 'image', 'video', 'none'], 'hero: ventana original, imagen, video o sólo texto');
+    eq(S.HERO_FRAMES.map(x => x.id), ['browser', 'clean', 'none'], 'hero: ventana de navegador, contenedor limpio o sin marco');
+    // Lo guardado antes de v4.1429 se sigue viendo igual.
+    const legacy = S.shapeSite({ ...structuredClone(d), pages: d.pages.map((p, i) => (i ? p : { ...p, blocks: p.blocks.map(b => (b.type === 'hero' ? { ...b, content: { ...b.content, visual: 'image', image: { url: 'https://cdn.example.org/a.png', alt: 'Panel' }, media: undefined, video: undefined } } : b)) })) });
+    const lh = legacy.pages[0].blocks.find(b => b.type === 'hero').content;
+    ok(lh.media.frame === 'clean' && lh.media.aspect === 'auto', 'hero: una portada con imagen anterior conserva su aspecto (sin barra, proporción del archivo)');
+    // Saneado: nada fuera de catálogo, ningún iframe de un host libre.
+    const dirty = S.shapeSite({ ...structuredClone(d), pages: d.pages.map((p, i) => (i ? p : { ...p, blocks: p.blocks.map(b => (b.type === 'hero' ? { ...b, content: { ...b.content, visual: 'gif', video: { url: 'https://evil.example.org/x', mediaId: '<script>' }, media: { frame: 'neon', aspect: '21:9', fit: 'stretch', focalX: 400, mobile: 'tv' } } } : b)) })) });
+    const dh = dirty.pages[0].blocks.find(b => b.type === 'hero').content;
+    ok(dh.visual === 'product' && dh.video.url === '' && dh.video.mediaId === '' && dh.media.frame === 'browser' && dh.media.aspect === '16:9' && dh.media.fit === 'cover' && dh.media.focalX === 100 && dh.media.mobile === 'same', 'hero: tipo, video, marco, aspecto, ajuste, encuadre y móvil fuera de catálogo vuelven a lo seguro');
+    // Video elegido pero sin archivo: nunca un hueco en público.
+    hero().content = { ...hero().content, visual: 'video' };
+    const pub = S.resolvePage(S.shapeSite(d), '', {}).blocks.find(b => b.type === 'hero');
+    ok(pub.data.visual === 'product' && pub.data.video === null, 'hero: un video sin archivo muestra en público la ventana original');
+    const pre = S.resolvePage(S.shapeSite(d), '', {}, { preview: true }).blocks.find(b => b.type === 'hero');
+    ok(pre.data.visual === 'video-pending' && pre.notes.some(n => n.includes('Video personalizado sin video')), 'hero: en la vista previa, el lugar del video con su aviso');
+    // Con archivo: el video, sin portada vacía, y la imagen para móviles sólo si existe.
+    hero().content = { ...hero().content, video: { ...hero().content.video, url: 'https://bucket.s3.amazonaws.com/videos/demo.mp4', mediaId: 'abc-123', fileName: 'demo.mp4', size: 4_000_000 }, media: { ...hero().content.media, mobile: 'image' } };
+    const pub2 = S.resolvePage(S.shapeSite(d), '', {}).blocks.find(b => b.type === 'hero');
+    ok(pub2.data.visual === 'video' && pub2.data.video.url.endsWith('demo.mp4') && pub2.data.video.poster === null && pub2.data.video.mediaId === 'abc-123', 'hero: con archivo se publica el video con su id de la Biblioteca');
+    ok(pub2.data.media.mobile === 'same' && pub2.data.media.mobileImage === null, 'hero: «imagen para móviles» sin imagen vuelve al mismo recurso');
+    ok(S.blockReadiness(S.shapeSite(d).pages[0].blocks.find(b => b.type === 'hero')).notes.some(n => n.includes('no tiene imagen de portada')), 'hero: avisa si el video no tiene imagen de portada');
+    // El poster y la imagen para móviles se describen (accesibilidad).
+    hero().content = { ...hero().content, video: { ...hero().content.video, poster: { url: 'https://cdn.example.org/p.jpg', alt: '' } } };
+    ok(S.validateSite(S.shapeSite(d)).errors.some(e => e.message.includes('imagen de portada del video')), 'hero: la imagen de portada del video exige texto alternativo');
+    // ¿Quién usa un archivo? La Biblioteca avisa antes de borrarlo.
+    const usage = S.mediaUsageIn(S.shapeSite(d), { url: 'https://bucket.s3.amazonaws.com/videos/demo.mp4?x=1', id: '' });
+    ok(usage.length === 1 && usage[0].startsWith('el video de la portada'), 'hero: la Biblioteca reconoce el video de la portada (sin importar la consulta del enlace)');
+    ok(S.mediaUsageIn(S.shapeSite(d), { url: '', id: 'abc-123' }).length === 1 && S.mediaUsageIn(S.shapeSite(d), { url: 'https://otro.org/x.mp4' }).length === 0, 'hero: también por el id del archivo; un archivo ajeno no se marca');
+    // El espejo del navegador y el componente.
+    const C = read('src/lib/platformSiteSpec.ts');
+    for (const name of ['HERO_VISUALS', 'HERO_FRAMES', 'HERO_FITS', 'HERO_MOBILE']) ok(C.includes(`export const ${name}`), `hero: el navegador espeja ${name}`);
+    const M = read('src/components/platform-site/HeroMedia.tsx');
+    ok(M.includes('playsInline') && M.includes('IntersectionObserver') && M.includes('prefersReducedMotion') && M.includes('constrainedConnection') && M.includes("'blocked'"), 'hero: dentro de la página, montado al acercarse, sin automático con «Reducir movimiento» ni ahorro de datos, y con botón si el navegador lo bloquea');
+    ok(M.includes('onBroken') && M.includes('fallback'), 'hero: si el recurso falla, la portada o la ventana original (nunca un reproductor roto)');
+    ok(read('server/routes/media.js').includes("code: 'MEDIA_IN_USE'") && read('src/pages/admin/MediaLibrary.tsx').includes("'MEDIA_IN_USE'"), 'hero: borrar un archivo que usa el sitio pide confirmación');
+}
+
 // ── 1ad. «Qué es»: video institucional (v4.1384) ─────────────────────
 {
     const d = S.defaultSite();
@@ -116,7 +161,8 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     ok(S.shapeSite(v8).pages[0].blocks.find(b => b.type === 'about').content.visualType === 'cards', 'qué es: en el esquema 8, volver a «Tarjetas» se respeta');
     // El reproductor: el marco del Hero, nada se carga antes de tiempo, accesible.
     const P = read('src/components/platform-site/InstitutionalVideo.tsx'); const V = read('src/components/platform-site/PlatformSiteView.tsx');
-    ok(V.includes('<BrowserFrame accentHex={accentHex(accent)} hidden>') && P.includes('rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 overflow-hidden'), 'qué es: la portada y el video comparten el MISMO marco (BrowserFrame)');
+    // v4.1429: la ventana original vive en HeroMedia.tsx (`HeroOriginalWindow`), con el mismo marco.
+    ok(read('src/components/platform-site/HeroMedia.tsx').includes('<BrowserFrame accentHex={accentHex} hidden>') && V.includes('<HeroOriginalWindow accentHex={accentHex(accent)} />') && P.includes('rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 overflow-hidden'), 'qué es: la portada y el video comparten el MISMO marco (BrowserFrame)');
     ok(P.includes('preload="metadata"') && P.includes('loading="lazy"') && P.includes('IntersectionObserver') && P.includes('prefersReducedMotion') && P.includes('youtube-nocookie.com'), 'qué es: portada diferida, sólo metadatos, automático al entrar en pantalla y nunca con «Reducir movimiento»; YouTube sin cookies');
     ok(P.includes('label={`Reproducir: ${title}`}') && P.includes('<track kind="captions"') && P.includes('onError={() => setFailed(true)}'), 'qué es: botón con nombre accesible, subtítulos y manejo de errores');
     ok(sv.mode === 'ambient' && S.VIDEO_MODES.map(m => m.id).join() === 'ambient,player', 'qué es (v4.1385): el modo de fábrica es «ambiente»; «reproductor» sigue disponible');

@@ -18,6 +18,7 @@ import { Tarjeta, Campo, campo, btnPrimario, btnSecundario, Toggle, ImageField }
 import PlatformIcon from '../../platform-site/PlatformIcon';
 import { InstitutionalVideoPlayer } from '../../platform-site/InstitutionalVideo';
 import MediaPicker from '../content-studio/MediaPicker';
+import HeroMediaFields from './HeroMediaFields';
 import { uploadMediaFiles, VIDEO_ACCEPT } from '../../../lib/mediaUpload';
 import { resolveEventVideo } from '../../../lib/eventVideo';
 import { ABOUT_VISUAL_TYPES, ACCENTS, VIDEO_ASPECTS, VIDEO_MODES, ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, DEFAULT_VISUAL_AT, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
@@ -379,10 +380,8 @@ const BlockFields = ({ block, set, page, pages, ro, accentHex }: { block: SiteBl
             {t === 'text' ? largo('body', 'Texto', 'Separa los párrafos con una línea en blanco.') : largo('description', t === 'process' ? 'Descripción (opcional)' : 'Descripción', t === 'process' ? 'Con la cabecera «Enunciado», sigue al titular en gris, en el mismo párrafo.' : undefined)}
 
             {t === 'hero' ? (<>
-                <Campo label="Composición visual" hint="«Representación del panel» es un esquema: no es una captura ni muestra cifras. Para enseñar una pantalla real, elige «Imagen real» y súbela.">
-                    <select className={campo} value={c.visual} disabled={ro} onChange={e => set('content.visual', e.target.value)}><option value="product">Representación esquemática del panel</option><option value="image">Imagen real (captura del producto)</option><option value="none">Sólo texto</option></select>
-                </Campo>
-                {c.visual === 'image' ? <ImageEditor value={c.image} onChange={v => set('content.image', v)} label="Captura o imagen real" disabled={ro} /> : null}
+                {/* v4.1429: «Recurso multimedia del Hero» —ventana original, imagen o video, contenedor, reproducción y móvil—. */}
+                <HeroMediaFields content={c} set={set} ro={ro} accentHex={accentHex} />
                 <ButtonEditor label="Botón principal" value={c.buttons?.[0]} onChange={b => set('content.buttons', [b, c.buttons?.[1] || EMPTY_BTN])} page={page} pages={pages} disabled={ro} />
                 <ButtonEditor label="Botón secundario" value={c.buttons?.[1]} onChange={b => set('content.buttons', [c.buttons?.[0] || EMPTY_BTN, b])} page={page} pages={pages} disabled={ro} />
             </>) : null}

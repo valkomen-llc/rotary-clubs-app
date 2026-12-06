@@ -32,7 +32,8 @@ import { CTA_SOFT, CTA_SOLID, ctaSkin } from '../../lib/ctaStyles';
 import { leerJson } from '../../lib/leerJson';
 import HowWeWorkBlock from './how-we-work/HowWeWorkBlock';
 import { SOCIAL_NETWORKS, SocialIcon } from './SocialIcons';
-import { BrowserFrame, InstitutionalVideoPending, InstitutionalVideoPlayer } from './InstitutionalVideo';
+import { InstitutionalVideoPending, InstitutionalVideoPlayer } from './InstitutionalVideo';
+import HeroMediaView, { HeroOriginalWindow } from './HeroMedia';
 import { ACCENTS, BACKGROUND_CLASS, FOOTER_DEFAULTS, footerCopyright, isDarkBackground, processAccentHex, type ResolvedFooter, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
 
 const API = import.meta.env.VITE_API_URL || '/api';
@@ -125,47 +126,20 @@ const Heading = ({ block, title, description, align }: { block: ResolvedBlock; t
 
 // ── La composición del producto ───────────────────────────────────────
 
-/**
- * Representación ESQUEMÁTICA del panel: barra lateral de módulos, tres
- * tarjetas y una curva. Sin cifras, sin nombres de clubes, sin datos: no es
- * una captura. Para mostrar una pantalla real, la portada admite una imagen.
- */
-const ProductVisual = ({ accent }: { accent: string }) => (
-    <div role="img" aria-label="Representación esquemática del panel de Club Platform: módulos de sitios web, contenidos y analítica">
-        {/* v4.1384: el marco es `BrowserFrame`, el MISMO que el video institucional de «Qué es». */}
-        <BrowserFrame accentHex={accentHex(accent)} hidden>
-            <div className="flex">
-                <div className="w-12 shrink-0 border-r border-gray-100 py-4 flex flex-col items-center gap-4 text-gray-300">
-                    {['layout', 'globe', 'file', 'chart', 'megaphone', 'shield'].map((i, n) => <span key={i} className={n === 3 ? 'text-rotary-blue' : ''}><PlatformIcon id={i} className="w-5 h-5" /></span>)}
-                </div>
-                <div className="flex-1 p-4 sm:p-5 space-y-4 text-left">
-                    <div className="grid grid-cols-3 gap-3">
-                        {[['globe', 'Sitios web'], ['file', 'Contenidos'], ['chart', 'Analítica']].map(([i, l]) => (
-                            <div key={l} className="rounded-xl border border-gray-100 p-3">
-                                <span className="w-8 h-8 rounded-lg bg-sky-100 text-rotary-blue flex items-center justify-center"><PlatformIcon id={i} className="w-4 h-4" /></span>
-                                <p className="text-[11px] font-semibold text-gray-700 mt-2">{l}</p>
-                                <span className="block h-1.5 w-2/3 rounded-full bg-gray-100 mt-2" />
-                            </div>
-                        ))}
-                    </div>
-                    <div className="rounded-xl border border-gray-100 p-3">
-                        <div className="flex items-center justify-between"><span className="h-2 w-28 rounded-full bg-gray-200" /><span className="h-2 w-12 rounded-full bg-gray-100" /></div>
-                        <svg viewBox="0 0 320 90" className="w-full mt-3" preserveAspectRatio="none">
-                            <path d="M0 70 C 40 66, 50 34, 80 40 S 130 74, 160 52 S 210 14, 240 34 S 290 58, 320 30 L 320 90 L 0 90 Z" fill="#0c3c7c" opacity="0.08" />
-                            <path d="M0 70 C 40 66, 50 34, 80 40 S 130 74, 160 52 S 210 14, 240 34 S 290 58, 320 30" fill="none" stroke="#0c3c7c" strokeWidth="2.5" strokeLinecap="round" />
-                        </svg>
-                    </div>
-                </div>
-            </div>
-        </BrowserFrame>
-    </div>
-);
+// v4.1429: la ventana ilustrativa original vive en `HeroMedia.tsx` (`HeroOriginalWindow`),
+// para que el editor la muestre igual en su vista previa y sea el respaldo del recurso.
+const ProductVisual = ({ accent }: { accent: string }) => <HeroOriginalWindow accentHex={accentHex(accent)} />;
 
 // ── Contenedores ──────────────────────────────────────────────────────
 
 const HeroBlock = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
     const d = block.data; const dark = isDarkBackground(block.style.background);
-    const visual = d.visual === 'product' ? <ProductVisual accent={ctx.accent} /> : d.image ? <SiteImage img={d.image} className="shadow-2xl" rounded="rounded-2xl" /> : null;
+    // v4.1429: el recurso multimedia de la portada (ventana original, imagen o video) con su contenedor.
+    // Lo que no carga vuelve a la ventana original: nunca un hueco ni un reproductor roto.
+    const original = <ProductVisual accent={ctx.accent} />;
+    const visual = d.visual === 'none' ? null : d.visual === 'product' || !d.media ? original : (
+        <HeroMediaView visual={d.visual} image={d.image} video={d.video} media={d.media} accentHex={accentHex(ctx.accent)} fallback={original} />
+    );
     const textFirst = block.style.imageSide === 'right';
     const centered = !visual || block.style.align === 'center';
     const bg = block.style.background; const geo = bg === 'geo';

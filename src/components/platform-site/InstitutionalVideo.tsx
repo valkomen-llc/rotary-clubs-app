@@ -63,7 +63,7 @@ export const ambientEmbedUrlFor = (provider: string, videoId: string) => {
 };
 
 /** Una orden al reproductor de YouTube o Vimeo por `postMessage` (silenciar, pausar…). */
-const tellPlayer = (frame: HTMLIFrameElement | null, provider: string, cmd: 'mute' | 'unmute' | 'play' | 'pause') => {
+export const tellPlayer = (frame: HTMLIFrameElement | null, provider: string, cmd: 'mute' | 'unmute' | 'play' | 'pause') => {
     const w = frame?.contentWindow; if (!w) return;
     if (provider === 'youtube') {
         const func = { mute: 'mute', unmute: 'unMute', play: 'playVideo', pause: 'pauseVideo' }[cmd];

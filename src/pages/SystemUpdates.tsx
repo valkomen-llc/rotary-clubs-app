@@ -34,13 +34,30 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1429.0 | 2026-12-06 (Recurso multimedia del Hero del sitio institucional: ventana original, imagen o video)
 // UI V4.1428.0 | 2026-12-05 («Cursos y capacitaciones» en «Realiza una Acción» del pie)
-// Cache bust: 2026-12-05
+// Cache bust: 2026-12-06
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1429.0',
+        title: 'Recurso multimedia del Hero: la portada de clubplatform.org admite imagen o video',
+        description: 'En Sitio institucional → Páginas y contenido → «Portada», el nuevo apartado «Recurso multimedia del Hero» permite reemplazar la ventana ilustrativa de la derecha por una imagen o un video, sin tocar código. El video se sube a la Biblioteca de medios o se elige de ella, con imagen de portada, reproducción automática en bucle y sin sonido, botón discreto de pausa y de sonido, y pausa al salir de la pantalla. Puede mostrarse dentro de la misma ventana de navegador original, en un contenedor limpio o sin marco, con su relación de aspecto, ajuste y encuadre, y con un comportamiento propio en el móvil (el mismo recurso, sólo la portada o una imagen alternativa). Todo se ve en la vista previa antes de publicar y la ventana original se restaura con un clic.',
+        date: new Date().toISOString(),
+        tags: ['sitio institucional', 'portada', 'video', 'multimedia'],
+        type: 'feature',
+        impact: 'Media: sólo la portada de clubplatform.org. Lo ya publicado no cambia: la ventana ilustrativa sigue siendo la opción de fábrica.',
+        changes: [
+            { type: 'added', text: 'Tipo de recurso: ventana ilustrativa original, imagen personalizada o video personalizado (MP4/WebM de la Biblioteca, YouTube o Vimeo).' },
+            { type: 'added', text: 'Estilo del contenedor: ventana de navegador (el marco original), contenedor limpio o sin marco; relación de aspecto, cubrir/contener y encuadre.' },
+            { type: 'added', text: 'Comportamiento del video: automático, bucle, sin sonido, controles, botón de pausa, activar sonido, pausar fuera de la vista y versión para móviles.' },
+            { type: 'improved', text: 'Si el video o la imagen no cargan, se ve la imagen de portada o la ventana original: nunca un hueco ni un reproductor roto. Con «Reducir movimiento» o ahorro de datos, el video espera con su portada.' },
+            { type: 'improved', text: 'El selector de la Biblioteca muestra de cada video un fotograma, nombre, duración, resolución, tamaño y fecha; borrar un archivo que usa el sitio institucional pide confirmación.' },
+        ],
+    },
     {
         version: '4.1428.0',
         title: '«Cursos y capacitaciones» en el menú «Realiza una Acción» del pie de página',

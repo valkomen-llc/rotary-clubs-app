@@ -19,7 +19,8 @@ import {
     Heart,
     Folder as FolderIcon,
     FileImage,
-    Upload
+    Upload,
+    Play
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../hooks/useAuth';
@@ -47,7 +48,38 @@ interface MediaItem {
     sourceType?: string | null;
     sourceId?: string | null;
     sourceLabel?: string | null;
+    // v4.1429: lo que el selector muestra de un video (vienen en la fila de la Biblioteca).
+    size?: number | null;
+    createdAt?: string | null;
 }
+
+const fmtBytes = (n?: number | null) => (!n ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
+const fmtDur = (s: number) => { if (!Number.isFinite(s) || s <= 0) return ''; return `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`; };
+
+/**
+ * v4.1429 — la tarjeta de un VIDEO: un fotograma (la miniatura si la hay, si no
+ * el propio video con sólo sus metadatos) y abajo nombre, duración, resolución,
+ * tamaño y fecha de carga. Antes un video sin miniatura se pintaba como una
+ * imagen rota.
+ */
+const VideoTile = ({ item }: { item: MediaItem }) => {
+    const [meta, setMeta] = useState<{ d: number; w: number; h: number } | null>(null);
+    const fecha = item.createdAt ? new Date(item.createdAt).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+    const datos = [meta ? fmtDur(meta.d) : '', meta?.w ? `${meta.w}×${meta.h}` : '', fmtBytes(item.size)].filter(Boolean).join(' · ');
+    return (
+        <div className="w-full h-full relative bg-gray-900">
+            {item.thumbUrl ? <img src={item.thumbUrl} alt={item.filename} className="w-full h-full object-cover" loading="lazy" decoding="async" /> : null}
+            <video src={`${item.url}#t=0.5`} preload="metadata" muted playsInline className={item.thumbUrl ? 'hidden' : 'w-full h-full object-cover'}
+                onLoadedMetadata={e => setMeta({ d: e.currentTarget.duration, w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
+            <span className="absolute top-2 left-1/2 -translate-x-1/2 rounded-md bg-black/60 text-white text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 inline-flex items-center gap-1"><Play className="w-2.5 h-2.5 fill-current" /> Video</span>
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2 pt-5 pb-1.5 text-left">
+                <p className="text-[10px] font-bold text-white truncate">{item.filename}</p>
+                {datos ? <p className="text-[9px] text-white/80 truncate">{datos}</p> : null}
+                {fecha ? <p className="text-[9px] text-white/60 truncate">{fecha}</p> : null}
+            </div>
+        </div>
+    );
+};
 
 interface MediaSource {
     sourceType: string;
@@ -648,6 +680,8 @@ const MediaPicker: React.FC<MediaPickerProps> = ({
                                                 <ImageIcon className="w-6 h-6 text-gray-300" />
                                                 <span className="text-[8px] font-bold text-gray-400 leading-tight">Sin archivo</span>
                                             </div>
+                                        ) : item.type === 'video' ? (
+                                            <VideoTile item={item} />
                                         ) : (
                                             <img src={item.thumbUrl || item.url} alt={item.filename} className="w-full h-full object-cover bg-gray-50" loading="lazy" decoding="async"
                                                 onError={e => {
