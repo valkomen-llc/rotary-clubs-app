@@ -202,6 +202,19 @@ Por eso:
   línea» y «Aporte confirmado»; la IA CONSULTA la memoria (Cerebros), no se
   entrena con ella; nada promete recursos ni pagos en todos los países. Lo
   comprueba `test:platform-site`.
+- **«Beneficios» en el azul pizarra del pie de rotary.org (v4.1436).** Pedido
+  del cliente: el bloque 5 «Beneficios», que estaba en blanco, pasa a #212C3F
+  con los textos en blanco, como el pie de rotary.org. Fondo NUEVO `slate` en
+  `BACKGROUNDS` (servidor y espejo TS), `BACKGROUND_CLASS.slate =
+  { section: 'bg-[#212C3F]', dark: true }`: lo puede elegir cualquier bloque y
+  todo lo que mira `isDarkBackground` se aclara solo. La clase arbitraria vive en
+  `src/lib/platformSiteSpec.ts`, que el `content` de Tailwind sí escanea
+  (`./src/**/*.{js,ts,jsx,tsx}`); si algún día se acota a `.tsx`, el fondo
+  desaparece. Fábrica: `STYLE_DEFAULTS.benefits.background = 'slate'`.
+  Esquema 12 → 13: borrador y publicado, una vez, sólo el «Beneficios» que seguía
+  en `white` (precedente v4.1402); después, el blanco elegido a mano se respeta.
+  Los íconos conservan su círculo celeste (`bg-sky-100`) en cualquier fondo; los
+  textos van en `text-white/85`. Prueba: sección «Beneficios en el azul pizarra».
 - **Color del logotipo del pie (v4.1435).** Pedido del cliente: que el logotipo
   del pie quede todo en blanco, como el pie de My Rotary, SIN subir una versión
   blanca. `settings.footer.logoTone` (lista cerrada `FOOTER_LOGO_TONES`: `white`

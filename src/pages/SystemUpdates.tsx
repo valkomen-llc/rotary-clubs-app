@@ -49,6 +49,19 @@ interface UpdateItem {
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
     {
+        version: '4.1436.0',
+        title: '«Beneficios» en el azul pizarra del pie de rotary.org',
+        description: 'El bloque «Beneficios» del sitio de Club Platform pasa del blanco al azul pizarra #212C3F, el del pie de rotary.org, con los títulos y textos en blanco.',
+        date: new Date().toISOString(),
+        tags: ['sitio institucional', 'diseño'],
+        type: 'improvement',
+        impact: 'Baja: sólo el bloque «Beneficios» del sitio de Club Platform.',
+        changes: [
+            { type: 'added', text: 'Fondo nuevo «Azul pizarra #212C3F (como el pie de rotary.org)» en la lista de fondos de cualquier bloque.' },
+            { type: 'changed', text: '«Beneficios» lo usa de fábrica; lo ya guardado (borrador y publicado) cambia una vez si seguía en blanco. Títulos y textos en blanco y los íconos en sus círculos celestes.' },
+        ],
+    },
+    {
         version: '4.1435.0',
         title: 'Color del logotipo del pie: blanco como en My Rotary',
         description: 'El pie del sitio de Club Platform pasa el logotipo a blanco sin subir otra versión, como el pie de My Rotary. Desde «Diseño» → «Pie» se elige blanco, gris claro, escala de grises o los colores originales.',

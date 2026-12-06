@@ -268,8 +268,8 @@ const BenefitsBlock = ({ block }: { block: ResolvedBlock }) => {
             <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                 {d.items.map((it: any) => (
                     <li key={it.id} className="flex items-start gap-4 text-left">
-                        <span className={`w-12 h-12 shrink-0 rounded-full flex items-center justify-center ${dark ? 'bg-white text-rotary-blue' : 'bg-sky-100 text-rotary-blue'}`}><PlatformIcon id={it.icon} className="w-6 h-6" /></span>
-                        <div><h3 className={`font-bold ${dark ? 'text-white' : 'text-gray-900'}`}>{it.title}</h3>{it.description ? <p className={`text-sm leading-relaxed mt-1 ${dark ? 'text-white/80' : 'text-gray-600'}`}>{it.description}</p> : null}</div>
+                        <span className="w-12 h-12 shrink-0 rounded-full flex items-center justify-center bg-sky-100 text-rotary-blue"><PlatformIcon id={it.icon} className="w-6 h-6" /></span>
+                        <div><h3 className={`font-bold ${dark ? 'text-white' : 'text-gray-900'}`}>{it.title}</h3>{it.description ? <p className={`text-sm leading-relaxed mt-1 ${dark ? 'text-white/85' : 'text-gray-600'}`}>{it.description}</p> : null}</div>
                     </li>
                 ))}
             </ul>
