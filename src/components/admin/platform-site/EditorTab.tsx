@@ -19,6 +19,7 @@ import PlatformIcon from '../../platform-site/PlatformIcon';
 import { InstitutionalVideoPlayer } from '../../platform-site/InstitutionalVideo';
 import MediaPicker from '../content-studio/MediaPicker';
 import HeroMediaFields from './HeroMediaFields';
+import TalentFields from './TalentFields';
 import { uploadMediaFiles, VIDEO_ACCEPT } from '../../../lib/mediaUpload';
 import { resolveEventVideo } from '../../../lib/eventVideo';
 import { ABOUT_VISUAL_TYPES, ACCENTS, VIDEO_ASPECTS, VIDEO_MODES, ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, DEFAULT_VISUAL_AT, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
@@ -376,7 +377,9 @@ const VideoFields = ({ value, onChange, ro, accentHex }: { value: any; onChange:
     );
 };
 
-const BlockFields = ({ block, set, page, pages, ro, accentHex }: { block: SiteBlock; set: (path: string, v: any) => void; page: SitePage; pages: SitePage[]; ro: boolean; accentHex: string }) => {
+const BlockFields = ({ block, set, page, pages, ro, accentHex, onShowBlocks }: { block: SiteBlock; set: (path: string, v: any) => void; page: SitePage; pages: SitePage[]; ro: boolean; accentHex: string; onShowBlocks?: (ids: string[]) => void }) => {
+    // v4.1431: «Tecnología al servicio del talento rotario» tiene sus propios campos (textos, fotos, beneficios y presentación).
+    if (block.type === 'talent') return <TalentFields block={block} set={set} ro={ro} pageBlocks={page.blocks} onShowBlocks={onShowBlocks} />;
     const c: any = block.content; const t = block.type;
     const texto = (k: string, label: string, ph = '') => <Campo label={label}><input className={campo} value={c[k] || ''} placeholder={ph} disabled={ro} onChange={e => set(`content.${k}`, e.target.value)} /></Campo>;
     const largo = (k: string, label: string, hint?: string) => <Campo label={label} hint={hint}><textarea className={area} value={c[k] || ''} disabled={ro} onChange={e => set(`content.${k}`, e.target.value)} /></Campo>;
@@ -586,10 +589,10 @@ const EditorTab = ({ p, site, update, ro }: Props) => {
                             {block.type !== 'process' ? <Campo label="Fondo"><select className={campo} value={block.style.background} disabled={ro} onChange={e => setBlock('style.background', e.target.value)}>{BACKGROUNDS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Campo> : null}
                             {block.type !== 'process' ? <Campo label="Alineación"><select className={campo} value={block.style.align} disabled={ro} onChange={e => setBlock('style.align', e.target.value)}><option value="left">Izquierda</option><option value="center">Centrada</option></select></Campo> : null}
                             <Campo label="Espaciado"><select className={campo} value={block.style.spacing} disabled={ro} onChange={e => setBlock('style.spacing', e.target.value)}>{SPACINGS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Campo>
-                            <Campo label="Animación"><select className={campo} value={block.style.animation} disabled={ro} onChange={e => setBlock('style.animation', e.target.value)}>{ANIMATIONS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Campo>
+                            {block.type !== 'talent' ? <Campo label="Animación"><select className={campo} value={block.style.animation} disabled={ro} onChange={e => setBlock('style.animation', e.target.value)}>{ANIMATIONS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></Campo> : null}
                             {['hero', 'about', 'feature'].includes(block.type) ? <Campo label="Lado de la imagen"><select className={campo} value={block.style.imageSide} disabled={ro} onChange={e => setBlock('style.imageSide', e.target.value)}><option value="right">Derecha</option><option value="left">Izquierda</option></select></Campo> : null}
                         </div>
-                        <BlockFields block={block} set={setBlock} page={page} pages={site.pages} ro={ro} accentHex={ACCENTS.find(a => a.id === site.settings.accent)?.hex || '#E29C00'} />
+                        <BlockFields block={block} set={setBlock} page={page} pages={site.pages} ro={ro} accentHex={ACCENTS.find(a => a.id === site.settings.accent)?.hex || '#E29C00'} onShowBlocks={ids => setPage(pg => ({ ...pg, blocks: pg.blocks.map(x => (ids.includes(x.id) ? { ...x, enabled: true } : x)) }))} />
                         {!ro ? <div className="mt-5"><Asistente block={block} disabled={ro} onApply={b => setPage(pg => ({ ...pg, blocks: pg.blocks.map(x => (x.id === block.id ? { ...x, content: b.content } : x)) }))} /></div> : null}
                         <p className="text-[11px] text-gray-400 mt-4">Ancla pública: #{block.id}</p>
                     </Tarjeta>

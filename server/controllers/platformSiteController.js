@@ -21,7 +21,7 @@ import {
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1430.0 cargado — Sitio web de Club Platform: borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1431.0 cargado — Sitio web de Club Platform (con «Tecnología al servicio del talento rotario»): borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -523,14 +523,14 @@ export const adminUpdateLead = async (req, res) => {
 
 // ─── Asistente de redacción ────────────────────────────────────────────
 
-const TEXT_KEYS = ['eyebrow', 'title', 'description', 'label', 'caption', 'question', 'answer', 'body'];
+const TEXT_KEYS = ['eyebrow', 'title', 'description', 'label', 'caption', 'question', 'answer', 'body', 'highlight', 'closing'];
 /** Sólo los TEXTOS de un contenedor: lo único que el asistente lee y propone. */
 export const textView = (v) => {
     if (Array.isArray(v)) return v.map(textView);
     if (v && typeof v === 'object') {
         const out = {};
         for (const [k, x] of Object.entries(v)) {
-            if (['image', 'link', 'button', 'buttons', 'siteIds'].includes(k)) continue;
+            if (['image', 'imagePrimary', 'imageSecondary', 'link', 'button', 'buttons', 'siteIds', 'replaced'].includes(k)) continue;
             if (typeof x === 'string') { if (TEXT_KEYS.includes(k)) out[k] = x; }
             else if (x && typeof x === 'object') out[k] = textView(x);
         }
@@ -547,7 +547,7 @@ export const mergeText = (base, proposal) => {
             const p = proposal && typeof proposal === 'object' ? proposal[k] : undefined;
             if (p === undefined) continue;
             if (typeof base[k] === 'string') { if (TEXT_KEYS.includes(k) && typeof p === 'string') out[k] = p; }
-            else if (base[k] && typeof base[k] === 'object' && !['image', 'link', 'button', 'buttons'].includes(k)) out[k] = mergeText(base[k], p);
+            else if (base[k] && typeof base[k] === 'object' && !['image', 'imagePrimary', 'imageSecondary', 'link', 'button', 'buttons', 'replaced'].includes(k)) out[k] = mergeText(base[k], p);
         }
         return out;
     }

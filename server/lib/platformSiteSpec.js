@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 11;
+export const SITE_SCHEMA_VERSION = 12;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -83,6 +83,8 @@ export const ICONS = [
     { id: 'coordination', label: 'Coordinación' }, { id: 'finance', label: 'Tecnología financiera' }, { id: 'crowdfunding', label: 'Crowdfunding' },
     { id: 'fundraising', label: 'Recaudación de fondos' }, { id: 'donation', label: 'Donación' }, { id: 'award', label: 'Reconocimiento' },
     { id: 'training', label: 'Capacitación' }, { id: 'idea', label: 'Idea / innovación' }, { id: 'target', label: 'Objetivo' },
+    // v4.1431: los beneficios de «Tecnología al servicio del talento rotario».
+    { id: 'handshake', label: 'Alianzas / colaboración' }, { id: 'clock', label: 'Tiempo' }, { id: 'archive', label: 'Archivo / legado' }, { id: 'brain', label: 'Capacidades / innovación' },
 ];
 export const ICON_IDS = ICONS.map(i => i.id);
 export const isIcon = (v) => ICON_IDS.includes(String(v || ''));
@@ -186,6 +188,8 @@ export const BLOCK_TYPES = {
     faq: { id: 'faq', label: 'Preguntas frecuentes', single: false, source: null, help: 'Preguntas y respuestas desplegables.' },
     contact: { id: 'contact', label: 'Llamado final y contacto', single: true, source: 'leads', help: 'Texto de cierre y el formulario real de solicitud de información.' },
     process: { id: 'process', label: 'Cómo trabajamos (animado)', single: true, source: null, help: 'Cuatro etapas numeradas, cada una con su animación: diagnóstico, ecosistema, conexión y medición. El bloque «Cómo trabajamos» de Valkomerce, con los conceptos de Club Platform.' },
+    // v4.1431 — Bloque 04 de la portada.
+    talent: { id: 'talent', label: 'Tecnología al servicio del talento rotario', single: true, source: null, help: 'Sobre azul institucional: antetítulo, titular con un fragmento destacado, descripción y cierre; dos fotografías circulares (la de personas, más grande) y una cuadrícula de beneficios con ícono, sin tarjetas.' },
 };
 export const BLOCK_TYPE_IDS = Object.keys(BLOCK_TYPES);
 
@@ -206,6 +210,8 @@ const STYLE_DEFAULTS = {
     contact: { background: 'blue', align: 'left', imageSide: 'right' },
     // v4.1378: el fondo de «Cómo trabajamos» lo pone su TONO (content.tone), no este estilo.
     process: { background: 'navy', align: 'left', imageSide: 'right' },
+    // v4.1431: el fondo azul institucional de «Rotary en cifras».
+    talent: { background: 'blue', align: 'left', imageSide: 'right' },
 };
 
 const shapeStyle = (type, raw) => {
@@ -462,6 +468,41 @@ export const PROCESS_CONTENT_V1378 = {
     button: { label: '', icon: '', variant: 'primary', action: { type: 'none', target: '' } },
 };
 
+// ─── «Tecnología al servicio del talento rotario» (v4.1431) ───────────
+
+/** Colores de lista cerrada: los de la identidad (blanco, dorado y celeste Rotary), nunca un selector libre. */
+export const TALENT_COLORS = {
+    title: [{ id: 'white', label: 'Blanco' }, { id: 'gold', label: 'Dorado Rotary' }, { id: 'sky', label: 'Celeste Rotary' }],
+    highlight: [{ id: 'gold', label: 'Dorado Rotary' }, { id: 'sky', label: 'Celeste Rotary' }, { id: 'white', label: 'Blanco' }],
+    text: [{ id: 'soft', label: 'Blanco suave' }, { id: 'white', label: 'Blanco' }],
+    icon: [{ id: 'sky', label: 'Celeste Rotary' }, { id: 'gold', label: 'Dorado Rotary' }, { id: 'white', label: 'Blanco' }],
+    decor: [{ id: 'gold', label: 'Dorado Rotary' }, { id: 'sky', label: 'Celeste Rotary' }, { id: 'white', label: 'Blanco' }],
+};
+export const TALENT_SHAPES = [{ id: 'circle', label: 'Circular' }, { id: 'rounded', label: 'Rectangular con esquinas redondeadas' }];
+export const TALENT_MOTION = [{ id: 'none', label: 'Sin animación' }, { id: 'subtle', label: 'Sutil' }, { id: 'normal', label: 'Normal' }];
+export const TALENT_WIDTHS = [{ id: 'standard', label: 'Estándar (como el resto del sitio)' }, { id: 'narrow', label: 'Angosto' }, { id: 'wide', label: 'Amplio' }];
+const ids = (l) => l.map(x => x.id);
+
+/** Los textos y beneficios de fábrica (el encargo del cliente). Sin fotografías: nunca se publica una de relleno. */
+export const DEFAULT_TALENT_CONTENT = {
+    eyebrow: 'POTENCIAMOS EL TALENTO ROTARIO',
+    title: 'El talento es humano. La tecnología lo potencia.',
+    highlight: 'La tecnología lo potencia',
+    description: 'Detrás de cada iniciativa rotaria hay personas comprometidas con transformar su comunidad. Club Platform pone a su alcance herramientas especializadas que facilitan el trabajo de los equipos de Imagen Pública, Comunicaciones y Tecnología, fortaleciendo sus capacidades sin necesidad de conocimientos técnicos avanzados.',
+    closing: 'Tu equipo aporta el liderazgo, la creatividad y el propósito. La tecnología le ayuda a llegar más lejos.',
+    imagePrimary: { url: '', alt: '', focalX: 50, focalY: 50, enabled: true },
+    imageSecondary: { url: '', alt: '', focalX: 50, focalY: 50, enabled: true },
+    items: [
+        { id: 'tal-imagen', icon: 'shield', title: 'Fortalece tu imagen pública', description: 'Proyecta una identidad profesional y coherente con los lineamientos de Rotary.' },
+        { id: 'tal-historias', icon: 'megaphone', title: 'Amplifica tus historias', description: 'Haz que más personas conozcan las obras, actividades y causas que lideras.' },
+        { id: 'tal-oportunidades', icon: 'handshake', title: 'Genera nuevas oportunidades', description: 'Conecta con aliados, donantes y comunidades que puedan apoyar tus iniciativas.' },
+        { id: 'tal-tiempo', icon: 'clock', title: 'Dedica más tiempo a servir', description: 'Simplifica las tareas cotidianas con herramientas de asistencia y automatización.' },
+        { id: 'tal-legado', icon: 'archive', title: 'Preserva tu legado', description: 'Garantiza la continuidad del conocimiento institucional entre generaciones de líderes.' },
+        { id: 'tal-capacidades', icon: 'brain', title: 'Potencia tus capacidades', description: 'Incorpora la inteligencia artificial como aliada de la creatividad y la productividad.' },
+    ],
+};
+const shapeTalentImage = (raw) => { const i = obj(raw); return { ...shapeImage(i), enabled: bool(i.enabled, true) }; };
+
 const CONTENT_SHAPERS = {
     hero: (c) => ({
         eyebrow: str(c.eyebrow, 80), title: str(c.title, 140), description: multi(c.description, 500),
@@ -555,6 +596,28 @@ const CONTENT_SHAPERS = {
             };
         }),
         button: shapeButton(c.button),
+    }),
+    talent: (c) => ({
+        eyebrow: str(c.eyebrow, 80), title: str(c.title, 160),
+        // El fragmento del titular que va en el color de acento. Si ya no está en el titular, no se destaca nada.
+        highlight: str(c.highlight, 120),
+        description: multi(c.description, 900), closing: multi(c.closing, 300),
+        // La principal es la fotografía de personas (más grande); la secundaria, la de tecnología.
+        imagePrimary: shapeTalentImage(c.imagePrimary), imageSecondary: shapeTalentImage(c.imageSecondary),
+        shape: oneOf(c.shape, ids(TALENT_SHAPES), 'circle'),
+        outlines: bool(c.outlines, true),
+        items: items(c.items, 9, x => ({ id: idOr(x.id, 'tal'), icon: isIcon(x.icon) ? x.icon : 'check', title: str(x.title, 80), description: multi(x.description, 300), enabled: bool(x.enabled, true) })),
+        columns: [2, 3].includes(Number(c.columns)) ? Number(c.columns) : 3,
+        maxWidth: oneOf(c.maxWidth, ids(TALENT_WIDTHS), 'standard'),
+        decor: bool(c.decor, true),
+        motion: oneOf(c.motion, ids(TALENT_MOTION), 'subtle'),
+        titleColor: oneOf(c.titleColor, ids(TALENT_COLORS.title), 'white'),
+        highlightColor: oneOf(c.highlightColor, ids(TALENT_COLORS.highlight), 'gold'),
+        textColor: oneOf(c.textColor, ids(TALENT_COLORS.text), 'soft'),
+        iconColor: oneOf(c.iconColor, ids(TALENT_COLORS.icon), 'sky'),
+        decorColor: oneOf(c.decorColor, ids(TALENT_COLORS.decor), 'gold'),
+        // Los contenedores que este bloque reemplazó en la propuesta (se ocultaron, no se borraron): para restaurarlos.
+        replaced: [...new Set(arr(c.replaced).map(x => str(x, 40)).filter(x => /^[a-z0-9-]{3,40}$/.test(x)))].slice(0, 6),
     }),
     contact: (c) => ({
         title: str(c.title, 120), description: multi(c.description, 600),
@@ -732,7 +795,12 @@ export const DEFAULT_FOOTER_LINKS = [
     { id: 'foot-rotary', label: 'Rotary.org', action: { type: 'external', target: 'https://www.rotary.org/es' }, enabled: true, newTab: true, externalIcon: true },
 ];
 
-export const shapeSite = (raw) => {
+/**
+ * `draft`: se está saneando el BORRADOR (lo llama `hydrate`). Sólo cambia una
+ * migración: la que estrena un bloque visible en la vista previa y oculto en lo
+ * publicado (esquema 11 → 12).
+ */
+export const shapeSite = (raw, { draft = false } = {}) => {
     const s = obj(raw);
     const input = arr(s.pages).slice(0, 12);
     const pages = []; const slugs = new Set(['']); const ids = new Set();
@@ -836,6 +904,23 @@ export const shapeSite = (raw) => {
             if (b.type === 'about') b.content = { ...b.content, video: { ...b.content.video, mode: 'ambient', soundButton: false } };
         }
     }
+    // Esquema 11 → 12 (v4.1431): «Tecnología al servicio del talento rotario» entra
+    // en la portada después de «Cómo trabajamos» (o de «Cómo funciona»), una sola
+    // vez. En el BORRADOR, visible, y «Beneficios» y «Tecnología y arquitectura»
+    // —que dicen lo mismo— quedan OCULTOS como propuesta (se restauran con el ojo o
+    // con «Restaurar los bloques reemplazados»). En lo PUBLICADO entra oculto y nada
+    // más cambia: el sitio en vivo sigue igual hasta que alguien publica.
+    if ((Number(s.schemaVersion) || 1) < 12 && Array.isArray(s.pages) && s.pages.length && pages[0] && !pages.some(p => p.blocks.some(b => b.type === 'talent'))) {
+        const home = pages[0];
+        const replaced = draft ? home.blocks.filter(b => ['benefits', 'architecture'].includes(b.type) && b.enabled).map(b => b.id) : [];
+        for (const b of home.blocks) if (replaced.includes(b.id)) b.enabled = false;
+        // Después del «Cómo funciona» que de verdad se ve (el animado o el de pasos); si no hay, la cadena de siempre.
+        const visibles = home.blocks.map((b, i) => (['process', 'steps'].includes(b.type) && b.enabled ? i : -1)).filter(i => i >= 0);
+        const after = visibles.length ? Math.max(...visibles) : ['process', 'steps', 'about', 'logos', 'hero'].map(t => home.blocks.findIndex(b => b.type === t)).find(i => i >= 0);
+        const talent = shapeBlock({ id: 'talento-rotario', type: 'talent', name: 'Bloque 04 — Talento rotario', enabled: draft, content: { ...DEFAULT_TALENT_CONTENT, replaced } });
+        while (home.blocks.some(b => b.id === talent.id)) talent.id = `${talent.id}-x`;
+        if (home.blocks.length < 30) home.blocks.splice(after !== undefined ? after + 1 : home.blocks.length, 0, talent);
+    }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings, pages };
 };
 
@@ -859,7 +944,7 @@ export const validateSite = (site) => {
                 if (btn.action.type === 'section' && btn.action.target && !p.blocks.some(x => x.id === btn.action.target)) push(p.id, b.id, 'button', `El botón «${btn.label}» apunta a un contenedor que no existe en esta página.`);
                 if (btn.action.type === 'page' && !pageSlugs.includes(btn.action.target)) push(p.id, b.id, 'button', `El botón «${btn.label}» apunta a una página que no existe.`);
             }
-            const images = [c.image, ...arr(c.items).map(x => x.image)].filter(Boolean);
+            const images = [c.image, c.imagePrimary, c.imageSecondary, ...arr(c.items).map(x => x.image)].filter(Boolean);
             for (const img of images) if (img.url && !img.alt) push(p.id, b.id, 'image', 'Cada imagen necesita texto alternativo (accesibilidad).');
             if (b.type === 'hero' && !c.title) push(p.id, b.id, 'title', 'La portada necesita un título.');
             if (b.type === 'hero' && c.visual === 'image' && !c.image.url) push(p.id, b.id, 'image', 'La portada está configurada con imagen, pero no tiene ninguna. Sube una o elige otra composición.');
@@ -972,6 +1057,8 @@ export const defaultSite = () => shapeSite({
                     { id: 'step-4', title: 'Gestión', description: 'El equipo administra contenidos y consulta información desde su panel.' },
                 ],
             } },
+            // v4.1431: el Bloque 04. «Cómo trabajamos» (migración 4 → 5) entra entre «Cómo funciona» y este.
+            { id: 'talento-rotario', type: 'talent', name: 'Bloque 04 — Talento rotario', content: DEFAULT_TALENT_CONTENT },
             { id: 'tecnologia', type: 'architecture', name: 'Tecnología y arquitectura', content: {
                 title: 'Tecnología y arquitectura',
                 description: 'Un sistema central presta los mismos servicios a todos los sitios. Cada sitio conserva sus datos, sus usuarios y su identidad.',
@@ -1027,6 +1114,7 @@ export const newBlock = (type, rand = Math.random) => {
         architecture: { hub: { label: 'Club Platform', caption: 'Sistema central' }, nodes: [{ icon: 'globe', label: 'Sitios institucionales' }] },
     };
     if (type === 'process') return shapeBlock({ id: makeId(type, rand), type, name: 'Cómo trabajamos', enabled: true, content: DEFAULT_PROCESS_CONTENT });
+    if (type === 'talent') return shapeBlock({ id: makeId(type, rand), type, name: 'Talento rotario', enabled: true, content: DEFAULT_TALENT_CONTENT });
     return shapeBlock({ id: makeId(type, rand), type, name: BLOCK_TYPES[type].label, enabled: true, content: { title: BLOCK_TYPES[type].label, ...(seeds[type] || {}) } });
 };
 
@@ -1140,6 +1228,14 @@ export const blockReadiness = (b, sitesById = new Map(), forcedById = new Map())
         if (c.items.some(i => i.question && !i.answer)) notes.push('Hay preguntas sin respuesta: no se muestran.');
     }
     else if (b.type === 'contact') ready = Boolean(c.title || c.formEnabled);
+    else if (b.type === 'talent') {
+        ready = Boolean(c.title || c.description);
+        if (!ready) notes.push('Sin titular ni descripción: el contenedor no se mostrará en público.');
+        const photos = [c.imagePrimary, c.imageSecondary].filter(i => i.enabled);
+        if (photos.some(i => !i.url)) notes.push(photos.every(i => !i.url) ? 'Faltan las fotografías: los marcadores sólo se ven en la vista previa; en público el bloque se muestra sin la columna de fotos.' : 'Falta una fotografía: su marcador sólo se ve en la vista previa; en público se muestra la que hay.');
+        if (c.highlight && !c.title.includes(c.highlight)) notes.push('El fragmento destacado ya no aparece en el titular: no se destaca nada.');
+        if (!c.items.some(i => i.enabled && i.title)) notes.push('Ningún beneficio activo con título: el bloque se muestra sin la cuadrícula.');
+    }
     else if (b.type === 'process') {
         ready = c.items.some(x => x.title);
         if (!ready) notes.push('Ningún paso tiene título: el contenedor no se mostrará en público.');
@@ -1233,6 +1329,8 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
         else if (b.type === 'faq') data = { ...c, items: c.items.filter(i => i.question && i.answer) };
         else if (b.type === 'contact') data = { ...c, button: rb(c.button) };
         else if (b.type === 'process') data = { ...c, items: c.items.filter(x => x.title), button: rb(c.button) };
+        // v4.1431: una foto sin cargar es un MARCADOR en la vista previa y nada en público (nunca una foto de relleno).
+        else if (b.type === 'talent') data = { ...c, items: c.items.filter(x => x.enabled && x.title), imagePrimary: c.imagePrimary.enabled ? img(c.imagePrimary, preview) : null, imageSecondary: c.imageSecondary.enabled ? img(c.imageSecondary, preview) : null, highlight: c.highlight && c.title.includes(c.highlight) ? c.highlight : '' };
         // Los avisos son para quien edita: al público no le llega ninguno.
         blocks.push({ id: b.id, type: b.type, name: b.name, style: b.style, data, ready, notes: preview ? notes : [] });
     }
@@ -1411,6 +1509,7 @@ export default {
     PROCESS_VISUALS, PROCESS_MOTION_LIMITS, DEFAULT_PROCESS_MOTION, PROCESS_TONES, PROCESS_IDENTITY_TONES, PROCESS_ACCENTS, PROCESS_VISUAL_LABELS, DEFAULT_PROCESS_CONTENT, PROCESS_CONTENT_V1378, isFigureLabel,
     ABOUT_VISUAL_TYPES, VIDEO_ASPECTS, VIDEO_MODES, videoKind,
     HERO_VISUALS, HERO_FRAMES, HERO_ASPECTS, HERO_FITS, HERO_MOBILE, heroVisual, mediaUsageIn,
+    TALENT_COLORS, TALENT_SHAPES, TALENT_MOTION, TALENT_WIDTHS, DEFAULT_TALENT_CONTENT,
     FOOTER_STYLES, FOOTER_SOCIAL, FOOTER_DEFAULTS, FOOTER_LIMITS, DEFAULT_FOOTER_LINKS,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };

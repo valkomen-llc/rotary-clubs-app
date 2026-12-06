@@ -202,6 +202,49 @@ Por eso:
   línea» y «Aporte confirmado»; la IA CONSULTA la memoria (Cerebros), no se
   entrena con ella; nada promete recursos ni pagos en todos los países. Lo
   comprueba `test:platform-site`.
+- **Bloque 04 — «Tecnología al servicio del talento rotario» (v4.1431).** Tipo
+  de contenedor `talent` (uno por página), componente
+  `src/components/platform-site/TalentBlock.tsx` y campos
+  `src/components/admin/platform-site/TalentFields.tsx` (el editor de
+  contenedores lo usa en vez de `BlockFields` genérico). Inspirado en la
+  composición de «Rotary en cifras» / «Encuentra tu lugar en Rotary» —azul a
+  todo lo ancho, círculo parcial arriba a la izquierda, arco punteado en la
+  esquina inferior derecha (centrado en la esquina para no cruzar el texto),
+  fotos circulares con contorno dorado discontinuo, la de personas más grande—
+  SIN copiar fotos, testimonios ni recursos de rotary.org: las formas se dibujan
+  en SVG/CSS y las fotos las carga el equipo desde la Biblioteca.
+  - Contenido: `eyebrow`, `title`, `highlight` (fragmento del titular; si deja de
+    estar en el titular no se destaca nada y se avisa), `description`,
+    `closing`, `imagePrimary`/`imageSecondary` (`shapeImage` + `enabled`),
+    `shape` circle|rounded, `outlines`, `items[]` (hasta 9, con `enabled`),
+    `columns` 2|3, `maxWidth`, `decor`, `motion` none|subtle|normal y colores de
+    LISTA CERRADA (`TALENT_COLORS`: blanco, dorado y celeste Rotary). Sobre un
+    fondo claro se usan los colores del sitio. Íconos nuevos: `handshake`,
+    `clock`, `archive`, `brain`.
+  - **Nunca una foto de relleno**: nace sin fotografías; una foto pendiente es
+    un MARCADOR sólo en la vista previa (`img(…, preview)`); en público la
+    columna de fotos desaparece. La foto exige texto alternativo para guardar.
+  - Cuadrícula sin tarjetas: 1 columna en el móvil, 2 en tableta, 3 (o 2) en
+    escritorio. Aparición escalonada; «normal» añade el giro lento del contorno;
+    con «Reducir movimiento», nada se mueve. El selector general de «Animación»
+    no se muestra para este bloque (tiene su intensidad propia).
+  - **Esquema 11 → 12**: `shapeSite(raw, { draft })`. En el BORRADOR (lo pasa
+    `hydrate`) entra VISIBLE después del «Cómo funciona» que se ve (`process` o
+    `steps` habilitado) y, como propuesta, oculta (no borra) «Beneficios» y
+    «Tecnología y arquitectura» guardando sus ids en `content.replaced` —el
+    editor ofrece «Restaurar los bloques reemplazados»—. En lo PUBLICADO entra
+    OCULTO y nada más cambia: el sitio en vivo sigue igual. Leer no escribe en la
+    base. Un enlace del menú que apunte a un bloque oculto deja de pintarse (así
+    funciona `resolveButton`): se avisa en el editor.
+  - **Publicar publica el borrador SANEADO** (`draft = published = cur.draft`),
+    no el JSON crudo: así una migración que sólo toca el borrador llega tal como
+    se vio en la vista previa. La versión guardada queda en el esquema actual.
+  - Asistente de redacción: `highlight` y `closing` en `TEXT_KEYS`; nunca toca
+    fotos ni `replaced`.
+  - Pruebas: sección 1af de `test:platform-site` (476 puras; 52 con base) y
+    Chromium sobre el componente a 1280/820/390 con marcadores, con fotos y sin
+    fotos, y sobre el editor (agregar, desactivar, reordenar, quitar, colores,
+    destacado inválido, restaurar).
 - **Videos siempre en reproducción y sin mandos (v4.1430).** Pedido explícito
   del cliente: el video de la portada y el de «Qué es» SIEMPRE en reproducción,
   en bucle, sin sonido y sin ningún mando visible (ni pausa, ni reproducir, ni

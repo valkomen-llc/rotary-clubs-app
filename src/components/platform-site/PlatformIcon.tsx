@@ -7,6 +7,7 @@ import {
     Globe, Monitor, LayoutDashboard, BarChart3, Megaphone, Mail, MessageCircle, Users, ShieldCheck, Zap, Plug, Bot, Search, Languages, Calendar, FolderKanban,
     Image, FileText, CreditCard, Layers, Settings, Palette, Rocket, RefreshCw, Heart, Star, CheckCircle2, Sparkles, HelpCircle, ArrowRight,
     Landmark, Building2, GraduationCap, School, Plane, Handshake, Presentation, Ticket, MapPin, Network, Banknote, HandCoins, PiggyBank, Gift, Award, BookOpen, Lightbulb, Target,
+    Clock, Archive, Brain,
 } from 'lucide-react';
 
 const MAP: Record<string, ComponentType<{ className?: string; 'aria-hidden'?: boolean }>> = {
@@ -17,6 +18,8 @@ const MAP: Record<string, ComponentType<{ className?: string; 'aria-hidden'?: bo
     district: Landmark, club: Building2, rotaract: GraduationCap, interact: School, exchange: Plane, association: Handshake, fair: Presentation,
     convention: Ticket, zone: MapPin, coordination: Network, finance: Banknote, crowdfunding: HandCoins, fundraising: PiggyBank, donation: Gift,
     award: Award, training: BookOpen, idea: Lightbulb, target: Target,
+    // v4.1431
+    handshake: Handshake, clock: Clock, archive: Archive, brain: Brain,
 };
 export const PLATFORM_ICON_IDS = Object.keys(MAP);
 

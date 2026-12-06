@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1431.0 | 2026-12-06 (Bloque 04 «Tecnología al servicio del talento rotario» en la portada del sitio institucional)
 // UI V4.1430.0 | 2026-12-06 (Videos del sitio institucional siempre en reproducción, en bucle, sin sonido y sin mandos)
 // UI V4.1429.0 | 2026-12-06 (Recurso multimedia del Hero del sitio institucional: ventana original, imagen o video)
 // UI V4.1428.0 | 2026-12-05 («Cursos y capacitaciones» en «Realiza una Acción» del pie)
@@ -43,6 +44,22 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1431.0',
+        title: 'Nuevo bloque «Tecnología al servicio del talento rotario» en la portada de Club Platform',
+        description: 'La portada del sitio de Club Platform estrena su cuarto bloque, después de «Cómo funciona»: «El talento es humano. La tecnología lo potencia.», sobre el azul institucional, con dos fotografías circulares de contorno dorado y seis beneficios con ícono —imagen pública, historias, oportunidades, tiempo para servir, legado y capacidades—. Queda listo en el BORRADOR para revisarlo en la vista previa (escritorio, tableta y móvil); el sitio publicado no cambia hasta publicar. Como propuesta, «Beneficios» y «Tecnología y arquitectura», que decían lo mismo, quedan ocultos en el borrador y se restauran con un botón.',
+        date: new Date().toISOString(),
+        tags: ['sitio institucional', 'portada', 'diseño'],
+        type: 'feature',
+        impact: 'Baja: sólo el sitio de Club Platform, y sólo en el borrador hasta que se publique.',
+        changes: [
+            { type: 'added', text: 'Bloque «Tecnología al servicio del talento rotario»: antetítulo, titular con fragmento destacado, descripción, cierre, dos fotografías y beneficios en 3 × 2 (2 en tableta, 1 en el móvil).' },
+            { type: 'added', text: 'Editor del bloque: textos, fotografías de la Biblioteca con texto alternativo y encuadre, beneficios (agregar, quitar, reordenar, activar), colores de la identidad, columnas, ancho, decoración e intensidad de la animación.' },
+            { type: 'added', text: 'Marcadores de fotografía sólo en la vista previa: en público nunca se publica una foto de relleno.' },
+            { type: 'changed', text: 'Propuesta en el borrador: «Beneficios» y «Tecnología y arquitectura» ocultos (no borrados), con «Restaurar los bloques reemplazados».' },
+            { type: 'improved', text: 'Publicar saca exactamente el borrador revisado en la vista previa.' },
+        ],
+    },
     {
         version: '4.1430.0',
         title: 'Los videos de la portada y de «Qué es Club Platform» siempre en reproducción, sin sonido y sin botones',

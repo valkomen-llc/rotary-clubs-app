@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 11;
+export const SITE_SCHEMA_VERSION = 12;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
@@ -36,6 +36,8 @@ export const ICONS: Labeled[] = [
     { id: 'coordination', label: 'Coordinación' }, { id: 'finance', label: 'Tecnología financiera' }, { id: 'crowdfunding', label: 'Crowdfunding' },
     { id: 'fundraising', label: 'Recaudación de fondos' }, { id: 'donation', label: 'Donación' }, { id: 'award', label: 'Reconocimiento' },
     { id: 'training', label: 'Capacitación' }, { id: 'idea', label: 'Idea / innovación' }, { id: 'target', label: 'Objetivo' },
+    // v4.1431: los beneficios de «Tecnología al servicio del talento rotario».
+    { id: 'handshake', label: 'Alianzas / colaboración' }, { id: 'clock', label: 'Tiempo' }, { id: 'archive', label: 'Archivo / legado' }, { id: 'brain', label: 'Capacidades / innovación' },
 ];
 export const SPACINGS: Labeled[] = [{ id: 'compact', label: 'Compacto' }, { id: 'normal', label: 'Normal' }, { id: 'wide', label: 'Amplio' }];
 export const ANIMATIONS: Labeled[] = [{ id: 'none', label: 'Sin animación' }, { id: 'fade', label: 'Aparecer' }, { id: 'rise', label: 'Aparecer subiendo' }];
@@ -75,8 +77,24 @@ export const BLOCK_TYPES: Record<string, BlockTypeSpec> = {
     faq: { id: 'faq', label: 'Preguntas frecuentes', single: false, source: null, help: 'Preguntas y respuestas desplegables.' },
     contact: { id: 'contact', label: 'Llamado final y contacto', single: true, source: 'leads', help: 'Texto de cierre y el formulario real de solicitud de información.' },
     process: { id: 'process', label: 'Cómo trabajamos (animado)', single: true, source: null, help: 'Cuatro etapas numeradas, cada una con su animación: diagnóstico, ecosistema, conexión y medición. El bloque «Cómo trabajamos» de Valkomerce, con los conceptos de Club Platform.' },
+    // v4.1431 — Bloque 04 de la portada.
+    talent: { id: 'talent', label: 'Tecnología al servicio del talento rotario', single: true, source: null, help: 'Sobre azul institucional: antetítulo, titular con un fragmento destacado, descripción y cierre; dos fotografías circulares (la de personas, más grande) y una cuadrícula de beneficios con ícono, sin tarjetas.' },
 };
 export const BLOCK_TYPE_IDS = Object.keys(BLOCK_TYPES);
+
+// ─── «Tecnología al servicio del talento rotario» (v4.1431). Espejo del servidor. ───
+export const TALENT_COLORS: Record<'title' | 'highlight' | 'text' | 'icon' | 'decor', Labeled[]> = {
+    title: [{ id: 'white', label: 'Blanco' }, { id: 'gold', label: 'Dorado Rotary' }, { id: 'sky', label: 'Celeste Rotary' }],
+    highlight: [{ id: 'gold', label: 'Dorado Rotary' }, { id: 'sky', label: 'Celeste Rotary' }, { id: 'white', label: 'Blanco' }],
+    text: [{ id: 'soft', label: 'Blanco suave' }, { id: 'white', label: 'Blanco' }],
+    icon: [{ id: 'sky', label: 'Celeste Rotary' }, { id: 'gold', label: 'Dorado Rotary' }, { id: 'white', label: 'Blanco' }],
+    decor: [{ id: 'gold', label: 'Dorado Rotary' }, { id: 'sky', label: 'Celeste Rotary' }, { id: 'white', label: 'Blanco' }],
+};
+/** Los colores de la identidad: los mismos dorado y celeste Rotary de «Cómo trabajamos» sobre fondo oscuro (`PROCESS_ACCENTS`). */
+export const TALENT_HEX: Record<string, string> = { white: '#ffffff', soft: 'rgba(255,255,255,0.85)', gold: '#f7a81b', sky: '#4fb8f0' };
+export const TALENT_SHAPES: Labeled[] = [{ id: 'circle', label: 'Circular' }, { id: 'rounded', label: 'Rectangular con esquinas redondeadas' }];
+export const TALENT_MOTION: Labeled[] = [{ id: 'none', label: 'Sin animación' }, { id: 'subtle', label: 'Sutil' }, { id: 'normal', label: 'Normal' }];
+export const TALENT_WIDTHS: Labeled[] = [{ id: 'standard', label: 'Estándar (como el resto del sitio)' }, { id: 'narrow', label: 'Angosto' }, { id: 'wide', label: 'Amplio' }];
 
 // ─── «Cómo trabajamos» (v4.1378). Espejo de lo mismo en el servidor. ───
 export const PROCESS_VISUALS = ['diagnosis', 'infrastructure', 'team', 'improvement', 'support'] as const;
