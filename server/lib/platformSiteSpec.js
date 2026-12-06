@@ -21,6 +21,9 @@
 //     datos públicos (nombre, logotipo, dominio): nada interno de un club.
 // ════════════════════════════════════════════════════════════════════
 
+// v4.1437: el contenido de fábrica de la página «Soluciones → Distritos» (datos puros).
+import { DISTRICT_PAGE, DISTRICT_PAGE_SLUG, DISTRICT_NAV_PARENT, DISTRICT_NAV_CHILD } from './platformDistrictPage.js';
+
 const str = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 const multi = (v, max) => String(v ?? '').trim().replace(/\r\n/g, '\n').slice(0, max);
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -29,7 +32,8 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 13;
+
+export const SITE_SCHEMA_VERSION = 14;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -141,6 +145,13 @@ export const RESERVED_SLUGS = [
 ];
 
 export const slugify = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+/**
+ * La dirección de una página (v4.1437): hasta tres tramos separados por «/»,
+ * cada uno saneado como un slug (`soluciones/distritos`). Sin «/» es lo mismo
+ * que `slugify`, así que las direcciones guardadas no cambian.
+ */
+export const PAGE_PATH_SEGMENTS = 3;
+export const slugifyPath = (v) => String(v ?? '').split('/').map(slugify).filter(Boolean).slice(0, PAGE_PATH_SEGMENTS).join('/').slice(0, 80).replace(/[-/]+$/, '');
 
 const makeId = (prefix, rand = Math.random) => `${prefix}-${Math.floor(rand() * 0xffffff).toString(16).padStart(6, '0')}`;
 const idOr = (v, prefix) => (/^[a-z0-9-]{3,40}$/.test(String(v || '')) ? String(v) : makeId(prefix));
@@ -151,7 +162,7 @@ export const shapeButton = (raw, fallback = {}) => {
     const type = ACTION_IDS.includes(a.type) ? a.type : (fallback.action?.type || 'none');
     let target = str(a.target, 300);
     if (type === 'external') target = normalizeLink(target) || '';
-    else if (type === 'page') target = slugify(target);
+    else if (type === 'page') target = slugifyPath(target);
     else if (type === 'section') target = /^[a-z0-9-]{3,40}$/.test(target) ? target : '';
     else target = '';
     return {
@@ -191,6 +202,12 @@ export const BLOCK_TYPES = {
     process: { id: 'process', label: 'Cómo trabajamos (animado)', single: true, source: null, help: 'Cuatro etapas numeradas, cada una con su animación: diagnóstico, ecosistema, conexión y medición. El bloque «Cómo trabajamos» de Valkomerce, con los conceptos de Club Platform.' },
     // v4.1431 — Bloque 04 de la portada.
     talent: { id: 'talent', label: 'Tecnología al servicio del talento rotario', single: true, source: null, help: 'Sobre azul institucional: antetítulo, titular con un fragmento destacado, descripción y cierre; dos fotografías circulares (la de personas, más grande) y una cuadrícula de beneficios con ícono, sin tarjetas.' },
+    // v4.1437 — la plantilla de las páginas de SOLUCIONES (la primera: «Soluciones → Distritos»).
+    purpose: { id: 'purpose', label: 'Propósito de la solución', single: true, source: null, help: 'Relato institucional con fotografía real y, debajo, dos columnas comparables (p. ej. comunicación interna y externa) con públicos, contenidos y propósito.' },
+    capabilities: { id: 'capabilities', label: 'Soluciones y capacidades', single: true, source: null, help: 'Cuadrícula de categorías con ícono y detalle desplegable, y el esquema «equipo → inteligencia institucional → asistentes». Sólo las categorías verificadas se publican.' },
+    ecosystem: { id: 'ecosystem', label: 'Rotary en Acción (ecosistema animado)', single: true, source: null, help: 'Animación vectorial: los clubes publican, el distrito revisa, integra y amplifica. Con los pasos del recorrido y un botón.' },
+    cases: { id: 'cases', label: 'Experiencias reales', single: true, source: null, help: 'Casos de implementación con captura real, organización, capacidades y enlace. Sólo los autorizados se publican.' },
+    support: { id: 'support', label: 'Acompañamiento y continuidad', single: true, source: null, help: 'Acompañamiento con fotografía y cuatro dimensiones, el esquema de continuidad entre periodos y el llamado final con dos botones.' },
 };
 export const BLOCK_TYPE_IDS = Object.keys(BLOCK_TYPES);
 
@@ -213,6 +230,12 @@ const STYLE_DEFAULTS = {
     process: { background: 'navy', align: 'left', imageSide: 'right' },
     // v4.1431: el fondo azul institucional de «Rotary en cifras».
     talent: { background: 'blue', align: 'left', imageSide: 'right' },
+    // v4.1437 — páginas de soluciones: alternan claro y azul institucional.
+    purpose: { background: 'white', align: 'left', imageSide: 'right' },
+    capabilities: { background: 'gray', align: 'center', imageSide: 'right' },
+    ecosystem: { background: 'geo', align: 'center', imageSide: 'right' },
+    cases: { background: 'white', align: 'center', imageSide: 'right' },
+    support: { background: 'light', align: 'left', imageSide: 'right' },
 };
 
 const shapeStyle = (type, raw) => {
@@ -504,6 +527,18 @@ export const DEFAULT_TALENT_CONTENT = {
 };
 const shapeTalentImage = (raw) => { const i = obj(raw); return { ...shapeImage(i), enabled: bool(i.enabled, true) }; };
 
+// ─── Páginas de soluciones (v4.1437) ───────────────────────────────────
+
+/** El estado REAL de un asistente de IA: lo que no está disponible hoy se dice. */
+export const ASSISTANT_STATUSES = [
+    { id: 'available', label: 'Disponible' },
+    { id: 'pilot', label: 'En piloto' },
+    { id: 'upcoming', label: 'Próximamente' },
+];
+/** Una lista escrita una por línea → elementos limpios (sin vacíos ni repetidos). */
+export const linesOf = (v, max = 12, len = 80) => [...new Set(String(v ?? '').split('\n').map(x => str(x, len)).filter(Boolean))].slice(0, max);
+const shapeSolutionImage = (raw) => shapeImage(raw);
+
 const CONTENT_SHAPERS = {
     hero: (c) => ({
         eyebrow: str(c.eyebrow, 80), title: str(c.title, 140), description: multi(c.description, 500),
@@ -573,6 +608,8 @@ const CONTENT_SHAPERS = {
     feature: (c) => ({ title: str(c.title, 120), description: multi(c.description, 1200), image: shapeImage(c.image), button: shapeButton(c.button) }),
     text: (c) => ({ title: str(c.title, 120), body: multi(c.body, 8000) }),
     faq: (c) => ({
+        // v4.1437: antetítulo opcional y datos estructurados FAQPage por bloque (de fábrica, apagados: la portada no cambia).
+        eyebrow: str(c.eyebrow, 80), structuredData: bool(c.structuredData, false),
         title: str(c.title, 120), description: multi(c.description, 500),
         items: items(c.items, 20, x => ({ id: idOr(x.id, 'faq'), question: str(x.question, 200), answer: multi(x.answer, 1200) })),
     }),
@@ -620,6 +657,77 @@ const CONTENT_SHAPERS = {
         // Los contenedores que este bloque reemplazó en la propuesta (se ocultaron, no se borraron): para restaurarlos.
         replaced: [...new Set(arr(c.replaced).map(x => str(x, 40)).filter(x => /^[a-z0-9-]{3,40}$/.test(x)))].slice(0, 6),
     }),
+    // ── v4.1437: la plantilla de las páginas de soluciones ──
+    purpose: (c) => ({
+        eyebrow: str(c.eyebrow, 80), title: str(c.title, 160), description: multi(c.description, 1500),
+        highlight: multi(c.highlight, 400), image: shapeSolutionImage(c.image),
+        channelsEnabled: bool(c.channelsEnabled, true),
+        channelsTitle: str(c.channelsTitle, 160), channelsIntro: multi(c.channelsIntro, 500),
+        channels: items(c.channels, 2, x => ({
+            id: idOr(x.id, 'canal'), icon: isIcon(x.icon) ? x.icon : 'users', title: str(x.title, 80), subtitle: str(x.subtitle, 140),
+            audiences: multi(x.audiences, 400), contents: multi(x.contents, 400), purpose: multi(x.purpose, 400),
+        })),
+        closingTitle: str(c.closingTitle, 160), closingText: multi(c.closingText, 500),
+    }),
+    capabilities: (c) => {
+        const ai = obj(c.ai);
+        return {
+            eyebrow: str(c.eyebrow, 80), title: str(c.title, 160), description: multi(c.description, 600),
+            moreLabel: str(c.moreLabel, 40) || 'Ver capacidades',
+            items: items(c.items, 12, x => ({
+                id: idOr(x.id, 'cap'), icon: isIcon(x.icon) ? x.icon : 'layers', title: str(x.title, 80), summary: multi(x.summary, 240),
+                // Una por línea: el detalle que se despliega.
+                details: multi(x.details, 1200), link: shapeButton(x.link),
+                // La regla del módulo: lo que no está verificado no se anuncia.
+                verified: bool(x.verified, false),
+            })),
+            ai: {
+                enabled: bool(ai.enabled, true),
+                itemId: /^[a-z0-9-]{3,40}$/.test(String(ai.itemId || '')) ? String(ai.itemId) : '',
+                title: str(ai.title, 160), intro: multi(ai.intro, 400),
+                teamTitle: str(ai.teamTitle, 60), teamText: str(ai.teamText, 160),
+                coreTitle: str(ai.coreTitle, 60), coreText: multi(ai.coreText, 300),
+                assistants: items(ai.assistants, 8, x => ({ id: idOr(x.id, 'ia'), icon: isIcon(x.icon) ? x.icon : 'bot', title: str(x.title, 60), text: str(x.text, 140), status: oneOf(x.status, ASSISTANT_STATUSES.map(s => s.id), 'upcoming') })),
+                closing: str(ai.closing, 160),
+            },
+        };
+    },
+    ecosystem: (c) => ({
+        eyebrow: str(c.eyebrow, 80), title: str(c.title, 160), description: multi(c.description, 1500), message: str(c.message, 200),
+        centerTitle: str(c.centerTitle, 40), centerSubtitle: str(c.centerSubtitle, 40), centerLabel: str(c.centerLabel, 40), centerCaption: str(c.centerCaption, 40),
+        nodeLabel: str(c.nodeLabel, 30) || 'Club rotario',
+        leftLabel: str(c.leftLabel, 40), rightLabel: str(c.rightLabel, 40),
+        steps: items(c.steps, 5, x => ({ id: idOr(x.id, 'flujo'), title: str(x.title, 60), text: str(x.text, 160) })),
+        contentTypes: multi(c.contentTypes, 400),
+        note: str(c.note, 240),
+        motion: bool(c.motion, true),
+        button: shapeButton(c.button),
+    }),
+    cases: (c) => ({
+        eyebrow: str(c.eyebrow, 80), title: str(c.title, 160), description: multi(c.description, 800),
+        items: items(c.items, 6, x => ({
+            id: idOr(x.id, 'caso'), image: shapeSolutionImage(x.image), title: str(x.title, 100), organization: str(x.organization, 100),
+            description: multi(x.description, 500), capabilities: multi(x.capabilities, 400), link: shapeButton(x.link),
+            // Una experiencia sólo se publica si el equipo confirma que es real y está autorizada.
+            authorized: bool(x.authorized, false),
+        })),
+    }),
+    support: (c) => {
+        const k = obj(c.continuity);
+        return {
+            eyebrow: str(c.eyebrow, 80), title: str(c.title, 160), description: multi(c.description, 1500),
+            image: shapeSolutionImage(c.image),
+            pillars: items(c.pillars, 4, x => ({ id: idOr(x.id, 'pilar'), icon: isIcon(x.icon) ? x.icon : 'check', title: str(x.title, 60), text: multi(x.text, 260) })),
+            continuity: {
+                enabled: bool(k.enabled, true),
+                title: str(k.title, 160), description: multi(k.description, 900),
+                periodLabel: str(k.periodLabel, 30) || 'Periodo', periodCaption: str(k.periodCaption, 40),
+                baseTitle: str(k.baseTitle, 80), baseItems: multi(k.baseItems, 300), caption: str(k.caption, 200),
+            },
+            ctaTitle: str(c.ctaTitle, 160),
+            buttons: arr(c.buttons).slice(0, 2).map(b => shapeButton(b)),
+        };
+    },
     contact: (c) => ({
         title: str(c.title, 120), description: multi(c.description, 600),
         formEnabled: bool(c.formEnabled, true),
@@ -647,7 +755,8 @@ export const shapeBlock = (raw) => {
 
 const shapeSeo = (raw) => {
     const s = obj(raw);
-    return { title: str(s.title, 70), description: str(s.description, 170), image: normalizeLink(s.image) || '', noindex: bool(s.noindex, false) };
+    // v4.1437: el metatítulo de una página admite 80 y la descripción 200 (el de «Soluciones → Distritos» tiene 72).
+    return { title: str(s.title, 80), description: str(s.description, 200), image: normalizeLink(s.image) || '', noindex: bool(s.noindex, false) };
 };
 
 export const shapePage = (raw, { home = false } = {}) => {
@@ -662,8 +771,8 @@ export const shapePage = (raw, { home = false } = {}) => {
     const title = str(p.title, 80) || (home ? 'Inicio' : 'Página');
     return {
         id: idOr(p.id, 'page'),
-        // La portada no tiene dirección propia: es «/».
-        slug: home ? '' : slugify(p.slug || title),
+        // La portada no tiene dirección propia: es «/». v4.1437: una dirección puede tener tramos (`soluciones/distritos`).
+        slug: home ? '' : (slugifyPath(p.slug) || slugify(title)),
         title,
         navLabel: str(p.navLabel, 30) || title,
         showInNav: bool(p.showInNav, !home),
@@ -940,7 +1049,52 @@ export const shapeSite = (raw, { draft = false } = {}) => {
     if ((Number(s.schemaVersion) || 1) < 13) {
         for (const p of pages) for (const b of p.blocks) if (b.type === 'benefits' && b.style.background === 'white') b.style = { ...b.style, background: 'slate' };
     }
+    // Esquema 13 → 14 (v4.1437): la página «Soluciones → Distritos». SÓLO en el
+    // BORRADOR, una vez: entra con su contenido de fábrica y el menú gana
+    // «Soluciones → Distritos». Lo PUBLICADO no cambia hasta que alguien revisa
+    // la vista previa y publica. Si ya hay una página en esa dirección (o en
+    // `/distritos`), no se duplica: sólo se enlaza desde el menú.
+    if (draft && (Number(s.schemaVersion) || 1) < 14 && Array.isArray(s.pages) && s.pages.length) addDistrictPage(pages, settings);
     return { schemaVersion: SITE_SCHEMA_VERSION, settings, pages };
+};
+
+/** El nombre de un enlace, sin tildes ni mayúsculas, para reconocer «Soluciones» o «Distritos». */
+const plain = (v) => slugify(v).replace(/-/g, ' ');
+
+/**
+ * Inserta la página de distritos y su entrada del menú (v4.1437). Muta `pages`
+ * y `settings` ya saneados. Pura e idempotente: con la página ya presente sólo
+ * se asegura el enlace.
+ */
+export const addDistrictPage = (pages, settings) => {
+    let page = pages.find(p => p.slug === DISTRICT_PAGE_SLUG || p.slug === 'distritos' || p.id === DISTRICT_PAGE.id);
+    if (!page && pages.length < 12) {
+        page = shapePage(DISTRICT_PAGE);
+        while (pages.some(p => p.id === page.id)) page.id = `${page.id}-x`;
+        pages.push(page);
+    }
+    if (!page) return null;
+    const target = page.slug;
+    const links = settings.nav.links;
+    const pointsHere = (a) => a && a.type === 'page' && a.target === target;
+    if (links.some(l => pointsHere(l.action) || (l.children || []).some(c => pointsHere(c.action)))) return page;
+    const child = { ...DISTRICT_NAV_CHILD, action: { type: 'page', target } };
+    let parent = links.find(l => plain(l.label) === 'soluciones');
+    if (parent) {
+        parent.children = parent.children || [];
+        const same = parent.children.find(c => plain(c.label).startsWith('distrito'));
+        if (same) { same.action = { type: 'page', target }; if (!same.icon) same.icon = child.icon; return page; }
+        // Un «Soluciones» que llevaba a algún lado se vuelve desplegable: su destino
+        // queda como primera opción, para no perderlo (el padre no se repite, v4.1377).
+        if (!parent.children.length && parent.action.type !== 'none') parent.children.push({ id: 'sub-todas-soluciones', label: 'Todas las soluciones', icon: 'layers', action: { ...parent.action } });
+        if (parent.children.length < NAV_CHILDREN_MAX) parent.children.push(child);
+        return page;
+    }
+    if (links.length < 8) {
+        parent = { ...DISTRICT_NAV_PARENT, action: { type: 'none', target: '' }, children: [child] };
+        links.splice(Math.min(1, links.length), 0, parent);
+    }
+    return page;
 };
 
 
@@ -950,7 +1104,7 @@ export const validateSite = (site) => {
     const push = (pageId, blockId, field, message) => errors.push({ pageId, blockId, field, message });
     const pageSlugs = site.pages.map(p => p.slug);
     site.pages.forEach((p, i) => {
-        if (i > 0 && RESERVED_SLUGS.includes(p.slug)) push(p.id, null, 'slug', `La dirección «/${p.slug}» está reservada por la aplicación. Elige otra.`);
+        if (i > 0 && RESERVED_SLUGS.includes(p.slug.split('/')[0])) push(p.id, null, 'slug', `La dirección «/${p.slug}» está reservada por la aplicación. Elige otra.`);
         if (!p.blocks.length && p.enabled) push(p.id, null, 'blocks', `La página «${p.title}» necesita al menos un contenedor.`);
         const singles = {};
         for (const b of p.blocks) {
@@ -1010,7 +1164,7 @@ const btn = (label, type, target = '', variant = 'primary', icon = '') => ({ lab
  * código de la plataforma (ver `docs/claude/sitio-web-de-club-platform.md`);
  * aun así nacen SIN verificar: quien publica las confirma una por una.
  */
-export const defaultSite = () => shapeSite({
+export const defaultSite = () => withDistrictPage(shapeSite({
     settings: {
         name: 'Club Platform for Rotary',
         tagline: 'Ecosistema digital para Rotary',
@@ -1121,7 +1275,10 @@ export const defaultSite = () => shapeSite({
             } },
         ],
     }],
-});
+}));
+
+/** v4.1437: un sitio nuevo nace también con la página «Soluciones → Distritos» en su borrador. */
+function withDistrictPage(site) { addDistrictPage(site.pages, site.settings); return site; }
 
 export const newBlock = (type, rand = Math.random) => {
     if (!BLOCK_TYPE_IDS.includes(type)) return null;
@@ -1134,6 +1291,9 @@ export const newBlock = (type, rand = Math.random) => {
     };
     if (type === 'process') return shapeBlock({ id: makeId(type, rand), type, name: 'Cómo trabajamos', enabled: true, content: DEFAULT_PROCESS_CONTENT });
     if (type === 'talent') return shapeBlock({ id: makeId(type, rand), type, name: 'Talento rotario', enabled: true, content: DEFAULT_TALENT_CONTENT });
+    // v4.1437: los contenedores de las páginas de soluciones nacen con la estructura de la página de distritos.
+    const solution = DISTRICT_PAGE.blocks.find(b => b.type === type && type !== 'hero' && type !== 'faq');
+    if (solution) return shapeBlock({ id: makeId(type, rand), type, name: BLOCK_TYPES[type].label, enabled: true, content: solution.content, style: solution.style });
     return shapeBlock({ id: makeId(type, rand), type, name: BLOCK_TYPES[type].label, enabled: true, content: { title: BLOCK_TYPES[type].label, ...(seeds[type] || {}) } });
 };
 
@@ -1255,6 +1415,31 @@ export const blockReadiness = (b, sitesById = new Map(), forcedById = new Map())
         if (c.highlight && !c.title.includes(c.highlight)) notes.push('El fragmento destacado ya no aparece en el titular: no se destaca nada.');
         if (!c.items.some(i => i.enabled && i.title)) notes.push('Ningún beneficio activo con título: el bloque se muestra sin la cuadrícula.');
     }
+    // ── v4.1437: páginas de soluciones ──
+    else if (b.type === 'purpose') {
+        ready = Boolean(c.title || c.description);
+        if (!c.image.url) notes.push('Sin fotografía: en público el relato ocupa todo el ancho. Usa una foto real del ecosistema Rotary.');
+    }
+    else if (b.type === 'capabilities') {
+        const filled = c.items.filter(i => i.title);
+        const pend = filled.filter(i => !i.verified).length;
+        if (pend) notes.push(`${pend} categoría(s) sin verificar: no se muestran en público.`);
+        ready = filled.some(i => i.verified);
+        if (!ready) notes.push('Ninguna categoría verificada: el contenedor no se mostrará en público.');
+        if (c.ai.enabled && c.ai.assistants.some(a => a.title && a.status !== 'available')) notes.push('Hay asistentes de IA en piloto o próximamente: en público se rotulan así.');
+    }
+    else if (b.type === 'ecosystem') ready = Boolean(c.title || c.centerTitle);
+    else if (b.type === 'cases') {
+        const filled = c.items.filter(i => i.title);
+        ready = filled.some(i => i.authorized);
+        if (!ready) notes.push('Ninguna experiencia autorizada: el contenedor no se mostrará en público.');
+        else if (filled.some(i => !i.authorized)) notes.push('Hay experiencias sin autorizar: no se muestran en público.');
+        if (filled.some(i => i.authorized && !i.image.url)) notes.push('Hay experiencias autorizadas sin captura: se publican sin imagen.');
+    }
+    else if (b.type === 'support') {
+        ready = Boolean(c.title || c.description || c.ctaTitle);
+        if (!c.image.url) notes.push('Sin fotografía: en público el bloque se muestra sin ella.');
+    }
     else if (b.type === 'process') {
         ready = c.items.some(x => x.title);
         if (!ready) notes.push('Ningún paso tiene título: el contenedor no se mostrará en público.');
@@ -1350,6 +1535,18 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
         else if (b.type === 'process') data = { ...c, items: c.items.filter(x => x.title), button: rb(c.button) };
         // v4.1431: una foto sin cargar es un MARCADOR en la vista previa y nada en público (nunca una foto de relleno).
         else if (b.type === 'talent') data = { ...c, items: c.items.filter(x => x.enabled && x.title), imagePrimary: c.imagePrimary.enabled ? img(c.imagePrimary, preview) : null, imageSecondary: c.imageSecondary.enabled ? img(c.imageSecondary, preview) : null, highlight: c.highlight && c.title.includes(c.highlight) ? c.highlight : '' };
+        // ── v4.1437: páginas de soluciones ──
+        else if (b.type === 'purpose') data = { ...c, image: img(c.image, preview), channels: c.channelsEnabled ? c.channels.filter(x => x.title) : [] };
+        else if (b.type === 'capabilities') {
+            const visible = c.items.filter(i => i.title && (preview || i.verified)).map(i => ({ ...i, details: linesOf(i.details, 12, 160), link: rb(i.link) }));
+            const host = c.ai.itemId ? visible.find(i => i.id === c.ai.itemId) : null;
+            // El esquema de IA acompaña a SU categoría: si ella no se publica, él tampoco.
+            const aiShown = c.ai.enabled && (!c.ai.itemId || Boolean(host)) && c.ai.assistants.some(a => a.title);
+            data = { ...c, items: visible, ai: aiShown ? { ...c.ai, assistants: c.ai.assistants.filter(a => a.title) } : null };
+        }
+        else if (b.type === 'ecosystem') data = { ...c, steps: c.steps.filter(x => x.title), contentTypes: linesOf(c.contentTypes, 10, 40), button: rb(c.button) };
+        else if (b.type === 'cases') data = { ...c, items: c.items.filter(i => i.title && (preview || i.authorized)).map(i => ({ ...i, image: img(i.image, preview), capabilities: linesOf(i.capabilities, 8, 60), link: rb(i.link) })) };
+        else if (b.type === 'support') data = { ...c, image: img(c.image, preview), pillars: c.pillars.filter(x => x.title), continuity: c.continuity.enabled ? { ...c.continuity, baseItems: linesOf(c.continuity.baseItems, 6, 40) } : null, buttons: c.buttons.map(rb).filter(Boolean) };
         // Los avisos son para quien edita: al público no le llega ninguno.
         blocks.push({ id: b.id, type: b.type, name: b.name, style: b.style, data, ready, notes: preview ? notes : [] });
     }
@@ -1419,6 +1616,22 @@ export const structuredData = (site, host) => {
             { '@type': 'WebSite', '@id': `${url}#website`, url, name: s.name, inLanguage: s.language, publisher: { '@id': `${url}#organization` } },
         ],
     };
+};
+
+/**
+ * Los datos estructurados de UNA página (v4.1437): la organización en la
+ * portada y, en cualquier página, un FAQPage por las preguntas visibles de un
+ * bloque de preguntas con «Datos estructurados» activado. Nunca promete
+ * resultados enriquecidos: sólo describe lo que la página muestra.
+ */
+export const pageStructuredData = (site, page, host) => {
+    if (!page) return null;
+    const graph = [];
+    if (page.id === site.pages[0].id) { const org = structuredData(site, host); if (org) graph.push(...org['@graph']); }
+    const faq = page.blocks.find(b => b.type === 'faq' && b.enabled && b.content.structuredData);
+    const qa = faq ? faq.content.items.filter(i => i.question && i.answer) : [];
+    if (qa.length) graph.push({ '@type': 'FAQPage', '@id': `https://${host}${page.slug ? `/${page.slug}` : '/'}#preguntas`, mainEntity: qa.map(i => ({ '@type': 'Question', name: i.question, acceptedAnswer: { '@type': 'Answer', text: i.answer } })) });
+    return graph.length ? { '@context': 'https://schema.org', '@graph': graph } : null;
 };
 
 /** El `sitemap.xml` del sitio institucional: sólo páginas publicadas e indexables. */
@@ -1531,4 +1744,5 @@ export default {
     TALENT_COLORS, TALENT_SHAPES, TALENT_MOTION, TALENT_WIDTHS, DEFAULT_TALENT_CONTENT,
     FOOTER_STYLES, FOOTER_SOCIAL, FOOTER_DEFAULTS, FOOTER_LIMITS, FOOTER_LOGO_TONES, DEFAULT_FOOTER_LINKS,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
+    slugifyPath, PAGE_PATH_SEGMENTS, ASSISTANT_STATUSES, linesOf, addDistrictPage, pageStructuredData,
 };

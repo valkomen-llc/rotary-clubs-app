@@ -49,6 +49,22 @@ interface UpdateItem {
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
     {
+        version: '4.1437.0',
+        title: 'Sitio de Club Platform: página «Soluciones → Distritos»',
+        description: 'Nueva página para distritos rotarios en clubplatform.org/soluciones/distritos, dentro del mismo motor de páginas y contenedores del sitio institucional: portada, propósito, soluciones y capacidades, Rotary en Acción animado, experiencias reales, acompañamiento y preguntas frecuentes. Todo editable desde el panel, con borrador, vista previa y publicación.',
+        date: new Date().toISOString(),
+        tags: ['sitio institucional', 'distritos', 'soluciones', 'SEO'],
+        type: 'feature',
+        impact: 'Media: sólo el sitio institucional de Club Platform. Los sitios de clubes y distritos no cambian, y la portada sigue igual.',
+        changes: [
+            { type: 'added', text: 'Cinco contenedores reutilizables para páginas de soluciones: Propósito (con la comparación de comunicación interna y externa), Soluciones y capacidades (ocho categorías desplegables y el esquema equipo → inteligencia institucional → asistentes), Rotary en Acción (diagrama animado del distrito con sus clubes), Experiencias reales y Acompañamiento (con el diagrama de continuidad entre periodos).' },
+            { type: 'added', text: 'Las páginas admiten direcciones de hasta tres niveles (soluciones/distritos). El menú gana el desplegable «Soluciones → Distritos»; si «Soluciones» ya tenía destino, se conserva como «Todas las soluciones».' },
+            { type: 'added', text: 'SEO por página: título de hasta 80 caracteres, descripción de 200, imagen para compartir y datos estructurados FAQPage para las preguntas de Distritos.' },
+            { type: 'changed', text: 'Las categorías se publican sólo cuando el equipo las verifica y las experiencias sólo cuando están autorizadas. Los asistentes de IA llevan su estado real: «En piloto» o «Próximamente».' },
+            { type: 'changed', text: 'La animación se detiene con «Reducir movimiento», cuando el bloque no está en pantalla y si se apaga desde el editor. En el celular se ve una versión vertical.' },
+        ],
+    },
+    {
         version: '4.1436.0',
         title: '«Beneficios» en el azul pizarra del pie de rotary.org',
         description: 'El bloque «Beneficios» del sitio de Club Platform pasa del blanco al azul pizarra #212C3F, el del pie de rotary.org, con los títulos y textos en blanco.',

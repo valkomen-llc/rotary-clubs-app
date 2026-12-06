@@ -33,7 +33,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 
 // ── 1. El sitio inicial ──────────────────────────────────────────────
 const site = S.defaultSite();
-ok(site.pages.length === 1 && site.pages[0].slug === '', 'nace con la portada en «/»');
+ok(site.pages.length === 2 && site.pages[0].slug === '' && site.pages[1].slug === 'soluciones/distritos', 'nace con la portada en «/» y la página de Distritos (v4.1437)');
 eq(site.pages[0].blocks.map(b => b.type), ['hero', 'logos', 'about', 'solutions', 'steps', 'process', 'talent', 'architecture', 'benefits', 'sites', 'faq', 'contact'], 'las nueve secciones del encargo, en orden, con la franja de logos bajo la portada (v4.1371), «Cómo trabajamos» OCULTO tras «Cómo funciona» (v4.1378) y el Bloque 04 «Talento rotario» después (v4.1431)');
 ok(site.settings.name === 'Club Platform for Rotary' && site.settings.language === 'es', 'nombre e idioma inicial');
 ok(S.validateSite(site).ok, 'el sitio inicial es un borrador válido');
@@ -457,7 +457,8 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     const ch = S.resolvePage(S.shapeSite(conf), '', { sites: [] }).chrome;
     ok(ch.logoSize === 150 && ch.cta === null && ch.showLogin && ch.loginLabel === 'Entrar' && ch.loginStyle === 'accent' && ch.buttonsOrder === 'login-first', 'cabecera: lo configurado llega a la cabecera pública (botón destacado oculto, acceso con otro texto, primero el acceso)');
     eq(ch.nav.map(l => l.id), conf.settings.nav.links.map(l => l.id).filter(id => ch.nav.some(x => x.id === id)), 'menú: se pinta en el orden elegido');
-    ok(!ch.nav.some(l => l.id === 'nav-soluciones'), 'menú: «Soluciones» sin capacidades verificadas sigue oculto');
+    { const sol = ch.nav.find(l => l.id === 'nav-soluciones');
+      ok(sol && sol.children.map(c => c.id).join() === 'sub-distritos', 'menú (v4.1437): «Soluciones» es un desplegable con «Distritos»; «Todas las soluciones» sigue oculto sin capacidades verificadas'); }
     ok(S.HEADER_BUTTON_STYLES.map(x => x.id).join() === 'solid,soft,accent,outline', 'cabecera: cuatro estilos de botón');
     const tsSpec = read('src/lib/platformSiteSpec.ts');
     ok(/LOGO_SIZE = \{ min: 60, max: 200, step: 10, default: 100 \}/.test(tsSpec) && S.HEADER_BUTTON_STYLES.every(x => tsSpec.includes(`id: '${x.id}'`)), 'cabecera: el espejo TS tiene los mismos límites y estilos');
@@ -496,7 +497,7 @@ ok(S.resolvePage(conUna, '', {}).blocks.every(b => b.notes.length === 0) && S.re
 const conSitios = structuredClone(site); conSitios.pages[0].blocks.find(b => b.type === 'sites').content.siteIds = ['a', 'b-oculto'];
 const rs = S.resolvePage(conSitios, '', { sites: [{ id: 'a', name: 'Rotary A', logo: 'https://x/l.png', url: 'https://a.org', internal: 'secreto', email: 'x@y.z' }] }).blocks.find(b => b.type === 'sites');
 eq(rs.data.sites, [{ id: 'a', name: 'Rotary A', logo: 'https://x/l.png', url: 'https://a.org', kind: '' }], 'de un sitio sólo salen nombre, logotipo y enlace; lo que no está publicado no aparece');
-ok(pub.chrome.nav.every(l => l.href) && !pub.chrome.nav.some(l => l.href === '#soluciones'), 'el menú no enlaza a un contenedor que no se pinta');
+ok(pub.chrome.nav.every(l => l.href || l.children?.length) && !pub.chrome.nav.some(l => l.href === '#soluciones' || l.children?.some(c => c.href === '#soluciones')), 'el menú no enlaza a un contenedor que no se pinta (un padre sin destino lleva submenú)');
 ok(pub.chrome.cta?.href === '/contacto' && pub.chrome.loginHref === 'https://app.clubplatform.org/', 'el botón del menú va a la página de contacto (v4.1374); «Ingresar» al panel');
 ok(prev.chrome.home === '/vista-previa/sitio-institucional/', 'la vista previa navega dentro de su ruta privada');
 const dos = S.shapeSite({ ...site, pages: [...site.pages, { title: 'Condiciones', showInNav: true, blocks: [{ type: 'text', content: { title: 'Condiciones', body: 'Texto' } }] }, { title: 'Oculta', enabled: false, blocks: [{ type: 'text', content: { title: 'x' } }] }] });
@@ -755,6 +756,56 @@ ok(!read('server/lib/entityTypes.js').includes("'platform'"), 'NO se agregó un 
     ok(!/data-footer="myrotary"|InstitutionalFooter|SocialIcons/.test(club), 'pie: el Footer de clubes, distritos y eventos no cambia');
     const spec = read('src/lib/platformSiteSpec.ts');
     ok(spec.includes("bg: '#0C3C7C', utilityBg: '#323C44'") && /SITE_SCHEMA_VERSION = (9|[1-9]\d+);/.test(spec), 'pie: espejo del navegador con los mismos valores');
+}
+
+// ── v4.1437: «Soluciones → Distritos» ───────────────────────────────
+{
+    const D = await import(`${REPO}/server/lib/platformDistrictPage.js`);
+    const base = S.shapeSite(S.defaultSite());
+    const dp = base.pages.find(p => p.slug === 'soluciones/distritos');
+    eq(dp?.blocks.map(b => b.type), ['hero', 'purpose', 'capabilities', 'ecosystem', 'cases', 'support', 'faq'], 'distritos: los siete bloques del encargo, en orden');
+    ok(dp.showInNav === false && dp.seo.title === 'Club Platform para distritos rotarios | Gestión y comunicación distrital' && dp.seo.description.length <= 200, 'distritos: título SEO completo (no se recorta a 70) y descripción del encargo');
+    ok(S.slugifyPath('/Soluciones/ Distritos/') === 'soluciones/distritos' && S.slugifyPath('a/b/c/d') === 'a/b/c' && S.slugifyPath('../admin') === 'admin', 'dirección: hasta tres niveles, sin «..» ni barras sobrantes');
+    ok(!S.validateSite({ ...base, pages: [...base.pages, { ...base.pages[1], id: 'otra', slug: 'admin/x' }] }).ok, 'dirección: el primer nivel no puede ser un nombre reservado');
+    // Publicar no anuncia lo que no está verificado ni autorizado.
+    const pub = S.resolvePage(base, 'soluciones/distritos', { sites: [] });
+    eq(pub.blocks.map(b => b.type), ['hero', 'purpose', 'ecosystem', 'support', 'faq'], 'distritos PÚBLICO: sin categorías verificadas ni casos autorizados, esos bloques no salen');
+    const prev = S.resolvePage(base, 'soluciones/distritos', { sites: [] }, { preview: true });
+    ok(prev.blocks.length === 7 && prev.blocks.find(b => b.type === 'capabilities').data.items.length === 8 && prev.blocks.find(b => b.type === 'cases').data.items.length === 3, 'distritos VISTA PREVIA: los siete, con sus avisos');
+    ok(prev.blocks.find(b => b.type === 'capabilities').data.ai.assistants.filter(a => a.status === 'pilot').length === 2, 'distritos: marketing y analítica se muestran «En piloto», no como operativos');
+    const v = structuredClone(base); const vp = v.pages.find(p => p.slug === 'soluciones/distritos');
+    vp.blocks.find(b => b.type === 'capabilities').content.items.find(i => i.id === 'cap-eventos').verified = true;
+    const caps = S.resolvePage(v, 'soluciones/distritos', {}).blocks.find(b => b.type === 'capabilities');
+    ok(caps.data.items.map(i => i.id).join() === 'cap-eventos' && caps.data.ai === null, 'distritos: el esquema de IA no sale si su categoría no está verificada');
+    vp.blocks.find(b => b.type === 'capabilities').content.items.find(i => i.id === 'cap-ia').verified = true;
+    ok(S.resolvePage(v, 'soluciones/distritos', {}).blocks.find(b => b.type === 'capabilities').data.ai?.assistants.length === 6, 'distritos: con la categoría de IA verificada, el esquema acompaña');
+    vp.blocks.find(b => b.type === 'cases').content.items[0].authorized = true;
+    ok(S.resolvePage(v, 'soluciones/distritos', {}).blocks.find(b => b.type === 'cases').data.items.length === 1, 'distritos: sólo las experiencias autorizadas');
+    // Datos estructurados: FAQPage en Distritos, la portada igual que antes.
+    const ld = S.pageStructuredData(base, dp, 'clubplatform.org');
+    const faq = ld?.['@graph']?.find(x => x['@type'] === 'FAQPage') || (ld?.['@type'] === 'FAQPage' ? ld : null);
+    ok(faq && faq.mainEntity.length === 10, 'distritos: FAQPage con las diez preguntas');
+    const home = S.pageStructuredData(base, base.pages[0], 'clubplatform.org');
+    ok(!JSON.stringify(home).includes('FAQPage'), 'portada: sin FAQPage (su sección de preguntas no lo activa)');
+    // Migración del borrador guardado en el esquema 13; lo publicado no cambia.
+    const v13 = S.defaultSite(); v13.schemaVersion = 13; v13.pages = [v13.pages[0]];
+    v13.settings.nav.links = v13.settings.nav.links.map(l => (l.id === 'nav-soluciones' ? { id: l.id, label: 'Soluciones', icon: '', action: { type: 'section', target: 'soluciones' } } : l)).filter(l => !(l.children || []).length || l.id !== 'nav-soluciones');
+    const dr = S.shapeSite(v13, { draft: true }); const pb = S.shapeSite(v13);
+    ok(dr.pages.length === 2 && pb.pages.length === 1, 'esquema 14: el borrador gana la página de Distritos; lo publicado queda igual');
+    const sol = dr.settings.nav.links.find(l => l.label === 'Soluciones');
+    ok(sol && sol.children.map(c => c.label).join() === 'Todas las soluciones,Distritos' && sol.children[0].action.target === 'soluciones', 'esquema 14: «Soluciones» pasa a desplegable y conserva su destino como «Todas las soluciones»');
+    const again = S.shapeSite({ ...dr, schemaVersion: 13 }, { draft: true });
+    ok(again.pages.length === 2 && again.settings.nav.links.filter(l => l.label === 'Soluciones').length === 1 && again.settings.nav.links.find(l => l.label === 'Soluciones').children.length === 2, 'esquema 14: la migración es idempotente');
+    ok(D.DISTRICT_PAGE_SLUG === 'soluciones/distritos', 'distritos: la dirección es la del encargo');
+    // Lo que se pinta: renderizador, accesibilidad y movimiento.
+    const SB = read('src/components/platform-site/SolutionBlocks.tsx');
+    ok(SB.includes('prefers-reduced-motion') && SB.includes('IntersectionObserver') && SB.includes('aria-expanded') && SB.includes('role="img"'), 'distritos: animación que respeta «Reducir movimiento», se pausa fuera de pantalla y detalle accesible');
+    ok(!/<audio|autoPlay(?! muted)/.test(SB) && !/font-family|fontFamily/.test(SB) && !/(?:bg|text|border)-rotary-[a-z]+\/\d+/.test(SB), 'distritos: sin audio, sin otra tipografía y sin clases rotary-* con opacidad');
+    ok(SB.includes("typeof w.gtag !== 'function'") && SB.includes('try {'), 'distritos: la medición de los botones nunca rompe la página');
+    const SF = read('src/components/admin/platform-site/SolutionFields.tsx');
+    ok(SF.includes('Sin verificar: no se publica') && SF.includes('Sin autorizar: no se publica') && SF.includes('ASSISTANT_STATUSES'), 'distritos: el editor muestra verificación, autorización y estado real de los asistentes');
+    const ctrl = read('server/controllers/platformSiteController.js'); const serve = read('server/lib/platformSiteServe.js');
+    ok(ctrl.includes('pageStructuredData(') && serve.includes('pageStructuredData('), 'distritos: los datos estructurados se calculan por página en la vista y en el servidor');
 }
 
 console.log(`✓ [test-platform-site] ${n} comprobaciones del criterio.`);

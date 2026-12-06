@@ -35,6 +35,7 @@ import { SOCIAL_NETWORKS, SocialIcon } from './SocialIcons';
 import { InstitutionalVideoPending, InstitutionalVideoPlayer } from './InstitutionalVideo';
 import HeroMediaView, { HeroOriginalWindow } from './HeroMedia';
 import TalentBlock from './TalentBlock';
+import { SOLUTION_BLOCKS, trackSite, type SolutionParts } from './SolutionBlocks';
 import { ACCENTS, BACKGROUND_CLASS, FOOTER_DEFAULTS, FOOTER_LOGO_FILTER, footerCopyright, isDarkBackground, processAccentHex, type ResolvedFooter, type ResolvedBlock, type ResolvedButton, type ResolvedChrome, type ResolvedImage, type ResolvedPage } from '../../lib/platformSiteSpec';
 
 const API = import.meta.env.VITE_API_URL || '/api';
@@ -115,10 +116,11 @@ const Section = ({ block, children, className = '' }: { block: ResolvedBlock; ch
     );
 };
 
-const Heading = ({ block, title, description, align }: { block: ResolvedBlock; title: string; description?: string; align?: 'left' | 'center' }) => {
+const Heading = ({ block, title, description, align, eyebrow }: { block: ResolvedBlock; title: string; description?: string; align?: 'left' | 'center'; eyebrow?: string }) => {
     const dark = isDarkBackground(block.style.background); const a = align || block.style.align;
     return (
         <div className={`${a === 'center' ? 'text-center mx-auto' : ''} max-w-3xl mb-12`}>
+            {eyebrow ? <p className={`text-[11px] sm:text-xs font-bold tracking-[0.18em] uppercase mb-4 ${dark ? 'text-sky-200' : 'text-rotary-blue'}`}>{eyebrow}</p> : null}
             {title ? <h2 id={`${block.id}-titulo`} className={`${dark ? H2_DARK : H2_LIGHT} leading-tight`}>{title}</h2> : <h2 id={`${block.id}-titulo`} className="sr-only">{block.name}</h2>}
             {description ? <p className={`${dark ? P_DARK : P_LIGHT} mt-4 whitespace-pre-line`}>{description}</p> : null}
         </div>
@@ -150,8 +152,8 @@ const HeroBlock = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
                 <div className={`${centered ? 'text-center max-w-4xl mx-auto' : ''} ${textFirst ? '' : 'lg:order-2'}`}>
                     {d.eyebrow ? <p className={`text-[11px] sm:text-xs font-bold tracking-[0.18em] uppercase mb-5 ${dark ? 'text-sky-200' : 'text-rotary-blue'}`}>{d.eyebrow}</p> : null}
                     <h1 id={`${block.id}-titulo`} className={`text-3xl sm:text-4xl lg:text-5xl font-semibold leading-tight tracking-tight ${dark ? 'text-white' : 'text-rotary-blue'}`}>{d.title}</h1>
-                    {d.description ? <p className={`mt-6 text-base md:text-lg leading-relaxed ${centered ? 'mx-auto' : ''} max-w-2xl ${dark ? 'text-white/85' : 'text-gray-600'}`}>{d.description}</p> : null}
-                    {d.buttons.length ? <div className={`flex flex-col sm:flex-row flex-wrap gap-3 mt-9 ${centered ? 'justify-center' : ''}`}>{d.buttons.map((b: ResolvedButton, i: number) => <SiteButton key={i} b={b} dark={dark} ctx={ctx} />)}</div> : null}
+                    {d.description ? <p className={`mt-6 text-base md:text-lg leading-relaxed whitespace-pre-line ${centered ? 'mx-auto' : ''} max-w-2xl ${dark ? 'text-white/85' : 'text-gray-600'}`}>{d.description}</p> : null}
+                    {d.buttons.length ? <div className={`flex flex-col sm:flex-row flex-wrap gap-3 mt-9 ${centered ? 'justify-center' : ''}`}>{d.buttons.map((b: ResolvedButton, i: number) => <span key={i} className="contents" onClickCapture={() => trackSite('platform_hero_cta', { cta: b.label })}><SiteButton b={b} dark={dark} ctx={ctx} /></span>)}</div> : null}
                 </div>
                 {visual ? <div className={`${centered ? 'max-w-3xl mx-auto mt-14' : ''} ${textFirst ? '' : 'lg:order-1'}`}>{visual}</div> : null}
             </div>
@@ -403,7 +405,7 @@ const FaqBlock = ({ block }: { block: ResolvedBlock }) => {
     const d = block.data;
     return (
         <Section block={block}>
-            <Heading block={block} title={d.title} description={d.description} />
+            <Heading block={block} title={d.title} description={d.description} eyebrow={d.eyebrow} />
             <div className="max-w-3xl mx-auto space-y-3">
                 {d.items.map((it: any) => (
                     <details key={it.id} className="group bg-white rounded-2xl border border-gray-100 open:shadow-md transition-shadow">
@@ -718,6 +720,9 @@ export const InstitutionalFooter = ({ chrome }: { chrome: ResolvedChrome }) => {
 /** El pie del sitio institucional: el patrón de My Rotary (de fábrica) o el anterior. */
 const SiteFooter = ({ chrome }: { chrome: ResolvedChrome }) => (chrome.footer.style === 'classic' ? <ClassicFooter chrome={chrome} /> : <InstitutionalFooter chrome={chrome} />);
 
+/** Los patrones del renderizador que usan los contenedores de soluciones (sin importarse en círculo). */
+const SOLUTION_PARTS: SolutionParts = { Section, SiteButton, SiteImage, SmartLink };
+
 const BlockSwitch = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
     switch (block.type) {
         case 'hero': return <HeroBlock block={block} ctx={ctx} />;
@@ -734,6 +739,15 @@ const BlockSwitch = ({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) => {
         case 'contact': return <ContactBlock block={block} ctx={ctx} />;
         case 'process': return <ProcessBlock block={block} />;
         case 'talent': return <TalentBlock block={block} />;
+        // v4.1437: los contenedores de las páginas de soluciones (Distritos y las que vengan).
+        case 'purpose':
+        case 'capabilities':
+        case 'ecosystem':
+        case 'cases':
+        case 'support': {
+            const Solution = SOLUTION_BLOCKS[block.type];
+            return Solution ? <Solution block={block} ctx={ctx} parts={SOLUTION_PARTS} /> : null;
+        }
         default: return null;
     }
 };

@@ -16,12 +16,12 @@ import { JWT_SECRET } from '../middleware/auth.js';
 import S from '../lib/platformSiteStore.js';
 import { resetLiveSiteCache } from '../lib/platformSiteServe.js';
 import {
-    shapeSite, validateSite, publishChecklist, resolvePage, contactContent, contactFaq, newBlock, newPage, structuredData, sitemapXml, robotsTxt, can, canPublishNow, shapeBlock,
+    shapeSite, validateSite, publishChecklist, resolvePage, contactContent, contactFaq, newBlock, newPage, pageStructuredData, sitemapXml, robotsTxt, can, canPublishNow, shapeBlock,
     BLOCK_TYPES, BACKGROUNDS, ICONS, SPACINGS, ANIMATIONS, BUTTON_ACTIONS, ACCENTS, ROLES, ASSIGNABLE_ROLES, REVIEW_STATES, RESERVED_SLUGS, PLATFORM_FACTS,
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1436.0 cargado — Sitio web de Club Platform (con «Tecnología al servicio del talento rotario» y «Cómo funciona» en sus azules): borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1437.0 cargado — Sitio web de Club Platform (con la página «Soluciones → Distritos» y sus siete bloques): borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };
@@ -100,7 +100,8 @@ export const publicPage = async (req, res) => {
         if (preview) res.set('X-Robots-Tag', 'noindex, nofollow');
         res.json({
             live: site.publicLive, preview, host: site.publicHost, page,
-            jsonLd: page.page.isHome && !preview ? structuredData(config, site.publicHost) : null,
+            // v4.1437: la organización en la portada y el FAQPage de la página que lo pida.
+            jsonLd: preview ? null : pageStructuredData(config, config.pages.find(p => p.id === page.page.id), site.publicHost),
             version: preview ? null : site.publishedVersion,
         });
     } catch (e) { fail(res, e); }
@@ -523,7 +524,9 @@ export const adminUpdateLead = async (req, res) => {
 
 // ─── Asistente de redacción ────────────────────────────────────────────
 
-const TEXT_KEYS = ['eyebrow', 'title', 'description', 'label', 'caption', 'question', 'answer', 'body', 'highlight', 'closing'];
+const TEXT_KEYS = ['eyebrow', 'title', 'description', 'label', 'caption', 'question', 'answer', 'body', 'highlight', 'closing',
+    // v4.1437: los textos de las páginas de soluciones (nunca estados, verificaciones, organizaciones ni enlaces).
+    'subtitle', 'audiences', 'contents', 'purpose', 'summary', 'message', 'intro', 'text', 'closingTitle', 'closingText', 'channelsTitle', 'channelsIntro', 'ctaTitle', 'teamText', 'coreText'];
 /** Sólo los TEXTOS de un contenedor: lo único que el asistente lee y propone. */
 export const textView = (v) => {
     if (Array.isArray(v)) return v.map(textView);

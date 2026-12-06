@@ -613,6 +613,73 @@ copyright.
   fila/columna por ancho, 1200 px, copyright con el año, sin desborde, edición
   con vista previa).
 
+## «Soluciones → Distritos» y la plantilla de páginas de soluciones (v4.1437)
+
+Página para distritos rotarios en `clubplatform.org/soluciones/distritos`,
+construida DENTRO del mismo motor de páginas y contenedores: no es una landing
+fija ni un sistema de diseño aparte. El menú gana «Soluciones → Distritos».
+
+- **Datos de fábrica**: `server/lib/platformDistrictPage.js` (sólo datos: la
+  página, sus siete bloques con el texto del encargo, y el padre/hijo del
+  menú). `defaultSite()` la incluye (`withDistrictPage`).
+- **Siete bloques**: `hero` (01), `purpose` (02), `capabilities` (03),
+  `ecosystem` (04), `cases` (05), `support` (06) y `faq` (07). Los cinco tipos
+  nuevos son `single: true` y sirven para las próximas páginas de soluciones
+  (clubes, Rotaract, eventos…): basta con otra página con esos contenedores.
+- **Direcciones anidadas**: `slugifyPath` admite hasta 3 niveles
+  (`PAGE_PATH_SEGMENTS`). Los nombres reservados se validan contra el PRIMER
+  nivel. El editor escribe con `slugifyPathTyping`, que deja la «/» final
+  mientras se teclea. En el host de la plataforma, el comodín `RutaLibre` de
+  `App.tsx` ya entrega cualquier ruta a `PlatformSitePage`.
+- **Esquema 13 → 14** (sólo el BORRADOR): `addDistrictPage(pages, settings)`
+  es idempotente. Reutiliza una página con slug `soluciones/distritos` o
+  `distritos`, o la inserta si hay menos de 12. En el menú, busca un padre
+  «Soluciones» y le agrega «Distritos» (o reapunta un hijo «Distrito…»). Si el
+  padre tenía destino propio y no tenía hijos, ese destino queda como primer
+  hijo, «Todas las soluciones». Si no hay padre, inserta uno en la posición 1.
+  Lo publicado no cambia hasta que se publique.
+- **Lo que no se anuncia**:
+  - Una categoría de `capabilities` se publica sólo si está `verified`. El
+    esquema de IA acompaña a su categoría (`ai.itemId`): si ella no sale,
+    él tampoco.
+  - Los asistentes llevan `status`: `available`, `pilot` («En piloto») o
+    `upcoming` («Próximamente»). Marketing y analítica nacen en piloto.
+  - Una experiencia de `cases` sale sólo si está `authorized`. Nacen las tres
+    del Distrito 4281 SIN autorizar y sin imagen.
+  - Las fotos de 02 y 06 son marcadores en la vista previa y nada en público.
+- **SEO**: el título de página admite 80 caracteres y la descripción 200 (el
+  título del encargo tiene 72). `pageStructuredData(site, page, host)`
+  devuelve el grafo de la organización en la portada y suma un `FAQPage` en
+  cualquier página cuya sección de preguntas tenga `structuredData` (de
+  fábrica, `false`; la portada no cambia). Lo usan el controlador y
+  `platformSiteServe.js`. Imagen para compartir por página en la pestaña SEO.
+- **Renderizador**: `src/components/platform-site/SolutionBlocks.tsx`.
+  `PlatformSiteView` le pasa `Section`, `SiteButton`, `SiteImage` y
+  `SmartLink` en `parts` (sin importarse en círculo).
+  - Rotary en Acción: un SVG (viewBox 1000×640) en escritorio y tableta, y una
+    secuencia vertical en HTML en el celular. Una máquina de cinco pasos
+    ilumina uno a la vez. Los pulsos se mueven con una transición CSS de
+    `transform`. Se detiene con `prefers-reduced-motion`, fuera de pantalla
+    (`IntersectionObserver`) o con `motion: false`. Los pasos siempre se leen
+    en la lista.
+  - Continuidad: un diagrama en HTML/CSS con un pulso dorado secuencial.
+    Respeta la animación del bloque.
+- **Medición**: `trackSite(event, params)` usa `gtag` sólo si existe y nunca
+  rompe la página. Eventos: `platform_hero_cta`, `platform_solution_cta` y
+  `platform_solution_case`. Sólo el texto del botón y la ruta; ningún dato
+  personal.
+- **Editor**: `src/components/admin/platform-site/SolutionFields.tsx`. Los
+  ayudantes llegan en `parts`; el botón es una FUNCIÓN (`boton(...)`), no un
+  componente creado en el render, para no perder el foco. La sección de
+  preguntas gana «Antetítulo» y el interruptor de FAQPage.
+- **Pendiente del cliente** (no se inventa):
+  - Medios: video o imagen de la portada, foto de 02, foto de 06 y capturas
+    reales de los casos.
+  - Verificar las ocho categorías.
+  - Autorizar los tres casos.
+  - Confirmar el estado de los seis asistentes.
+  - Confirmar los enlaces a rotary4281.org.
+
 ## Cómo se probó
 
 - `npm run test:platform-site`: 339 comprobaciones puras (v4.1379); con

@@ -20,9 +20,10 @@ import { InstitutionalVideoPlayer } from '../../platform-site/InstitutionalVideo
 import MediaPicker from '../content-studio/MediaPicker';
 import HeroMediaFields from './HeroMediaFields';
 import TalentFields from './TalentFields';
+import SolutionFields, { type SolutionFieldParts } from './SolutionFields';
 import { uploadMediaFiles, VIDEO_ACCEPT } from '../../../lib/mediaUpload';
 import { resolveEventVideo } from '../../../lib/eventVideo';
-import { ABOUT_VISUAL_TYPES, ACCENTS, VIDEO_ASPECTS, VIDEO_MODES, ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, DEFAULT_VISUAL_AT, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SPACINGS, slugify, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
+import { ABOUT_VISUAL_TYPES, ACCENTS, VIDEO_ASPECTS, VIDEO_MODES, ANIMATIONS, BACKGROUNDS, BLOCK_TYPES, BLOCK_TYPE_IDS, BUTTON_ACTIONS, DEFAULT_PROCESS_MOTION, DEFAULT_VISUAL_AT, ICONS, isFigureLabel, LOGO_STRIP, PROCESS_ACCENTS, PROCESS_MOTION_LIMITS, PROCESS_TONES, PROCESS_VISUAL_LABELS, PROCESS_VISUAL_NAMES, PROCESS_VISUAL_SLOTS, PROCESS_VISUALS, processAccentHex, SOLUTION_BLOCK_TYPES, SPACINGS, slugifyPathTyping, type ProcessVisual, type Site, type SiteBlock, type SiteButton, type SitePage } from '../../../lib/platformSiteSpec';
 
 const area = `${campo} min-h-[90px]`;
 const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const a = [...list]; [a[i], a[j]] = [a[j], a[i]]; return a; };
@@ -384,9 +385,10 @@ const BlockFields = ({ block, set, page, pages, ro, accentHex, onShowBlocks }: {
     const texto = (k: string, label: string, ph = '') => <Campo label={label}><input className={campo} value={c[k] || ''} placeholder={ph} disabled={ro} onChange={e => set(`content.${k}`, e.target.value)} /></Campo>;
     const largo = (k: string, label: string, hint?: string) => <Campo label={label} hint={hint}><textarea className={area} value={c[k] || ''} disabled={ro} onChange={e => set(`content.${k}`, e.target.value)} /></Campo>;
     const boton = (k: string, label: string) => <ButtonEditor label={label} value={c[k]} onChange={b => set(`content.${k}`, b)} page={page} pages={pages} disabled={ro} />;
+    const solution = (SOLUTION_BLOCK_TYPES as readonly string[]).includes(t);
     return (
         <div className="space-y-4">
-            {t === 'hero' || t === 'process' ? texto('eyebrow', t === 'process' ? 'Etiqueta superior' : 'Antetítulo') : null}
+            {t === 'hero' || t === 'process' || t === 'faq' || solution ? texto('eyebrow', t === 'process' ? 'Etiqueta superior' : 'Antetítulo') : null}
             {t === 'process' ? largo('title', 'Titular principal', 'Un fragmento entre [[ y ]] va en el color de acento.') : texto('title', 'Título')}
             {t === 'text' ? largo('body', 'Texto', 'Separa los párrafos con una línea en blanco.') : largo('description', t === 'process' ? 'Descripción (opcional)' : 'Descripción', t === 'process' ? 'Con la cabecera «Enunciado», sigue al titular en gris, en el mismo párrafo.' : undefined)}
 
@@ -486,6 +488,10 @@ const BlockFields = ({ block, set, page, pages, ro, accentHex, onShowBlocks }: {
 
             {t === 'feature' ? (<><ImageEditor value={c.image} onChange={v => set('content.image', v)} disabled={ro} />{boton('button', 'Botón')}</>) : null}
 
+            {/* v4.1437: Propósito, Soluciones y capacidades, Rotary en Acción, Experiencias y Acompañamiento. */}
+            {solution ? <SolutionFields block={block} set={set} ro={ro} parts={{ Lista, IconSelect, ImageEditor, boton: (value, onChange, label) => <ButtonEditor label={label} value={value} onChange={onChange} page={page} pages={pages} disabled={ro} /> } as SolutionFieldParts} /> : null}
+
+            {t === 'faq' ? <Toggle checked={!!c.structuredData} onChange={v => set('content.structuredData', v)} label="Datos estructurados de preguntas frecuentes (FAQPage)" hint="Ayuda a los buscadores a entender las preguntas de ESTA página. Actívalo en una sola sección de preguntas por página." /> : null}
             {t === 'faq' ? (
                 <Campo label="Preguntas" hint="Una pregunta sin respuesta no se muestra.">
                     <Lista items={c.items || []} max={20} disabled={ro} addLabel="Agregar pregunta" make={() => ({ id: uid('faq'), question: '', answer: '' })} onChange={v => set('content.items', v)}
@@ -542,7 +548,7 @@ const EditorTab = ({ p, site, update, ro }: Props) => {
                 {!isHome ? (
                     <div className="grid md:grid-cols-4 gap-3 mt-4 pt-4 border-t border-gray-100">
                         <Campo label="Título de la página"><input className={campo} value={page.title} disabled={ro} onChange={e => setPage(pg => ({ ...pg, title: e.target.value }))} /></Campo>
-                        <Campo label="Dirección" hint={`clubplatform.org/${page.slug}`}><input className={campo} value={page.slug} disabled={ro} onChange={e => setPage(pg => ({ ...pg, slug: slugify(e.target.value) }))} /></Campo>
+                        <Campo label="Dirección" hint={`clubplatform.org/${page.slug} · admite hasta 3 niveles, por ejemplo soluciones/distritos`}><input className={campo} value={page.slug} disabled={ro} onChange={e => setPage(pg => ({ ...pg, slug: slugifyPathTyping(e.target.value) }))} /></Campo>
                         <Campo label="Nombre en el menú"><input className={campo} value={page.navLabel} disabled={ro} onChange={e => setPage(pg => ({ ...pg, navLabel: e.target.value }))} /></Campo>
                         <div className="space-y-2 self-end"><Toggle checked={page.showInNav} onChange={v => setPage(pg => ({ ...pg, showInNav: v }))} label="Mostrar en el menú" /><Toggle checked={page.enabled} onChange={v => setPage(pg => ({ ...pg, enabled: v }))} label="Página activa" /></div>
                         {!ro ? <button type="button" className="text-xs text-rose-600 hover:underline justify-self-start md:col-span-4" onClick={removePage}>Eliminar esta página</button> : null}

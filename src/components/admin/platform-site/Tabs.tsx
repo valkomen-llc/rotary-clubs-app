@@ -486,9 +486,11 @@ export const SeoTab = ({ site, update, ro, host }: { site: Site; update: (fn: (s
                         <div key={p.id} className="rounded-xl border border-gray-100 p-3">
                             <p className="text-sm font-semibold text-gray-900 mb-2">{p.title} <span className="font-normal text-gray-400">· /{i === 0 ? '' : p.slug}</span></p>
                             <div className="grid lg:grid-cols-2 gap-3">
-                                <input className={campo} placeholder={i === 0 ? 'Metatítulo (vacío = el del sitio)' : `Metatítulo (vacío = «${p.title} | ${site.settings.name}»)`} value={p.seo.title} disabled={ro} maxLength={70} onChange={e => setPageSeo(p.id, 'title', e.target.value)} aria-label={`Metatítulo de ${p.title}`} />
-                                <input className={campo} placeholder="Metadescripción (vacía = la del sitio)" value={p.seo.description} disabled={ro} maxLength={170} onChange={e => setPageSeo(p.id, 'description', e.target.value)} aria-label={`Metadescripción de ${p.title}`} />
+                                <input className={campo} placeholder={i === 0 ? 'Metatítulo (vacío = el del sitio)' : `Metatítulo (vacío = «${p.title} | ${site.settings.name}»)`} value={p.seo.title} disabled={ro} maxLength={80} onChange={e => setPageSeo(p.id, 'title', e.target.value)} aria-label={`Metatítulo de ${p.title}`} />
+                                <input className={campo} placeholder="Metadescripción (vacía = la del sitio)" value={p.seo.description} disabled={ro} maxLength={200} onChange={e => setPageSeo(p.id, 'description', e.target.value)} aria-label={`Metadescripción de ${p.title}`} />
                             </div>
+                            {/* v4.1437: imagen para compartir por página (vacía = la del sitio). */}
+                            {i > 0 ? <div className="mt-3"><ImageField label="Imagen para compartir de esta página (opcional)" value={p.seo.image || ''} onChange={v => setPageSeo(p.id, 'image', v)} hint="1200 × 630 px. Vacía: se usa la imagen para compartir del sitio." /></div> : null}
                             <div className="mt-2"><Toggle checked={p.seo.noindex} onChange={v => setPageSeo(p.id, 'noindex', v)} label="No indexar esta página" /></div>
                         </div>
                     ))}

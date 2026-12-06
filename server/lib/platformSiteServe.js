@@ -11,7 +11,7 @@
 // comportándose exactamente como antes.
 // ════════════════════════════════════════════════════════════════════
 import { stripManagedTags } from './seoRender.js';
-import { seoFor, structuredData, sitemapXml, robotsTxt, normalizeHost, PLATFORM_TOOLS } from './platformSiteSpec.js';
+import { seoFor, pageStructuredData, sitemapXml, robotsTxt, normalizeHost, PLATFORM_TOOLS } from './platformSiteSpec.js';
 
 const TTL_MS = 30_000;
 let cache = { at: 0, value: null };
@@ -57,7 +57,7 @@ export function renderPlatformHead(html, { config, host, path }) {
         ...(seo.image ? [`<meta name="twitter:image" content="${escAttr(seo.image)}">`] : []),
         `<link rel="canonical" href="${escAttr(url)}">`,
     ];
-    const ld = page && page.id === config.pages[0].id ? structuredData(config, host) : null;
+    const ld = page ? pageStructuredData(config, page, host) : null;
     if (ld) tags.push(`<script type="application/ld+json" id="seo-jsonld">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`);
     let out = stripManagedTags(html);
     const title = `<title>${escAttr(seo.title)}</title>`;
