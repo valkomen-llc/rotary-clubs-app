@@ -146,7 +146,7 @@ const Encuadre = ({ media, set, ro }: { media: HeroMedia; set: (k: keyof HeroMed
 const VistaPrevia = ({ visual, image, video, media, accentHex, onRestore, ro }: { visual: string; image: any; video: HeroVideo; media: HeroMedia; accentHex: string; onRestore: () => void; ro: boolean }) => {
     const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
     const pv = visual === 'video' ? (video.url ? 'video' : 'video-pending') : visual;
-    const resumen = visual === 'video' ? [video.autoplay ? 'Reproducción automática' : 'Reproducción al pulsar', video.loop ? 'Bucle continuo' : 'Sin bucle', video.startMuted ? 'Sin sonido' : 'Con sonido al pulsar', video.controls ? 'Controles nativos' : video.playButton ? 'Botón de pausa' : 'Sin controles'].join(' · ') : visual === 'image' ? 'Imagen fija' : visual === 'none' ? 'Sin recurso: la portada se centra' : 'Ventana ilustrativa original';
+    const resumen = visual === 'video' ? [video.autoplay ? 'Reproducción automática' : 'Reproducción al pulsar', video.loop ? 'Bucle continuo' : 'Sin bucle', 'Sin sonido', video.controls ? 'Controles nativos' : [video.playButton ? 'botón de pausa' : '', video.allowUnmute ? 'botón de sonido' : ''].filter(Boolean).join(' y ') || 'Sin mandos visibles'].join(' · ') : visual === 'image' ? 'Imagen fija' : visual === 'none' ? 'Sin recurso: la portada se centra' : 'Ventana ilustrativa original';
     return (
         <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -226,13 +226,22 @@ const HeroMediaFields = ({ content, set, ro, accentHex }: HeroMediaFieldsProps) 
                 <div className="space-y-3">
                     <p className="text-sm font-semibold text-gray-800">Comportamiento de reproducción</p>
                     <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
-                        <Toggle checked={video.autoplay} onChange={x => setV('autoplay', x)} label="Reproducción automática" hint="Siempre sin sonido (lo exigen los navegadores). Si el navegador la bloquea, o con «Reducir movimiento» o ahorro de datos, se ve la portada con un botón para reproducir." />
+                        <Toggle checked={video.autoplay} onChange={x => setV('autoplay', x)} label="Reproducción automática" hint="Siempre sin sonido. Si el navegador bloquea el inicio, se ve la imagen de portada y el video arranca con el primer toque o desplazamiento." />
                         <Toggle checked={video.loop} onChange={x => setV('loop', x)} label="Reproducir en bucle" />
-                        <Toggle checked={video.startMuted} onChange={x => setV('startMuted', x)} label="Iniciar sin sonido" hint="La portada siempre arranca en silencio; el sonido se activa sólo si la persona lo pide." />
-                        <Toggle checked={video.allowUnmute} onChange={x => setV('allowUnmute', x)} label="Permitir activar el sonido manualmente" hint="Un botón discreto abajo a la derecha." />
-                        <Toggle checked={video.playButton} onChange={x => setV('playButton', x)} label="Mostrar botón de pausa y reproducción" hint="Discreto, abajo a la izquierda; aparece al pasar el cursor y siempre en táctiles." />
-                        <Toggle checked={video.controls} onChange={x => setV('controls', x)} label="Mostrar los controles del reproductor" hint="Línea de tiempo y volumen del navegador. Reemplaza a los dos botones discretos." />
-                        <Toggle checked={video.pauseOffscreen} onChange={x => setV('pauseOffscreen', x)} label="Pausar cuando salga del área visible" hint="Ahorra datos y batería; se reanuda al volver." />
+                        <Toggle checked={video.alwaysPlay} onChange={x => setV('alwaysPlay', x)} label="Reproducir siempre" hint="También si el dispositivo pide «Reducir movimiento» o ahorrar datos. Desactivado, en esos casos el video espera quieto." />
+                        <Toggle checked={video.pauseOffscreen} onChange={x => setV('pauseOffscreen', x)} label="Pausar cuando salga del área visible" hint="Ahorra datos y batería; se reanuda solo al volver." />
+                    </div>
+                    {/* v4.1430 (pedido del cliente): de fábrica, ningún mando visible y sin sonido. Quedan aquí para habilitarlos más adelante. */}
+                    <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 space-y-3" data-hero-video-mandos>
+                        <div>
+                            <p className="text-sm font-semibold text-gray-800">Mandos del video</p>
+                            <p className="text-[11px] text-gray-500">Por ahora desactivados: el video se ve siempre en reproducción, en bucle y sin sonido, sin botones de pausa ni de sonido. Actívalos sólo si se necesitan.</p>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
+                            <Toggle checked={video.playButton} onChange={x => setV('playButton', x)} label="Botón de pausa y reproducción" hint="Discreto, abajo a la izquierda." />
+                            <Toggle checked={video.allowUnmute} onChange={x => setV('allowUnmute', x)} label="Botón para activar el sonido" hint="Discreto, abajo a la derecha. El video siempre arranca sin sonido." />
+                            <Toggle checked={video.controls} onChange={x => setV('controls', x)} label="Controles del reproductor" hint="Línea de tiempo y volumen del navegador; reemplaza a los dos botones." />
+                        </div>
                     </div>
                     <p className="text-[11px] text-gray-500 flex gap-1.5"><Info className="w-3.5 h-3.5 shrink-0 mt-px" /> Se reproduce siempre dentro de la página (nunca a pantalla completa automática) y el texto y los botones de la portada no esperan al video.</p>
                 </div>

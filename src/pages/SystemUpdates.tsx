@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1430.0 | 2026-12-06 (Videos del sitio institucional siempre en reproducción, en bucle, sin sonido y sin mandos)
 // UI V4.1429.0 | 2026-12-06 (Recurso multimedia del Hero del sitio institucional: ventana original, imagen o video)
 // UI V4.1428.0 | 2026-12-05 («Cursos y capacitaciones» en «Realiza una Acción» del pie)
 // Cache bust: 2026-12-06
@@ -42,6 +43,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1430.0',
+        title: 'Los videos de la portada y de «Qué es Club Platform» siempre en reproducción, sin sonido y sin botones',
+        description: 'En el sitio de Club Platform, el video de la portada y el de «Qué es Club Platform» se reproducen siempre, en bucle y sin sonido, y ya no muestran ningún mando: ni pausa, ni reproducir, ni el botón de sonido, tampoco al pasar el cursor. Si el navegador bloquea el inicio automático, se ve la imagen de portada y el video arranca solo con el primer toque o desplazamiento. En el panel quedan en «Mandos del video», desactivados, para habilitarlos más adelante si se necesitan.',
+        date: new Date().toISOString(),
+        tags: ['sitio institucional', 'portada', 'video'],
+        type: 'improvement',
+        impact: 'Baja: sólo los videos del sitio de Club Platform; se aplica a lo ya publicado sin volver a publicar.',
+        changes: [
+            { type: 'changed', text: 'Portada y «Qué es»: sin botones de pausa, reproducir ni sonido; siempre en bucle y sin sonido, también con «Reducir movimiento».' },
+            { type: 'added', text: '«Mandos del video» en el editor de la portada y de «Qué es», desactivados de fábrica, para habilitarlos cuando se requieran.' },
+            { type: 'improved', text: 'Sin mandos, un inicio bloqueado por el navegador se reintenta con la primera interacción en la página.' },
+        ],
+    },
     {
         version: '4.1429.0',
         title: 'Recurso multimedia del Hero: la portada de clubplatform.org admite imagen o video',

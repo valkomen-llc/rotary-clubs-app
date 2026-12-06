@@ -149,6 +149,17 @@ const AmbientVideo = ({ video, provider, videoId, directUrl, poster, title, with
         return () => io.disconnect();
     }, [provider, withControls]);
 
+    // v4.1430: sin mandos, nadie puede arrancarlo a mano. Si el navegador bloqueó el
+    // inicio automático (o el sistema lo pausó), vuelve a andar con la primera
+    // interacción en la página: toque, tecla o desplazamiento.
+    useEffect(() => {
+        if (!mounted || withControls || provider !== 'direct') return;
+        const events = ['pointerdown', 'touchstart', 'keydown', 'scroll'] as const;
+        const retry = () => { const v = vid.current; if (v && v.paused && !pausedByPage.current) v.play().catch(() => undefined); };
+        events.forEach(ev => window.addEventListener(ev, retry, { capture: true, passive: true }));
+        return () => events.forEach(ev => window.removeEventListener(ev, retry, true));
+    }, [mounted, withControls, provider]);
+
     // El sonido: sólo si la persona lo pide.
     useEffect(() => {
         if (vid.current) {
@@ -189,7 +200,8 @@ const AmbientVideo = ({ video, provider, videoId, directUrl, poster, title, with
                     <VolumeX className="w-4 h-4" aria-hidden="true" /> Activar sonido
                 </button>
             ) : null}
-            {!failed && !withControls ? (
+            {/* v4.1430: sin mandos de fábrica; el botón de sonido sólo si se habilita (`soundButton`) o con `withSound`. */}
+            {!failed && !withControls && (withSound || video.soundButton) ? (
                 <button type="button" onClick={(e) => { e.stopPropagation(); userChose.current = true; setMuted(m => !m); }} aria-pressed={!muted} aria-label={muted ? 'Activar el sonido del video' : 'Silenciar el video'}
                     className={`absolute bottom-3 right-3 z-10 w-10 h-10 rounded-full bg-black/55 text-white backdrop-blur-sm flex items-center justify-center shadow-lg ${withSound ? 'opacity-100' : 'opacity-0'} group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 motion-safe:transition-opacity motion-safe:duration-200 hover:bg-black/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-rotary-gold`}>
                     {muted ? <VolumeX className="w-5 h-5" aria-hidden="true" /> : <Volume2 className="w-5 h-5" aria-hidden="true" />}

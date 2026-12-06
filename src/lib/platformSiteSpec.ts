@@ -7,7 +7,7 @@
 // `scripts/test-platform-site.mjs` comparando los catálogos.
 // ════════════════════════════════════════════════════════════════════
 
-export const SITE_SCHEMA_VERSION = 10;
+export const SITE_SCHEMA_VERSION = 11;
 export const ADMIN_HOST = 'app.clubplatform.org';
 export const PREVIEW_BASE = '/vista-previa/sitio-institucional';
 
@@ -163,6 +163,8 @@ export const VIDEO_ASPECTS: Labeled[] = [{ id: '16:9', label: 'Panorámico 16:9'
 export interface InstitutionalVideo {
     url: string; mode?: 'ambient' | 'player'; poster: { url: string; alt: string; focalX?: number; focalY?: number } | null; title: string; aspect: string;
     controls: boolean; autoplay: boolean; loop: boolean; startMuted: boolean; fullscreen: boolean; captionsUrl: string;
+    /** v4.1430: en «ambiente», mostrar el botón de sonido (de fábrica, no). */
+    soundButton?: boolean;
 }
 
 // ─── Recurso multimedia de la portada (v4.1429). Espejo del servidor. ───
@@ -188,12 +190,14 @@ export interface HeroImage { url: string; alt: string; focalX?: number; focalY?:
 export interface HeroVideo {
     url: string; mediaId: string; fileName: string; size: number; poster: HeroImage | null; title: string;
     autoplay: boolean; loop: boolean; startMuted: boolean; controls: boolean; playButton: boolean; allowUnmute: boolean; pauseOffscreen: boolean; captionsUrl: string;
+    /** v4.1430: reproducir siempre, también con «Reducir movimiento» o ahorro de datos. */
+    alwaysPlay: boolean;
 }
 export interface HeroMedia {
     frame: 'browser' | 'clean' | 'none'; aspect: string; fit: 'cover' | 'contain'; focalX: number; focalY: number;
     mobile: 'same' | 'poster' | 'image'; mobileImage: HeroImage | null;
 }
-export const DEFAULT_HERO_VIDEO: HeroVideo = { url: '', mediaId: '', fileName: '', size: 0, poster: { url: '', alt: '', focalX: 50, focalY: 50 }, title: '', autoplay: true, loop: true, startMuted: true, controls: false, playButton: true, allowUnmute: true, pauseOffscreen: true, captionsUrl: '' };
+export const DEFAULT_HERO_VIDEO: HeroVideo = { url: '', mediaId: '', fileName: '', size: 0, poster: { url: '', alt: '', focalX: 50, focalY: 50 }, title: '', autoplay: true, loop: true, startMuted: true, controls: false, playButton: false, allowUnmute: false, pauseOffscreen: true, alwaysPlay: true, captionsUrl: '' };
 export const DEFAULT_HERO_MEDIA: HeroMedia = { frame: 'browser', aspect: '16:9', fit: 'cover', focalX: 50, focalY: 50, mobile: 'same', mobileImage: { url: '', alt: '', focalX: 50, focalY: 50 } };
 
 // ─── Pie institucional (v4.1386). Espejo del servidor. ───
