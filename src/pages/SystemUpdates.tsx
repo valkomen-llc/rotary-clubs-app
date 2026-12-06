@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1433.0 | 2026-12-06 («Cómo funciona»: la selección conserva su gris, los azules del Bloque 04 en los detalles)
 // UI V4.1432.0 | 2026-12-06 (Las animaciones de «Cómo funciona» con los azules del Bloque 04)
 // UI V4.1431.0 | 2026-12-06 (Bloque 04 «Tecnología al servicio del talento rotario» en la portada del sitio institucional)
 // UI V4.1430.0 | 2026-12-06 (Videos del sitio institucional siempre en reproducción, en bucle, sin sonido y sin mandos)
@@ -45,6 +46,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1433.0',
+        title: '«Cómo funciona»: la selección vuelve a su gris y los azules quedan en los detalles',
+        description: 'En las animaciones de «Cómo funciona», la fila seleccionada de cada dibujo conserva el gris que tenía. Los azules del bloque «Talento rotario» quedan en los detalles: íconos, líneas y pulsos.',
+        date: new Date().toISOString(),
+        tags: ['sitio institucional', 'portada', 'diseño'],
+        type: 'improvement',
+        impact: 'Baja: sólo el aspecto de las animaciones del sitio de Club Platform.',
+        changes: [
+            { type: 'changed', text: 'La fila que se lee (01), el servicio del medio (02), el área que trabaja (03) y la categoría del medio (04) vuelven a su gris de siempre: ya no se llenan de azul oscuro.' },
+            { type: 'changed', text: 'Los íconos van en el azul de fondo del bloque 04 y el de la fila activa en el celeste de sus íconos; líneas, pulsos y trazos en celeste.' },
+        ],
+    },
     {
         version: '4.1432.0',
         title: 'Las animaciones de «Cómo funciona» con los azules del bloque «Talento rotario»',
