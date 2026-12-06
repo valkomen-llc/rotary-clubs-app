@@ -226,10 +226,28 @@ export const FOOTER_STYLES: Labeled[] = [
 export const FOOTER_SOCIAL = ['x', 'youtube', 'facebook', 'instagram', 'linkedin'] as const;
 export const FOOTER_DEFAULTS = { bg: '#0C3C7C', utilityBg: '#323C44', text: '#FFFFFF', maxWidth: 1200, padY: 40, padX: 40, gap: 32, iconSize: 24, logoHeight: 36 };
 export const FOOTER_LIMITS = { maxWidth: [960, 1600], padY: [16, 96], padX: [16, 80], gap: [12, 64], iconSize: [16, 32], logoHeight: [20, 72] } as const;
+/** Espejo del servidor (v4.1435): el logotipo del pie recoloreado al pintar, sin subir otro archivo. */
+export const FOOTER_LOGO_TONES: Labeled[] = [
+    { id: 'white', label: 'Blanco (como My Rotary)' },
+    { id: 'gray', label: 'Gris claro' },
+    { id: 'grayscale', label: 'Escala de grises' },
+    { id: 'original', label: 'Colores originales' },
+];
+/**
+ * El filtro de cada tono. «Blanco» pasa todo píxel visible a blanco puro
+ * (brightness(0) lo vuelve negro, invert(1) lo vuelve blanco) conservando la
+ * transparencia; por eso necesita un logotipo con fondo transparente.
+ */
+export const FOOTER_LOGO_FILTER: Record<string, string> = {
+    white: 'brightness(0) invert(1)',
+    gray: 'brightness(0) invert(1) opacity(0.72)',
+    grayscale: 'grayscale(1)',
+    original: 'none',
+};
 export interface FooterLink { id: string; label: string; action: ButtonAction; enabled?: boolean; newTab?: boolean; externalIcon?: boolean }
 export interface FooterSettings {
     style?: string; text: string; note: string; links: FooterLink[];
-    logoUrl?: string; logoHeight?: number; label?: string;
+    logoUrl?: string; logoHeight?: number; logoTone?: string; label?: string;
     social?: { id: string; url: string; enabled: boolean }[];
     holder?: string; copyright?: string; privacy?: ButtonAction; terms?: ButtonAction;
     colors?: { bg: string; utilityBg: string; text: string };
@@ -237,7 +255,7 @@ export interface FooterSettings {
 }
 export interface ResolvedFooter {
     style?: string; text: string; note: string; links: (ResolvedButton & { newTab?: boolean; externalIcon?: boolean })[];
-    logoUrl?: string; logoHeight?: number; label?: string; social?: { id: string; url: string }[];
+    logoUrl?: string; logoHeight?: number; logoTone?: string; label?: string; social?: { id: string; url: string }[];
     holder?: string; copyright?: string; privacy?: ResolvedButton | null; terms?: ResolvedButton | null;
     colors?: { bg: string; utilityBg: string; text: string };
     layout?: { maxWidth: number; padY: number; padX: number; gap: number; iconSize: number };

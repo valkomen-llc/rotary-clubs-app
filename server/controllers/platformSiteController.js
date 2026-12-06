@@ -21,7 +21,7 @@ import {
     PLATFORM_SITE_TYPE, PLATFORM_SITE_TYPE_LABEL, ADMIN_HOST, normalizeHost, isCentralAdmin,
 } from '../lib/platformSiteSpec.js';
 
-console.log('[platform-site] v4.1434.0 cargado — Sitio web de Club Platform (con «Tecnología al servicio del talento rotario» y «Cómo funciona» en sus azules): borrador, vista previa firmada, revisión, publicación y reversión');
+console.log('[platform-site] v4.1435.0 cargado — Sitio web de Club Platform (con «Tecnología al servicio del talento rotario» y «Cómo funciona» en sus azules): borrador, vista previa firmada, revisión, publicación y reversión');
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración' });
 const fail = (res, e) => { console.error('[platform-site]', e); res.status(500).json({ error: 'No se pudo completar la operación.' }); };

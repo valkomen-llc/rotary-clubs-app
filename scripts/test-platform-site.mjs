@@ -659,6 +659,21 @@ ok(an.includes("id: 'platform-site'") && an.includes('Club Platform — Instituc
 ok(read('src/components/admin/AdminLayout.tsx').includes("path: '/admin/sitio-institucional'"), 'entrada en el menú del panel central');
 ok(!read('server/lib/entityTypes.js').includes("'platform'"), 'NO se agregó un tipo de sitio «platform» a los tenants');
 
+// ── Color del logotipo del pie (v4.1435) ─────────────────────────────
+{
+    const d = S.defaultSite();
+    ok(d.settings.footer.logoTone === 'white', 'pie (v4.1435): el logotipo en blanco de fábrica, como My Rotary');
+    eq(S.FOOTER_LOGO_TONES.map(x => x.id), ['white', 'gray', 'grayscale', 'original'], 'pie (v4.1435): los cuatro tonos del logotipo');
+    for (const t of ['gray', 'grayscale', 'original']) { const x = S.defaultSite(); x.settings.footer.logoTone = t; ok(S.shapeSite(x).settings.footer.logoTone === t, `pie (v4.1435): se guarda el tono «${t}»`); }
+    const y = S.defaultSite(); y.settings.footer.logoTone = 'red;filter:url(x)'; ok(S.shapeSite(y).settings.footer.logoTone === 'white', 'pie (v4.1435): un tono desconocido vuelve a blanco');
+    const z = S.defaultSite(); delete z.settings.footer.logoTone; ok(S.shapeSite(z).settings.footer.logoTone === 'white', 'pie (v4.1435): un sitio guardado antes del ajuste queda en blanco');
+    const w = S.defaultSite(); w.settings.footer.logoUrl = 'https://ejemplo.org/logo.png'; w.settings.footer.logoTone = 'gray';
+    ok(S.resolvePage(S.shapeSite(w), '', { sites: [] }).chrome.footer.logoTone === 'gray', 'pie (v4.1435): el tono llega al sitio público');
+    const ts = read('src/lib/platformSiteSpec.ts');
+    ok(S.FOOTER_LOGO_TONES.every(x => ts.includes(`{ id: '${x.id}', label: '${x.label}' }`)) && ts.includes("white: 'brightness(0) invert(1)'"), 'pie (v4.1435): el cliente es espejo del servidor y «blanco» es brightness(0) invert(1)');
+    ok(read('src/components/platform-site/PlatformSiteView.tsx').includes('FOOTER_LOGO_FILTER[f.logoTone'), 'pie (v4.1435): el pie aplica el filtro al logotipo');
+}
+
 // ── Pie institucional con el patrón de My Rotary (v4.1386) ───────────
 {
     const d = S.defaultSite(); const f = d.settings.footer;

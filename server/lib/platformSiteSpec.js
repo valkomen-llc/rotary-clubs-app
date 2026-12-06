@@ -708,6 +708,17 @@ export const FOOTER_STYLES = [
 export const FOOTER_SOCIAL = ['x', 'youtube', 'facebook', 'instagram', 'linkedin'];
 export const FOOTER_DEFAULTS = { bg: '#0C3C7C', utilityBg: '#323C44', text: '#FFFFFF', maxWidth: 1200, padY: 40, padX: 40, gap: 32, iconSize: 24, logoHeight: 36 };
 export const FOOTER_LIMITS = { maxWidth: [960, 1600], padY: [16, 96], padX: [16, 80], gap: [12, 64], iconSize: [16, 32], logoHeight: [20, 72] };
+/**
+ * Color del logotipo del pie (v4.1435): el MISMO archivo subido, recoloreado al
+ * pintar con un filtro CSS —nada se sube ni se procesa—. «Blanco» como el pie de
+ * My Rotary es el de fábrica; «original» deja el archivo como está.
+ */
+export const FOOTER_LOGO_TONES = [
+    { id: 'white', label: 'Blanco (como My Rotary)' },
+    { id: 'gray', label: 'Gris claro' },
+    { id: 'grayscale', label: 'Escala de grises' },
+    { id: 'original', label: 'Colores originales' },
+];
 const hexOr = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v || '').trim()) ? String(v).trim().toUpperCase() : d);
 const httpsOr = (v) => { const u = normalizeLink(v); return u && /^https:\/\//i.test(u) ? u : ''; };
 
@@ -763,6 +774,7 @@ const shapeSettings = (raw) => {
                 }).filter(usableLink),
                 logoUrl: httpsOr(footer.logoUrl),
                 logoHeight: clampInt(footer.logoHeight, L.logoHeight[0], L.logoHeight[1], F.logoHeight),
+                logoTone: oneOf(footer.logoTone, FOOTER_LOGO_TONES.map(x => x.id), 'white'),
                 label: str(footer.label, 40),
                 social,
                 holder: str(footer.holder, 80) || 'Club Platform',
@@ -1362,7 +1374,7 @@ export const resolvePage = (site, pageSlug = '', sources = {}, { preview = false
                     style: f.style, text: f.text, note: f.note,
                     // Sólo los enlaces activos y con destino real: nunca un enlace roto.
                     links: f.links.filter(l => l.enabled !== false).map(l => ({ id: l.id, ...resolveButton({ label: l.label, action: l.action }, ctx), newTab: l.newTab, externalIcon: l.externalIcon })).filter(l => l.href),
-                    logoUrl: f.logoUrl, logoHeight: f.logoHeight, label: f.label,
+                    logoUrl: f.logoUrl, logoHeight: f.logoHeight, logoTone: f.logoTone, label: f.label,
                     // Sólo las redes con un perfil configurado: nunca las de Rotary International por defecto.
                     social: f.social.filter(x => x.enabled && x.url).map(x => ({ id: x.id, url: x.url })),
                     holder: f.holder, copyright: f.copyright,
@@ -1510,6 +1522,6 @@ export default {
     ABOUT_VISUAL_TYPES, VIDEO_ASPECTS, VIDEO_MODES, videoKind,
     HERO_VISUALS, HERO_FRAMES, HERO_ASPECTS, HERO_FITS, HERO_MOBILE, heroVisual, mediaUsageIn,
     TALENT_COLORS, TALENT_SHAPES, TALENT_MOTION, TALENT_WIDTHS, DEFAULT_TALENT_CONTENT,
-    FOOTER_STYLES, FOOTER_SOCIAL, FOOTER_DEFAULTS, FOOTER_LIMITS, DEFAULT_FOOTER_LINKS,
+    FOOTER_STYLES, FOOTER_SOCIAL, FOOTER_DEFAULTS, FOOTER_LIMITS, FOOTER_LOGO_TONES, DEFAULT_FOOTER_LINKS,
     resolvePage, resolveButton, blockReadiness, seoFor, structuredData, sitemapXml, robotsTxt, diffSummary, can, canPublishNow, isCentralAdmin,
 };
