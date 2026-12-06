@@ -29,7 +29,7 @@ const bool = (v, d = false) => (typeof v === 'boolean' ? v : d);
 const clampInt = (v, min, max, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 
-export const SITE_SCHEMA_VERSION = 10;
+export const SITE_SCHEMA_VERSION = 11;
 /** La fila única del sitio institucional. */
 export const PLATFORM_SITE_ID = 'main';
 /** El tipo de sitio: NO es un club ni un tenant ordinario. */
@@ -275,6 +275,8 @@ const shapeVideo = (raw) => {
         // «Sonido inicial»: apagado por defecto; la reproducción automática siempre empieza sin sonido.
         startMuted: bool(v.startMuted, true),
         fullscreen: bool(v.fullscreen, true),
+        // v4.1430: en «ambiente», el botón de sonido sólo si se habilita (de fábrica, ninguno).
+        soundButton: bool(v.soundButton, false),
         // Subtítulos WebVTT para un archivo propio (los de YouTube y Vimeo los pone su reproductor).
         captionsUrl: /^https:\/\/.+\.vtt(\?.*)?$/i.test(captions) ? captions : '',
     };
@@ -331,10 +333,14 @@ const shapeHeroVideo = (raw) => {
         loop: bool(v.loop, true),
         // La reproducción automática de los navegadores sólo funciona sin sonido.
         startMuted: bool(v.startMuted, true),
+        // v4.1430 (pedido del cliente): sin ningún mando visible de fábrica —ni
+        // pausa, ni sonido, ni controles—. Se pueden habilitar desde el panel.
         controls: bool(v.controls, false),
-        playButton: bool(v.playButton, true),
-        allowUnmute: bool(v.allowUnmute, true),
+        playButton: bool(v.playButton, false),
+        allowUnmute: bool(v.allowUnmute, false),
         pauseOffscreen: bool(v.pauseOffscreen, true),
+        // Siempre en reproducción: también con «Reducir movimiento» o ahorro de datos.
+        alwaysPlay: bool(v.alwaysPlay, true),
         captionsUrl: /^https:\/\/.+\.vtt(\?.*)?$/i.test(captions) ? captions : '',
     };
 };
@@ -819,6 +825,16 @@ export const shapeSite = (raw) => {
     // de fábrica: si alguien eligió otro fondo, se respeta.
     if ((Number(s.schemaVersion) || 1) < 10) {
         for (const p of pages) for (const b of p.blocks) if (b.type === 'about' && b.style.background === 'white') b.style = { ...b.style, background: 'gray' };
+    }
+    // Esquema 10 → 11 (v4.1430, pedido del cliente): los videos de la portada y de
+    // «Qué es» SIEMPRE en reproducción, en bucle, sin sonido y sin ningún mando
+    // visible. Una vez, sobre lo ya guardado (borrador y publicado, sin
+    // republicar); después, lo que se habilite desde el panel se respeta.
+    if ((Number(s.schemaVersion) || 1) < 11) {
+        for (const p of pages) for (const b of p.blocks) {
+            if (b.type === 'hero') b.content = { ...b.content, video: { ...b.content.video, autoplay: true, loop: true, startMuted: true, controls: false, playButton: false, allowUnmute: false, alwaysPlay: true } };
+            if (b.type === 'about') b.content = { ...b.content, video: { ...b.content.video, mode: 'ambient', soundButton: false } };
+        }
     }
     return { schemaVersion: SITE_SCHEMA_VERSION, settings, pages };
 };

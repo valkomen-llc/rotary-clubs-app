@@ -139,7 +139,11 @@ const HeroVideoPlayer = ({ video, media, mobile, onBroken }: VideoProps) => {
     const fit = media.fit === 'contain' ? 'object-contain' : 'object-cover';
     // Móvil con «sólo portada» o con imagen propia: no se descarga el video.
     const staticMobile = mobile && ((media.mobile === 'poster' && Boolean(poster)) || (media.mobile === 'image' && Boolean(media.mobileImage?.url)));
-    const wantsAuto = video.autoplay && !prefersReducedMotion() && !constrainedConnection();
+    // v4.1430: «Reproducir siempre» (de fábrica) arranca también con «Reducir movimiento» o ahorro de datos.
+    const wantsAuto = video.autoplay && (video.alwaysPlay !== false || (!prefersReducedMotion() && !constrainedConnection()));
+    // Sin ningún mando visible (de fábrica), nunca aparece un botón: si el navegador
+    // bloquea el inicio, se ve la portada y el video arranca con la primera interacción.
+    const noControls = !video.playButton && !video.controls;
 
     // Un enlace que no se reconoce: en público, la ventana original.
     useEffect(() => { if (!resolved) onBroken(); }, [resolved, onBroken]);
@@ -172,6 +176,20 @@ const HeroVideoPlayer = ({ video, media, mobile, onBroken }: VideoProps) => {
     }, [near, wantsAuto, resolved?.provider]);
 
     // YouTube y Vimeo: el reproductor se monta solo (automático) o al pulsar.
+    // Sin mandos: el inicio bloqueado se reintenta con el primer toque, tecla o desplazamiento.
+    useEffect(() => {
+        if (state !== 'blocked' || !noControls) return;
+        const events = ['pointerdown', 'touchstart', 'keydown', 'scroll'] as const;
+        const retry = () => {
+            cleanup();
+            if (resolved?.provider === 'direct') vid.current?.play().then(() => setState('playing')).catch(() => undefined);
+            else { setStarted(true); setState('playing'); }
+        };
+        const cleanup = () => events.forEach(ev => window.removeEventListener(ev, retry, true));
+        events.forEach(ev => window.addEventListener(ev, retry, { capture: true, passive: true }));
+        return cleanup;
+    }, [state, noControls, resolved?.provider]);
+
     useEffect(() => {
         if (!near || !resolved || resolved.provider === 'direct') return;
         if (wantsAuto) { setStarted(true); setState('playing'); } else setState('blocked');
@@ -216,7 +234,7 @@ const HeroVideoPlayer = ({ video, media, mobile, onBroken }: VideoProps) => {
         );
     }
 
-    const showBigPlay = state === 'blocked' || (state === 'paused' && !video.playButton && !video.controls);
+    const showBigPlay = !noControls && state === 'blocked';
     return (
         <div ref={box} className={`group relative ${aspect} bg-rotary-navy overflow-hidden`} data-video-provider={resolved.provider} data-video-state={state}>
             {/* La portada mientras carga, si el inicio automático no se puede y si el video falla. */}
@@ -229,7 +247,11 @@ const HeroVideoPlayer = ({ video, media, mobile, onBroken }: VideoProps) => {
                     src={resolved.directUrl} poster={poster || undefined} muted loop={video.loop} playsInline preload="metadata"
                     controls={video.controls} controlsList="nodownload noplaybackrate" disablePictureInPicture aria-label={title}
                     onLoadedData={() => setReady(true)} onPlaying={() => { setReady(true); setState('playing'); }}
-                    onPause={() => setState(s => (s === 'playing' ? 'paused' : s))} onEnded={() => setState('paused')}
+                    onPause={() => {
+                        setState(s => (s === 'playing' ? 'paused' : s));
+                        // Sin mandos nadie puede reanudarlo: si lo pausó el sistema (no la página al salir de la vista), vuelve a andar.
+                        if (noControls && !pausedByPage.current) setTimeout(() => { const v = vid.current; if (v?.paused && !pausedByPage.current && document.visibilityState === 'visible') v.play().then(() => setState('playing')).catch(() => setState('blocked')); }, 300);
+                    }} onEnded={() => setState('paused')}
                     onVolumeChange={(e) => setMuted(e.currentTarget.muted)} onError={failed}>
                     {video.captionsUrl ? <track kind="captions" src={video.captionsUrl} srcLang="es" label="Español" /> : null}
                 </video>

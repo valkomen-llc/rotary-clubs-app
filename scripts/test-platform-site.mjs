@@ -89,7 +89,19 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     const hero = () => d.pages[0].blocks.find(b => b.type === 'hero');
     const h = hero().content;
     ok(h.visual === 'product' && h.media.frame === 'browser' && h.media.aspect === '16:9', 'hero: de fábrica, la ventana ilustrativa original en su marco de navegador');
-    ok(h.video.autoplay && h.video.loop && h.video.startMuted && !h.video.controls && h.video.playButton && h.video.allowUnmute && h.video.pauseOffscreen, 'hero: el video nace con la configuración recomendada (automático, bucle, sin sonido, sin controles, botón discreto)');
+    ok(h.video.autoplay && h.video.loop && h.video.startMuted && h.video.alwaysPlay && !h.video.controls && !h.video.playButton && !h.video.allowUnmute && h.video.pauseOffscreen, 'hero (v4.1430): el video nace siempre en reproducción, en bucle, sin sonido y sin ningún mando visible');
+    // Esquema 10 → 11: lo ya guardado con botones habilitados pasa a «sin mandos», una vez.
+    const v10 = structuredClone(d); v10.schemaVersion = 10;
+    const h10 = v10.pages[0].blocks.find(b => b.type === 'hero'); h10.content.video = { ...h10.content.video, playButton: true, allowUnmute: true, controls: true, autoplay: false, loop: false, alwaysPlay: false };
+    const a10 = v10.pages[0].blocks.find(b => b.type === 'about'); a10.content.video = { ...a10.content.video, mode: 'player', soundButton: true };
+    const m11 = S.shapeSite(v10); const mh = m11.pages[0].blocks.find(b => b.type === 'hero').content.video; const ma = m11.pages[0].blocks.find(b => b.type === 'about').content.video;
+    ok(m11.schemaVersion === 11 && mh.autoplay && mh.loop && mh.alwaysPlay && !mh.playButton && !mh.allowUnmute && !mh.controls, 'hero: la migración 10 → 11 deja el video de la portada siempre en reproducción y sin mandos');
+    ok(ma.mode === 'ambient' && ma.soundButton === false, 'qué es: la migración 10 → 11 deja el video en «ambiente» y sin botón de sonido');
+    const on = structuredClone(m11); on.pages[0].blocks.find(b => b.type === 'hero').content.video.playButton = true; on.pages[0].blocks.find(b => b.type === 'about').content.video.soundButton = true;
+    const r11 = S.shapeSite(on);
+    ok(r11.pages[0].blocks.find(b => b.type === 'hero').content.video.playButton && r11.pages[0].blocks.find(b => b.type === 'about').content.video.soundButton, 'mandos: en el esquema 11, habilitarlos desde el panel se respeta');
+    ok(S.defaultSite().pages[0].blocks.find(b => b.type === 'about').content.video.soundButton === false, 'qué es: de fábrica, sin botón de sonido');
+    ok(read('src/components/platform-site/InstitutionalVideo.tsx').includes('(withSound || video.soundButton)') && read('src/pages/RotarioAyudaARotario.tsx').includes('soundButton: true'), 'qué es: el botón de sonido sólo si se habilita; la landing de Rotario ayuda a Rotario conserva el suyo');
     eq(S.HERO_VISUALS.map(x => x.id), ['product', 'image', 'video', 'none'], 'hero: ventana original, imagen, video o sólo texto');
     eq(S.HERO_FRAMES.map(x => x.id), ['browser', 'clean', 'none'], 'hero: ventana de navegador, contenedor limpio o sin marco');
     // Lo guardado antes de v4.1429 se sigue viendo igual.
@@ -123,7 +135,7 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     const C = read('src/lib/platformSiteSpec.ts');
     for (const name of ['HERO_VISUALS', 'HERO_FRAMES', 'HERO_FITS', 'HERO_MOBILE']) ok(C.includes(`export const ${name}`), `hero: el navegador espeja ${name}`);
     const M = read('src/components/platform-site/HeroMedia.tsx');
-    ok(M.includes('playsInline') && M.includes('IntersectionObserver') && M.includes('prefersReducedMotion') && M.includes('constrainedConnection') && M.includes("'blocked'"), 'hero: dentro de la página, montado al acercarse, sin automático con «Reducir movimiento» ni ahorro de datos, y con botón si el navegador lo bloquea');
+    ok(M.includes('playsInline') && M.includes('IntersectionObserver') && M.includes('video.alwaysPlay !== false') && M.includes("const showBigPlay = !noControls && state === 'blocked'"), 'hero: dentro de la página, montado al acercarse, siempre en reproducción y sin botón grande cuando no hay mandos');
     ok(M.includes('onBroken') && M.includes('fallback'), 'hero: si el recurso falla, la portada o la ventana original (nunca un reproductor roto)');
     ok(read('server/routes/media.js').includes("code: 'MEDIA_IN_USE'") && read('src/pages/admin/MediaLibrary.tsx').includes("'MEDIA_IN_USE'"), 'hero: borrar un archivo que usa el sitio pide confirmación');
 }

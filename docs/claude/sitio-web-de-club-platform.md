@@ -202,6 +202,20 @@ Por eso:
   línea» y «Aporte confirmado»; la IA CONSULTA la memoria (Cerebros), no se
   entrena con ella; nada promete recursos ni pagos en todos los países. Lo
   comprueba `test:platform-site`.
+- **Videos siempre en reproducción y sin mandos (v4.1430).** Pedido explícito
+  del cliente: el video de la portada y el de «Qué es» SIEMPRE en reproducción,
+  en bucle, sin sonido y sin ningún mando visible (ni pausa, ni reproducir, ni
+  sonido, tampoco al pasar el cursor). Portada: `playButton`/`allowUnmute`/
+  `controls` en `false` de fábrica y `alwaysPlay: true` (arranca también con
+  «Reducir movimiento» o ahorro de datos). «Qué es» en modo ambiente: el botón de
+  sonido sólo con `video.soundButton` (de fábrica `false`). Esquema 10 → 11: una
+  vez, sobre borrador y publicado, deja la portada sin mandos y «Qué es» en
+  ambiente sin botón de sonido; después, lo que se habilite en «Mandos del
+  video» (editor de cada bloque) se respeta. Sin mandos, un inicio bloqueado por
+  el navegador muestra la portada SIN botón y se reintenta con el primer toque,
+  tecla o desplazamiento; un video que pausa el sistema vuelve a andar. La
+  landing de «Rotario ayuda a Rotario» comparte el reproductor y CONSERVA su
+  botón (`soundButton: true` en `heroVideoOf`).
 - **Recurso multimedia del Hero (v4.1429).** La columna derecha de la portada
   se administra desde Páginas y contenido → «Portada» → apartado «Recurso
   multimedia del Hero» (`src/components/admin/platform-site/HeroMediaFields.tsx`).

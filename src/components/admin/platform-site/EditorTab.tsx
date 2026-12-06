@@ -310,7 +310,7 @@ const ProcessFields = ({ c, set, ro, boton }: { c: any; set: (path: string, v: a
 };
 
 /** El video institucional de «Qué es» (v4.1384): origen, portada, ajustes y vista previa EN VIVO. */
-const EMPTY_VIDEO = { url: '', mode: 'ambient', poster: EMPTY_IMG, title: '', aspect: '16:9', controls: true, autoplay: false, loop: false, startMuted: true, fullscreen: true, captionsUrl: '' };
+const EMPTY_VIDEO = { url: '', mode: 'ambient', poster: EMPTY_IMG, title: '', aspect: '16:9', controls: true, autoplay: false, loop: false, startMuted: true, fullscreen: true, soundButton: false, captionsUrl: '' };
 const VideoFields = ({ value, onChange, ro, accentHex }: { value: any; onChange: (v: any) => void; ro: boolean; accentHex: string }) => {
     const v = { ...EMPTY_VIDEO, ...(value || {}) };
     const set = (k: string, x: any) => onChange({ ...v, [k]: x });
@@ -341,7 +341,7 @@ const VideoFields = ({ value, onChange, ro, accentHex }: { value: any; onChange:
                     {v.url ? <p className={`text-[11px] ${resolved ? 'text-emerald-700' : 'text-rose-600'}`}>{resolved ? `Reconocido: ${resolved.provider === 'youtube' ? 'YouTube' : resolved.provider === 'vimeo' ? 'Vimeo' : 'archivo de video'}.` : 'Este enlace no es compatible: usa YouTube, Vimeo o un video de la Biblioteca. Al guardar se descartará.'}</p> : null}
                 </div>
             </Campo>
-            <Campo label="Modo de reproducción" hint={v.mode === 'ambient' ? 'Siempre en reproducción, en bucle y sin sonido, sin línea de tiempo ni duración. Al pasar el cursor aparece sólo el botón de sonido (en el móvil queda visible). Fuera de la pantalla se pausa solo.' : 'El video espera en reposo con su portada y un botón «Reproducir»; al pulsarlo se reproduce con los controles que elijas.'}>
+            <Campo label="Modo de reproducción" hint={v.mode === 'ambient' ? 'Siempre en reproducción, en bucle y sin sonido, sin línea de tiempo ni duración ni botones. Fuera de la pantalla se pausa solo y se reanuda al volver.' : 'El video espera en reposo con su portada y un botón «Reproducir»; al pulsarlo se reproduce con los controles que elijas.'}>
                 <select className={campo} value={v.mode} disabled={ro} onChange={e => set('mode', e.target.value)}>{VIDEO_MODES.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
             </Campo>
             <ImageEditor value={v.poster} onChange={p => set('poster', p)} label="Imagen de portada" hint="En «Reproductor», se ve mientras el video está en reposo; en «Ambiente», sólo un instante mientras carga. Sin portada, un video de YouTube usa su miniatura. El texto alternativo describe la portada." disabled={ro} />
@@ -349,6 +349,14 @@ const VideoFields = ({ value, onChange, ro, accentHex }: { value: any; onChange:
                 <Campo label="Título accesible" hint="Lo anuncian los lectores de pantalla."><input className={campo} maxLength={120} value={v.title} disabled={ro} placeholder="Video institucional de Club Platform" onChange={e => set('title', e.target.value)} /></Campo>
                 <Campo label="Relación de aspecto"><select className={campo} value={v.aspect} disabled={ro} onChange={e => set('aspect', e.target.value)}>{VIDEO_ASPECTS.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></Campo>
             </div>
+            {v.mode === 'ambient' ? (
+                // v4.1430 (pedido del cliente): sin ningún mando visible de fábrica; se habilita aquí si se necesita.
+                <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 space-y-2">
+                    <p className="text-sm font-semibold text-gray-800">Mandos del video</p>
+                    <p className="text-[11px] text-gray-500">Por ahora desactivados: el video se ve siempre en reproducción, en bucle y sin sonido, sin ningún botón.</p>
+                    <Toggle checked={Boolean(v.soundButton)} onChange={x => set('soundButton', x)} label="Botón para activar el sonido" hint="Discreto, abajo a la derecha; aparece al pasar el cursor y siempre en táctiles." />
+                </div>
+            ) : null}
             {v.mode !== 'ambient' ? <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
                 <Toggle checked={v.controls} onChange={x => set('controls', x)} label="Mostrar los controles de reproducción" />
                 <Toggle checked={v.fullscreen} onChange={x => set('fullscreen', x)} label="Permitir pantalla completa" />
@@ -360,7 +368,7 @@ const VideoFields = ({ value, onChange, ro, accentHex }: { value: any; onChange:
             <div>
                 <p className="text-xs font-semibold text-gray-600 mb-2">Vista previa del video (como se verá en el sitio)</p>
                 <div className="max-w-md">
-                    {resolved ? <InstitutionalVideoPlayer key={`${v.url}|${v.aspect}|${v.mode}`} video={{ ...v, poster: v.poster?.url ? v.poster : null }} accentHex={accentHex} preview /> : <p className="text-xs text-gray-500 rounded-xl border border-dashed border-gray-200 p-4">Sin video todavía: en el sitio público se siguen viendo las tarjetas informativas.</p>}
+                    {resolved ? <InstitutionalVideoPlayer key={`${v.url}|${v.aspect}|${v.mode}|${v.soundButton ? 1 : 0}`} video={{ ...v, poster: v.poster?.url ? v.poster : null }} accentHex={accentHex} preview /> : <p className="text-xs text-gray-500 rounded-xl border border-dashed border-gray-200 p-4">Sin video todavía: en el sitio público se siguen viendo las tarjetas informativas.</p>}
                 </div>
             </div>
             <MediaPicker isOpen={picker} onClose={() => setPicker(false)} maxSelection={1} mediaType="video" onSelect={(items: any[]) => { if (items[0]?.url) set('url', items[0].url); setPicker(false); }} />

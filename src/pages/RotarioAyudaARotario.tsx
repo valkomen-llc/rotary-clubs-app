@@ -250,6 +250,8 @@ function heroVideoOf(h: { video: string; videoPortada: string; videoTitulo: stri
         title: h.videoTitulo || 'Rotario ayuda a Rotario',
         aspect: '16:9',
         controls: true, autoplay: false, loop: true, startMuted: false, fullscreen: true, captionsUrl: '',
+        // v4.1430: esta landing CONSERVA su botón de sonido (el cambio sin mandos es del sitio de Club Platform).
+        soundButton: true,
     };
 }
 
