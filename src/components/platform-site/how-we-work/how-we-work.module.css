@@ -2148,9 +2148,9 @@
  * v4.1433 (pedido del cliente): la fila seleccionada de cada dibujo CONSERVA su gris
  * de siempre —nada de azul lleno al seleccionar—. Los dos azules van en los
  * DETALLES: íconos en el azul del bloque 04 (el de la fila activa en celeste), y
- * líneas, pulsos, halo y trazos en celeste. Los rótulos fijos (no selecciones)
- * —«Organizando la memoria», el dominio, el proyecto del club, «Revisión del
- * equipo»— son azul lleno como los botones del sitio. Lo terminado sigue dorado.
+ * líneas, pulsos, halo y trazos en celeste. v4.1434: tampoco hay fondos azules en
+ * los rótulos —«Memoria institucional», el dominio, el proyecto del club,
+ * «Revisión del equipo»—: ningún elemento lleva fondo azul. Lo terminado, dorado.
  * Sobre el azul con textura (`geo`) sólo cambian líneas y halo.
  */
 .section[data-identity] {
@@ -2168,26 +2168,15 @@
   background: var(--cp-sky);
 }
 
-/* El rótulo de cada dibujo («Diagnóstico», «Revisión del equipo»): como un botón del sitio, azul lleno. */
-.section[data-identity]:not([data-tone='geo']) .tag {
-  border-color: var(--cp-fill);
-  background: var(--cp-fill);
-  color: var(--cp-on-fill);
-}
-
+/* Los rótulos («Memoria institucional», «Revisión del equipo») conservan su diseño; su ícono en celeste. */
 .section[data-identity]:not([data-tone='geo']) .tag svg {
   color: var(--cp-sky);
 }
 
-/* 02 — el dominio es el centro, azul; el servicio que pasa por el medio se llena de azul. */
-.section[data-identity]:not([data-tone='geo']) .conveyor .domain {
-  border-color: var(--cp-fill);
-  background-color: var(--cp-fill);
-  color: var(--cp-on-fill);
-}
 
+/* 02 — el dominio y los servicios conservan su diseño; las conexiones en celeste, los íconos en los azules. */
 .section[data-identity]:not([data-tone='geo']) .conveyor .domain svg {
-  color: var(--cp-sky);
+  color: var(--cp-fill);
 }
 
 .section[data-identity]:not([data-tone='geo']) .conveyor .branch::before,
@@ -2213,7 +2202,7 @@
   );
 }
 
-/* 03 — el área que trabaja y el proyecto del centro, azules; los pulsos de salida en celeste. */
+/* 03 — tarjetas claras de siempre; íconos en azul y los pulsos de transferencia en celeste. */
 .section[data-identity]:not([data-tone='geo']) .teamCore .member > svg {
   color: var(--cp-fill);
 }
@@ -2223,15 +2212,13 @@
   color: var(--cp-sky);
 }
 
-.section[data-identity]:not([data-tone='geo']) .projectCard,
-.section[data-identity]:not([data-tone='geo']) .teamCore[data-emit] .projectCard {
-  border-color: var(--cp-fill);
-  background: var(--cp-fill);
-  color: var(--cp-sky);
+/* El proyecto del club conserva su tarjeta clara; su borde se enciende en celeste al repartir. */
+.section[data-identity]:not([data-tone='geo']) .projectCard {
+  color: var(--cp-fill);
 }
 
-.section[data-identity]:not([data-tone='geo']) .projectLabel {
-  color: var(--cp-on-fill);
+.section[data-identity]:not([data-tone='geo']) .teamCore[data-emit] .projectCard {
+  border-color: var(--cp-sky);
 }
 
 .section[data-identity] .wire {
@@ -2258,11 +2245,6 @@
   );
 }
 
-.section[data-identity]:not([data-tone='geo']) .chipBody {
-  fill: var(--cp-fill);
-  stroke: var(--cp-fill);
-}
-
 .section[data-identity]:not([data-tone='geo']) .chipTraces {
   stroke: color-mix(in srgb, var(--cp-sky) 70%, transparent);
 }
@@ -2271,16 +2253,7 @@
   fill: var(--cp-sky);
 }
 
-.section[data-identity]:not([data-tone='geo']) .chipBevel,
-.section[data-identity]:not([data-tone='geo']) .chipGrid {
-  stroke: rgb(255 255 255 / 0.14);
-}
-
-.section[data-identity]:not([data-tone='geo']) .brain {
-  stroke: #fff;
-}
-
-/* 04 — la categoría del medio se llena de azul, su dibujo en celeste; la revisión, azul lleno. */
+/* 04 — la categoría del medio conserva su gris; su ícono y su dibujo en los azules del bloque 04. */
 .section[data-identity]:not([data-tone='geo']) .entry > svg:first-child {
   color: color-mix(in srgb, var(--cp-sky) calc(var(--hl, 0) * 100%), var(--cp-fill));
 }
@@ -2294,11 +2267,8 @@
 }
 
 .section[data-identity]:not([data-tone='geo']) .review {
-  border-color: var(--cp-fill);
-  background: var(--cp-fill);
-  color: var(--cp-on-fill);
   box-shadow: 0 0 calc(var(--review, 0) * 0.9rem)
-    color-mix(in srgb, var(--cp-sky) calc(var(--review, 0) * 55%), transparent);
+    color-mix(in srgb, var(--cp-sky) calc(var(--review, 0) * 45%), transparent);
 }
 
 .section[data-identity]:not([data-tone='geo']) .review > svg {

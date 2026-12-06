@@ -150,6 +150,10 @@ ok(JSON.stringify(S.shapeSite(site)) === JSON.stringify(site), 'sanear es idempo
     for (const sel of ['.tag', '.conveyor .domain', '.projectCard', '.review', '.diagnosis .checkOn svg', '.conveyor .icon', '.entry > svg:first-child', '.mini']) ok(css.includes(`${NG} ${sel}`), `cómo funciona (v4.1432): ${sel} toma los azules del bloque 04`);
     // v4.1433: la selección CONSERVA su gris; ningún relleno azul en lo que se selecciona.
     for (const sel of ['.marker', '.conveyor .branch {', ".teamCore .member[data-state='work'] {", '.entry {']) ok(!css.includes(`${NG} ${sel}`), `cómo funciona (v4.1433): ${sel.replace(' {', '')} conserva el gris de siempre al seleccionarse`);
+    // v4.1434: NINGÚN fondo azul en las animaciones —tampoco en los rótulos—; los azules sólo en líneas, íconos y pulsos.
+    const v1432 = css.slice(css.indexOf('v4.1432: los colores'));
+    ok(!/background(-color)?: var\(--cp-fill\)|[^-]fill: var\(--cp-fill\)/.test(v1432), 'cómo funciona (v4.1434): ningún elemento de las animaciones lleva fondo azul');
+    ok(/\.flowHead \{\s*stroke: var\(--cp-sky\)/.test(v1432), 'cómo funciona (v4.1434): los pulsos de transferencia de 03 en el celeste del bloque 04');
 }
 
 // ── 1af. Bloque 04 — Tecnología al servicio del talento rotario (v4.1431) ──
