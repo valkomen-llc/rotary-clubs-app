@@ -2145,10 +2145,13 @@
  *     ES el acento «Azul Rotary» (`PROCESS_ACCENTS`) — si se elige otro acento en
  *     el editor, lo seleccionado toma ese otro;
  *   - `--cp-sky`: el celeste de los íconos de sus seis beneficios (`TALENT_HEX.sky`).
- * Lo seleccionado en cada dibujo es un «mini bloque 04»: azul lleno, texto blanco e
- * ícono celeste. Las líneas, los pulsos y los trazos van en celeste. Lo terminado
- * sigue en el dorado de Rotary. Sobre el azul con textura (`geo`) el fondo ya es
- * azul: ahí lo seleccionado toma el celeste.
+ * v4.1433 (pedido del cliente): la fila seleccionada de cada dibujo CONSERVA su gris
+ * de siempre —nada de azul lleno al seleccionar—. Los dos azules van en los
+ * DETALLES: íconos en el azul del bloque 04 (el de la fila activa en celeste), y
+ * líneas, pulsos, halo y trazos en celeste. Los rótulos fijos (no selecciones)
+ * —«Organizando la memoria», el dominio, el proyecto del club, «Revisión del
+ * equipo»— son azul lleno como los botones del sitio. Lo terminado sigue dorado.
+ * Sobre el azul con textura (`geo`) sólo cambian líneas y halo.
  */
 .section[data-identity] {
   --cp-fill: var(--process-light);
@@ -2156,23 +2159,13 @@
   --cp-on-fill: #fff;
 }
 
-/* 01 — la fila que se lee: el marcador lleno de azul, la fila en blanco y su casilla en celeste. */
-.section[data-identity]:not([data-tone='geo']) .marker {
-  border-color: var(--cp-fill);
-  background: var(--cp-fill);
-  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--cp-fill) 70%, transparent);
-}
-
-.section[data-identity]:not([data-tone='geo']) .diagnosis .checkOn {
-  color: var(--cp-on-fill);
-}
-
+/* 01 — la fila que se lee conserva su gris; su casilla toma el azul del bloque 04. */
 .section[data-identity]:not([data-tone='geo']) .diagnosis .checkOn svg {
-  color: var(--cp-sky);
+  color: var(--cp-fill);
 }
 
 .section[data-identity]:not([data-tone='geo']) .checkOn .note > span {
-  background: color-mix(in srgb, var(--cp-sky) 75%, transparent);
+  background: var(--cp-sky);
 }
 
 /* El rótulo de cada dibujo («Diagnóstico», «Revisión del equipo»): como un botón del sitio, azul lleno. */
@@ -2197,13 +2190,6 @@
   color: var(--cp-sky);
 }
 
-.section[data-identity]:not([data-tone='geo']) .conveyor .branch {
-  border-color: color-mix(in srgb, var(--cp-fill) calc(var(--hl, 0) * 100%), var(--cp-card-line));
-  background: color-mix(in srgb, var(--cp-fill) calc(var(--hl, 0) * 100%), var(--cp-card));
-  /* El texto pasa a blanco a mitad del llenado: nunca gris sobre un azul a medias. */
-  color: color-mix(in srgb, var(--cp-on-fill) clamp(0%, calc((var(--hl, 0) - 0.35) * 400%), 100%), var(--site-text));
-}
-
 .section[data-identity]:not([data-tone='geo']) .conveyor .branch::before,
 .section[data-identity]:not([data-tone='geo']) .tree::before,
 .section[data-identity]:not([data-tone='geo']) .domain::before {
@@ -2217,7 +2203,6 @@
 
 .section[data-identity]:not([data-tone='geo']) .conveyor .inbox::after {
   background: var(--cp-sky);
-  box-shadow: 0 0 0 0.12rem var(--cp-fill);
 }
 
 .section[data-identity]:not([data-tone='geo']) .conveyor .bar {
@@ -2231,20 +2216,6 @@
 /* 03 — el área que trabaja y el proyecto del centro, azules; los pulsos de salida en celeste. */
 .section[data-identity]:not([data-tone='geo']) .teamCore .member > svg {
   color: var(--cp-fill);
-}
-
-.section[data-identity]:not([data-tone='geo']) .teamCore .member[data-state='work'] {
-  border-color: var(--cp-fill);
-  background: var(--cp-fill);
-  color: var(--cp-on-fill);
-}
-
-/* El texto acompaña al fondo: no se pone blanco sobre la tarjeta todavía clara. */
-.section[data-identity]:not([data-tone='geo']) .teamCore .member {
-  transition:
-    border-color 300ms ease,
-    background-color 300ms ease,
-    color 300ms ease;
 }
 
 .section[data-identity]:not([data-tone='geo']) .teamCore .member[data-state='work'] > svg,
@@ -2310,12 +2281,6 @@
 }
 
 /* 04 — la categoría del medio se llena de azul, su dibujo en celeste; la revisión, azul lleno. */
-.section[data-identity]:not([data-tone='geo']) .entry {
-  background: color-mix(in srgb, var(--cp-fill) calc(var(--hl, 0) * 100%), transparent);
-  /* El texto pasa a blanco a mitad del llenado: nunca gris sobre un azul a medias. */
-  color: color-mix(in srgb, var(--cp-on-fill) clamp(0%, calc((var(--hl, 0) - 0.35) * 400%), 100%), var(--site-text));
-}
-
 .section[data-identity]:not([data-tone='geo']) .entry > svg:first-child {
   color: color-mix(in srgb, var(--cp-sky) calc(var(--hl, 0) * 100%), var(--cp-fill));
 }

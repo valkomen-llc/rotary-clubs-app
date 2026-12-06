@@ -224,6 +224,14 @@ Por eso:
     de 03 transiciona también `color`. Medido en Chromium: 3 de 240 muestras sin
     contraste, todas en plena transición.
   Prueba: `test-platform-site` (sección 1ag).
+  **v4.1433 (corrección del cliente):** la selección NO se llena de azul. La fila
+  que se lee (01), el servicio del medio (02), el área que trabaja (03) y la
+  categoría del medio (04) conservan el gris de siempre (las mezclas al 11–12 %
+  del acento de la identidad v4.1379). Los azules quedan SÓLO en los detalles:
+  íconos en #004080 (el de la fila activa en celeste), líneas, pulsos, halo y
+  trazos en celeste. Los rótulos fijos —«Organizando la memoria», el dominio, el
+  proyecto del club, «Revisión del equipo»— siguen azul lleno: no son selección.
+  La prueba exige que no vuelva un relleno azul en lo seleccionado.
 
 - **Bloque 04 — «Tecnología al servicio del talento rotario» (v4.1431).** Tipo
   de contenedor `talent` (uno por página), componente
