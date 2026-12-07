@@ -255,3 +255,31 @@ SELECT "createdAt", status, via, "siteName", "sendError"
   2. Llega UN correo «Restablece tu contraseña — Rotary Distrito 4281» con un enlace a rotary4281.org/restablecer.
   3. Hay una fila `sent` en `IdentityRecoveryRequest`.
 - **Reversión.** Revertir el PR. Las tres puertas antiguas vuelven a emitir su propio correo. La tabla nueva queda sin uso y no estorba. Los enlaces unificados ya enviados dejan de funcionar, porque la página vieja no los reconoce: la persona pide otro.
+
+## Logotipos del correo (v4.1441)
+
+El primer correo en producción llegó SIN logotipo: el de la fila `District`
+del 4281 es SVG (ningún cliente de correo dibuja SVG) y `lookup` sólo miraba
+`d.logo || site.logo`, así que el SVG tapaba al del sitio.
+
+- **Cabecera = logotipo del sitio de origen.** `pickEmailLogo(candidatos)` en
+  `server/lib/siteIdentity.js`: candidatos en orden (Distrito: el `Club.logo`
+  del sitio del Distrito, luego `District.logo`; club: `Club.logo`). El
+  primero https y no SVG se usa tal cual. Si sólo hay SVG, http o rutas
+  relativas, el correo apunta a `GET /api/auth/email-logo/:kind/:id.png`
+  (`identityRecoveryController.emailLogoHandler`): lee los logotipos
+  GUARDADOS (`storedLogos`, nunca una URL de la petición), los vuelve https
+  absolutos sin hosts internos (`absoluteLogoUrl`), y con sharp
+  (`density: 300`, recorte, alto 128 px) devuelve PNG con caché larga.
+  La base pública es `EMAIL_ASSETS_BASE_URL` (por defecto
+  `https://app.clubplatform.org`).
+- **Pie = logotipo de Club Platform, pequeño (22 px)**, debajo de «Tecnología
+  e identidad digital impulsadas por Club Platform.»: `platformEmailLogo()` →
+  `PlatformConfig.platform_logo` → `PLATFORM_LOGO_URL` →
+  `PLATFORM_LOGO_FALLBACK` (PNG oficial). En un correo de la propia
+  plataforma va en la cabecera y el pie no lo repite.
+- El nombre del sitio sigue en TEXTO junto al logotipo (imágenes bloqueadas).
+- **No** copiar el logo del 4281 escrito a mano de `emailBlocks.js` (Email
+  Marketing): aquí todo sale de la fila del sitio.
+- Pruebas: `npm run test:identity-recovery` (selección, SVG → endpoint,
+  pie, sólo https).

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const routes0 = () => read('server/routes/auth.js');
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 
@@ -30,6 +31,13 @@ ok(/Este enlace estará disponible durante 1 hora y solo podrá utilizarse una v
 ok(/Tecnología e identidad digital impulsadas por Club Platform\./.test(m.text) && m.text.includes('rotary4281.org'), 'pie institucional');
 ok(/<meta name="color-scheme" content="light">/.test(m.html) && /bgcolor="#FFFFFF"/.test(m.html) && /bgcolor="#F3F4F6"/.test(m.html), 'fondos explícitos (modo oscuro de iCloud)');
 ok(/alt="Rotary Distrito 4281"/.test(m.html), 'el logotipo tiene alt');
+ok(!/alt="Club Platform"/.test(m.html), 'sin logotipo de la plataforma, el pie queda en texto');
+const conPie = T.renderAuthPasswordReset({ ...base, platform_logo_url: 'https://cdn.example.org/cp.png' });
+const pie = conPie.html.slice(conPie.html.indexOf('Tecnología e identidad digital'));
+ok(/<img src="https:\/\/cdn\.example\.org\/cp\.png" alt="Club Platform" height="22"/.test(pie), 'v4.1441: logotipo de Club Platform PEQUEÑO en el pie');
+ok(conPie.html.indexOf('src="https://cdn.example.org/logo.png"') < conPie.html.indexOf('<h1'), 'v4.1441: el logotipo del sitio en la CABECERA');
+ok(!/alt="Club Platform"/.test(T.renderAuthPasswordReset({ ...base, platform_logo_url: 'https://cdn.example.org/cp.png', platform_branding: false }).html.slice(conPie.html.indexOf('<h1'))), 'correo de la propia plataforma: sin pie de «impulsado por»');
+ok(!/<img/.test(T.renderAuthPasswordReset({ ...base, logo_url: 'javascript:alert(1)', platform_logo_url: 'http://x/y.png' }).html), 'sólo imágenes https');
 ok(/>Rotary Distrito 4281</.test(m.html), 'el nombre del sitio va en TEXTO (imágenes bloqueadas)');
 ok(m.text.includes(base.reset_url) && !/<[a-z]/i.test(m.text), 'versión en texto plano, sin HTML');
 ok(!/Feria|proyecto|evento|inscripci/i.test(m.subject + m.text), 'sin referencias a módulos');
@@ -46,6 +54,18 @@ ok(I.institutionalName('Rotary Distrito 4281', { district: true }) === 'Rotary D
 ok(I.institutionalName('', { district: true, number: 4271 }) === 'Rotary Distrito 4271', 'multitenant: el número sale de la fila');
 ok(I.senderFor({ siteName: 'Rotary "X" <evil@x.com>' }) === '"Rotary X evil@x.com" <noreply@clubplatform.org>', 'el remitente siempre en la dirección verificada');
 ok(I.requestHost({ headers: { origin: 'https://www.Rotary4281.org/' } }) === 'rotary4281.org', 'el host se normaliza');
+// v4.1441: el logotipo del sitio, genérico (nunca escrito para un sitio).
+ok(I.pickEmailLogo(['https://s3.example.com/sitio.png', 'https://s3.example.com/distrito.svg'], { kind: 'district', id: 'd1' }) === 'https://s3.example.com/sitio.png', 'el primer logotipo que sirve tal cual');
+ok(I.pickEmailLogo(['https://s3.example.com/a.svg', 'https://s3.example.com/b.jpg'], { kind: 'district', id: 'd1' }) === 'https://s3.example.com/b.jpg', 'un SVG primero no tapa al logotipo bueno');
+ok(I.pickEmailLogo(['https://s3.example.com/a.svg'], { kind: 'district', id: 'd 1' }) === 'https://app.clubplatform.org/api/auth/email-logo/district/d%201.png', 'sólo SVG → PNG del servidor');
+ok(I.pickEmailLogo(['/images/logo.png', 'http://s3.example.com/x.png'], { kind: 'club', id: 'c1' }) === 'https://app.clubplatform.org/api/auth/email-logo/club/c1.png', 'relativo o http → PNG del servidor');
+ok(I.pickEmailLogo(['', null], { kind: 'club', id: 'c1' }) === null, 'sin logotipo guardado: sólo el nombre');
+ok(I.absoluteLogoUrl('/images/x.svg') === 'https://app.clubplatform.org/images/x.svg' && I.absoluteLogoUrl('http://s3.example.com/x.png') === 'https://s3.example.com/x.png', 'rutas relativas y http se vuelven https absolutas');
+ok(I.absoluteLogoUrl('https://127.0.0.1/x.png') === null && I.absoluteLogoUrl('https://localhost/x.png') === null && I.absoluteLogoUrl('data:image/svg+xml,<svg/>') === null, 'nunca una dirección interna');
+ok(/^https:\/\/[^ ]+\.png$/.test(I.PLATFORM_LOGO_FALLBACK), 'el logotipo de Club Platform de respaldo es un PNG https');
+const ctl = read('server/controllers/identityRecoveryController.js');
+ok(/storedLogos\(kind, id\)/.test(ctl) && !/req\.query\.(url|src)/.test(ctl) && /\['district', 'club'\]\.includes\(kind\)/.test(ctl), 'el PNG sale del logotipo GUARDADO, nunca de una URL de la petición');
+ok(/router\.get\('\/email-logo\/:kind\/:id', emailLogoHandler\)/.test(routes0()), 'ruta pública del logotipo en PNG');
 const src = read('server/lib/siteIdentity.js');
 ok(/baseUrl: `https:\/\/\$\{domain\}`/.test(src) && !/baseUrl:\s*req/.test(src), 'el dominio del enlace sale de la FILA, no del encabezado');
 ok(!/4281/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), 'nada escrito para el 4281');

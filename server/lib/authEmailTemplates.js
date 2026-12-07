@@ -34,6 +34,7 @@ export const humanDuration = (minutes) => {
  * @param {string} v.site_name             «Rotary Distrito 4281»
  * @param {string} v.site_domain           «rotary4281.org»
  * @param {string|null} v.logo_url
+ * @param {string|null} [v.platform_logo_url]  logotipo de Club Platform (pie, pequeño)
  * @param {string} v.primary_color         «#17458F»
  * @param {string|null} v.support_email
  * @param {string} v.reset_url
@@ -71,8 +72,10 @@ export function renderAuthPasswordReset(v) {
     ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n').trim() + '\n';
 
     const F = "'Open Sans',Arial,Helvetica,sans-serif";
-    const logo = v.logo_url
-        ? `<img src="${esc(v.logo_url)}" alt="${esc(site)}" height="56" style="display:block;margin:0 auto 12px;height:56px;width:auto;max-width:240px;border:0;outline:none;text-decoration:none;color:#1F2937;font-family:${F};font-size:16px;font-weight:700">`
+    const isHttps = (u) => /^https:\/\/[^\s"'<>]+$/i.test(String(u || ''));
+    const platformLogo = isHttps(v.platform_logo_url) ? v.platform_logo_url : null;
+    const logo = isHttps(v.logo_url)
+        ? `<img src="${esc(v.logo_url)}" alt="${esc(site)}" height="64" style="display:block;margin:0 auto 12px;height:64px;width:auto;max-width:260px;border:0;outline:none;text-decoration:none;color:#1F2937;font-family:${F};font-size:16px;font-weight:700">`
         : '';
 
     const html = `<!DOCTYPE html>
@@ -112,6 +115,7 @@ export function renderAuthPasswordReset(v) {
       <div style="font-weight:700;color:#1F2937">${esc(site)}</div>
       <div><a href="https://${esc(domain)}" style="color:#4B5563;text-decoration:none">${esc(domain)}</a></div>
       ${footerBrand ? `<div style="margin-top:6px;color:#4B5563">${esc(footerBrand)}</div>` : ''}
+      ${footerBrand && platformLogo ? `<img src="${esc(platformLogo)}" alt="Club Platform" height="22" style="display:block;margin:8px auto 0;height:22px;width:auto;max-width:140px;border:0;outline:none;text-decoration:none;color:#4B5563;font-family:${F};font-size:11px">` : ''}
       ${v.privacy_policy_url ? `<div style="margin-top:6px"><a href="${esc(v.privacy_policy_url)}" style="color:#4B5563">Política de privacidad</a></div>` : ''}
     </td></tr>
   </table>
