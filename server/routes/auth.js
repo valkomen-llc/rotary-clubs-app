@@ -3,7 +3,7 @@ import { login, impersonate, forgotPassword, resetPassword } from '../controller
 import { resolveSession } from '../controllers/sessionController.js';
 import { verifyEmail, resendCode } from '../controllers/verificationController.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { requestRecoveryHandler, checkRecoveryHandler, completeRecoveryHandler } from '../controllers/identityRecoveryController.js';
+import { requestRecoveryHandler, checkRecoveryHandler, completeRecoveryHandler, emailLogoHandler } from '../controllers/identityRecoveryController.js';
 
 const router = express.Router();
 
@@ -23,6 +23,8 @@ router.post('/forgot', forgotPassword);
 router.post('/recover', requestRecoveryHandler);
 router.post('/recover/check', checkRecoveryHandler);
 router.post('/recover/complete', completeRecoveryHandler);
+// v4.1441 — el logotipo del sitio en PNG para los correos (no dibujan SVG).
+router.get('/email-logo/:kind/:id', emailLogoHandler);
 router.post('/reset', resetPassword);
 router.post('/verify-email', verifyEmail);
 router.post('/resend-code', resendCode);

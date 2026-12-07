@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1441.0 | 2026-12-07 (Correo de recuperación con el logotipo del sitio en la cabecera y el de Club Platform en el pie)
 // UI V4.1440.0 | 2026-12-07 (Recuperación de acceso unificada: un correo por solicitud, con la identidad del sitio de origen)
 // UI V4.1435.0 | 2026-12-06 (Color del logotipo del pie: blanco como My Rotary sin subir otra versión)
 // UI V4.1434.0 | 2026-12-06 («Cómo funciona» sin fondos azules: los azules sólo en líneas, íconos y pulsos)
@@ -49,6 +50,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1441.0',
+        title: 'El correo de recuperación lleva el logotipo del sitio y el de Club Platform',
+        description: 'El correo «Restablece tu contraseña» llegaba sólo con el nombre del sitio en texto: el logotipo guardado del Distrito era un SVG (los clientes de correo no lo dibujan) y no se probaba el del sitio. Ahora la cabecera muestra el logotipo del sitio de origen (por ejemplo, Rotary Distrito 4281) y el pie, en tamaño pequeño, el de Club Platform.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'identidad', 'cuentas'],
+        type: 'fix',
+        impact: 'Media: correos de «Olvidé mi contraseña» de todos los sitios.',
+        changes: [
+            { type: 'fixed', text: 'Cabecera con el logotipo del sitio: se prueban sus logotipos guardados en orden (el del sitio, luego el del Distrito) y, si sólo hay SVG o una ruta relativa, el servidor lo entrega convertido a PNG en /api/auth/email-logo. Nada escrito a mano para un sitio.' },
+            { type: 'added', text: 'Pie con el logotipo de Club Platform en tamaño pequeño, el configurado en la plataforma o el PNG oficial, junto al texto «Tecnología e identidad digital impulsadas por Club Platform».' },
+        ],
+    },
     {
         version: '4.1440.0',
         title: 'Recuperación de contraseña unificada: un solo correo, con la identidad del sitio',

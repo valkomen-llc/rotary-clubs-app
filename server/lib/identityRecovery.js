@@ -35,7 +35,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import db from './db.js';
 import EmailService from '../services/EmailService.js';
-import { resolveSiteIdentity, senderFor } from './siteIdentity.js';
+import { resolveSiteIdentity, senderFor, platformEmailLogo } from './siteIdentity.js';
 import { renderAuthPasswordReset } from './authEmailTemplates.js';
 import { PASSWORD_MIN } from './institutionalAccess.js';
 
@@ -249,8 +249,13 @@ export async function requestRecovery({ email: rawEmail, req, returnPath, via = 
     await invalidateModuleTokens(email);
 
     const link = `${identity.baseUrl}/restablecer?token=${encodeURIComponent(token)}`;
+    // v4.1441: el logotipo del sitio en la cabecera; el de Club Platform,
+    // pequeño, en el pie (y en la cabecera si el correo es de la plataforma).
+    const platformLogo = await platformEmailLogo().catch(() => null);
     const mail = renderAuthPasswordReset({
-        site_name: identity.siteName, site_domain: identity.domain, logo_url: identity.logoUrl,
+        site_name: identity.siteName, site_domain: identity.domain,
+        logo_url: identity.logoUrl || (identity.kind === 'platform' ? platformLogo : null),
+        platform_logo_url: platformLogo,
         primary_color: identity.primaryColor, support_email: identity.supportEmail,
         privacy_policy_url: identity.privacyUrl, reset_url: link, expiration_minutes: RECOVERY_TTL_MINUTES,
         user_first_name: firstName, locale: 'es', platform_branding: identity.kind !== 'platform',
