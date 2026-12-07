@@ -1097,10 +1097,10 @@ export const forgotPassword = async (req, res) => {
         const link = `${origin}${ATTENDEE_PATH}?reset=${encodeURIComponent(token)}`;
         await EmailService.sendPlatformEmail({
             to: account.email, from: PLATFORM_SENDER,
-            subject: 'Restablece tu contraseña — Inscripción al evento',
+            subject: 'Crea o restablece tu contraseña — Club Platform',
             html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">
                 <h2 style="color:#17458F">Restablece tu contraseña</h2>
-                <p>Recibimos una solicitud para restablecer la contraseña con la que consultas tu inscripción.</p>
+                <p>Recibimos una solicitud para crear o restablecer la contraseña de tu cuenta de Club Platform, con la que entras a tu panel personal: tus inscripciones a eventos y «Mi Club».</p>
                 <p><a href="${link}" style="display:inline-block;background:#17458F;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold">Crear una contraseña nueva</a></p>
                 <p style="font-size:13px;color:#6b7280">El enlace vence en 2 horas. Si no fuiste tú, puedes ignorar este correo.</p>
             </div>`,

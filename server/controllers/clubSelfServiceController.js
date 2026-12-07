@@ -21,7 +21,7 @@ import db from '../lib/db.js';
 import { ensureDistrictClubDirectorySchema } from '../lib/ensureDistrictClubDirectorySchema.js';
 import {
     resolveParticipantAccess, issueAttendeeSession, authenticateAttendee, linkAttendeeAccountTo,
-    auditLogin, ATTENDEE_AUDIENCE,
+    auditLogin, ATTENDEE_AUDIENCE, ensurePendingAccountFor,
 } from './eventAttendeeController.js';
 import { authenticatePlatform } from './authController.js';
 import { authenticatePortal } from './projectFairPortalController.js';
@@ -35,7 +35,8 @@ import {
     staleBase, selfServiceIndicators, maskEmail, safeReturnPath, REP_ACTIONS, positionsFor,
 } from '../lib/clubRepresentationSpec.js';
 
-console.log('[clubSelfServiceController] v4.1438.0 cargado — autogestión del Directorio de Clubes: cuenta de Club Platform en el formulario, representantes autorizados por el distrito, «Mi Club» en el panel personal, comparador de versiones y recuperación segura de registros anteriores.');
+console.log('[clubSelfServiceController] v4.1439.0 cargado — «Activar acceso de los responsables»: el distrito crea la cuenta y autoriza en un paso a quien ya diligenció el formulario; la persona entra con «Olvidé mi contraseña».');
+console.log('[clubSelfServiceController] v4.1438.0 — autogestión del Directorio de Clubes: cuenta de Club Platform en el formulario, representantes autorizados por el distrito, «Mi Club» en el panel personal, comparador de versiones y recuperación segura de registros anteriores.');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'rotary_secret_key_2026';
 
@@ -49,6 +50,7 @@ const clean = (v, n = 200) => String(v ?? '').trim().slice(0, n);
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || ''));
 const clientIp = (req) => String((req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '').slice(0, 60);
 const originOf = (req) => req.headers?.origin || null;
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ── Identidad opcional (formulario público) ─────────────────────────────────
 
@@ -685,6 +687,131 @@ export const adminLinkSubmissionAccount = async (req, res) => {
             [account.id, sub.id, JSON.stringify([{ event: 'vinculada_a_cuenta', date: new Date().toISOString(), by: actorOf(req), note: `Vinculada manualmente a ${account.email}.` }])]);
         await S.recordEvent({ profileId: sub.profileId, accountId: account.id, submissionId: sub.id, type: 'submission_claimed', actor: actorOf(req), actorKind: 'admin', detail: { via: 'admin' } });
         res.json({ ok: true, message: 'Solicitud vinculada. Vincularla no otorga permisos sobre el club.' });
+    } catch (e) { fail(res, e); }
+};
+
+// ── v4.1439 — «Activar acceso de los responsables» ─────────────────────────
+//
+// El distrito toma las solicitudes y borradores del Directorio que YA tienen
+// el correo del responsable y, en un paso que él mismo decide y confirma:
+//   1. crea la cuenta de Club Platform si no existe (SIN contraseña utilizable:
+//      nadie entra hasta que el dueño del correo la cree con «Olvidé mi
+//      contraseña», que es lo que demuestra que el correo es suyo),
+//   2. vincula la solicitud a esa cuenta (claimedVia = 'admin'),
+//   3. autoriza la representación de esa cuenta sobre el club.
+// No es una vinculación automática por coincidencia: es una decisión expresa
+// del distrito, fila por fila, con vista previa. Nunca envía contraseñas.
+
+const PLACEHOLDER_EMAIL = /(^borrador@|@clubplatform\.org$)/i;
+
+const splitName = (full) => {
+    const parts = clean(full, 160).replace(/\s+/g, ' ').split(' ').filter(Boolean);
+    if (parts.length <= 1) return { firstName: parts[0] || '', lastName: '' };
+    if (parts.length === 2) return { firstName: parts[0], lastName: parts[1] };
+    return { firstName: parts.slice(0, parts.length - 2).join(' '), lastName: parts.slice(-2).join(' ') };
+};
+
+/** El club del catálogo de una solicitud: su id, o un nombre que coincide con UNA sola ficha del distrito. */
+async function profileForSubmission(sub) {
+    const id = sub.profileId || sub.payload?.profileId;
+    if (id) {
+        const p = await S.profileById(id);
+        if (p) return p;
+    }
+    const name = clean(sub.clubName || sub.payload?.officialName, 200).toLowerCase();
+    if (!name) return null;
+    const { rows } = await db.query(
+        `SELECT * FROM "DistrictClubProfile"
+          WHERE ("districtNumber" = $2 OR $2::int IS NULL)
+            AND (lower("officialName") = $1 OR lower(COALESCE("shortName", '')) = $1)
+          LIMIT 2`, [name, Number(sub.districtNumber) || null]);
+    return rows.length === 1 ? rows[0] : null;
+}
+
+/** Qué pasaría con una solicitud, sin tocar nada. */
+async function planActivation(sub) {
+    const email = clean(sub.applicantEmail || sub.payload?.applicantEmail, 200).toLowerCase();
+    const base = { submissionId: sub.id, trackingNumber: sub.trackingNumber, clubName: sub.clubName, applicantName: sub.applicantName || null, email: email || null, status: sub.status };
+    if (!isEmail(email) || PLACEHOLDER_EMAIL.test(email)) return { ...base, action: 'skip', reason: 'Sin correo del responsable (el borrador todavía no lo tiene).' };
+    const profile = await profileForSubmission(sub);
+    if (!profile) return { ...base, action: 'skip', reason: 'El club no se pudo identificar en el catálogo: actívalo desde «Representantes» → Invitar.' };
+    const account = await S.accountByEmail(email);
+    if (sub.accountId && account && sub.accountId !== account.id) return { ...base, action: 'skip', reason: 'La solicitud ya está vinculada a otra cuenta.', profileId: profile.id, officialName: profile.officialName };
+    const rep = account ? await S.openRepresentation(account.id, profile.id) : null;
+    const repStatus = rep ? effectiveStatus(rep) : null;
+    if (repStatus === 'suspendido') return { ...base, action: 'skip', reason: 'Su acceso a este club está suspendido: reactívalo desde «Representantes».', profileId: profile.id, officialName: profile.officialName };
+    return {
+        ...base, profileId: profile.id, officialName: profile.officialName,
+        accountExists: Boolean(account), hasPassword: Boolean(account?.passwordHash && !String(account.passwordHash).startsWith('!')),
+        representation: repStatus,
+        action: repStatus === 'autorizado' && sub.accountId ? 'already' : 'activate',
+    };
+}
+
+// POST /admin/representations/activate-applicants  { submissionIds: [...], dryRun, notify }
+export const adminActivateApplicants = async (req, res) => {
+    try {
+        await ensureDistrictClubDirectorySchema();
+        await S.ensureClubSelfServiceSchema();
+        const ids = [...new Set((Array.isArray(req.body?.submissionIds) ? req.body.submissionIds : []).map(v => clean(v, 80)).filter(Boolean))].slice(0, 300);
+        if (!ids.length) throw err('Selecciona al menos una solicitud o borrador.');
+        const dryRun = req.body?.dryRun !== false;
+        const notify = req.body?.notify !== false;
+        const districts = await writeScope(req);
+        const { rows: subs } = await db.query(`SELECT * FROM "DistrictClubSubmission" WHERE id = ANY($1::text[])`, [ids]);
+        const actor = actorOf(req);
+        const results = [];
+        for (const sub of subs) {
+            if (!inScope(districts, sub.districtNumber)) { results.push({ submissionId: sub.id, clubName: sub.clubName, action: 'skip', reason: 'Es de otro distrito.' }); continue; }
+            const plan = await planActivation(sub);
+            if (dryRun || plan.action !== 'activate') { results.push(plan); continue; }
+            try {
+                const { firstName, lastName } = splitName(sub.applicantName || sub.payload?.applicantName);
+                const account = await ensurePendingAccountFor({ email: plan.email, firstName, lastName, phone: sub.applicantPhone || sub.payload?.applicantPhone || '' });
+                if (!account) throw err('No se pudo crear la cuenta.', 500);
+                await db.query(
+                    `UPDATE "DistrictClubSubmission" SET "accountId" = $1, "claimedAt" = COALESCE("claimedAt", NOW()), "claimedVia" = COALESCE("claimedVia", 'admin'),
+                            history = COALESCE(history, '[]'::jsonb) || $3::jsonb, "updatedAt" = NOW()
+                      WHERE id = $2 AND ("accountId" IS NULL OR "accountId" = $1)`,
+                    [account.id, sub.id, JSON.stringify([{ event: 'acceso_activado', date: new Date().toISOString(), by: actor, note: `Acceso activado por el distrito para ${account.email}.` }])]);
+                const profile = await S.profileById(plan.profileId);
+                const { config } = await S.getSelfServiceConfig(profile.districtNumber);
+                let rep = await S.openRepresentation(account.id, profile.id);
+                if (!rep) {
+                    ({ representation: rep } = await S.requestRepresentation({
+                        account, profile, position: clean(sub.payload?.accountPosition, 40) || 'representante',
+                        positionOther: clean(sub.payload?.accountPositionOther, 80), source: 'admin', config, notifyDistrict: false,
+                    }));
+                }
+                if (effectiveStatus(rep) !== 'autorizado') {
+                    const action = effectiveStatus(rep) === 'vencido' ? 'renew' : 'approve';
+                    rep = await S.decideRepresentation(rep.id, action, { actor, config: { ...config, notifications: false }, reason: 'Activado por el distrito desde el formulario del Directorio.' });
+                }
+                await S.recordEvent({ representationId: rep.id, profileId: profile.id, accountId: account.id, submissionId: sub.id, type: 'applicant_activated', actor, actorKind: 'admin', detail: { email: account.email, accountCreated: !plan.accountExists } });
+                let notified = false;
+                if (notify && config?.notifications !== false) {
+                    notified = await S.notifyAccount(account.email, {
+                        key: `activate:${rep.id}`, origin: originOf(req),
+                        subject: `Tu acceso para administrar ${profile.officialName} está activo`,
+                        title: 'Ya puedes administrar la información de tu club',
+                        body: `<p>Hola${firstName ? `, ${esc(firstName)}` : ''}:</p>
+                               <p>El Distrito activó tu acceso como representante de <strong>${esc(profile.officialName)}</strong> en Club Platform, con el correo <strong>${esc(account.email)}</strong> con el que diligenciaste el formulario del Directorio de Clubes.</p>
+                               ${plan.hasPassword ? '<p>Entra con tu correo y tu contraseña de siempre.</p>' : '<p><strong>Para entrar por primera vez:</strong> abre el enlace, elige «Olvidé mi contraseña», escribe este mismo correo y sigue el enlace que te llegará para crear tu contraseña.</p>'}
+                               <p>Desde «Mi Club», en tu panel personal, podrás revisar y actualizar la información, las fotografías y los contenidos de tu club. Los cambios se publican cuando el Distrito los aprueba.</p>`,
+                        ctaLabel: 'Ir a Mi Club',
+                        meta: { representationId: rep.id, profileId: profile.id, accountId: account.id },
+                    });
+                }
+                results.push({ ...plan, action: 'activated', accountCreated: !plan.accountExists, representation: 'autorizado', notified });
+            } catch (e) {
+                console.error('[club-self-service] activar responsable:', e?.message);
+                results.push({ ...plan, action: 'error', reason: e?.status && e.status < 500 ? e.message : 'No se pudo activar. Vuelve a intentarlo.' });
+            }
+        }
+        const missing = ids.filter(id => !subs.some(s => s.id === id));
+        for (const id of missing) results.push({ submissionId: id, action: 'skip', reason: 'No encontrada.' });
+        const count = (a) => results.filter(r => r.action === a).length;
+        res.json({ ok: true, dryRun, results, summary: { activate: count('activate'), activated: count('activated'), already: count('already'), skipped: count('skip'), errors: count('error') } });
     } catch (e) { fail(res, e); }
 };
 

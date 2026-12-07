@@ -230,3 +230,30 @@ Literal antes que paramétrica; el router ya estaba montado en `api/index.js`.
   sus datos.
 - `CLUB_LEGACY_PORTAL_MEDIA=on` restituye sólo la subida de archivos del portal
   anterior (no recomendado: publica sin revisión).
+
+## 12. «Activar acceso de los responsables» (v4.1439)
+
+Pedido del cliente: quienes YA diligenciaron el formulario (antes de que
+existieran las cuentas) deben poder entrar a «Mi Club» sin volver a
+registrarse. La entrada es «Olvidé mi contraseña».
+
+- `POST /district-clubs/admin/representations/activate-applicants`
+  `{ submissionIds, dryRun = true, notify = true }` (`clubs.manage`, alcance por
+  distrito). Sin `dryRun: false` sólo devuelve el plan por fila.
+- Por fila: correo real del responsable (no `borrador@…` ni `@clubplatform.org`)
+  → club del catálogo (`profileId` de la fila o del payload, o un nombre que
+  coincide con UNA sola ficha del distrito) → cuenta con
+  `ensurePendingAccountFor` (hash `'!'`: nadie entra hasta crear la contraseña
+  desde el enlace que llega a ESE correo, y `resetPassword` marca el correo
+  como demostrado) → la fila se vincula (`claimedVia = 'admin'`) →
+  representación `source = 'admin'` aprobada (o renovada si estaba vencida) con
+  los permisos de fábrica. Suspendida u otra cuenta ya vinculada → no se toca.
+- No contradice la regla 5: no es una vinculación automática por coincidencia,
+  es una decisión expresa del Distrito, fila por fila y con vista previa.
+- Ingresar con una cuenta así responde 409 `needs_password` («Usa "Olvidé mi
+  contraseña" para crearla»).
+- Aviso opcional `activate:<repId>` (una vez), sin contraseñas.
+- UI: `ActivateApplicantsDialog` en `ClubSelfServiceAdmin.tsx`; botones en
+  «Gestión en curso» (en bloque y por fila), solicitudes pendientes e historial
+  (sólo aprobadas) de `RotaryDirectorioClubes.tsx`.
+- e2e: sección 21 de `test-club-self-service:e2e` (106 comprobaciones).

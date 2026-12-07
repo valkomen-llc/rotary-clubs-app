@@ -49,6 +49,21 @@ interface UpdateItem {
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
     {
+        version: '4.1439.0',
+        title: 'Directorio de Clubes: «Activar acceso de los responsables»',
+        description: 'El Distrito activa en un paso el acceso de quienes ya diligenciaron el formulario del Directorio de Clubes: se crea su cuenta de Club Platform (sin contraseña) y quedan autorizados como representantes de su club. Cada persona entra eligiendo «Olvidé mi contraseña» con su correo y crea su contraseña desde el enlace que le llega.',
+        date: new Date().toISOString(),
+        tags: ['directorio de clubes', 'cuentas', 'representantes', 'Rotary en Acción'],
+        type: 'feature',
+        impact: 'Media: Rotary en Acción → Directorio de Clubes y el correo de «Olvidé mi contraseña».',
+        changes: [
+            { type: 'added', text: 'Botón «Activar acceso de los responsables» en «Gestión en curso», en las solicitudes pendientes y en el historial (sólo las aprobadas), y «Activar acceso» en cada fila de los borradores. Primero muestra qué pasará con cada responsable y después se confirma.' },
+            { type: 'added', text: 'Los borradores sin correo del responsable, los clubes que no se pueden identificar en el catálogo y los accesos suspendidos no se activan, y se explica por qué. Activar otra vez no duplica nada.' },
+            { type: 'added', text: 'Aviso opcional por correo a cada responsable con las instrucciones para entrar. Nunca lleva contraseñas.' },
+            { type: 'changed', text: 'El correo de «Olvidé mi contraseña» ahora habla de la cuenta de Club Platform (eventos y «Mi Club»), no sólo de la inscripción a un evento.' },
+        ],
+    },
+    {
         version: '4.1438.0',
         title: 'Directorio de Clubes: cuenta de acceso, representantes autorizados y «Mi Club»',
         description: 'El formulario del Directorio Distrital de Clubes suma la «Sección C — Cuenta de acceso y autogestión»: la persona crea su cuenta de Club Platform (la misma de eventos y de la Feria) o entra con la que ya tiene, guarda el formulario y lo retoma después. Enviar ya no entrega el club a nadie: queda pedida la representación y el Distrito la aprueba. Con acceso autorizado, el club actualiza su información desde «Mi Club», en el panel personal, y lo publicado sigue en línea hasta que el Distrito aprueba el cambio.',

@@ -23,7 +23,13 @@ import { toast } from 'sonner';
 import { useAuth } from '../../../hooks/useAuth';
 import ClubSubmissionMedia from '../../directory/ClubSubmissionMedia';
 // v4.1438 — autogestión: representantes, cuenta del solicitante y comparador.
-import { RepresentativesPanel, SelfServiceIndicators, SelfServiceSettings, SubmissionAccountReview } from '../../directory/ClubSelfServiceAdmin';
+import { RepresentativesPanel, SelfServiceIndicators, SelfServiceSettings, SubmissionAccountReview, ActivateApplicantsDialog } from '../../directory/ClubSelfServiceAdmin';
+
+// v4.1439 — Sólo se ofrece activar a quien dejó un correo real (no el del borrador anónimo).
+const hasApplicantEmail = (s: { applicantEmail?: string | null }) => {
+  const e = String(s.applicantEmail || '').trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !/(^borrador@|@clubplatform\.org$)/.test(e);
+};
 
 const API = import.meta.env.VITE_API_URL || '/api';
 const getAuthToken = () => localStorage.getItem('rotary_token') || localStorage.getItem('token') || '';
@@ -79,6 +85,7 @@ export const RotaryDirectorioClubes: React.FC = () => {
 
   // Modales
   const [selectedSubmission, setSelectedSubmission] = useState<SubmissionItem | null>(null);
+  const [activationIds, setActivationIds] = useState<string[] | null>(null);
   const [reviewFeedback, setReviewFeedback] = useState('');
   const [isReviewing, setIsReviewing] = useState(false);
 
@@ -487,6 +494,17 @@ export const RotaryDirectorioClubes: React.FC = () => {
          ════════════════════════════════════════════════════════════════ */}
       {activeSubtab === 'solicitudes' && (
         <div className="space-y-4">
+          {pendingSubmissionsList.some(hasApplicantEmail) && (
+            <div className="bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-100 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-900">
+              <div><strong>Acceso a «Mi Club»:</strong> autoriza a quien envió cada solicitud para que la siga desde su panel; entra con «Olvidé mi contraseña».</div>
+              <button
+                onClick={() => setActivationIds(pendingSubmissionsList.filter(hasApplicantEmail).map(s => s.id))}
+                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Activar acceso de los responsables ({pendingSubmissionsList.filter(hasApplicantEmail).length})
+              </button>
+            </div>
+          )}
           {/* Barra de Filtro y Búsqueda */}
           <div className="bg-white p-4 rounded-3xl border border-gray-100 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -647,6 +665,17 @@ export const RotaryDirectorioClubes: React.FC = () => {
          ════════════════════════════════════════════════════════════════ */}
       {activeSubtab === 'gestion_en_curso' && (
         <div className="space-y-4">
+          {draftsAndActiveList.some(hasApplicantEmail) && (
+            <div className="bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-100 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-900">
+              <div><strong>Acceso a «Mi Club»:</strong> crea la cuenta de cada responsable con correo y lo autoriza en su club; entra con «Olvidé mi contraseña».</div>
+              <button
+                onClick={() => setActivationIds(draftsAndActiveList.filter(hasApplicantEmail).map(s => s.id))}
+                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Activar acceso de los responsables ({draftsAndActiveList.filter(hasApplicantEmail).length})
+              </button>
+            </div>
+          )}
           <div className="bg-indigo-50/60 p-4 rounded-2xl border border-indigo-100 flex items-center justify-between text-xs text-indigo-900">
             <div>
               <strong>Clubes con Proceso en Curso:</strong> Responsables que iniciaron el formulario unificado de 7 pasos y tienen un borrador activo pendiente de envío.
@@ -730,12 +759,23 @@ export const RotaryDirectorioClubes: React.FC = () => {
                           </td>
 
                           <td className="py-3.5 px-4 text-right">
-                            <button
-                              onClick={() => openCommModalForSub(draft)}
-                              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5"
-                            >
-                              <Send className="w-3.5 h-3.5" /> Enviar Recordatorio
-                            </button>
+                            <div className="inline-flex items-center gap-2">
+                              {hasApplicantEmail(draft) && (
+                                <button
+                                  onClick={() => setActivationIds([draft.id])}
+                                  title="Crear su cuenta y autorizarlo en su club"
+                                  className="px-3 py-1.5 bg-white border border-emerald-200 hover:bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5"
+                                >
+                                  <ShieldCheck className="w-3.5 h-3.5" /> Activar acceso
+                                </button>
+                              )}
+                              <button
+                                onClick={() => openCommModalForSub(draft)}
+                                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5"
+                              >
+                                <Send className="w-3.5 h-3.5" /> Enviar Recordatorio
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -753,6 +793,17 @@ export const RotaryDirectorioClubes: React.FC = () => {
          ════════════════════════════════════════════════════════════════ */}
       {activeSubtab === 'historial' && (
         <div className="space-y-4">
+          {historyList.some((s => s.status === 'aprobada' && hasApplicantEmail(s))) && (
+            <div className="bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-100 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-900">
+              <div><strong>Acceso a «Mi Club»:</strong> los responsables de las solicitudes aprobadas pueden administrar su club desde «Mi Club».</div>
+              <button
+                onClick={() => setActivationIds(historyList.filter((s => s.status === 'aprobada' && hasApplicantEmail(s))).map(s => s.id))}
+                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Activar acceso de los responsables ({historyList.filter((s => s.status === 'aprobada' && hasApplicantEmail(s))).length})
+              </button>
+            </div>
+          )}
           {historyList.length === 0 ? (
             <div className="bg-white rounded-3xl p-16 text-center border border-gray-100 shadow-sm">
               <History className="w-12 h-12 text-gray-300 mx-auto mb-3" />
@@ -863,6 +914,10 @@ export const RotaryDirectorioClubes: React.FC = () => {
       {/* ════════════════════════════════════════════════════════════════
           MODAL DE REVISIÓN Y APROBACIÓN DE SOLICITUD
          ════════════════════════════════════════════════════════════════ */}
+      {activationIds && (
+        <ActivateApplicantsDialog submissionIds={activationIds} onClose={() => setActivationIds(null)} onDone={loadData} />
+      )}
+
       {selectedSubmission && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
           <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 p-6 sm:p-8 space-y-6">
