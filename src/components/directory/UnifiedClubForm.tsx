@@ -13,8 +13,20 @@ import { ClubMediaUploader, ClubGalleryUploader } from './ClubMediaUploader';
 import type { ClubMediaAuth } from '../../lib/clubMediaUpload';
 import { stripSecrets } from '../../lib/clubMediaSpec';
 import { leerJson } from '../../lib/leerJson';
+// v4.1438 — Sección C: la cuenta de Club Platform dentro del formulario.
+import { ClubAccountSection, type AccountIdentity } from './ClubAccountSection';
+import { TOKEN_KEY } from '../../lib/siteSession';
+import { positionLabel, positionsFor, MI_CLUB_PATH, type SelfServicePublicConfig } from '../../lib/clubRepresentationSpec';
 
 const API = import.meta.env.VITE_API_URL || '/api';
+
+/** La sesión de participante, si la hay: el borrador y el envío quedan en esa cuenta. */
+const accountHeaders = (): Record<string, string> => {
+  try {
+    const t = localStorage.getItem(TOKEN_KEY.attendee);
+    return t ? { Authorization: `Bearer ${t}` } : {};
+  } catch { return {}; }
+};
 
 const PASOS = [
   { id: 'identificacion', label: 'Identificación y Contacto', shortLabel: 'Identificación' },
@@ -118,6 +130,9 @@ export interface ClubFormData {
   applicantRole: string;
   dataConsent: boolean;
   draftToken?: string;
+  // v4.1438 — cargo de quien tiene la cuenta (Sección C). No es una credencial.
+  accountPosition?: string;
+  accountPositionOther?: string;
   password?: string;
   confirmPassword?: string;
   utmSource?: string;
@@ -167,6 +182,8 @@ const INITIAL_FORM: ClubFormData = {
   applicantPhone: '',
   applicantRole: '',
   dataConsent: true,
+  accountPosition: '',
+  accountPositionOther: '',
   password: '',
   confirmPassword: '',
   utmSource: '',
@@ -183,7 +200,9 @@ export const UnifiedClubForm: React.FC = () => {
   const [existingProfiles, setExistingProfiles] = useState<any[]>([]);
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitResult, setSubmitResult] = useState<{ trackingNumber: string; submissionId: string; hasPortalAccess?: boolean } | null>(null);
+  const [submitResult, setSubmitResult] = useState<{ trackingNumber: string; submissionId: string; hasPortalAccess?: boolean; withAccount?: boolean; message?: string } | null>(null);
+  // v4.1438 — política de autogestión del distrito (Sección C).
+  const [selfService, setSelfService] = useState<SelfServicePublicConfig | null>(null);
   // v4.1306 — Borrador en el servidor: la llave de los archivos subidos.
   // `draftTokenRef` es la verdad inmediata (el estado llega un render tarde);
   // `draftPromiseRef` evita crear dos borradores si dos archivos arrancan a la
@@ -207,6 +226,13 @@ export const UnifiedClubForm: React.FC = () => {
         if (active && data.ok) {
           setCatalogClubs(data.officialCatalog || []);
         }
+
+        // v4.1438 — ¿Este distrito tiene la autogestión habilitada?
+        try {
+          const ss = await fetch(`${API}/district-clubs/self-service/config?district=4281`);
+          const { data: ssData } = await leerJson<any>(ss);
+          if (active && ss.ok && ssData?.ok) setSelfService(ssData.config);
+        } catch { /* sin la sección C el formulario funciona como siempre */ }
 
         // Cargar perfiles existentes para verificar si ya existe perfil
         const resPublic = await fetch(`${API}/district-clubs/public?district=4281`);
@@ -462,7 +488,7 @@ export const UnifiedClubForm: React.FC = () => {
     const current = formRef.current;
     const res = await fetch(`${API}/district-clubs/draft`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...accountHeaders() },
       body: JSON.stringify({
         draftToken: draftTokenRef.current || undefined,
         payload: stripSecrets({ ...current, draftToken: draftTokenRef.current }),
@@ -492,6 +518,31 @@ export const UnifiedClubForm: React.FC = () => {
   }, [persistDraft]);
 
   const mediaAuth = useMemo<ClubMediaAuth>(() => ({ context: 'borrador', ensureDraft }), [ensureDraft]);
+
+  // v4.1438 — Sección C. El cargo declarado también es el «cargo» del solicitante.
+  const handleAccountPosition = useCallback((key: string, other: string) => {
+    setFormData(prev => {
+      const positions = positionsFor(selfService?.positions, prev.organizationType);
+      return { ...prev, accountPosition: key, accountPositionOther: other, applicantRole: key ? positionLabel(key, other, positions) : prev.applicantRole };
+    });
+  }, [selfService?.positions]);
+
+  /** Con la sesión abierta: los datos de la persona y el borrador pasan a su cuenta. */
+  const handleAccountSignedIn = useCallback((identity: AccountIdentity) => {
+    setFormData(prev => ({
+      ...prev,
+      applicantName: prev.applicantName || identity.name || '',
+      applicantEmail: prev.applicantEmail || identity.email || ''
+    }));
+    const token = draftTokenRef.current;
+    if (token) {
+      fetch(`${API}/district-clubs/me/drafts/attach`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...accountHeaders() },
+        body: JSON.stringify({ draftToken: token })
+      }).catch(() => {});
+    }
+  }, []);
 
   const handleSaveDraft = async () => {
     try {
@@ -587,15 +638,12 @@ export const UnifiedClubForm: React.FC = () => {
         toast.error('Por favor ingresa tu nombre y correo como persona responsable de la solicitud.');
         return false;
       }
-      if (formData.password) {
-        if (formData.password.length < 8) {
-          toast.error('La contraseña del portal de autogestión debe tener mínimo 8 caracteres.');
-          return false;
-        }
-        if (formData.password !== formData.confirmPassword) {
-          toast.error('Las contraseñas no coinciden. Por favor verifícalas.');
-          return false;
-        }
+      // v4.1438 — Si el distrito exige la cuenta, se pide ANTES de enviar.
+      if (selfService?.enabled && selfService.authMode === 'required' && !accountHeaders().Authorization) {
+        toast.error('Para enviar la solicitud, crea tu cuenta o inicia sesión en la Sección C del paso 1.');
+        setCurrentStep(0);
+        setTimeout(() => document.getElementById('seccion-cuenta')?.scrollIntoView({ behavior: 'smooth' }), 150);
+        return false;
       }
       if (!formData.dataConsent) {
         toast.error('Debes confirmar la autorización para publicar la información institucional.');
@@ -629,24 +677,27 @@ export const UnifiedClubForm: React.FC = () => {
     try {
       const res = await fetch(`${API}/district-clubs/submit`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...accountHeaders() },
         // El token del borrador viaja para que el servidor vincule a la
         // solicitud los archivos subidos en ESTE borrador (y sólo esos).
         body: JSON.stringify({ ...formData, draftToken: draftTokenRef.current || formData.draftToken })
       });
-      const data = await res.json();
+      const { data: parsed } = await leerJson<any>(res);
+      const data = parsed || {};
+      if (data.code === 'AUTH_REQUIRED' || data.code === 'EMAIL_NOT_VERIFIED') {
+        setCurrentStep(0);
+        setTimeout(() => document.getElementById('seccion-cuenta')?.scrollIntoView({ behavior: 'smooth' }), 150);
+      }
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Error al enviar la solicitud');
-      }
-
-      if (data.portalToken) {
-        localStorage.setItem('rotary_club_portal_token', data.portalToken);
       }
 
       setSubmitResult({
         trackingNumber: data.trackingNumber,
         submissionId: data.submissionId,
-        hasPortalAccess: !!data.portalToken
+        hasPortalAccess: false,
+        withAccount: !!data.withAccount,
+        message: data.message
       });
       localStorage.removeItem('district_club_form_draft_token');
       draftTokenRef.current = undefined;
@@ -685,6 +736,11 @@ export const UnifiedClubForm: React.FC = () => {
         <p className="text-gray-600 max-w-lg mx-auto mb-6 text-sm leading-relaxed">
           Hemos recibido la solicitud de actualización para <strong>{formData.officialName}</strong>. El equipo distrital revisará los datos e imágenes para publicar el perfil en el Directorio Distrital Oficial.
         </p>
+        {submitResult.withAccount && (
+          <p className="text-emerald-800 bg-emerald-50 border border-emerald-100 rounded-xl max-w-lg mx-auto mb-6 p-3 text-sm">
+            {submitResult.message || 'Hemos recibido la información de tu club. Podrás consultar su estado desde tu panel personal.'}
+          </p>
+        )}
 
         <div className="bg-gray-50 border border-gray-200 rounded-2xl p-6 max-w-md mx-auto mb-8 text-left">
           <p className="text-xs text-gray-500 uppercase font-black tracking-wider mb-1">Número de Seguimiento</p>
@@ -697,14 +753,14 @@ export const UnifiedClubForm: React.FC = () => {
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          {submitResult.hasPortalAccess ? (
-            <Link
-              to="/clubes/portal"
+          {submitResult.withAccount ? (
+            <a
+              href={MI_CLUB_PATH}
               className="w-full sm:w-auto px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition-all text-sm inline-flex items-center justify-center gap-2"
             >
               <Building2 className="w-4 h-4" />
-              Acceder al Portal de Autogestión
-            </Link>
+              Ir a Mi Club
+            </a>
           ) : (
             <Link
               to="/clubes"
@@ -1082,6 +1138,17 @@ export const UnifiedClubForm: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              {/* SECCIÓN C (v4.1438): cuenta de acceso y autogestión */}
+              <ClubAccountSection
+                districtNumber={formData.districtNumber}
+                organizationType={formData.organizationType}
+                config={selfService}
+                position={formData.accountPosition || ''}
+                positionOther={formData.accountPositionOther || ''}
+                onPositionChange={handleAccountPosition}
+                onSignedIn={handleAccountSignedIn}
+              />
 
               {/* Aviso de tipo de solicitud */}
               <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-4 flex items-start gap-3">
@@ -1639,50 +1706,6 @@ export const UnifiedClubForm: React.FC = () => {
                       value={formData.applicantRole}
                       onChange={(e) => setFormData({ ...formData, applicantRole: e.target.value })}
                       className="w-full p-3.5 rounded-xl border-2 border-gray-100 bg-gray-50/60 text-sm font-semibold outline-none focus:border-rotary-blue"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Creación de Cuenta para Portal de Autogestión */}
-              <div className="border border-blue-100 bg-blue-50/50 p-5 rounded-2xl space-y-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-rotary-blue text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <Building2 className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-black text-gray-900 uppercase tracking-wider">
-                      Portal de Autogestión del Club (Recomendado)
-                    </h4>
-                    <p className="text-[11px] text-gray-500 leading-tight">
-                      Establece una contraseña segura para administrar tu club en cualquier momento sin depender de un administrador.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                  <div>
-                    <label className="block text-[11px] font-black text-gray-700 uppercase tracking-wider mb-1.5">
-                      Contraseña de Acceso (mínimo 8 caracteres)
-                    </label>
-                    <input
-                      type="password"
-                      placeholder="••••••••"
-                      value={formData.password || ''}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      className="w-full p-3 rounded-xl border border-gray-200 bg-white text-sm font-semibold outline-none focus:border-rotary-blue shadow-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-black text-gray-700 uppercase tracking-wider mb-1.5">
-                      Confirmar Contraseña
-                    </label>
-                    <input
-                      type="password"
-                      placeholder="••••••••"
-                      value={formData.confirmPassword || ''}
-                      onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                      className="w-full p-3 rounded-xl border border-gray-200 bg-white text-sm font-semibold outline-none focus:border-rotary-blue shadow-xs"
                     />
                   </div>
                 </div>

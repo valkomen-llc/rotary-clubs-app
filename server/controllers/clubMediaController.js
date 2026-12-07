@@ -56,6 +56,12 @@ const resolveOwner = async (req) => {
     const context = body.context || req.query.context;
     const bearer = req.headers.authorization?.split(' ')[1];
     if (context === 'portal') {
+        // v4.1438 — el portal anterior se retiró: un token suyo aún vigente ya NO
+        // publica archivos en el perfil al instante. Los cambios del club pasan por
+        // «Mi Club» → borrador → revisión del distrito (representación autorizada).
+        if (process.env.CLUB_LEGACY_PORTAL_MEDIA !== 'on') {
+            throw new ClubMediaError('portal_retired', 'El portal anterior de clubes fue reemplazado por «Mi Club», en tu panel personal (/mi-inscripcion?seccion=mi-club).', { status: 410 });
+        }
         if (!bearer) throw new ClubMediaError('auth', 'Inicia sesión en el portal del club para subir archivos.', { status: 401 });
         let payload;
         try {

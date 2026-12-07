@@ -42,12 +42,31 @@ interface UpdateItem {
 // UI V4.1430.0 | 2026-12-06 (Videos del sitio institucional siempre en reproducción, en bucle, sin sonido y sin mandos)
 // UI V4.1429.0 | 2026-12-06 (Recurso multimedia del Hero del sitio institucional: ventana original, imagen o video)
 // UI V4.1428.0 | 2026-12-05 («Cursos y capacitaciones» en «Realiza una Acción» del pie)
-// Cache bust: 2026-12-06
+// Cache bust: 2026-12-07
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1438.0',
+        title: 'Directorio de Clubes: cuenta de acceso, representantes autorizados y «Mi Club»',
+        description: 'El formulario del Directorio Distrital de Clubes suma la «Sección C — Cuenta de acceso y autogestión»: la persona crea su cuenta de Club Platform (la misma de eventos y de la Feria) o entra con la que ya tiene, guarda el formulario y lo retoma después. Enviar ya no entrega el club a nadie: queda pedida la representación y el Distrito la aprueba. Con acceso autorizado, el club actualiza su información desde «Mi Club», en el panel personal, y lo publicado sigue en línea hasta que el Distrito aprueba el cambio.',
+        date: new Date().toISOString(),
+        tags: ['directorio de clubes', 'cuentas', 'representantes', 'Rotary en Acción', 'seguridad'],
+        type: 'feature',
+        impact: 'Alta: el formulario público del Directorio, el panel personal y la revisión del Distrito. Se activa por distrito (piloto: 4281) y se apaga desde la configuración sin desplegar.',
+        changes: [
+            { type: 'added', text: 'Sección C en el paso 1: «Crear una cuenta» o «Ya tengo una cuenta», con cargo en el club (Presidente, Secretario, Tesorero, Director de Imagen Pública, de Membresía o de Proyectos, Representante autorizado u Otro), términos, tratamiento de datos y declaración de representación. Con la sesión abierta muestra la identidad y el acceso. Sin segundo sistema de usuarios: es la cuenta única de Club Platform.' },
+            { type: 'added', text: 'Representante Digital del Club: un vínculo entre la persona y el club, no un rol global. Siete estados (pendiente de verificación, pendiente de aprobación, autorizado, rechazado, suspendido, revocado y vencido), permisos por club, vigencia por período rotario con renovación, varios representantes por club con tope del Distrito e invitaciones del Distrito.' },
+            { type: 'added', text: '«Mi Club» en «Mi panel» (/mi-inscripcion?seccion=mi-club): los clubes que administra, el estado de cada acceso, solicitar acceso a otro club, borradores y solicitudes con las observaciones del Distrito, corregir y reenviar con el mismo número, y actualizar la información prellenada con la versión publicada.' },
+            { type: 'added', text: 'Rotary en Acción → Directorio de Clubes → «Representantes»: indicadores por club, cola de accesos con aprobar, rechazar con motivo, suspender, revocar, renovar y permisos, historial, invitaciones y la configuración «Autogestión del Directorio de Clubes» (cuenta opcional, obligatoria o de transición). En la revisión de cada solicitud: la cuenta que la envió y un comparador entre lo publicado y lo solicitado.' },
+            { type: 'added', text: 'Recuperar un registro anterior: un enlace al correo con el que se envió, o la vinculación manual del Distrito a una cuenta con correo verificado. Nunca por coincidir un nombre o un teléfono, y recuperar no da permisos.' },
+            { type: 'changed', text: 'Si lo publicado cambió después de que se abrió la solicitud, aprobar avisa y pide confirmación en vez de sobrescribir en silencio. Queda registrado qué se aprobó.' },
+            { type: 'changed', text: 'El borrador del formulario se convierte en la solicitud al enviarlo (ya no queda una copia huérfana) y nunca guarda contraseñas.' },
+            { type: 'fixed', text: 'Seguridad: el portal anterior de clubes devolvía el token para restablecer la contraseña en la misma respuesta y entregaba un club a cualquiera cuyo correo coincidiera con el escrito en un formulario. Se retiró: quien tenía acceso entra con su correo y su contraseña de siempre y su acceso queda pendiente de la aprobación del Distrito. Un token antiguo del portal tampoco publica archivos.' },
+        ],
+    },
     {
         version: '4.1437.0',
         title: 'Sitio de Club Platform: página «Soluciones → Distritos»',

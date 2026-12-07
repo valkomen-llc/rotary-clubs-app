@@ -27,6 +27,8 @@ import ClubInstitutionalPanel from '../../components/admin/rotary/ClubInstitutio
 import ClubGovernorVisitsPanel from '../../components/admin/rotary/ClubGovernorVisitsPanel';
 import ClubCatalogMaster from '../../components/admin/clubs/ClubCatalogMaster';
 import ClubSubmissionMedia from '../../components/directory/ClubSubmissionMedia';
+// v4.1438 — representantes autorizados y comparador de la autogestión.
+import { RepresentativesPanel, SubmissionAccountReview } from '../../components/directory/ClubSelfServiceAdmin';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 const getAuthToken = () => localStorage.getItem('rotary_token') || localStorage.getItem('token') || '';
@@ -308,7 +310,7 @@ export const DistrictClubsAdmin: React.FC = () => {
   }, [submissions, submissionStatusFilter]);
 
   // Acción de Aprobación / Rechazo de Solicitud
-  const handleReviewSubmission = async (id: string, action: 'approve' | 'request_changes' | 'reject') => {
+  const handleReviewSubmission = async (id: string, action: 'approve' | 'request_changes' | 'reject', confirmStale = false) => {
     setIsReviewing(true);
     try {
       const authToken = token || getAuthToken();
@@ -321,11 +323,17 @@ export const DistrictClubsAdmin: React.FC = () => {
         body: JSON.stringify({
           action,
           feedback: reviewFeedback,
+          confirmStale,
           reviewedBy: user?.name || user?.email || 'Administración Distrital 4281'
         })
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.code === 'STALE_BASE') {
+        setIsReviewing(false);
+        if (window.confirm(`${data.error}\n\n¿Aprobar de todos modos?`)) return handleReviewSubmission(id, action, true);
+        return;
+      }
       if (!res.ok || !data.ok) throw new Error(data.error || 'Error al procesar solicitud');
 
       toast.success(
@@ -483,10 +491,10 @@ export const DistrictClubsAdmin: React.FC = () => {
       asunto: 'Acceso habilitado al Portal de Autogestión de Clubes Rotary',
       mensaje: (club: AdminClubProfile) =>
         `Estimado(a) representante de ${club.officialName},\n\n` +
-        `Le confirmamos que su club tiene habilitado el Portal de Autogestión en Club Platform. Desde allí pueden editar en cualquier momento su lema, junta directiva, proyectos de servicio y galería fotográfica.\n\n` +
-        `Ingresa al portal aquí:\n` +
-        `https://app.clubplatform.org/clubes/portal\n\n` +
-        `Si aún no has creado tu contraseña institucional, puedes solicitar la recuperación con este correo electrónico.\n\n` +
+        `Le confirmamos que su club tiene habilitada la autogestión del Directorio en Club Platform. Con su cuenta de Club Platform, desde «Mi Club» en su panel personal, pueden solicitar la actualización de su lema, junta directiva, proyectos de servicio y galería fotográfica.\n\n` +
+        `Ingresa aquí (si aún no tienes cuenta, créala con este mismo correo):\n` +
+        `https://app.clubplatform.org/mi-inscripcion?seccion=mi-club\n\n` +
+        `El acceso de cada representante lo aprueba el equipo distrital.\n\n` +
         `Comité Distrital de Tecnología · Distrito 4281`
     },
     {
@@ -1459,26 +1467,10 @@ export const DistrictClubsAdmin: React.FC = () => {
                           )}
                         </div>
 
-                        {/* Cuentas vinculadas */}
+                        {/* v4.1438 — Representantes autorizados (reemplaza las cuentas del portal anterior) */}
                         <div>
-                          <span className="text-[10px] font-black uppercase text-gray-400 block mb-2">Cuentas del Portal de Autogestión</span>
-                          {detailFullData?.accounts?.length > 0 ? (
-                            <div className="space-y-2">
-                              {detailFullData.accounts.map((acc: any) => (
-                                <div key={acc.id} className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex items-center justify-between text-xs">
-                                  <div>
-                                    <p className="font-bold text-gray-900">{acc.fullName || acc.email}</p>
-                                    <p className="text-[11px] text-gray-400 font-mono">{acc.email}</p>
-                                  </div>
-                                  <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-bold">
-                                    Verificado
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-xs text-gray-400 italic">No hay cuentas del portal activas para este club.</p>
-                          )}
+                          <span className="text-[10px] font-black uppercase text-gray-400 block mb-2">Representantes autorizados</span>
+                          <RepresentativesPanel profileId={detailClub.id} compact />
                         </div>
                       </div>
                     )}
@@ -2124,6 +2116,9 @@ export const DistrictClubsAdmin: React.FC = () => {
                 )}
 
                 {/* v4.1306 — Los archivos de la solicitud, con su estado */}
+                {selectedSubmission.status !== 'borrador' && (
+                  <SubmissionAccountReview submissionId={selectedSubmission.id} status={selectedSubmission.status} />
+                )}
                 <ClubSubmissionMedia submissionId={selectedSubmission.id} legacyPayload={selectedSubmission.payload} />
 
                 <div>

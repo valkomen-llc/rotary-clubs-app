@@ -15,6 +15,7 @@ for (const t of ['', null, 'aprox. veinte', '-5', '12 a 15', -1, 2.5, NaN, '9999
 // Invariante: ningún `Number(…)` directo sobre los dos campos en el controlador.
 const src = readFileSync(`${REPO}/server/controllers/districtClubsController.js`, 'utf8');
 assert.ok(!/Number\((payload|body)\.(foundationYear|memberCount)\)/.test(src), 'el controlador no convierte con Number() el año ni los socios'); n++;
-assert.equal((src.match(/foundationYearFrom\(/g) || []).length, 4, 'las cuatro escrituras usan foundationYearFrom'); n++;
-assert.equal((src.match(/countFrom\(/g) || []).length, 4, 'las cuatro escrituras usan countFrom'); n++;
+// v4.1438: la escritura del portal anterior se retiró (updatePortalProfile → 410); quedan tres.
+assert.equal((src.match(/foundationYearFrom\(/g) || []).length, 3, 'las tres escrituras usan foundationYearFrom'); n++;
+assert.equal((src.match(/countFrom\(/g) || []).length, 3, 'las tres escrituras usan countFrom'); n++;
 console.log(`✅ test:club-profile-numbers — ${n} comprobaciones.`);

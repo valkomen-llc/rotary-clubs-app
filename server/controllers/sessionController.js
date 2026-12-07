@@ -21,7 +21,10 @@
 // ════════════════════════════════════════════════════════════════════
 import { authenticatePlatform, landingPathFor, guardLoginAttempt, noteLoginResult } from './authController.js';
 import { authenticatePortal, describePortalSession } from './projectFairPortalController.js';
-import { authenticateAttendee, describeAttendeeSession } from './eventAttendeeController.js';
+import { authenticateAttendee, describeAttendeeSession, issueAttendeeSession } from './eventAttendeeController.js';
+// v4.1438 — quien sólo tenía cuenta del portal de clubes ANTERIOR entra con su
+// clave de siempre: se le crea la cuenta de Club Platform con ese mismo hash.
+import { migrateLegacyClubLogin } from '../lib/clubSelfServiceStore.js';
 import { ADMIN_ROLES } from '../middleware/auth.js';
 import { audit } from '../lib/institutionalStore.js';
 import { INSTITUTIONAL_ROLE } from '../lib/institutionalAccess.js';
@@ -139,6 +142,14 @@ export const resolveSession = async (req, res) => {
                 email: attendee.account.email,
                 ...(await describeAttendeeSession(attendee.account)),
             });
+        }
+
+        if (!sessions.length && !platform.suspended && !attendee.suspended && !attendee.needsPassword && !portal.needsPassword) {
+            const legacy = await intento('legacyClubPortal', async () => {
+                const account = await migrateLegacyClubLogin(email, password);
+                return account ? { ok: true, session: await issueAttendeeSession(account, { remember }) } : { ok: false };
+            });
+            if (legacy.ok && legacy.session) sessions.push({ ...legacy.session, redirect: '/mi-inscripcion?seccion=mi-club' });
         }
 
         // El resultado del intento se anota SIEMPRE: el acierto limpia el
