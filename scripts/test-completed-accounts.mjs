@@ -323,13 +323,20 @@ async function extremoAExtremo() {
         mail.resetEnviados();
         const f = await call('POST', '/portal/forgot', { body: { email: 'historico@club.org' } });
         check('la respuesta es la genérica (no revela si hay cuenta)', f.status === 200 && /Si el correo está registrado/.test(f.data?.message || ''));
-        const acc = await cuentas('historico@club.org');
-        check('se le crea la cuenta pendiente', acc.length === 1 && acc[0].passwordHash === '!');
-        check('y le llega el enlace a SU correo', mail.enviados.some(m => m.to === 'historico@club.org' && /reset=/.test(m.html)));
+        // v4.1440 — La recuperación es la de la IDENTIDAD: no se crea nada
+        // antes de que la persona abra el enlace (la solicitud no está
+        // autenticada); la cuenta nace al guardar la contraseña.
+        check('pedir el enlace no crea la cuenta todavía', (await cuentas('historico@club.org')).length === 0);
+        const enviado = mail.enviados.find(m => m.to === 'historico@club.org' && /\/restablecer\?token=/.test(m.html));
+        check('y le llega UN enlace a SU correo', Boolean(enviado) && mail.enviados.filter(m => m.to === 'historico@club.org').length === 1);
         check('ANTES de abrir el enlace, el histórico sigue sin cuenta', (await filas('historico@club.org'))[0].accountId === null);
-        const resetToken = acc[0].resetToken;
-        const r = await call('POST', '/portal/reset', { body: { token: resetToken, password: 'NuevaClave1' } });
-        check('al crear la contraseña desde el enlace, entra', r.status === 200 && Boolean(r.data?.token));
+        const resetToken = decodeURIComponent(enviado.html.match(/\/restablecer\?token=([A-Za-z0-9_%-]+)/)[1]);
+        const { completeRecovery } = await import(`${REPO}/server/lib/identityRecovery.js`);
+        const hecho = await completeRecovery({ token: resetToken, password: 'NuevaClave1', confirm: 'NuevaClave1', req: { headers: {} } });
+        check('al crear la contraseña desde el enlace, la cuenta queda lista', hecho.ok && hecho.applied.includes('attendee'));
+        const acc = await cuentas('historico@club.org');
+        const r = await call('POST', '/portal/login', { body: { email: 'historico@club.org', password: 'NuevaClave1' } });
+        check('…y entra con ella', r.status === 200 && Boolean(r.data?.token));
         const h = (await filas('historico@club.org'))[0];
         check('…y su inscripción histórica queda vinculada', h.accountId === acc[0].id);
         check('sin tocar su estado, código ni comprobante',

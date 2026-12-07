@@ -352,11 +352,17 @@ console.log('── 21. «Activar acceso de los responsables» (v4.1439): cuenta
 
     r = await call(self.formAccess, { body: { mode: 'login', district: 4281, email: respEmail, password: 'Cualquiera1' } });
     ok(r.status === 409 && r.data.status === 'needs_password' && /Olvidé mi contraseña/.test(r.data.error), 'sin crear su contraseña no entra: se le indica «Olvidé mi contraseña»');
+    // v4.1440 — «Olvidé mi contraseña» es la recuperación UNIFICADA de la identidad.
+    const R = await import(`${REPO}/server/lib/identityRecovery.js`);
+    const enviados = [];
+    R.__setRecoveryMailerForTests(async (m) => { enviados.push(m); return { success: true }; });
     await call(att.forgotPassword, { body: { email: respEmail } });
-    const tok = (await db.query(`SELECT "resetToken" FROM "EventAttendeeAccount" WHERE id = $1`, [acc.id])).rows[0].resetToken;
-    ok(Boolean(tok), '«Olvidé mi contraseña» le envía el enlace');
-    r = await call(att.resetPassword, { body: { token: tok, password: 'MiClub2026' } });
-    ok(r.status === 200 && r.data.token, 'crea su contraseña desde el enlace');
+    const enlace = enviados.find(m => m.to === respEmail);
+    ok(enlace && enviados.length === 1, '«Olvidé mi contraseña» le envía UN enlace');
+    const tok = decodeURIComponent(enlace.text.match(/\/restablecer\?token=([A-Za-z0-9_%-]+)/)[1]);
+    const hecho = await R.completeRecovery({ token: tok, password: 'MiClub2026', confirm: 'MiClub2026', req: { headers: {} } });
+    R.__setRecoveryMailerForTests(null);
+    ok(hecho.ok && hecho.applied.includes('attendee'), 'crea su contraseña desde el enlace');
     r = await call(self.formAccess, { body: { mode: 'login', district: 4281, email: respEmail, password: 'MiClub2026' } });
     ok(r.status === 200, 'entra con su contraseña nueva');
     r = await me(self.startUpdateDraft, r.data.session.token, { params: { profileId } });

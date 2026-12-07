@@ -24,6 +24,7 @@ import { useProjectFairLink } from '../lib/useProjectFairLink';
 import { useAttendeeLink } from '../lib/useAttendeeLink';
 import { usePortalLinkFromAttendee } from '../lib/usePortalLinkFromAttendee';
 import { onOpenLoginModal, emitLoginSuccess } from '../lib/loginModal';
+import { requestAccessRecovery, currentReturnPath, takePendingLogin, RECOVERY_CONFIRMATION, RESEND_COOLDOWN_SECONDS } from '../lib/accessRecovery';
 // Las tres identidades del sitio, tal como las ve el encabezado (v4.693).
 import { useSiteSessions, closeAllSessions, initialsOf, realmOwningPath } from '../lib/siteSession';
 import { useVisitorCountry } from '../hooks/useVisitorCountry';
@@ -181,6 +182,9 @@ const Navbar = () => {
   const [loginNotice, setLoginNotice] = useState('');
   const [loginOk, setLoginOk] = useState('');
   const [afterLogin, setAfterLogin] = useState<string | null>(null);
+  // v4.1440 — Recuperación: enviada y cuenta regresiva para reenviar.
+  const [recoverySent, setRecoverySent] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
   // Marcada, la sesión conserva la vigencia de siempre; desmarcada, el servidor
   // emite un token que vence el mismo día. Nace marcada porque eso es lo que ya
   // ocurría: la casilla sólo puede acortar la sesión, nunca alargarla.
@@ -344,6 +348,7 @@ const Navbar = () => {
     setError(''); setLoginOk(''); setLoginNotice('');
     setLoginMode('login');
     setAfterLogin(null);
+    setRecoverySent(false);
   };
 
   /**
@@ -360,28 +365,17 @@ const Navbar = () => {
 
     try {
       if (loginMode === 'forgot') {
-        // El correo puede pertenecer al panel del club o al del asistente a un
-        // evento, y quien lo escribe no tiene por qué saber cuál es el suyo. Se
-        // pregunta a los dos: cada uno responde el mismo mensaje genérico y
-        // sólo envía el enlace si de verdad tiene esa cuenta.
-        const api = import.meta.env.VITE_API_URL || '/api';
-        const ask = (path: string) => fetch(`${api}${path}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email }),
-        }).then(r => r.json()).catch(() => null);
-
-        // Desde v4.932 son TRES: se suma la identidad de plataforma, que es la
-        // de los administradores y la de los propietarios de una cuenta de
-        // correo institucional. Los tres responden el MISMO mensaje genérico
-        // exista o no el correo, así que preguntarlos juntos no revela en cuál
-        // está — que es justamente lo que se busca.
-        const [fair] = await Promise.all([
-          ask('/project-fair/portal/forgot'),
-          ask('/event-registrations/portal/forgot'),
-          ask('/auth/forgot'),
-        ]);
-        setLoginOk(fair?.message || 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.');
+        // v4.1440 — UNA sola solicitud a la identidad. Hasta v4.1439 aquí se
+        // llamaba a tres recuperaciones a la vez (Feria, Eventos y plataforma)
+        // y cada una enviaba su propio correo. El servidor resuelve ahora qué
+        // credenciales tiene el correo y envía UN mensaje con el nombre del
+        // sitio. La confirmación sólo se muestra si el servidor la aceptó.
+        if (resendIn > 0) return;
+        const out = await requestAccessRecovery(email, afterLogin || currentReturnPath());
+        if (!out.ok) { setError(out.error); return; }
+        setLoginOk(out.message || RECOVERY_CONFIRMATION);
+        setRecoverySent(true);
+        setResendIn(out.cooldownSeconds || RESEND_COOLDOWN_SECONDS);
         return;
       }
 
@@ -463,10 +457,31 @@ const Navbar = () => {
     setError(''); setLoginOk('');
     setLoginNotice(opts.reason || '');
     setLoginMode(opts.mode || 'login');
+    setRecoverySent(false);
     setAfterLogin(opts.next || null);
     if (opts.email) setEmail(opts.email);
     setLoginModalOpen(true);
   }), []);
+
+  // v4.1440 — Cuenta regresiva de «Reenviar enlace».
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn(v => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
+  // v4.1440 — Volver de /restablecer: la página dejó en la pestaña el correo y
+  // el destino; se abre el ingreso aquí, con el correo puesto, y al entrar se
+  // sigue a la página donde la persona estaba (p. ej. el formulario del club).
+  useEffect(() => {
+    const pending = takePendingLogin();
+    if (!pending) return;
+    setError(''); setLoginOk(''); setLoginMode('login');
+    setLoginNotice(pending.notice);
+    setAfterLogin(pending.next || null);
+    if (pending.email) setEmail(pending.email);
+    setLoginModalOpen(true);
+  }, []);
 
   // Categorías especiales de socios (Honorarios / Gobernadores / Autores): cada
   // enlace aparece en el desplegable solo si el club tiene miembros de esa
@@ -1339,7 +1354,7 @@ const Navbar = () => {
               <p className="mb-6 text-sm text-gray-500">
                 {loginMode === 'login'
                   ? 'Este es el acceso a todo el sitio. Ingresa con el correo y la contraseña que creaste al registrarte y te llevamos a tu espacio.'
-                  : 'Escribe tu correo y te enviaremos un enlace para crear una contraseña nueva.'}
+                  : 'Introduce el correo electrónico asociado a tu cuenta. Te enviaremos un enlace seguro para establecer una nueva contraseña.'}
               </p>
 
               {loginNotice && (
@@ -1399,27 +1414,34 @@ const Navbar = () => {
 
                 <button
                   type="submit"
-                  disabled={loading}
-                  className="w-full bg-rotary-blue hover:bg-rotary-blue/90 text-white font-bold py-3 rounded-lg transition-all flex items-center justify-center gap-2 mt-6"
+                  disabled={loading || (loginMode === 'forgot' && resendIn > 0)}
+                  className="w-full disabled:opacity-60 bg-rotary-blue hover:bg-rotary-blue/90 text-white font-bold py-3 rounded-lg transition-all flex items-center justify-center gap-2 mt-6"
                 >
                   {loading
                     ? (loginMode === 'login' ? 'Ingresando...' : 'Enviando...')
                     : loginMode === 'login'
                       ? <>Iniciar sesión <LogIn className="w-5 h-5" /></>
-                      : 'Enviar enlace'}
+                      : recoverySent
+                        ? (resendIn > 0 ? `Reenviar enlace en ${resendIn} s` : 'Reenviar enlace')
+                        : 'Enviar enlace de recuperación'}
                 </button>
 
                 <div className="text-center text-[13px]">
                   {loginMode === 'login' ? (
-                    <button type="button" onClick={() => { setLoginMode('forgot'); setError(''); setLoginOk(''); }}
+                    <button type="button" onClick={() => { setLoginMode('forgot'); setError(''); setLoginOk(''); setRecoverySent(false); }}
                       className="font-semibold text-gray-500 hover:text-gray-800">
                       Olvidé mi contraseña
                     </button>
                   ) : (
-                    <button type="button" onClick={() => { setLoginMode('login'); setError(''); setLoginOk(''); setLoginNotice(''); }}
+<span className="flex flex-col items-center gap-2">
+                    <button type="button" onClick={() => { setLoginMode('login'); setError(''); setLoginOk(''); setLoginNotice(''); setRecoverySent(false); }}
                       className="font-semibold text-gray-500 hover:text-gray-800">
-                      Volver a ingresar
+                      Volver a iniciar sesión
                     </button>
+                    <a href="/contacto" onClick={closeLoginModal} className="text-gray-400 hover:text-gray-700 underline">
+                      ¿No recibes el correo? Contacta a soporte
+                    </a>
+                    </span>
                   )}
                 </div>
 

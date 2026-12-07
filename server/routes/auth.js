@@ -3,6 +3,7 @@ import { login, impersonate, forgotPassword, resetPassword } from '../controller
 import { resolveSession } from '../controllers/sessionController.js';
 import { verifyEmail, resendCode } from '../controllers/verificationController.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { requestRecoveryHandler, checkRecoveryHandler, completeRecoveryHandler } from '../controllers/identityRecoveryController.js';
 
 const router = express.Router();
 
@@ -16,6 +17,12 @@ router.post('/login', login);
 // la contraseña por correo. La respuesta de `/forgot` es idéntica exista o no
 // el correo, para que el endpoint no sirva de censo de direcciones.
 router.post('/forgot', forgotPassword);
+// v4.1440 — Recuperación UNIFICADA de la identidad: un correo por solicitud,
+// con la identidad del sitio de origen. `/forgot` y los de Feria y Eventos
+// delegan aquí; `/reset` queda para los enlaces ya enviados.
+router.post('/recover', requestRecoveryHandler);
+router.post('/recover/check', checkRecoveryHandler);
+router.post('/recover/complete', completeRecoveryHandler);
 router.post('/reset', resetPassword);
 router.post('/verify-email', verifyEmail);
 router.post('/resend-code', resendCode);

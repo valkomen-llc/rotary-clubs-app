@@ -29,6 +29,7 @@
 // la diferencia con `ProjectFairAccount`, que es 1:1 con la postulación.
 // ════════════════════════════════════════════════════════════════════
 import bcrypt from 'bcryptjs';
+import { handleRecoveryRequest } from '../lib/identityRecovery.js';
 import jwt from 'jsonwebtoken';
 import db from '../lib/db.js';
 import EmailService from '../services/EmailService.js';
@@ -1054,63 +1055,13 @@ export const activateAccount = async (req, res) => {
 
 // POST /portal/forgot
 export const forgotPassword = async (req, res) => {
-    // Respuesta idéntica exista o no la cuenta: no se revela qué correos hay.
-    const generic = {
-        success: true,
-        message: 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.',
-    };
-    try {
-        await ensureEventRegistrationSchema();
-        const email = clean(req.body?.email, 200).toLowerCase();
-        if (!isEmail(email)) return res.json(generic);
-
-        let account = await findAccountByEmail(email);
-
-        // Sin cuenta pero con inscripción: quedó sin forma de entrar. Se le crea
-        // y se le manda el enlace, en vez de dejarlo en un callejón sin salida.
-        if (!account) {
-            const { rows } = await db.query(
-                `SELECT * FROM "EventRegistration" WHERE lower(email) = $1 ORDER BY "createdAt" DESC LIMIT 1`, [email]);
-            // v4.1267 — También quien sólo completó el formulario COLROTARIOS:
-            // es la puerta para reclamar una inscripción anterior sin cuenta.
-            // El enlace llega al correo, y abrirlo es lo que prueba que es suyo.
-            if (!rows[0]) {
-                const completed = await db.query(
-                    `SELECT email, "firstName", "lastName", phone FROM "EventCompletedRegistration"
-                      WHERE lower(email) = $1 ORDER BY "createdAt" DESC LIMIT 1`, [email])
-                    .catch(() => ({ rows: [] }));
-                if (completed.rows[0]) rows.push(completed.rows[0]);
-            }
-            if (!rows[0]) return res.json(generic);
-            account = await ensurePendingAccountFor(rows[0]);
-            if (!account) return res.json(generic);
-            await attachOrphanRegistrations(account);
-        }
-
-        const token = jwt.sign({ sub: account.id, purpose: 'attendee_reset' }, JWT_SECRET, { expiresIn: '2h' });
-        await db.query(
-            `UPDATE "EventAttendeeAccount" SET "resetToken" = $1, "resetExpiry" = NOW() + interval '2 hours' WHERE id = $2`,
-            [token, account.id]);
-        await auditLogin(req, { accountId: account.id, email, outcome: 'reset_requested' });
-
-        const origin = req.headers.origin || 'https://app.clubplatform.org';
-        const link = `${origin}${ATTENDEE_PATH}?reset=${encodeURIComponent(token)}`;
-        await EmailService.sendPlatformEmail({
-            to: account.email, from: PLATFORM_SENDER,
-            subject: 'Crea o restablece tu contraseña — Club Platform',
-            html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">
-                <h2 style="color:#17458F">Restablece tu contraseña</h2>
-                <p>Recibimos una solicitud para crear o restablecer la contraseña de tu cuenta de Club Platform, con la que entras a tu panel personal: tus inscripciones a eventos y «Mi Club».</p>
-                <p><a href="${link}" style="display:inline-block;background:#17458F;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold">Crear una contraseña nueva</a></p>
-                <p style="font-size:13px;color:#6b7280">El enlace vence en 2 horas. Si no fuiste tú, puedes ignorar este correo.</p>
-            </div>`,
-        }).catch(err => console.error('[event-attendee] correo de recuperación:', err?.message));
-
-        res.json(generic);
-    } catch (error) {
-        console.error('[event-attendee] forgotPassword:', error);
-        res.json(generic);
-    }
+    // v4.1440 — DELEGA en la recuperación unificada de la identidad
+    // (server/lib/identityRecovery.js). Hasta v4.1439 este endpoint emitía su
+    // propio token y su propio correo, y el encabezado lo llamaba junto con los
+    // otros dos: una persona con varias credenciales recibía varios correos.
+    // Ahora las tres puertas producen UNA solicitud y UN correo (candado y
+    // enfriamiento en la base), con la identidad del sitio de origen.
+    return handleRecoveryRequest(req, res, { via: 'attendee', returnPath: ATTENDEE_PATH, message: 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.' });
 };
 
 // POST /portal/reset

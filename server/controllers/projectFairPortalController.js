@@ -15,6 +15,7 @@
 // URL a mano.
 // ════════════════════════════════════════════════════════════════════
 import bcrypt from 'bcryptjs';
+import { handleRecoveryRequest } from '../lib/identityRecovery.js';
 import jwt from 'jsonwebtoken';
 import Stripe from 'stripe';
 import db from '../lib/db.js';
@@ -161,7 +162,7 @@ const UNUSABLE_HASH = '!';
  * de contraseña sobre su propio correo) pero su inscripción quedó sin cuenta.
  * Devuelve null si ese correo ya pertenece a otra postulación.
  */
-const ensureAccountFor = async (submission) => {
+export const ensureAccountFor = async (submission) => {
     // v4.1299 — Un segundo proyecto comparte la cuenta de su inscripción.
     const existing = await accountForSubmission(submission);
     if (existing) return existing;
@@ -586,54 +587,13 @@ export const claim = async (req, res) => {
 
 // POST /portal/forgot — enlace de acceso por correo
 export const forgotPassword = async (req, res) => {
-    try {
-        await ensureTables();
-        const email = clean(req.body?.email, 200).toLowerCase();
-        // Respuesta idéntica exista o no la cuenta.
-        const generic = { success: true, message: 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.' };
-        if (!isEmail(email)) return res.json(generic);
-
-        const { rows } = await db.query('SELECT * FROM "ProjectFairAccount" WHERE lower(email) = $1 LIMIT 1', [email]);
-        let account = rows[0];
-
-        // Sin cuenta pero con inscripción: el club quedó sin forma de entrar.
-        // Se le crea la cuenta y se le manda el enlace para que defina su
-        // contraseña, en vez de dejarlo en un callejón sin salida.
-        if (!account) {
-            const pending = await db.query(
-                'SELECT * FROM "ProjectFairSubmission" WHERE lower(email) = $1 ORDER BY "createdAt" DESC LIMIT 1', [email]);
-            if (!pending.rows[0]) return res.json(generic);
-            account = await ensureAccountFor(pending.rows[0]);
-            if (!account) return res.json(generic);
-            console.log(`[project-fair-portal] Cuenta creada al recuperar contraseña para ${email} (inscripción ${pending.rows[0].publicRef})`);
-        }
-
-        const token = jwt.sign({ sub: account.id, purpose: 'reset' }, JWT_SECRET, { expiresIn: '2h' });
-        await db.query('UPDATE "ProjectFairAccount" SET "resetToken" = $1, "resetExpiry" = NOW() + interval \'2 hours\' WHERE id = $2', [token, account.id]);
-
-        const cfg = await readConfigForAdmin();
-        const origin = req.headers.origin || 'https://app.clubplatform.org';
-        const link = `${origin}${cfg.portal?.path || '/mi-proyecto'}?reset=${encodeURIComponent(token)}`;
-        // v4.1342 — Antes el resultado se descartaba: si el correo no salía,
-        // nadie se enteraba (caso Mónica Gaitán). Ahora queda en el registro;
-        // el comité tiene además «Usuarios» para dar el acceso a mano.
-        const sent = await sendFairEmail({
-            to: account.email,
-            subject: `Restablece tu contraseña — ${cfg.edition?.name || 'Feria de Proyectos'}`,
-            cfg,
-            html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">
-                <h2 style="color:#17458F">Restablece tu contraseña</h2>
-                <p>Recibimos una solicitud para restablecer la contraseña del panel de tu proyecto.</p>
-                <p><a href="${link}" style="display:inline-block;background:#17458F;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold">Crear una contraseña nueva</a></p>
-                <p style="font-size:13px;color:#6b7280">El enlace vence en 2 horas. Si no fuiste tú, puedes ignorar este correo.</p>
-            </div>`,
-        }).catch((err) => ({ success: false, error: err?.message }));
-        if (!sent?.success) console.error(`[project-fair-portal] El correo de recuperación a ${account.email} NO salió: ${sent?.error || 'sin detalle'}`);
-        res.json(generic);
-    } catch (error) {
-        console.error('[project-fair-portal] forgotPassword:', error);
-        res.json({ success: true, message: 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.' });
-    }
+    // v4.1440 — DELEGA en la recuperación unificada de la identidad
+    // (server/lib/identityRecovery.js). Hasta v4.1439 este endpoint emitía su
+    // propio token y su propio correo, y el encabezado lo llamaba junto con los
+    // otros dos: una persona con varias credenciales recibía varios correos.
+    // Ahora las tres puertas producen UNA solicitud y UN correo (candado y
+    // enfriamiento en la base), con la identidad del sitio de origen.
+    return handleRecoveryRequest(req, res, { via: 'fair', returnPath: '/mi-proyecto', message: 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.' });
 };
 
 // POST /portal/reset
