@@ -358,7 +358,7 @@ export async function profileById(id) {
  * queda pendiente hasta que el distrito decida. Si ya hay una abierta, la
  * devuelve (idempotente).
  */
-export async function requestRepresentation({ account, profile, position = 'representante', positionOther = '', source = 'formulario', config }) {
+export async function requestRepresentation({ account, profile, position = 'representante', positionOther = '', source = 'formulario', config, notifyDistrict = true }) {
     await ensureClubSelfServiceSchema();
     if (!account?.id) throw Object.assign(new Error('Inicia sesión para solicitar el acceso a tu club.'), { status: 401 });
     if (!profile?.id) throw Object.assign(new Error('Selecciona tu club del catálogo oficial.'), { status: 400 });
@@ -384,7 +384,7 @@ export async function requestRepresentation({ account, profile, position = 'repr
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'[]'::jsonb) RETURNING id`,
             [account.id, profile.id, profile.districtNumber || null, profile.clubId || null, pos, pos === 'otro' ? String(positionOther || '').slice(0, 80) : null, status, source]);
         await recordEvent({ representationId: rows[0].id, profileId: profile.id, accountId: account.id, type: 'requested', actor: account.email, actorKind: 'account', detail: { position: pos, source, status } });
-        await notifyDistrictTeamOfRequest({ profile, account, position: positionLabel(pos, positionOther, config?.positions) }).catch(() => {});
+        if (notifyDistrict) await notifyDistrictTeamOfRequest({ profile, account, position: positionLabel(pos, positionOther, config?.positions) }).catch(() => {});
         return { representation: await representationById(rows[0].id), created: true };
     } catch (e) {
         if (e?.code === '23505') return { representation: await openRepresentation(account.id, profile.id), created: false };

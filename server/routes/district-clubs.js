@@ -65,6 +65,7 @@ router.get('/admin/submissions', authMiddleware, requireRoleOrPermission(SITE_AD
 // v4.1438 — representantes, configuración e indicadores de la autogestión.
 router.get('/admin/representations', authMiddleware, requireRoleOrPermission(SITE_ADMIN_ROLES, 'clubs.view'), selfCtrl.adminListRepresentations);
 router.post('/admin/representations/invite', authMiddleware, requireRoleOrPermission(SITE_ADMIN_ROLES, 'clubs.manage'), selfCtrl.adminInvite);
+router.post('/admin/representations/activate-applicants', authMiddleware, requireRoleOrPermission(SITE_ADMIN_ROLES, 'clubs.manage'), selfCtrl.adminActivateApplicants);
 router.get('/admin/self-service/config', authMiddleware, requireRoleOrPermission(SITE_ADMIN_ROLES, 'clubs.view'), selfCtrl.adminGetConfig);
 router.put('/admin/self-service/config', authMiddleware, requireRoleOrPermission(SITE_ADMIN_ROLES, 'clubs.manage'), selfCtrl.adminSaveConfig);
 router.get('/admin/self-service/indicators', authMiddleware, requireRoleOrPermission(SITE_ADMIN_ROLES, 'clubs.view'), selfCtrl.adminIndicators);

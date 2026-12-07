@@ -5,6 +5,7 @@
 //   · SelfServiceIndicators      indicadores (cuentan CLUBES, no representantes)
 //   · SelfServiceSettings        «Autogestión del Directorio de Clubes» por distrito
 //   · SubmissionAccountReview    quién envió, su representación y el comparador
+//   · ActivateApplicantsDialog   (v4.1439) activar en un paso el acceso de los responsables
 //
 // Todo lo decide el servidor (alcance por distrito, transiciones, permisos):
 // este archivo sólo pinta y pregunta.
@@ -517,6 +518,126 @@ export const SubmissionAccountReview: React.FC<{ submissionId: string; status?: 
                 )}
             </div>
             {decision && <DecisionDialog rep={decision.rep} action={decision.action} onClose={() => setDecision(null)} onDone={() => { setDecision(null); load(); }} />}
+        </div>
+    );
+};
+
+// ── v4.1439 — Activar acceso de los responsables ─────────────────────────────
+// Vista previa (el servidor dice qué hará con cada fila) → confirmar. La cuenta
+// se crea SIN contraseña: la persona la crea con «Olvidé mi contraseña».
+
+interface ActivationRow {
+    submissionId: string; trackingNumber?: string; clubName?: string; officialName?: string; applicantName?: string | null;
+    email?: string | null; action: 'activate' | 'already' | 'skip' | 'activated' | 'error'; reason?: string;
+    accountExists?: boolean; hasPassword?: boolean; accountCreated?: boolean; notified?: boolean;
+}
+
+const ACTIVATION_LABEL: Record<ActivationRow['action'], { text: string; tone: string }> = {
+    activate: { text: 'Se activará', tone: 'bg-blue-50 text-blue-800' },
+    already: { text: 'Ya tiene acceso', tone: 'bg-gray-100 text-gray-600' },
+    skip: { text: 'No se activa', tone: 'bg-amber-50 text-amber-900' },
+    activated: { text: 'Activado', tone: 'bg-emerald-50 text-emerald-800' },
+    error: { text: 'Error', tone: 'bg-rose-50 text-rose-700' },
+};
+
+export const ActivateApplicantsDialog: React.FC<{ submissionIds: string[]; onClose: () => void; onDone?: () => void }> = ({ submissionIds, onClose, onDone }) => {
+    const [rows, setRows] = useState<ActivationRow[] | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [running, setRunning] = useState(false);
+    const [done, setDone] = useState(false);
+    const [notify, setNotify] = useState(true);
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+        let alive = true;
+        setLoading(true);
+        adminCall('/district-clubs/admin/representations/activate-applicants', { method: 'POST', body: JSON.stringify({ submissionIds, dryRun: true }) })
+            .then(d => { if (alive) setRows(d.results || []); })
+            .catch(e => { if (alive) setError(e.message); })
+            .finally(() => { if (alive) setLoading(false); });
+        return () => { alive = false; };
+    }, [submissionIds]);
+
+    const pending = (rows || []).filter(r => r.action === 'activate');
+    const run = async () => {
+        setRunning(true); setError('');
+        try {
+            const d = await adminCall('/district-clubs/admin/representations/activate-applicants', {
+                method: 'POST', body: JSON.stringify({ submissionIds: pending.map(r => r.submissionId), dryRun: false, notify }),
+            });
+            const byId = new Map<string, ActivationRow>((d.results || []).map((r: ActivationRow) => [r.submissionId, r]));
+            setRows(prev => (prev || []).map(r => byId.get(r.submissionId) || r));
+            setDone(true);
+            toast.success(`${d.summary?.activated || 0} acceso(s) activado(s).`);
+            onDone?.();
+        } catch (e: any) { setError(e.message); } finally { setRunning(false); }
+    };
+
+    return (
+        <div className="fixed inset-0 z-[120] bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col" onClick={e => e.stopPropagation()}>
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+                    <div>
+                        <h3 className="text-base font-extrabold text-gray-900 flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-emerald-600" /> Activar acceso de los responsables</h3>
+                        <p className="text-xs text-gray-500 mt-0.5">Crea la cuenta de Club Platform de cada responsable (sin contraseña) y lo autoriza como representante de su club. La persona entra eligiendo «Olvidé mi contraseña» con su correo.</p>
+                    </div>
+                    <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100"><X className="w-4 h-4" /></button>
+                </div>
+                <div className="flex-1 overflow-auto px-5 py-3">
+                    {loading ? (
+                        <div className="py-12 flex justify-center text-gray-400"><Loader2 className="w-6 h-6 animate-spin" /></div>
+                    ) : error && !rows ? (
+                        <p className="text-sm text-rose-700 py-6">{error}</p>
+                    ) : (
+                        <table className="w-full text-xs">
+                            <thead>
+                                <tr className="text-[10px] uppercase tracking-wider text-gray-400 border-b border-gray-100">
+                                    <th className="text-left py-2 pr-3">Club</th>
+                                    <th className="text-left py-2 pr-3">Responsable</th>
+                                    <th className="text-left py-2 pr-3">Resultado</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-50">
+                                {(rows || []).map(r => (
+                                    <tr key={r.submissionId}>
+                                        <td className="py-2 pr-3">
+                                            <p className="font-bold text-gray-900">{r.officialName || r.clubName || '—'}</p>
+                                            {r.trackingNumber && <p className="font-mono text-[10px] text-gray-400">{r.trackingNumber}</p>}
+                                        </td>
+                                        <td className="py-2 pr-3">
+                                            <p className="font-semibold text-gray-800">{r.applicantName || '—'}</p>
+                                            <p className="font-mono text-[11px] text-gray-500">{r.email || 'sin correo'}</p>
+                                        </td>
+                                        <td className="py-2 pr-3">
+                                            <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${ACTIVATION_LABEL[r.action].tone}`}>{ACTIVATION_LABEL[r.action].text}</span>
+                                            {r.reason && <p className="text-[11px] text-gray-500 mt-0.5">{r.reason}</p>}
+                                            {r.action === 'activate' && <p className="text-[11px] text-gray-500 mt-0.5">{r.accountExists ? 'Ya tiene cuenta: se autoriza su acceso al club.' : 'Se crea su cuenta y se autoriza su acceso al club.'}</p>}
+                                            {r.action === 'activated' && <p className="text-[11px] text-gray-500 mt-0.5">{r.accountCreated ? 'Cuenta creada' : 'Cuenta existente'} · {r.notified ? 'aviso enviado' : 'sin aviso'}</p>}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
+                    {error && rows && <p className="text-sm text-rose-700 mt-3">{error}</p>}
+                </div>
+                <div className="px-5 py-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                    <label className="inline-flex items-center gap-2 text-xs text-gray-700">
+                        <input type="checkbox" checked={notify} disabled={done} onChange={e => setNotify(e.target.checked)} />
+                        Avisar por correo a cada responsable (sin contraseñas: le indica entrar con «Olvidé mi contraseña»)
+                    </label>
+                    <div className="flex gap-2">
+                        <button onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold bg-gray-100 text-gray-700 hover:bg-gray-200">{done ? 'Cerrar' : 'Cancelar'}</button>
+                        {!done && (
+                            <button onClick={run} disabled={running || loading || pending.length === 0}
+                                className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5">
+                                {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                Activar {pending.length} acceso(s)
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
         </div>
     );
 };

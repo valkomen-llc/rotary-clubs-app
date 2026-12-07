@@ -322,6 +322,51 @@ ok(notes.length > 0 && !JSON.stringify(notes).match(/Clave2026|Portal2025/), 'se
 const keys = (await db.query(`SELECT "notifyKey", count(*)::int c FROM "ClubRepresentationEvent" WHERE "notifyKey" IS NOT NULL GROUP BY 1 HAVING count(*) > 1`)).rows;
 ok(keys.length === 0, 'ningún aviso repetido');
 
+console.log('── 21. «Activar acceso de los responsables» (v4.1439): cuenta sin contraseña + autorización; entra con «Olvidé mi contraseña»');
+{
+    const att = await import(`${REPO}/server/controllers/eventAttendeeController.js`);
+    const respEmail = mail('responsable');
+    let d = await call(dir.saveFormDraft, { body: { payload: basePayload({ profileId, applicantName: 'Gloria Elena Hoyos Henao', applicantEmail: respEmail, applicantPhone: '3105550000' }), stepReached: 6 } });
+    const respDraft = (await db.query(`SELECT id FROM "DistrictClubSubmission" WHERE "draftToken" = $1`, [d.data.draftToken])).rows[0].id;
+    d = await call(dir.saveFormDraft, { body: { payload: basePayload({ applicantName: '', applicantEmail: 'borrador@clubplatform.org' }), stepReached: 2 } });
+    const anonDraftId = (await db.query(`SELECT id FROM "DistrictClubSubmission" WHERE "draftToken" = $1`, [d.data.draftToken])).rows[0].id;
+    const ids = [respDraft, anonDraftId];
+
+    r = await call(self.adminActivateApplicants, { user: { id: 'x', role: 'club_admin' }, body: { submissionIds: ids } });
+    ok(r.status === 403, 'sin alcance distrital no se activa');
+    r = await admin(self.adminActivateApplicants, { body: { submissionIds: ids } });
+    const pre = Object.fromEntries(r.data.results.map(x => [x.submissionId, x]));
+    ok(r.data.dryRun && pre[respDraft].action === 'activate' && pre[respDraft].accountExists === false, 'vista previa: se activará (crea la cuenta)');
+    ok(pre[anonDraftId].action === 'skip', 'el borrador sin correo del responsable no se activa');
+    ok(!(await S.accountByEmail(respEmail)), 'la vista previa no crea nada');
+
+    r = await admin(self.adminActivateApplicants, { body: { submissionIds: ids, dryRun: false } });
+    const out = Object.fromEntries(r.data.results.map(x => [x.submissionId, x]));
+    ok(out[respDraft].action === 'activated' && out[respDraft].accountCreated, 'activado: cuenta creada');
+    const acc = await S.accountByEmail(respEmail);
+    ok(acc && acc.passwordHash === '!' && acc.firstName === 'Gloria Elena' && acc.lastName === 'Hoyos Henao', 'la cuenta nace SIN contraseña utilizable y con el nombre del formulario');
+    ok((await S.openRepresentation(acc.id, profileId))?.status === 'autorizado', 'queda autorizado en su club');
+    ok((await db.query(`SELECT "accountId", "claimedVia" FROM "DistrictClubSubmission" WHERE id = $1`, [respDraft])).rows[0].claimedVia === 'admin', 'el borrador queda vinculado a la cuenta por el distrito');
+    const n1 = (await db.query(`SELECT detail FROM "ClubRepresentationEvent" WHERE type = 'notified' AND "accountId" = $1`, [acc.id])).rows;
+    ok(n1.length === 1 && !JSON.stringify(n1).match(/Clave|password/i), 'un solo aviso, sin contraseñas');
+
+    r = await call(self.formAccess, { body: { mode: 'login', district: 4281, email: respEmail, password: 'Cualquiera1' } });
+    ok(r.status === 409 && r.data.status === 'needs_password' && /Olvidé mi contraseña/.test(r.data.error), 'sin crear su contraseña no entra: se le indica «Olvidé mi contraseña»');
+    await call(att.forgotPassword, { body: { email: respEmail } });
+    const tok = (await db.query(`SELECT "resetToken" FROM "EventAttendeeAccount" WHERE id = $1`, [acc.id])).rows[0].resetToken;
+    ok(Boolean(tok), '«Olvidé mi contraseña» le envía el enlace');
+    r = await call(att.resetPassword, { body: { token: tok, password: 'MiClub2026' } });
+    ok(r.status === 200 && r.data.token, 'crea su contraseña desde el enlace');
+    r = await call(self.formAccess, { body: { mode: 'login', district: 4281, email: respEmail, password: 'MiClub2026' } });
+    ok(r.status === 200, 'entra con su contraseña nueva');
+    r = await me(self.startUpdateDraft, r.data.session.token, { params: { profileId } });
+    ok(r.status === 200 && r.data.draftToken, 'y ya puede actualizar la información de su club desde «Mi Club»');
+
+    r = await admin(self.adminActivateApplicants, { body: { submissionIds: ids, dryRun: false } });
+    ok(r.data.results.find(x => x.submissionId === respDraft).action === 'already', 'activar otra vez es idempotente');
+    ok((await db.query(`SELECT count(*)::int c FROM "EventAttendeeAccount" WHERE lower(email) = $1`, [respEmail])).rows[0].c === 1, 'sin cuentas duplicadas');
+}
+
 console.log(`\n✓ test:club-self-service:e2e — ${n} comprobaciones con Postgres real.`);
 await db.pool.end?.().catch(() => {});
 process.exit(0);
