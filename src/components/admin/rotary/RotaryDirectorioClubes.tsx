@@ -22,6 +22,8 @@ import {
 import { toast } from 'sonner';
 import { useAuth } from '../../../hooks/useAuth';
 import ClubSubmissionMedia from '../../directory/ClubSubmissionMedia';
+// v4.1438 — autogestión: representantes, cuenta del solicitante y comparador.
+import { RepresentativesPanel, SelfServiceIndicators, SelfServiceSettings, SubmissionAccountReview } from '../../directory/ClubSelfServiceAdmin';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 const getAuthToken = () => localStorage.getItem('rotary_token') || localStorage.getItem('token') || '';
@@ -68,7 +70,7 @@ export const RotaryDirectorioClubes: React.FC = () => {
   const { user, token } = useAuth();
   const [loading, setLoading] = useState(true);
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
-  const [activeSubtab, setActiveSubtab] = useState<'solicitudes' | 'gestion_en_curso' | 'historial' | 'automatizacion'>('solicitudes');
+  const [activeSubtab, setActiveSubtab] = useState<'solicitudes' | 'gestion_en_curso' | 'historial' | 'representantes' | 'automatizacion'>('solicitudes');
 
   // Filtros
   const [searchQuery, setSearchQuery] = useState('');
@@ -193,7 +195,7 @@ export const RotaryDirectorioClubes: React.FC = () => {
   }, [submissions, typeFilter, statusFilter, searchQuery]);
 
   // Acción de Aprobación / Rechazo
-  const handleReview = async (id: string, action: 'approve' | 'request_changes' | 'reject') => {
+  const handleReview = async (id: string, action: 'approve' | 'request_changes' | 'reject', confirmStale = false) => {
     setIsReviewing(true);
     try {
       const authToken = token || getAuthToken();
@@ -206,11 +208,19 @@ export const RotaryDirectorioClubes: React.FC = () => {
         body: JSON.stringify({
           action,
           feedback: reviewFeedback,
+          confirmStale,
           reviewedBy: user?.name || user?.email || 'Comité Rotary en Acción D4281'
         })
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      // v4.1438 — La versión publicada cambió después de preparar la solicitud:
+      // se aprueba sólo si el distrito lo confirma, viendo el comparador.
+      if (res.status === 409 && data.code === 'STALE_BASE') {
+        setIsReviewing(false);
+        if (window.confirm(`${data.error}\n\n¿Aprobar de todos modos?`)) return handleReview(id, action, true);
+        return;
+      }
       if (!res.ok || !data.ok) throw new Error(data.error || 'Error al procesar solicitud');
 
       toast.success(
@@ -253,8 +263,8 @@ export const RotaryDirectorioClubes: React.FC = () => {
         `Nos alegra comunicarles que la solicitud de su club ha sido revisada y APROBADA satisfactoriamente por la Gobernación Distrital.\n\n` +
         `Su perfil oficial ya se encuentra publicado y visible para toda la comunidad en:\n` +
         `https://app.clubplatform.org/clubes/rotary/${slug}\n\n` +
-        `Además, pueden autogestionar su contenido en el Portal del Club:\n` +
-        `https://app.clubplatform.org/clubes/portal\n\n` +
+        `Además, sus representantes autorizados pueden mantenerlo al día desde «Mi Club», en su panel personal:\n` +
+        `https://app.clubplatform.org/mi-inscripcion?seccion=mi-club\n\n` +
         `¡Gracias por su liderazgo e impacto!\nRotary en Acción · Distrito 4281`
     },
     {
@@ -433,6 +443,18 @@ export const RotaryDirectorioClubes: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setActiveSubtab('representantes')}
+          className={`pb-3 px-3.5 border-b-2 uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            activeSubtab === 'representantes'
+              ? 'border-rotary-blue text-rotary-blue'
+              : 'border-transparent text-gray-500 hover:text-gray-900'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4 text-rotary-blue" />
+          <span>Representantes y Autogestión</span>
+        </button>
+
+        <button
           onClick={() => setActiveSubtab('automatizacion')}
           className={`pb-3 px-3.5 border-b-2 uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap ${
             activeSubtab === 'automatizacion'
@@ -444,6 +466,21 @@ export const RotaryDirectorioClubes: React.FC = () => {
           <span>Automatización y Plantillas</span>
         </button>
       </div>
+
+      {/* v4.1438 — Representantes autorizados, indicadores y configuración */}
+      {activeSubtab === 'representantes' && (
+        <div className="space-y-6">
+          <SelfServiceIndicators district={4281} />
+          <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-3">
+            <div>
+              <h3 className="text-sm font-black text-gray-900">Solicitudes de representación</h3>
+              <p className="text-xs text-gray-500">Seleccionar un club no da acceso: cada representación la aprueba, suspende o revoca el distrito. La cuenta de la persona nunca se borra.</p>
+            </div>
+            <RepresentativesPanel district={4281} />
+          </div>
+          <SelfServiceSettings district={4281} />
+        </div>
+      )}
 
       {/* ════════════════════════════════════════════════════════════════
           PESTAÑA 1: SOLICITUDES Y ACTUALIZACIONES PENDIENTES
@@ -852,6 +889,11 @@ export const RotaryDirectorioClubes: React.FC = () => {
                   <p className="text-gray-500">{selectedSubmission.applicantPhone || 'Sin teléfono'}</p>
                 </div>
               </div>
+
+              {/* v4.1438 — Quién la envió (cuenta y representación) y qué cambia */}
+              {selectedSubmission.status !== 'borrador' && (
+                <SubmissionAccountReview submissionId={selectedSubmission.id} status={selectedSubmission.status} />
+              )}
 
               {/* v4.1306 — Los archivos de la solicitud, con su estado */}
               <ClubSubmissionMedia submissionId={selectedSubmission.id} legacyPayload={selectedSubmission.payload} />

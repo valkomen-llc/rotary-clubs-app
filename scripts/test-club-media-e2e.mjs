@@ -363,23 +363,22 @@ await check('al APROBAR, los archivos se publican en el perfil del club con URL 
     assert.equal(view.location, p.logoUrl);
 });
 
-console.log('\nPortal del club (perfil ya publicado)');
-await check('desde el portal: sube, se publica al instante y queda en el perfil al guardar', async () => {
-    const { rows } = await db.query(`SELECT id FROM "DistrictClubProfile" WHERE "officialName" = 'Club Rotario Prueba'`);
+console.log('\nPortal anterior del club (retirado en v4.1438)');
+await check('un token del portal anterior aún vigente ya NO sube ni publica al instante (410)', async () => {
+    const { rows } = await db.query(`SELECT id, "logoUrl" FROM "DistrictClubProfile" WHERE "officialName" = 'Club Rotario Prueba'`);
     const profileId = rows[0].id;
     const portalToken = jwt.sign({ sub: 'acc-1', email: 'luis@prueba.org', profileId, aud: 'rotary-club-portal' }, JWT_SECRET);
-    const r = await upload({ owner: { portal: portalToken }, role: 'logo', filename: 'logo-2027.png', contentType: 'image/png', body: await sharp({ create: { width: 300, height: 300, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 0.3 } } }).png().toBuffer() });
-    assert.equal(r.data?.media?.status, 'publicado', JSON.stringify(r.data));
-    assert.match(r.data.media.url, /\/directorio-clubes\//);
-    const save = await req('PUT', '/portal/profile', { logoUrl: r.data.media.url }, { Authorization: `Bearer ${portalToken}` });
-    assert.equal(save.status, 200, JSON.stringify(save.data));
+    const pre = await req('POST', '/media/presign', { context: 'portal', role: 'logo', filename: 'logo-2027.png', contentType: 'image/png', size: 1200 }, { Authorization: `Bearer ${portalToken}` });
+    assert.equal(pre.status, 410, JSON.stringify(pre.data));
+    const save = await req('PUT', '/portal/profile', { logoUrl: 'https://x/otro.png' }, { Authorization: `Bearer ${portalToken}` });
+    assert.equal(save.status, 410, JSON.stringify(save.data));
     const { rows: after } = await db.query(`SELECT "logoUrl" FROM "DistrictClubProfile" WHERE id = $1`, [profileId]);
-    assert.equal(after[0].logoUrl, r.data.media.url);
+    assert.equal(after[0].logoUrl, rows[0].logoUrl);
 });
 await check('el portal de OTRO club no puede borrar ese archivo', async () => {
     const other = jwt.sign({ sub: 'acc-2', email: 'x@otro.org', profileId: 'perfil-ajeno', aud: 'rotary-club-portal' }, JWT_SECRET);
     const del = await req('DELETE', `/media/${logo2Id}?context=portal`, null, { Authorization: `Bearer ${other}` });
-    assert.equal(del.status, 403);
+    assert.ok([403, 410].includes(del.status), String(del.status));
 });
 
 console.log('\nLimpieza');

@@ -46,6 +46,8 @@ import { money, statusMeta } from '../lib/eventRegistrationSpec';
 import { Field } from '../components/forms/FairField';
 import { RECEIPT_ACCEPT } from '../lib/completedRegistrationSpec';
 import { subirComprobante } from '../lib/subirComprobante';
+// v4.1438 — «Mi Club»: la autogestión del club en el MISMO panel personal.
+import { MiClubPanel } from '../components/directory/MiClubPanel';
 import Navbar from '../sections/Navbar';
 import Footer from '../sections/Footer';
 
@@ -225,6 +227,15 @@ const MiInscripcion = () => {
         () => new URLSearchParams(window.location.search).get('completada'));
     const [completedDetail, setCompletedDetail] = useState<CompletedView | null>(null);
     const [claimBusy, setClaimBusy] = useState(false);
+    // v4.1438 — Pestaña del panel: «Mis eventos» o «Mi Club» (`?seccion=mi-club`).
+    const [section, setSection] = useState<'eventos' | 'mi-club'>(
+        () => (new URLSearchParams(window.location.search).get('seccion') === 'mi-club' ? 'mi-club' : 'eventos'));
+    const changeSection = useCallback((next: 'eventos' | 'mi-club') => {
+        setSection(next);
+        const url = new URL(window.location.href);
+        if (next === 'mi-club') url.searchParams.set('seccion', 'mi-club'); else url.searchParams.delete('seccion');
+        window.history.pushState(null, '', url.toString());
+    }, []);
 
     // El otro panel de esta misma persona, si tiene esa sesión abierta.
     const sessions = useSiteSessions();
@@ -402,6 +413,7 @@ const MiInscripcion = () => {
     useEffect(() => {
         const onPop = () => {
             const params = new URLSearchParams(window.location.search);
+            setSection(params.get('seccion') === 'mi-club' ? 'mi-club' : 'eventos');
             setOpenId(params.get('inscripcion'));
             setCompletedId(params.get('completada'));
         };
@@ -443,7 +455,7 @@ const MiInscripcion = () => {
         }
         return resetToken
             ? <AttendeeReset token={resetToken} onToken={accept} />
-            : <AttendeeSignIn notice={notice} hadSession={Boolean(token)} />;
+            : <AttendeeSignIn notice={notice} hadSession={Boolean(token)} onToken={accept} />;
     }
 
     const registrations = data.registrations || [];
@@ -459,7 +471,7 @@ const MiInscripcion = () => {
             <header style={PAGE_HEADER_BACKGROUND} className="px-4 py-7 text-white sm:px-6">
                 <div className="mx-auto flex max-w-5xl flex-wrap items-start justify-between gap-4">
                     <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/70">Mis eventos</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/70">{section === 'mi-club' ? 'Mi Club' : 'Mis eventos'}</p>
                         <h1 className="mt-1 text-2xl font-bold leading-tight">
                             {[data.profile.firstName, data.profile.lastName].filter(Boolean).join(' ') || data.profile.email}
                         </h1>
@@ -486,6 +498,19 @@ const MiInscripcion = () => {
             </header>
 
             <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+                <nav className="mb-6 flex gap-1 rounded-xl bg-white p-1 shadow-sm" aria-label="Secciones del panel">
+                    {([['eventos', 'Mis eventos'], ['mi-club', 'Mi Club']] as const).map(([key, text]) => (
+                        <button key={key} type="button" onClick={() => changeSection(key)} aria-current={section === key ? 'page' : undefined}
+                            className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition ${section === key ? 'text-white' : 'text-slate-600 hover:bg-slate-50'}`}
+                            style={section === key ? { background: BLUE } : undefined}>
+                            {text}
+                        </button>
+                    ))}
+                </nav>
+
+                {section === 'mi-club' ? (
+                    <MiClubPanel token={token} onUnauthorized={logout} />
+                ) : (<>
                 {notice && (
                     <div className={`mb-5 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${
                         notice.kind === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'}`}>
@@ -598,6 +623,7 @@ const MiInscripcion = () => {
                         <ClaimBox busy={claimBusy} onClaim={requestClaim} />
                     </div>
                 )}
+                </>)}
             </main>
 
             <Footer />
@@ -1207,16 +1233,40 @@ const CompletedDetail = ({ registration, token, loading, onBack, onUpdated }: {
     );
 };
 
-const AttendeeSignIn = ({ notice, hadSession }: { notice: any; hadSession?: boolean }) => {
+const AttendeeSignIn = ({ notice, hadSession, onToken }: { notice: any; hadSession?: boolean; onToken?: (t: string) => void }) => {
     // Con sesión abierta y una carga fallida, el problema NO es el ingreso:
     // decirlo evita mandar a escribir otra vez unas credenciales correctas.
     const failed = Boolean(hadSession && notice?.kind === 'error');
+    // v4.1438 — Se vuelve a ESTA dirección (con `?seccion=mi-club`, la
+    // invitación o el enlace de recuperación): son parámetros de esta misma ruta.
+    const nextPath = `${ATTENDEE_PATH}${window.location.search}`;
+    const isMiClub = new URLSearchParams(window.location.search).get('seccion') === 'mi-club';
+    // v4.1438 — En «Mi Club», quien ya tiene abierta la sesión del panel del
+    // sitio o de la Feria entra con ella: el SERVIDOR verifica ese token y
+    // abre (o vincula) su cuenta de Club Platform. Nada se decide aquí.
+    const [bridging, setBridging] = useState(() => isMiClub && !hadSession && Boolean(
+        localStorage.getItem('rotary_token') || localStorage.getItem('feria_portal_token')));
+    useEffect(() => {
+        if (!bridging) return;
+        const other = localStorage.getItem('rotary_token') || localStorage.getItem('feria_portal_token');
+        fetch(`${API}/district-clubs/self-service/session`, { method: 'POST', headers: { Authorization: `Bearer ${other}` } })
+            .then(async r => { const t = await r.text(); try { return JSON.parse(t); } catch { return null; } })
+            .then(body => {
+                if (body?.ok && body.session?.token && onToken) onToken(body.session.token);
+                else { setBridging(false); openLoginModal({ next: nextPath, reason: 'Ingresa con tu cuenta de Club Platform para administrar la información de tu club.' }); }
+            })
+            .catch(() => setBridging(false));
+        // Sólo al montar.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     // Se abre solo al llegar: quien entra a /mi-inscripcion viene a entrar.
     useEffect(() => {
-        if (failed) return;
+        if (failed || bridging) return;
         openLoginModal({
-            next: ATTENDEE_PATH,
-            reason: notice?.text || 'Ingresa con el correo y la contraseña que creaste al inscribirte.',
+            next: nextPath,
+            reason: notice?.text || (isMiClub
+                ? 'Ingresa con tu cuenta de Club Platform para administrar la información de tu club.'
+                : 'Ingresa con el correo y la contraseña que creaste al inscribirte.'),
         });
         // Sólo al montar.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1230,9 +1280,9 @@ const AttendeeSignIn = ({ notice, hadSession }: { notice: any; hadSession?: bool
                     <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full" style={{ background: `${BLUE}14` }}>
                         <LayoutDashboard size={22} style={{ color: BLUE }} />
                     </div>
-                    <h1 className="text-xl font-bold text-slate-900">Consulta tu inscripción</h1>
+                    <h1 className="text-xl font-bold text-slate-900">{isMiClub ? 'Ingresa a Mi Club' : 'Consulta tu inscripción'}</h1>
                     <p className="mt-1.5 text-sm text-slate-500">
-                        {failed ? notice.text : 'Con el correo y la contraseña que creaste al inscribirte al evento.'}
+                        {failed ? notice.text : (isMiClub ? 'Con tu cuenta de Club Platform: la de tus inscripciones, la del sitio o la del portal anterior de clubes.' : 'Con el correo y la contraseña que creaste al inscribirte al evento.')}
                     </p>
 
                     {notice?.text && (
@@ -1244,14 +1294,14 @@ const AttendeeSignIn = ({ notice, hadSession }: { notice: any; hadSession?: bool
                     )}
 
                     <button
-                        onClick={() => openLoginModal({ next: ATTENDEE_PATH })}
+                        onClick={() => openLoginModal({ next: nextPath })}
                         className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-[15px] font-bold text-white transition hover:opacity-90"
                         style={{ background: BLUE }}>
                         Iniciar sesión <ArrowRight size={16} />
                     </button>
 
                     <button
-                        onClick={() => openLoginModal({ mode: 'forgot', next: ATTENDEE_PATH })}
+                        onClick={() => openLoginModal({ mode: 'forgot', next: nextPath })}
                         className="mt-3 text-[13px] font-semibold text-slate-500 hover:text-slate-800">
                         Olvidé mi contraseña
                     </button>

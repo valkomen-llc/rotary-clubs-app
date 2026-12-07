@@ -23,7 +23,12 @@ import { stripSecrets } from '../lib/clubMediaSpec.js';
 // v4.1336 — El año de fundación y los socios llegan como TEXTO LIBRE: nunca
 // `Number(texto)` (daba NaN y la columna INT rechazaba la aprobación entera).
 import { foundationYearFrom, countFrom } from '../lib/clubProfileNumbers.js';
+// v4.1438 — autogestión: la cuenta de Club Platform envía, el distrito decide.
+import { submissionGate, afterSubmission, optionalAccount } from './clubSelfServiceController.js';
+import SelfService from '../lib/clubSelfServiceStore.js';
+import { diffClubVersions, staleBase } from '../lib/clubRepresentationSpec.js';
 
+console.log('[districtClubsController] v4.1438.0 cargado — el formulario se envía con la cuenta de Club Platform (sin contraseñas propias del directorio), el borrador se convierte en la solicitud, la aprobación avisa si la versión publicada cambió y el portal anterior queda retirado.');
 console.log('[districtClubsController] v4.1350.0 cargado — el Directorio público muestra primero los clubes que ya diligenciaron su información (y entre ellos, los que tienen portada); los perfiles sembrados van después.');
 console.log('[districtClubsController] v4.1336.0 cargado — aprobar ya no falla con «sintaxis de entrada inválida para el tipo entero: NaN»: el año de fundación y los socios escritos como texto («15 de marzo de 1927», «35 socios») se leen sin inventar.');
 console.log('[districtClubsController] v4.1306.0 cargado — archivos del formulario con dueño, vinculados al enviar y publicados al aprobar; sin contraseñas en los borradores');
@@ -322,9 +327,16 @@ export const submitClubDirectoryRequest = async (req, res) => {
       return res.status(400).json({ error: 'El nombre del club es obligatorio.' });
     }
 
-    const applicantName = String(data.applicantName || '').trim();
-    const applicantEmail = String(data.applicantEmail || '').trim().toLowerCase();
-    const applicantPhone = String(data.applicantPhone || '').trim();
+    // v4.1438 — ¿La política del distrito exige cuenta? ¿Quién envía?
+    let gate;
+    try { gate = await submissionGate(req, distNum); }
+    catch (gateErr) { return res.status(gateErr.status || 401).json({ error: gateErr.message, code: gateErr.code }); }
+    const account = gate.account;
+
+    const applicantName = String(data.applicantName || '').trim()
+      || (account ? [account.firstName, account.lastName].filter(Boolean).join(' ').trim() : '');
+    const applicantEmail = (String(data.applicantEmail || '').trim() || account?.email || '').toLowerCase();
+    const applicantPhone = String(data.applicantPhone || '').trim() || account?.phone || '';
     const applicantRole = String(data.applicantRole || 'Socio / Representante').trim();
 
     if (!applicantName || !applicantEmail) {
@@ -336,8 +348,22 @@ export const submitClubDirectoryRequest = async (req, res) => {
     const utmCampaign = data.utmCampaign || data.utm_campaign || null;
     const utmContent = data.utmContent || data.utm_content || null;
 
-    const trackingNumber = generateTrackingNumber(distNum, clubName);
-    const submissionId = randomUUID();
+    // v4.1438 — El borrador SE CONVIERTE en la solicitud (antes quedaba un
+    // «borrador» huérfano al lado de cada envío). Una solicitud devuelta para
+    // correcciones conserva su número de seguimiento.
+    let draftRow = null;
+    if (data.draftToken && typeof data.draftToken === 'string' && data.draftToken.length <= 120) {
+      const { rows: dr } = await db.query(
+        `SELECT id, "trackingNumber", "accountId", "baseProfileUpdatedAt", history FROM "DistrictClubSubmission"
+          WHERE "draftToken" = $1 AND status = 'borrador' ORDER BY "updatedAt" DESC LIMIT 1`,
+        [data.draftToken]
+      ).catch(() => ({ rows: [] }));
+      draftRow = dr[0] || null;
+    }
+    const resubmission = Boolean(draftRow && draftRow.trackingNumber && !String(draftRow.trackingNumber).startsWith('BORR-'));
+    const trackingNumber = resubmission ? draftRow.trackingNumber : generateTrackingNumber(distNum, clubName);
+    const submissionId = draftRow?.id || randomUUID();
+    const ownerAccountId = account?.id || draftRow?.accountId || null;
 
     // v4.1306 — Los archivos que nombra el formulario tienen que ser de ESTE
     // borrador (o del perfil que se actualiza) y estar guardados; lo demás se
@@ -382,65 +408,42 @@ export const submitClubDirectoryRequest = async (req, res) => {
       );
     }
 
-    // Creación opcional de cuenta de autogestión durante el envío
-    let portalToken = null;
-    if (data.password && String(data.password).length >= 8) {
-      try {
-        const passwordHash = await bcrypt.hash(String(data.password), 10);
-        const { rows: existingAcc } = await db.query(
-          `SELECT id FROM "DistrictClubAccount" WHERE lower(email) = lower($1) LIMIT 1`,
-          [applicantEmail]
-        );
-        let accountObj;
-        if (existingAcc.length > 0) {
-          const { rows: upRows } = await db.query(
-            `UPDATE "DistrictClubAccount" SET
-              "passwordHash" = $1,
-              "clubProfileId" = COALESCE($2, "clubProfileId"),
-              "clubName" = COALESCE($3, "clubName"),
-              "updatedAt" = NOW()
-             WHERE id = $4 RETURNING *`,
-            [passwordHash, targetProfileId, clubName, existingAcc[0].id]
-          );
-          accountObj = upRows[0];
-        } else {
-          const { rows: inRows } = await db.query(
-            `INSERT INTO "DistrictClubAccount" (
-              id, email, "passwordHash", "fullName", phone, "clubProfileId", "clubName", role, "isVerified"
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'club_manager', TRUE)
-            RETURNING *`,
-            [randomUUID(), applicantEmail, passwordHash, applicantName, applicantPhone || null, targetProfileId, clubName]
-          );
-          accountObj = inRows[0];
-        }
-        if (accountObj) {
-          portalToken = signPortalToken(accountObj, { id: targetProfileId, officialName: clubName });
-        }
-      } catch (accErr) {
-        console.warn('[districtClubsController] No se pudo crear cuenta automática:', accErr.message);
-      }
-    }
+    // v4.1438 — Ya NO se crean cuentas propias del directorio con una
+    // contraseña escrita en el paso 6: la identidad es la cuenta de Club
+    // Platform (sección C del paso 1) y el acceso al club lo aprueba el distrito.
+    const portalToken = null;
 
     const sponsorClubId = data.sponsorClubId || null;
     const sponsorClubName = (data.sponsorClubName === '__other__' ? data.sponsorClubOther : (data.sponsorClubName || data.sponsorClubOther)) || null;
 
-    const initialHistory = [{
-      event: 'solicitud_recibida',
+    const previousHistory = resubmission && Array.isArray(draftRow.history) ? draftRow.history : [];
+    const initialHistory = [...previousHistory, {
+      event: resubmission ? 'reenviada' : 'solicitud_recibida',
       date: new Date().toISOString(),
       by: `${applicantName} (${applicantEmail})`,
       role: applicantRole,
       utmCampaign: utmCampaign || 'organico',
-      note: data.submissionType === 'update' ? 'Solicitud de actualización de perfil' : 'Solicitud de registro inicial de club'
+      note: resubmission ? 'Solicitud corregida y enviada de nuevo' : (data.submissionType === 'update' ? 'Solicitud de actualización de perfil' : 'Solicitud de registro inicial de club'),
+      account: account ? 'cuenta de Club Platform' : null
     }];
 
-    await db.query(
+    // El borrador y la solicitud son la MISMA fila (mismo id: sus archivos ya
+    // quedaron vinculados a él). Se reemplaza en una transacción: si el envío
+    // falla, el borrador sigue ahí.
+    const txClient = await db.pool.connect();
+    try {
+    await txClient.query('BEGIN');
+    if (draftRow) {
+      await txClient.query(`DELETE FROM "DistrictClubSubmission" WHERE id = $1 AND status = 'borrador'`, [draftRow.id]);
+    }
+    await txClient.query(
       `INSERT INTO "DistrictClubSubmission" (
         id, "trackingNumber", "profileId", "districtNumber", "organizationType",
         "clubName", "submissionType", "applicantName", "applicantEmail", "applicantPhone",
         "applicantRole", "dataConsent", payload, status, history, "draftToken",
         "utmSource", "utmMedium", "utmCampaign", "utmContent", "sponsorClubId", "sponsorClubName",
-        "stepReached", "formStartedAt", "lastActiveAt"
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, 6, NOW(), NOW())`,
+        "stepReached", "formStartedAt", "lastActiveAt", "accountId", "baseProfileUpdatedAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, 6, NOW(), NOW(), $23, $24)`,
       [
         submissionId,
         trackingNumber,
@@ -463,17 +466,40 @@ export const submitClubDirectoryRequest = async (req, res) => {
         utmCampaign,
         utmContent,
         sponsorClubId,
-        sponsorClubName
+        sponsorClubName,
+        ownerAccountId,
+        draftRow?.baseProfileUpdatedAt || null
       ]
     );
+    await txClient.query('COMMIT');
+    } catch (txErr) {
+      await txClient.query('ROLLBACK').catch(() => {});
+      throw txErr;
+    } finally {
+      txClient.release();
+    }
+
+    if (ownerAccountId) {
+      SelfService.notifySubmissionStatus({ id: submissionId, accountId: ownerAccountId, clubName, profileId: targetProfileId }, 'recibida', { origin: req.headers?.origin || null })
+        .catch(e => console.error('[districtClubsController] aviso de recibida:', e?.message));
+    }
+    // v4.1438 — Con cuenta: queda pedida la representación (pendiente; NO da permisos).
+    const representation = account
+      ? await afterSubmission({ account, config: gate.config, profileId: targetProfileId, payload: data }).catch(() => null)
+      : null;
 
     res.json({
       ok: true,
       trackingNumber,
       submissionId,
       portalToken,
-      portalPath: portalToken ? '/clubes/portal' : null,
-      message: 'Solicitud recibida exitosamente. Nuestro equipo distrital la revisará pronto.'
+      portalPath: null,
+      withAccount: Boolean(account),
+      panelPath: account ? '/mi-inscripcion?seccion=mi-club' : null,
+      representationStatus: representation?.status || null,
+      message: account
+        ? 'Hemos recibido la información de tu club. Podrás consultar su estado desde tu panel personal.'
+        : 'Solicitud recibida exitosamente. Nuestro equipo distrital la revisará pronto.'
     });
   } catch (e) {
     fail(res, e);
@@ -500,6 +526,17 @@ export const saveFormDraft = async (req, res) => {
     }
     if (!token) token = `draft_${randomUUID()}`;
 
+    // v4.1438 — Con la sesión de Club Platform el borrador queda en SU cuenta
+    // (lo retoma desde «Mi Club» en cualquier dispositivo). Sin sesión, sigue
+    // como siempre: el token secreto es la llave.
+    await SelfService.ensureClubSelfServiceSchema();
+    const account = await optionalAccount(req);
+    let baseAt = null;
+    if (payload?.profileId) {
+      const { rows: bp } = await db.query(`SELECT "updatedAt" FROM "DistrictClubProfile" WHERE id = $1 LIMIT 1`, [String(payload.profileId)]).catch(() => ({ rows: [] }));
+      baseAt = bp[0]?.updatedAt || null;
+    }
+
     const applicantName = payload?.applicantName || null;
     const applicantEmail = payload?.applicantEmail || null;
     const applicantPhone = payload?.applicantPhone || null;
@@ -523,6 +560,8 @@ export const saveFormDraft = async (req, res) => {
           "stepReached" = GREATEST("stepReached", $6),
           "utmSource" = COALESCE($7, "utmSource"),
           "utmCampaign" = COALESCE($8, "utmCampaign"),
+          "accountId" = COALESCE("accountId", $10),
+          "baseProfileUpdatedAt" = COALESCE("baseProfileUpdatedAt", $11),
           "lastActiveAt" = NOW(),
           "updatedAt" = NOW()
          WHERE "draftToken" = $9 AND status = 'borrador'`,
@@ -535,7 +574,9 @@ export const saveFormDraft = async (req, res) => {
           step,
           utmSource || null,
           utmCampaign || null,
-          token
+          token,
+          account?.id || null,
+          baseAt
         ]
       );
     } else {
@@ -545,8 +586,8 @@ export const saveFormDraft = async (req, res) => {
           id, "trackingNumber", "districtNumber", "organizationType", "clubName",
           "applicantName", "applicantEmail", "applicantPhone", payload, status, "draftToken",
           "utmSource", "utmMedium", "utmCampaign", "utmContent", "stepReached",
-          "formStartedAt", "lastActiveAt"
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())`,
+          "formStartedAt", "lastActiveAt", "accountId", "baseProfileUpdatedAt"
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW(), $17, $18)`,
         [
           randomUUID(),
           trackingNumber,
@@ -563,12 +604,14 @@ export const saveFormDraft = async (req, res) => {
           utmMedium || null,
           utmCampaign || null,
           utmContent || null,
-          step
+          step,
+          account?.id || null,
+          baseAt
         ]
       );
     }
 
-    res.json({ ok: true, draftToken: token });
+    res.json({ ok: true, draftToken: token, savedAt: new Date().toISOString(), withAccount: Boolean(account) });
   } catch (e) {
     fail(res, e);
   }
@@ -713,6 +756,7 @@ export const getAdminClubList = async (req, res) => {
 export const getAdminSubmissions = async (req, res) => {
   try {
     await ensureDistrictClubDirectorySchema();
+    await SelfService.ensureClubSelfServiceSchema();
     const distNum = Number(req.query.district) || 4281;
     const status = req.query.status || 'all';
     const includeDrafts = req.query.includeDrafts === 'true';
@@ -744,9 +788,21 @@ export const getAdminSubmissions = async (req, res) => {
               p."rotaryPeriod" as "profileRotaryPeriod",
               p."lastUpdatedPeriod" as "profileLastUpdatedPeriod",
               p."updatedAt" as "profileUpdatedAt",
-              p."pendingProtectedChanges" as "profilePendingProtectedChanges"
+              p."pendingProtectedChanges" as "profilePendingProtectedChanges",
+              acc.email as "accountEmail",
+              NULLIF(TRIM(CONCAT_WS(' ', acc."firstName", acc."lastName")), '') as "accountName",
+              (acc."emailVerifiedAt" IS NOT NULL) as "accountEmailVerified",
+              (SELECT r.status FROM "ClubRepresentation" r
+                 WHERE r."accountId" = s."accountId" AND r."profileId" = s."profileId"
+                 ORDER BY r."createdAt" DESC LIMIT 1) as "representationStatus",
+              (SELECT r.id FROM "ClubRepresentation" r
+                 WHERE r."accountId" = s."accountId" AND r."profileId" = s."profileId"
+                 ORDER BY r."createdAt" DESC LIMIT 1) as "representationId",
+              (p."updatedAt" IS NOT NULL AND s."baseProfileUpdatedAt" IS NOT NULL
+                 AND p."updatedAt" > s."baseProfileUpdatedAt" + interval '1 second') as "staleBase"
        FROM "DistrictClubSubmission" s
        LEFT JOIN "DistrictClubProfile" p ON p.id = s."profileId" OR lower(p."officialName") = lower(s."clubName")
+       LEFT JOIN "EventAttendeeAccount" acc ON acc.id = s."accountId"
        ${where}
        ORDER BY s."updatedAt" DESC, s."createdAt" DESC`,
       params
@@ -819,8 +875,13 @@ export const getAdminClubDetail = async (req, res) => {
 
     const igi = calculateIGI(club, submissions);
 
+    // v4.1438 — Los representantes autorizados del club (vínculo con su cuenta).
+    const representations = (await SelfService.representationsForProfile(club.id).catch(() => []))
+      .map(r => SelfService.adminRepresentationView(r));
+
     res.json({
       ok: true,
+      representations,
       club: {
         ...club,
         igi: igi.score,
@@ -863,6 +924,32 @@ export const reviewSubmission = async (req, res) => {
 
     let newStatus = sub.status;
     let historyNote = '';
+    let approvedDiff = null;
+
+    // v4.1438 — No se aprueba sobre lo que no se revisó: un borrador o una
+    // solicitud ya decidida no cambian de estado por un clic repetido.
+    if (sub.status === 'borrador' || sub.status === 'descartado') {
+      return res.status(409).json({ error: 'Esta solicitud todavía es un borrador: no se puede revisar.' });
+    }
+    if (action === 'approve' && sub.status === 'aprobada') {
+      return res.status(409).json({ error: 'Esta solicitud ya fue aprobada.' });
+    }
+
+    if (action === 'approve' && sub.profileId) {
+      await SelfService.ensureClubSelfServiceSchema();
+      const { rows: pr } = await db.query(`SELECT * FROM "DistrictClubProfile" WHERE id = $1 LIMIT 1`, [sub.profileId]);
+      const published = pr[0] || null;
+      // Conflicto: la versión publicada cambió DESPUÉS de que se preparó esta
+      // solicitud. Aprobarla en silencio pisaría ese cambio: se pide confirmar.
+      if (published && staleBase(sub.baseProfileUpdatedAt, published.updatedAt) && req.body?.confirmStale !== true) {
+        return res.status(409).json({
+          code: 'STALE_BASE',
+          error: 'La información publicada de este club cambió después de que se preparó esta solicitud. Revisa el comparador antes de aprobar: lo que la solicitud no toque se conserva, pero lo que sí toque reemplazará lo publicado.',
+          baseProfileUpdatedAt: sub.baseProfileUpdatedAt, profileUpdatedAt: published.updatedAt
+        });
+      }
+      try { approvedDiff = diffClubVersions(published || {}, payload || {}); } catch { approvedDiff = null; }
+    }
 
     if (action === 'approve') {
       newStatus = 'aprobada';
@@ -1055,6 +1142,16 @@ export const reviewSubmission = async (req, res) => {
        WHERE id = $5`,
       [newStatus, feedback || null, reviewerName, JSON.stringify(currentHistory), id]
     );
+    if (approvedDiff) {
+      await db.query(`UPDATE "DistrictClubSubmission" SET "approvedDiff" = $1 WHERE id = $2`, [JSON.stringify(approvedDiff), id]).catch(() => {});
+    }
+
+    // v4.1438 — Aviso al responsable (sin duplicar) y bitácora.
+    if (newStatus !== sub.status && sub.accountId) {
+      SelfService.notifySubmissionStatus({ ...sub, status: newStatus }, newStatus, { feedback, origin: req.headers?.origin || null })
+        .catch(e => console.error('[districtClubsController] aviso de estado:', e?.message));
+      SelfService.recordEvent({ profileId: sub.profileId, accountId: sub.accountId, submissionId: sub.id, type: `submission_${newStatus}`, actor: reviewerName, actorKind: 'admin', detail: { feedback: feedback || null } }).catch(() => {});
+    }
 
     res.json({
       ok: true,
@@ -1192,417 +1289,50 @@ export const toggleProfileStatus = async (req, res) => {
 
 /** POST /api/district-clubs/portal/register */
 export const portalRegister = async (req, res) => {
-  try {
-    await ensureDistrictClubDirectorySchema();
-    const { email, password, fullName, phone, profileId, clubName } = req.body || {};
-    const mail = String(email || '').trim().toLowerCase();
-    if (!mail || !password || String(password).length < 8) {
-      return res.status(400).json({ error: 'Correo válido y contraseña de al menos 8 caracteres son obligatorios.' });
-    }
-
-    const { rows: existing } = await db.query(
-      `SELECT * FROM "DistrictClubAccount" WHERE lower(email) = lower($1) LIMIT 1`,
-      [mail]
-    );
-
-    let account;
-    const passwordHash = await bcrypt.hash(String(password), 10);
-
-    if (existing.length > 0) {
-      const matches = await bcrypt.compare(String(password), existing[0].passwordHash).catch(() => false);
-      if (!matches) {
-        return res.status(400).json({ error: 'Este correo ya tiene una cuenta registrada con otra contraseña. Por favor inicia sesión.' });
-      }
-      account = existing[0];
-      if (profileId && !account.clubProfileId) {
-        await db.query(`UPDATE "DistrictClubAccount" SET "clubProfileId" = $1, "clubName" = COALESCE($2, "clubName"), "updatedAt" = NOW() WHERE id = $3`, [profileId, clubName || null, account.id]);
-        account.clubProfileId = profileId;
-      }
-    } else {
-      const newId = randomUUID();
-      const { rows: created } = await db.query(
-        `INSERT INTO "DistrictClubAccount" (
-          id, email, "passwordHash", "fullName", phone, "clubProfileId", "clubName", role, "isVerified"
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'club_manager', TRUE)
-        RETURNING *`,
-        [newId, mail, passwordHash, fullName || null, phone || null, profileId || null, clubName || null]
-      );
-      account = created[0];
-    }
-
-    let profile = null;
-    if (account.clubProfileId) {
-      const { rows: profRows } = await db.query(`SELECT * FROM "DistrictClubProfile" WHERE id = $1 LIMIT 1`, [account.clubProfileId]);
-      profile = profRows[0] || null;
-      if (profile && !profile.primaryManagerEmail) {
-        await db.query(`UPDATE "DistrictClubProfile" SET "primaryManagerEmail" = $1, "primaryManagerName" = $2, "primaryManagerPhone" = $3 WHERE id = $4`, [mail, fullName || null, phone || null, profile.id]);
-      }
-    }
-
-    const token = signPortalToken(account, profile);
-    res.json({
-      ok: true,
-      token,
-      account: { id: account.id, email: account.email, fullName: account.fullName, role: account.role },
-      profile,
-      message: 'Cuenta creada exitosamente para autogestión de club.'
-    });
-  } catch (e) {
-    fail(res, e);
-  }
+  // v4.1438 — Portal anterior RETIRADO (ver docs/claude/autogestion-del-directorio-de-clubes.md).
+  res.status(410).json({
+    code: 'PORTAL_RETIRED',
+    error: 'El portal anterior de clubes fue reemplazado por «Mi Club», en tu panel personal de Club Platform. Entra con tu correo y tu contraseña de siempre en /mi-inscripcion?seccion=mi-club: si ya tenías acceso al portal, tu solicitud de representación quedó pendiente de la aprobación del distrito.',
+    panelPath: '/mi-inscripcion?seccion=mi-club'
+  });
 };
 
 /** POST /api/district-clubs/portal/login */
 export const portalLogin = async (req, res) => {
-  try {
-    await ensureDistrictClubDirectorySchema();
-    const { email, password, remember } = req.body || {};
-    const mail = String(email || '').trim().toLowerCase();
-
-    if (!mail || !password) {
-      return res.status(400).json({ error: 'Ingresa correo y contraseña.' });
-    }
-
-    const { rows: accRows } = await db.query(
-      `SELECT * FROM "DistrictClubAccount" WHERE lower(email) = lower($1) LIMIT 1`,
-      [mail]
-    );
-
-    let account = accRows[0];
-    let isPlatformUser = false;
-
-    // Si no está en DistrictClubAccount, verificar si es usuario de la plataforma principal (User)
-    if (!account) {
-      const { rows: userRows } = await db.query(
-        `SELECT id, email, password, name, phone, "clubId", role FROM "User" WHERE lower(email) = lower($1) LIMIT 1`,
-        [mail]
-      );
-      if (userRows.length > 0) {
-        const u = userRows[0];
-        const match = await bcrypt.compare(String(password), u.password).catch(() => false);
-        if (match) {
-          isPlatformUser = true;
-          let clubProfileId = null;
-          let clubName = null;
-          if (u.clubId) {
-            const { rows: pRows } = await db.query(`SELECT id, "officialName" FROM "DistrictClubProfile" WHERE "clubId" = $1 LIMIT 1`, [u.clubId]);
-            if (pRows[0]) {
-              clubProfileId = pRows[0].id;
-              clubName = pRows[0].officialName;
-            }
-          }
-          if (!clubProfileId) {
-            const { rows: pRows } = await db.query(`SELECT id, "officialName" FROM "DistrictClubProfile" WHERE lower("primaryManagerEmail") = lower($1) LIMIT 1`, [mail]);
-            if (pRows[0]) {
-              clubProfileId = pRows[0].id;
-              clubName = pRows[0].officialName;
-            }
-          }
-          const newId = randomUUID();
-          const { rows: bridgeRows } = await db.query(
-            `INSERT INTO "DistrictClubAccount" (id, email, "passwordHash", "fullName", phone, "clubProfileId", "clubName", role)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'club_manager')
-             RETURNING *`,
-            [newId, mail, u.password, u.name, u.phone, clubProfileId, clubName]
-          );
-          account = bridgeRows[0];
-        }
-      }
-    }
-
-    if (!account) {
-      return res.status(401).json({ error: 'Credenciales inválidas. Verifica tu correo y contraseña.' });
-    }
-
-    if (!isPlatformUser) {
-      const match = await bcrypt.compare(String(password), account.passwordHash).catch(() => false);
-      if (!match) {
-        return res.status(401).json({ error: 'Credenciales inválidas. Verifica tu correo y contraseña.' });
-      }
-    }
-
-    await db.query(`UPDATE "DistrictClubAccount" SET "lastLoginAt" = NOW() WHERE id = $1`, [account.id]);
-
-    let profile = null;
-    if (account.clubProfileId) {
-      const { rows: pRows } = await db.query(`SELECT * FROM "DistrictClubProfile" WHERE id = $1 LIMIT 1`, [account.clubProfileId]);
-      profile = pRows[0] || null;
-    } else {
-      const { rows: pRows } = await db.query(`SELECT * FROM "DistrictClubProfile" WHERE lower("primaryManagerEmail") = lower($1) LIMIT 1`, [mail]);
-      if (pRows[0]) {
-        profile = pRows[0];
-        await db.query(`UPDATE "DistrictClubAccount" SET "clubProfileId" = $1, "clubName" = $2 WHERE id = $3`, [profile.id, profile.officialName, account.id]);
-      }
-    }
-
-    const token = signPortalToken(account, profile, { remember });
-    res.json({
-      ok: true,
-      token,
-      account: { id: account.id, email: account.email, fullName: account.fullName, role: account.role },
-      profile
-    });
-  } catch (e) {
-    fail(res, e);
-  }
+  // v4.1438 — Portal anterior RETIRADO (ver docs/claude/autogestion-del-directorio-de-clubes.md).
+  res.status(410).json({
+    code: 'PORTAL_RETIRED',
+    error: 'El portal anterior de clubes fue reemplazado por «Mi Club», en tu panel personal de Club Platform. Entra con tu correo y tu contraseña de siempre en /mi-inscripcion?seccion=mi-club: si ya tenías acceso al portal, tu solicitud de representación quedó pendiente de la aprobación del distrito.',
+    panelPath: '/mi-inscripcion?seccion=mi-club'
+  });
 };
 
 /** GET /api/district-clubs/portal/link (Requiere token de sesión Club Platform) */
 export const linkPlatformUser = async (req, res) => {
-  try {
-    await ensureDistrictClubDirectorySchema();
-    const mail = String(req.user?.email || '').trim().toLowerCase();
-    if (!mail) return res.json({ hasClub: false, email: null });
-
-    let profile = null;
-    const { rows: pByEmail } = await db.query(
-      `SELECT * FROM "DistrictClubProfile" WHERE lower("primaryManagerEmail") = lower($1) LIMIT 1`,
-      [mail]
-    );
-    if (pByEmail[0]) profile = pByEmail[0];
-
-    if (!profile && req.user?.clubId) {
-      const { rows: pByClub } = await db.query(
-        `SELECT * FROM "DistrictClubProfile" WHERE "clubId" = $1 LIMIT 1`,
-        [req.user.clubId]
-      );
-      if (pByClub[0]) profile = pByClub[0];
-    }
-
-    const { rows: accRows } = await db.query(
-      `SELECT * FROM "DistrictClubAccount" WHERE lower(email) = lower($1) LIMIT 1`,
-      [mail]
-    );
-    let account = accRows[0];
-
-    if (!account && profile) {
-      const newId = randomUUID();
-      const dummyHash = await bcrypt.hash(randomUUID(), 10);
-      const { rows: created } = await db.query(
-        `INSERT INTO "DistrictClubAccount" (id, email, "passwordHash", "fullName", "clubProfileId", "clubName", role)
-         VALUES ($1, $2, $3, $4, $5, $6, 'club_manager')
-         RETURNING *`,
-        [newId, mail, dummyHash, req.user?.name || null, profile.id, profile.officialName]
-      );
-      account = created[0];
-    }
-
-    if (!profile && !account) {
-      return res.json({ hasClub: false, email: mail });
-    }
-
-    const token = signPortalToken(account || { id: req.user.id, email: mail, role: 'club_manager' }, profile);
-    res.json({
-      hasClub: true,
-      token,
-      portalPath: '/clubes/portal',
-      profile: profile ? {
-        id: profile.id,
-        officialName: profile.officialName,
-        shortName: profile.shortName,
-        organizationType: profile.organizationType,
-        slug: profile.slug,
-        completionPercentage: profile.completionPercentage,
-        status: profile.status
-      } : null
-    });
-  } catch (e) {
-    console.error('[districtClubsController] linkPlatformUser:', e);
-    res.json({ hasClub: false });
-  }
+  // v4.1438 — Portal anterior RETIRADO (ver docs/claude/autogestion-del-directorio-de-clubes.md).
+  // Ya no se entrega un acceso al club por coincidir el correo con el que
+  // alguien escribió en un formulario: el acceso lo aprueba el distrito.
+  res.json({ hasClub: false, email: null, retired: true, panelPath: '/mi-inscripcion?seccion=mi-club' });
 };
 
 /** GET /api/district-clubs/portal/me (Requiere token portal) */
 export const getPortalMe = async (req, res) => {
-  try {
-    await ensureDistrictClubDirectorySchema();
-    const portalUser = req.portalUser;
-    if (!portalUser) return res.status(401).json({ error: 'No autenticado' });
-
-    const { rows: accRows } = await db.query(
-      `SELECT id, email, "fullName", phone, "clubProfileId", "clubName", role FROM "DistrictClubAccount" WHERE id = $1 LIMIT 1`,
-      [portalUser.sub]
-    );
-    const account = accRows[0] || portalUser;
-
-    let profile = null;
-    const targetProfileId = account.clubProfileId || portalUser.profileId;
-    if (targetProfileId) {
-      const { rows: pRows } = await db.query(
-        `SELECT * FROM "DistrictClubProfile" WHERE id = $1 LIMIT 1`,
-        [targetProfileId]
-      );
-      profile = pRows[0] || null;
-    }
-
-    res.json({
-      ok: true,
-      account,
-      profile,
-      completionPercentage: profile?.completionPercentage || 0
-    });
-  } catch (e) {
-    fail(res, e);
-  }
+  // v4.1438 — Portal anterior RETIRADO (ver docs/claude/autogestion-del-directorio-de-clubes.md).
+  res.status(410).json({
+    code: 'PORTAL_RETIRED',
+    error: 'El portal anterior de clubes fue reemplazado por «Mi Club», en tu panel personal de Club Platform. Entra con tu correo y tu contraseña de siempre en /mi-inscripcion?seccion=mi-club: si ya tenías acceso al portal, tu solicitud de representación quedó pendiente de la aprobación del distrito.',
+    panelPath: '/mi-inscripcion?seccion=mi-club'
+  });
 };
 
 /** PUT /api/district-clubs/portal/profile (Requiere token portal) */
 export const updatePortalProfile = async (req, res) => {
-  try {
-    await ensureDistrictClubDirectorySchema();
-    const portalUser = req.portalUser;
-    const profileId = portalUser.profileId;
-    if (!profileId) return res.status(400).json({ error: 'No tienes un club asignado para gestionar.' });
-
-    const { rows: currentRows } = await db.query(
-      `SELECT * FROM "DistrictClubProfile" WHERE id = $1 LIMIT 1`,
-      [profileId]
-    );
-    if (currentRows.length === 0) return res.status(404).json({ error: 'Club no encontrado' });
-    const current = currentRows[0];
-
-    let body = req.body || {};
-    // v4.1306 — Sólo archivos de ESTE club (subidos desde su portal o ya
-    // publicados); los ajenos se quitan. Lo propio se publica al guardar.
-    try {
-      const bound = await bindToSubmission({ payload: body, draftToken: null, profileId, submissionId: null });
-      body = (await publishMediaInPayload({ payload: bound.payload, profileId, by: portalUser.email })).payload;
-    } catch (mediaErr) {
-      console.warn('[districtClubsController] no pude publicar archivos del portal', profileId, mediaErr.message);
-    }
-    const auditLog = Array.isArray(current.auditLog) ? current.auditLog : [];
-
-    // Validar si intentó cambiar campos institucionales protegidos
-    let hasProtectedChanges = false;
-    const protectedRequested = {};
-
-    if (body.officialName && body.officialName.trim() !== current.officialName) {
-      hasProtectedChanges = true;
-      protectedRequested.officialName = body.officialName.trim();
-    }
-    if (body.districtNumber && Number(body.districtNumber) !== Number(current.districtNumber)) {
-      hasProtectedChanges = true;
-      protectedRequested.districtNumber = Number(body.districtNumber);
-    }
-    if (body.organizationType && body.organizationType !== current.organizationType) {
-      hasProtectedChanges = true;
-      protectedRequested.organizationType = body.organizationType;
-    }
-
-    let pendingProtectedObj = current.pendingProtectedChanges;
-    if (hasProtectedChanges) {
-      pendingProtectedObj = {
-        requestedAt: new Date().toISOString(),
-        requestedBy: portalUser.email,
-        changes: protectedRequested
-      };
-      auditLog.push({
-        date: new Date().toISOString(),
-        by: portalUser.email,
-        event: 'solicitud_cambios_protegidos',
-        details: protectedRequested
-      });
-    }
-
-    // Campos ordinarios que se actualizan automáticamente en tiempo real
-    const mergedData = {
-      ...current,
-      ...body,
-      officialName: current.officialName,
-      districtNumber: current.districtNumber,
-      organizationType: current.organizationType
-    };
-
-    const completion = calculateProfileCompletion(mergedData);
-    const rotaryPeriod = body.rotaryPeriod || current.rotaryPeriod || '2026–2027';
-
-    auditLog.push({
-      date: new Date().toISOString(),
-      by: portalUser.email,
-      event: 'actualizacion_portal_autogestion',
-      completion
-    });
-
-    const { rows: updatedRows } = await db.query(
-      `UPDATE "DistrictClubProfile" SET
-        "shortName" = COALESCE($1, "shortName"),
-        city = COALESCE($2, city),
-        state = COALESCE($3, state),
-        "foundationYear" = COALESCE($4, "foundationYear"),
-        motto = COALESCE($5, motto),
-        description = COALESCE($6, description),
-        history = COALESCE($7, history),
-        mission = COALESCE($8, mission),
-        vision = COALESCE($9, vision),
-        "serviceAreas" = COALESCE($10, "serviceAreas"),
-        "currentPresident" = COALESCE($11, "currentPresident"),
-        "rotaryPeriod" = $12,
-        "boardMembers" = COALESCE($13, "boardMembers"),
-        "memberCount" = COALESCE($14, "memberCount"),
-        "joinInfo" = COALESCE($15, "joinInfo"),
-        "featuredProjects" = COALESCE($16, "featuredProjects"),
-        "logoUrl" = COALESCE($17, "logoUrl"),
-        "coverImageUrl" = COALESCE($18, "coverImageUrl"),
-        gallery = COALESCE($19, gallery),
-        "meetingAddress" = COALESCE($20, "meetingAddress"),
-        "meetingSchedule" = COALESCE($21, "meetingSchedule"),
-        "meetingCity" = COALESCE($22, "meetingCity"),
-        "contactEmail" = COALESCE($23, "contactEmail"),
-        "contactPhone" = COALESCE($24, "contactPhone"),
-        "websiteUrl" = COALESCE($25, "websiteUrl"),
-        "socialMedia" = COALESCE($26, "socialMedia"),
-        "completionPercentage" = $27,
-        "lastUpdatedPeriod" = $12,
-        "pendingProtectedChanges" = $28,
-        "auditLog" = $29,
-        "updatedAt" = NOW()
-       WHERE id = $30
-       RETURNING *`,
-      [
-        body.shortName || null,
-        body.city || null,
-        body.state || null,
-        foundationYearFrom(body.foundationYear),
-        body.motto || null,
-        body.description || null,
-        body.history || null,
-        body.mission || null,
-        body.vision || null,
-        body.serviceAreas ? JSON.stringify(body.serviceAreas) : null,
-        body.currentPresident || null,
-        rotaryPeriod,
-        body.boardMembers ? JSON.stringify(body.boardMembers) : null,
-        countFrom(body.memberCount),
-        body.joinInfo || null,
-        body.featuredProjects ? JSON.stringify(body.featuredProjects) : null,
-        body.logoUrl || null,
-        body.coverImageUrl || null,
-        body.gallery ? JSON.stringify(body.gallery) : null,
-        body.meetingAddress || null,
-        body.meetingSchedule || null,
-        body.meetingCity || body.city || null,
-        body.contactEmail || null,
-        body.contactPhone || null,
-        body.websiteUrl || null,
-        body.socialMedia ? JSON.stringify(body.socialMedia) : null,
-        completion,
-        pendingProtectedObj ? JSON.stringify(pendingProtectedObj) : null,
-        JSON.stringify(auditLog),
-        profileId
-      ]
-    );
-
-    res.json({
-      ok: true,
-      profile: updatedRows[0],
-      hasProtectedChanges,
-      message: hasProtectedChanges
-        ? 'Información institucional actualizada en tiempo real. Los cambios protegidos (nombre oficial, distrito o tipo de club) están pendientes de validación por la gobernación distrital.'
-        : '¡Perfil institucional actualizado y publicado en el directorio distrital con éxito!'
-    });
-  } catch (e) {
-    fail(res, e);
-  }
+  // v4.1438 — Portal anterior RETIRADO (ver docs/claude/autogestion-del-directorio-de-clubes.md).
+  res.status(410).json({
+    code: 'PORTAL_RETIRED',
+    error: 'El portal anterior de clubes fue reemplazado por «Mi Club», en tu panel personal de Club Platform. Entra con tu correo y tu contraseña de siempre en /mi-inscripcion?seccion=mi-club: si ya tenías acceso al portal, tu solicitud de representación quedó pendiente de la aprobación del distrito.',
+    panelPath: '/mi-inscripcion?seccion=mi-club'
+  });
 };
 
 /** POST /api/district-clubs/admin/profile/:id/approve-protected (ADMIN) */
@@ -1701,66 +1431,22 @@ export const rejectProtectedChanges = async (req, res) => {
 
 /** POST /api/district-clubs/portal/forgot-password */
 export const portalForgotPassword = async (req, res) => {
-  try {
-    await ensureDistrictClubDirectorySchema();
-    const { email } = req.body || {};
-    const mail = String(email || '').trim().toLowerCase();
-    if (!mail) return res.status(400).json({ error: 'Ingresa tu correo electrónico.' });
-
-    const token = randomUUID();
-    const expires = new Date(Date.now() + 3600000 * 24); // 24 horas
-
-    await db.query(
-      `UPDATE "DistrictClubAccount" SET
-        "resetPasswordToken" = $1,
-        "resetPasswordExpires" = $2
-       WHERE lower(email) = lower($3)`,
-      [token, expires, mail]
-    );
-
-    res.json({
-      ok: true,
-      message: 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.',
-      resetToken: token // Útil para entornos de prueba
-    });
-  } catch (e) {
-    fail(res, e);
-  }
+  // v4.1438 — Portal anterior RETIRADO (ver docs/claude/autogestion-del-directorio-de-clubes.md).
+  // Sin pistas: ni si el correo existía ni un token en la respuesta (hasta
+  // v4.1437 devolvía `resetToken` y con él cualquiera tomaba la cuenta).
+  res.json({
+    ok: true,
+    message: 'El portal anterior fue reemplazado por «Mi Club». Para recuperar tu acceso usa «Olvidé mi contraseña» en «Iniciar sesión» del sitio: si tu correo tenía acceso al portal anterior, crearás allí tu contraseña de Club Platform.',
+    panelPath: '/mi-inscripcion?seccion=mi-club'
+  });
 };
 
 /** POST /api/district-clubs/portal/reset-password */
 export const portalResetPassword = async (req, res) => {
-  try {
-    await ensureDistrictClubDirectorySchema();
-    const { token, newPassword } = req.body || {};
-    if (!token || !newPassword || String(newPassword).length < 8) {
-      return res.status(400).json({ error: 'Token válido y contraseña de mínimo 8 caracteres requeridos.' });
-    }
-
-    const { rows } = await db.query(
-      `SELECT id FROM "DistrictClubAccount"
-       WHERE "resetPasswordToken" = $1 AND "resetPasswordExpires" > NOW()
-       LIMIT 1`,
-      [token]
-    );
-
-    if (rows.length === 0) {
-      return res.status(400).json({ error: 'El enlace de recuperación es inválido o ha expirado.' });
-    }
-
-    const passwordHash = await bcrypt.hash(String(newPassword), 10);
-    await db.query(
-      `UPDATE "DistrictClubAccount" SET
-        "passwordHash" = $1,
-        "resetPasswordToken" = NULL,
-        "resetPasswordExpires" = NULL,
-        "updatedAt" = NOW()
-       WHERE id = $2`,
-      [passwordHash, rows[0].id]
-    );
-
-    res.json({ ok: true, message: 'Contraseña restablecida exitosamente. Ya puedes iniciar sesión.' });
-  } catch (e) {
-    fail(res, e);
-  }
+  // v4.1438 — Portal anterior RETIRADO (ver docs/claude/autogestion-del-directorio-de-clubes.md).
+  res.status(410).json({
+    code: 'PORTAL_RETIRED',
+    error: 'El portal anterior de clubes fue reemplazado por «Mi Club», en tu panel personal de Club Platform. Entra con tu correo y tu contraseña de siempre en /mi-inscripcion?seccion=mi-club: si ya tenías acceso al portal, tu solicitud de representación quedó pendiente de la aprobación del distrito.',
+    panelPath: '/mi-inscripcion?seccion=mi-club'
+  });
 };

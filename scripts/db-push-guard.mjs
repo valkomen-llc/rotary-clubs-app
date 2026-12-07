@@ -96,6 +96,11 @@
 // SocialPost, SocialPostMedia, SocialPostTarget, SocialPostAttempt,
 // SocialPostEvent y SocialNotification — publicaciones programadas, bitácora
 // de ejecución en Meta e historial editorial no se reconstruyen.
+// Y las tres de la Autogestión del Directorio de Clubes (v4.1438):
+// ClubRepresentation (el vínculo persona ↔ club, su estado, permisos y
+// vigencia), ClubRepresentationEvent (la bitácora y los avisos sin duplicar) y
+// ClubSelfServiceConfig (la política por distrito) — quién representa a qué
+// club y quién lo aprobó no se reconstruye.
 //
 // ⚠️ SocialDailyMetric es el HISTÓRICO PROPIO de Facebook e Instagram, y es lo
 // que un `db push` no puede borrar sin consecuencia: Meta guarda 30 días de

@@ -178,7 +178,8 @@ await check('ni el formulario ni el portal suben por el presign de Rotary en Acc
     assert.ok(!form.includes('rotary-en-accion/presign'));
     assert.ok(!portal.includes('rotary-en-accion/presign'));
     assert.ok(form.includes('<ClubMediaUploader') && form.includes('<ClubGalleryUploader'));
-    assert.ok(portal.includes('<ClubMediaUploader'));
+    // v4.1438: el portal anterior se retiró; los archivos se cambian desde «Mi Club» con el mismo formulario.
+    assert.ok(portal.includes('<ClubMediaUploader') || portal.includes('MI_CLUB_PATH'));
 });
 await check('el componente vacía el input tras elegir (se puede volver a elegir el mismo archivo)', () => {
     const c = readFileSync(`${REPO}/src/components/directory/ClubMediaUploader.tsx`, 'utf8');
