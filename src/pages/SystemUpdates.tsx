@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1440.0 | 2026-12-07 (Recuperación de acceso unificada: un correo por solicitud, con la identidad del sitio de origen)
 // UI V4.1435.0 | 2026-12-06 (Color del logotipo del pie: blanco como My Rotary sin subir otra versión)
 // UI V4.1434.0 | 2026-12-06 («Cómo funciona» sin fondos azules: los azules sólo en líneas, íconos y pulsos)
 // UI V4.1433.0 | 2026-12-06 («Cómo funciona»: la selección conserva su gris, los azules del Bloque 04 en los detalles)
@@ -48,6 +49,23 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1440.0',
+        title: 'Recuperación de contraseña unificada: un solo correo, con la identidad del sitio',
+        description: '«Olvidé mi contraseña» enviaba varios correos a la vez (Feria de Proyectos, «Registro de eventos» y panel), ninguno con el nombre del sitio donde se pidió y difíciles de leer en el modo oscuro. La causa: el formulario de ingreso preguntaba a tres recuperaciones distintas en paralelo. Ahora la recuperación es de la cuenta única: una solicitud produce un solo correo, en nombre del sitio de origen (por ejemplo, «Rotary Distrito 4281»), con un enlace a ese mismo sitio, y la contraseña nueva sirve para todos los servicios de esa cuenta.',
+        date: new Date().toISOString(),
+        tags: ['cuentas', 'seguridad', 'correo', 'identidad'],
+        type: 'fix',
+        impact: 'Alta: «Olvidé mi contraseña» en todos los sitios, el panel personal, la Feria de Proyectos y el panel de administración.',
+        changes: [
+            { type: 'fixed', text: 'Un solo correo por solicitud: el ingreso hace una sola petición y el servidor deduplica (candado por correo, espera de 60 s y tope por hora), así que ni el doble clic ni una pestaña con la versión anterior repiten el envío.' },
+            { type: 'changed', text: 'Plantilla única «Restablece tu contraseña — [sitio]» con el nombre, el logotipo, el color y el dominio del sitio de origen, fondos explícitos para el modo oscuro de Apple Mail/iCloud y versión en texto plano. El remitente lleva el nombre del sitio y sale de la dirección verificada de Club Platform.' },
+            { type: 'changed', text: 'Página única «Crea tu nueva contraseña» en el dominio del sitio: requisitos visibles, mostrar u ocultar, enlace vencido o usado con «Solicitar un nuevo enlace», y al terminar «Iniciar sesión» vuelve a la página donde la persona estaba (por ejemplo, el formulario de su club).' },
+            { type: 'changed', text: 'La contraseña nueva queda en todas las credenciales de ese correo (cuenta de Club Platform, panel de la Feria y panel de administración), sin cambiar permisos.' },
+            { type: 'improved', text: 'Enlace de un solo uso que vence en 60 minutos; pedir otro invalida el anterior; abrir el enlace no lo gasta (los antivirus del correo lo abren). Cada solicitud queda registrada con su estado de envío, sin el token ni la contraseña.' },
+            { type: 'changed', text: 'Modal «Recupera tu acceso» con el texto nuevo, «Enviar enlace de recuperación», reenvío tras la espera, volver a iniciar sesión y contacto con soporte.' },
+        ],
+    },
     {
         version: '4.1439.0',
         title: 'Directorio de Clubes: «Activar acceso de los responsables»',

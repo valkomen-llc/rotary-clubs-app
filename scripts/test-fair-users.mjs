@@ -59,7 +59,10 @@ ok('el correo de aviso no incluye la contraseña', !/\$\{password\}/.test(ctrl))
 ok('la contraseña sólo vuelve si la generó el sistema', /password: generated \? password : null/.test(ctrl));
 ok('asignar invalida un enlace de restablecimiento pendiente', (ctrl.match(/"resetToken" = NULL, "resetExpiry" = NULL/g) || []).length === 2);
 ok('la cuenta debe ser de la EDICIÓN abierta', /PROJECT_EDITION/.test(ctrl) && /ATTENDEE_EDITION/.test(ctrl) && /loadAccount\(realm, id, eventId\)/.test(ctrl));
-ok('el «Olvidé mi contraseña» del club ya no descarta el fallo del correo', /NO salió/.test(portal) && !/html: `<div[\s\S]{0,900}Restablece tu contraseña[\s\S]{0,900}\}\)\.catch\(\(\) => \{\}\);/.test(portal));
+// v4.1440 — El «Olvidé mi contraseña» de la Feria delega en la recuperación
+// unificada, que registra el estado de cada envío y avisa si falló.
+const recovery = read('server/lib/identityRecovery.js');
+ok('el «Olvidé mi contraseña» del club ya no descarta el fallo del correo', /handleRecoveryRequest\(req, res, \{ via: 'fair'/.test(portal) && /FALLÓ el envío/.test(recovery) && /"sendError"/.test(recovery));
 ok('la pestaña «Usuarios» sólo aparece con el permiso', /access\?\.manageUsers \? \[\['users', 'Usuarios', Users\]\]/.test(page) && /tab === 'users' && \(access\?\.manageUsers/.test(page));
 ok('la pantalla no declara componentes dentro de otros', !/=> \{\s*\n\s*const [A-Z]\w+ = \(/.test(ui));
 ok('la pantalla avisa que la contraseña no se vuelve a ver', /no se puede volver a ver/.test(ui));

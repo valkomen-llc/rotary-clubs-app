@@ -101,6 +101,10 @@
 // vigencia), ClubRepresentationEvent (la bitácora y los avisos sin duplicar) y
 // ClubSelfServiceConfig (la política por distrito) — quién representa a qué
 // club y quién lo aprobó no se reconstruye.
+// Y la de la recuperación de acceso unificada (v4.1440): IdentityRecoveryRequest
+// (cada solicitud de «Olvidé mi contraseña»: estado del envío, sitio de origen
+// y la HUELLA del token —nunca el token—; es la única evidencia de por qué
+// alguien no recibió su correo).
 //
 // ⚠️ SocialDailyMetric es el HISTÓRICO PROPIO de Facebook e Instagram, y es lo
 // que un `db push` no puede borrar sin consecuencia: Meta guarda 30 días de

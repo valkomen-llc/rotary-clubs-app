@@ -1,4 +1,5 @@
 import db from '../lib/db.js';
+import { handleRecoveryRequest } from '../lib/identityRecovery.js';
 import { PLATFORM_AUDIENCE, ADMIN_ROLES, JWT_SECRET, SHORT_SESSION_TTL } from '../middleware/auth.js';
 import {
     profileForUser, touchLogin, audit, storeResetToken, consumeResetToken,
@@ -246,60 +247,13 @@ const RESET_PURPOSE = 'platform_reset';
  * pruebe mil correos recibe mil veces lo mismo.
  */
 export const forgotPassword = async (req, res) => {
-    const generic = {
-        success: true,
-        message: 'Si el correo pertenece a una cuenta con acceso, recibirás un enlace para restablecer tu contraseña.',
-    };
-    try {
-        const email = String(req.body?.email || '').trim().toLowerCase();
-        if (!email) return res.json(generic);
-
-        // El freno vale también acá: sin él, este endpoint sería la vía cómoda
-        // para inundar de correos a una dirección conocida.
-        const freno = guardLoginAttempt(email, req);
-        if (!freno.allowed) return res.json(generic);
-        recordFailure(email, clientIp(req));
-
-        const { rows } = await db.query(
-            'SELECT id, email, role, "clubId" FROM "User" WHERE lower(email) = $1 LIMIT 1', [email]);
-        const user = rows[0];
-        if (!user) return res.json(generic);
-
-        const profile = await profileForUser(user.id).catch(() => null);
-        if (profile?.status === 'suspended') {
-            // Una cuenta suspendida no recupera su contraseña: la recuperaría
-            // para nada, porque el ingreso está cerrado igual. Se responde lo
-            // mismo que siempre para no revelar el estado.
-            return res.json(generic);
-        }
-
-        const jwtLib = await getJwt();
-        const token = jwtLib.sign({ sub: user.id, purpose: RESET_PURPOSE }, JWT_SECRET, { expiresIn: '2h' });
-        await storeResetToken(user.id, token, { hours: 2 });
-        await audit('password_reset', {
-            clubId: user.clubId, userId: user.id, email,
-            actor: { kind: 'self', id: user.id }, detail: 'enlace solicitado', req,
-        });
-
-        const origin = req.headers.origin || 'https://app.clubplatform.org';
-        const link = `${origin}/restablecer?token=${encodeURIComponent(token)}`;
-        await EmailService.sendPlatformEmail({
-            to: user.email,
-            subject: 'Restablece tu contraseña',
-            html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">
-                <h2 style="color:#17458F">Restablece tu contraseña</h2>
-                <p>Recibimos una solicitud para restablecer la contraseña con la que entras al panel.</p>
-                <p><a href="${link}" style="display:inline-block;background:#17458F;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold">Crear una contraseña nueva</a></p>
-                <p style="font-size:13px;color:#6b7280">El enlace vence en 2 horas y sólo se puede usar una vez. Si no fuiste tú, puedes ignorar este correo: tu contraseña no ha cambiado.</p>
-            </div>`,
-            text: `Restablece tu contraseña: ${link}\nEl enlace vence en 2 horas.`,
-        }).catch(err => console.error('[auth] correo de recuperación:', err?.message));
-
-        res.json(generic);
-    } catch (error) {
-        console.error('[auth] forgotPassword:', error?.message);
-        res.json(generic);
-    }
+    // v4.1440 — DELEGA en la recuperación unificada de la identidad
+    // (server/lib/identityRecovery.js). Hasta v4.1439 este endpoint emitía su
+    // propio token y su propio correo, y el encabezado lo llamaba junto con los
+    // otros dos: una persona con varias credenciales recibía varios correos.
+    // Ahora las tres puertas producen UNA solicitud y UN correo (candado y
+    // enfriamiento en la base), con la identidad del sitio de origen.
+    return handleRecoveryRequest(req, res, { via: 'platform', returnPath: '/admin', message: 'Si el correo pertenece a una cuenta con acceso, recibirás un enlace para restablecer tu contraseña.' });
 };
 
 /** POST /api/auth/reset */
