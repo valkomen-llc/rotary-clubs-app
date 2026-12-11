@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { toast } from 'sonner';
-import { installSessionExpiryWatcher, onSessionExpired, resetSessionExpiryNotice } from '../lib/sessionExpiry';
+import { installSessionExpiryWatcher, onSessionExpired, resetSessionExpiryNotice, clearSessionExpiryState, SESSION_PROBE_HEADER } from '../lib/sessionExpiry';
 
 // El vigilante de la sesión vencida (v4.1406) se instala al cargar el módulo,
 // antes de que ningún componente pida nada: así ve también las primeras
@@ -69,10 +69,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (token) {
             const apiUrl = import.meta.env.VITE_API_URL || '/api';
             fetch(`${apiUrl}/admin/stats`, {
-                headers: { Authorization: `Bearer ${token}` },
+                // v4.1443: marcada para que el vigilante no la tome por una
+                // sesión que venció mientras se trabajaba (aquí no hay trabajo
+                // que conservar: se descarta la sesión vieja en silencio).
+                headers: { Authorization: `Bearer ${token}`, [SESSION_PROBE_HEADER]: '1' },
             }).then(r => {
                 if (r.status === 401) {
                     // Token expired — clear stale session
+                    clearSessionExpiryState();
                     setToken(null);
                     setUser(null);
                     localStorage.removeItem('rotary_token');
@@ -176,6 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const logout = () => {
+        clearSessionExpiryState();
         setToken(null);
         setUser(null);
         localStorage.removeItem('rotary_token');

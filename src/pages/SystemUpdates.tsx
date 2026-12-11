@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1443.0 | 2026-12-11 (Sin el aviso «Tu sesión venció» al entrar a los sitios)
 // UI V4.1442.0 | 2026-12-11 (Marketing por Correo Electrónico independiente por sitio: proveedor, credenciales y datos propios)
 // UI V4.1441.0 | 2026-12-07 (Correo de recuperación con el logotipo del sitio en la cabecera y el de Club Platform en el pie)
 // UI V4.1440.0 | 2026-12-07 (Recuperación de acceso unificada: un correo por solicitud, con la identidad del sitio de origen)
@@ -51,6 +52,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1443.0',
+        title: 'El aviso «Tu sesión venció» ya no aparece al entrar a los sitios',
+        description: 'Al abrir cualquier sitio del ecosistema aparecía «Tu sesión venció… Vuelve a ingresar en otra pestaña», aunque no se estuviera trabajando en el panel. El vigilante de sesión tomaba por vencimiento tres situaciones que no lo son. Ahora sólo avisa cuando una sesión del panel vence de verdad mientras se trabaja.',
+        date: new Date().toISOString(),
+        tags: ['sesión', 'acceso', 'panel'],
+        type: 'fix',
+        impact: 'Alta: todos los sitios públicos y el panel.',
+        changes: [
+            { type: 'fixed', text: 'Un visitante sin sesión ya no recibe el aviso: las peticiones públicas sin credencial («Bearer null») sólo cuentan si esa pestaña tenía una sesión iniciada.' },
+            { type: 'fixed', text: 'Una sesión vieja guardada en el navegador se cierra en silencio al abrir el sitio, sin el aviso: la comprobación de arranque queda marcada y el vigilante la ignora.' },
+            { type: 'changed', text: 'El aviso sólo se muestra dentro del panel (/admin), que es donde hay trabajo en pantalla que conservar. Cerrar sesión reinicia el vigilante.' },
+        ],
+    },
     {
         version: '4.1442.0',
         title: 'Marketing por Correo Electrónico en cada sitio, con su propio proveedor',

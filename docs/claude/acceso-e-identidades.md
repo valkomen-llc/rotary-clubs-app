@@ -249,3 +249,24 @@ abierto y cada acción fallaba con un código.
 - `mediaUpload.ts` dice «tu sesión venció» ante un 401, no el código.
 
 Pruebas: `npm run test:session-expiry`.
+
+
+## v4.1443 — El aviso «Tu sesión venció» salía al entrar a cualquier sitio
+
+El vigilante de `src/lib/sessionExpiry.ts` (v4.1406) avisaba en tres casos que
+NO son una sesión que vence mientras se trabaja:
+
+1. **Visitante sin sesión.** Componentes públicos mandan `Authorization: Bearer
+   null`; se tomaba por «otra pestaña borró el token». Ahora `Bearer null` (o un
+   token distinto sin token guardado) sólo cuenta si la pestaña TUVO sesión
+   (`hadSession`: token al instalar el vigilante, o `resetSessionExpiryNotice`).
+2. **Token viejo guardado.** La comprobación de arranque de `useAuth`
+   (`/admin/stats`) recibe 401 y cierra la sesión en silencio; el vigilante
+   avisaba además. Esa petición lleva `X-Session-Probe: 1`
+   (`SESSION_PROBE_HEADER`) y se ignora; luego `clearSessionExpiryState()`.
+3. **Fuera del panel.** Sólo se avisa en `/admin` (`isPanelPath`): fuera no hay
+   trabajo en pantalla que conservar.
+
+`logout` también llama a `clearSessionExpiryState()`. Código nuevo: una petición
+de comprobación que puede dar 401 a propósito debe llevar `SESSION_PROBE_HEADER`.
+Pruebas: `npm run test:session-expiry`.
