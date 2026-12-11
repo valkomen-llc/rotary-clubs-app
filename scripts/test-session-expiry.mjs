@@ -35,7 +35,7 @@ const events = [];
 let nextResponse = null;
 globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
 globalThis.window = {
-    location: { origin: 'https://app.clubplatform.org' },
+    location: { origin: 'https://app.clubplatform.org', pathname: '/admin/content-studio' },
     fetch: async () => nextResponse,
     dispatchEvent: (e) => events.push(e.type),
     addEventListener: () => { }, removeEventListener: () => { }
@@ -45,9 +45,11 @@ globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
 const m = await import(pathToFileURL(out).href);
 
 console.log('\n▸ QUÉ ES UNA PETICIÓN DE LA PLATAFORMA');
-const tokens = { platform: 'AAA', others: ['PORTAL', null] };
+const tokens = { platform: 'AAA', others: ['PORTAL', null], hadSession: true };
 check('Bearer con el token de la plataforma', m.isPlatformBearer('Bearer AAA', tokens));
 check('Bearer null (otra pestaña borró el token)', m.isPlatformBearer('Bearer null', tokens));
+check('v4.1443: Bearer null de un VISITANTE (la pestaña nunca tuvo sesión) no es una sesión vencida', !m.isPlatformBearer('Bearer null', { platform: null, others: [], hadSession: false }));
+check('v4.1443: sólo el panel avisa', m.isPanelPath('/admin') && m.isPanelPath('/admin/email-marketing') && !m.isPanelPath('/') && !m.isPanelPath('/noticias/x') && !m.isPanelPath('/administracion'));
 check('el token del portal de la Feria NO es de la plataforma', !m.isPlatformBearer('Bearer PORTAL', tokens));
 check('un token viejo distinto del guardado no se acusa (lo actualiza `storage`)', !m.isPlatformBearer('Bearer VIEJO', tokens));
 check('sin cabecera Authorization no cuenta', !m.isPlatformBearer(null, tokens));
@@ -95,9 +97,34 @@ await window.fetch('/api/x', { headers: { Authorization: 'Bearer null' } });
 await tick();
 check('una respuesta correcta no avisa', events.filter(e => e === m.SESSION_EXPIRED_EVENT).length === 2);
 
+console.log('\n▸ v4.1443 — LOS FALSOS POSITIVOS');
+m.resetSessionExpiryNotice();
+nextResponse = resp(401, { error: 'Invalid token' });
+const antes = events.filter(e => e === m.SESSION_EXPIRED_EVENT).length;
+await window.fetch('/api/admin/stats', { headers: { Authorization: 'Bearer AAA', [m.SESSION_PROBE_HEADER]: '1' } });
+await tick();
+check('la comprobación de arranque de useAuth no avisa (cierra en silencio)', events.filter(e => e === m.SESSION_EXPIRED_EVENT).length === antes);
+window.location.pathname = '/noticias';
+await window.fetch('/api/leads', { headers: { Authorization: 'Bearer AAA' } });
+await tick();
+check('en una página pública no avisa', events.filter(e => e === m.SESSION_EXPIRED_EVENT).length === antes);
+window.location.pathname = '/admin/email-marketing';
+m.clearSessionExpiryState();
+store.delete('rotary_token');
+await window.fetch('/api/clubs/x', { headers: { Authorization: 'Bearer null' } });
+await tick();
+check('sin sesión en la pestaña, Bearer null no avisa', events.filter(e => e === m.SESSION_EXPIRED_EVENT).length === antes);
+store.set('rotary_token', 'AAA');
+m.resetSessionExpiryNotice();
+await window.fetch('/api/leads', { headers: { Authorization: 'Bearer AAA' } });
+await tick();
+check('con sesión en el panel, un vencimiento real SÍ avisa', events.filter(e => e === m.SESSION_EXPIRED_EVENT).length === antes + 1);
+
 console.log('\n▸ EL CABLEADO (se lee el código)');
 const auth = read('src/hooks/useAuth.tsx');
 check('el vigilante se instala con el módulo de sesión', /installSessionExpiryWatcher\(\);/.test(auth));
+check('v4.1443: la comprobación de arranque va marcada', /\[SESSION_PROBE_HEADER\]: '1'/.test(auth));
+check('v4.1443: cerrar sesión limpia el estado del vigilante', /const logout = \(\) => \{\s*clearSessionExpiryState\(\);/.test(auth));
 check('el aviso NO cierra la sesión: ofrece ingresar en otra pestaña', /window\.open\('\/login\?reauth=1'/.test(auth) && !/onSessionExpired\(\(\) => \{[^}]*logout\(/.test(auth));
 check('el token renovado en otra pestaña llega por `storage`', /addEventListener\('storage'/.test(auth) && /!e\.newValue/.test(auth));
 const login = read('src/pages/AppLogin.tsx');
