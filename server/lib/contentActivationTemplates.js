@@ -398,6 +398,16 @@ export function siteStarterDesign(clubName = '') {
 export const SITE_STARTER_SOURCE_ID = 'tpl-rotary-en-accion-master';
 const STARTER_NAME = 'Plantilla del club · envíos masivos';
 
+// La copia del club nace con TODOS sus bloques editables (v4.1446.0): en la
+// maestra los bloques globales vienen «protegidos» para que nadie los cambie
+// por accidente en la biblioteca central, pero en la copia del sitio el club
+// tiene que poder cambiar el logo, la firma, el pie y todo lo demás.
+export function unlockDesign(design) {
+  if (!design || !Array.isArray(design.blocks)) return design;
+  return { ...design, blocks: design.blocks.map((b) => ({ ...b, isProtected: false, isLocked: false })) };
+}
+const hasLockedBlocks = (design) => Array.isArray(design?.blocks) && design.blocks.some((b) => b?.isProtected || b?.isLocked);
+
 async function starterSource(fallbackDesign, clubName) {
   const { rows } = await db.query(
     `SELECT design, subject, preheader FROM "ContentActivationTemplate" WHERE id=$1 AND channel='email' LIMIT 1`,
@@ -425,10 +435,22 @@ export async function ensureSiteStarterTemplate(clubId, { clubName = '', renderH
        FROM "ContentActivationTemplate" WHERE scope=$1 AND channel='email'`, [String(clubId), id]);
   const total = rows[0]?.n || 0;
   const legacy = (rows[0]?.legacy || 0) > 0;
-  if (total > 0 && !legacy) return false;
+  if (total > 0 && !legacy) {
+    // La copia de v4.1445.0 nació con los bloques globales protegidos: se
+    // desbloquean una vez mientras siga en su versión 1 (sólo cambian las
+    // marcas de protección; el contenido no se toca).
+    const cur = await getTemplate(id).catch(() => null);
+    if (cur && Number(cur.version) === 1 && hasLockedBlocks(cur.design)) {
+      const open = unlockDesign(cur.design);
+      await db.query(`UPDATE "ContentActivationTemplate" SET design=$2, "updatedAt"=NOW() WHERE id=$1 AND version=1`, [id, JSON.stringify(open)]);
+      await db.query(`UPDATE "ContentActivationTemplateVersion" SET design=$2 WHERE "templateId"=$1 AND version=1`, [id, JSON.stringify(open)]);
+      return true;
+    }
+    return false;
+  }
 
   const src = await starterSource(fallbackDesign, clubName);
-  const design = JSON.parse(JSON.stringify(src.design));
+  const design = unlockDesign(JSON.parse(JSON.stringify(src.design)));
   let html = '';
   try { html = typeof renderHtml === 'function' ? String(renderHtml(design) || '') : ''; } catch { html = ''; }
   const club = String(clubName || '').trim();
@@ -466,5 +488,5 @@ export default {
   createTemplate, updateTemplate, duplicateTemplate,
   archiveTemplate, setTemplateStatus, canTransitionTemplate, TEMPLATE_STATUS_IDS,
   removeTemplate, setDefaultTemplate, seedDefaults, seedFlowTemplates, flowTemplateMap,
-  ensureSiteStarterTemplate, siteStarterDesign, siteStarterTemplateId,
+  ensureSiteStarterTemplate, siteStarterDesign, siteStarterTemplateId, unlockDesign,
 };

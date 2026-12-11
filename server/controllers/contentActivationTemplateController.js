@@ -14,7 +14,7 @@ import db from '../lib/db.js';
 import { assertEmailDesign, assertWhatsAppFields, DESIGN_BLOCKS_MAX } from '../lib/contentActivationMail.js';
 import { findUnknownVars } from '../lib/contentActivationVariables.js';
 
-console.log('[Plantillas] Controlador v4.1445.0 — la plantilla inicial del sitio es una copia editable de la Plantilla Maestra Institucional (cabecera con el logo del sitio, firma y pie); la neutra sin editar de v4.1444 se reemplaza una vez.');
+console.log('[Plantillas] Controlador v4.1446.0 — copia del sitio desde la Plantilla Maestra, con todos sus bloques desbloqueados y editables.');
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
