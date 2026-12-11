@@ -44,6 +44,8 @@ interface DashboardData {
     topCampaigns: CampaignRow[];
     alerts: AlertItem[];
     empty?: boolean;
+    // v4.1442 — lo que informó el proveedor de correo de este sitio.
+    delivery?: { accepted: number; delivered: number; bounced: number; bouncedPermanent: number; complained: number; deliveryTracked: boolean } | null;
 }
 
 const PERIODS: { key: PeriodKey; label: string }[] = [
@@ -137,7 +139,13 @@ const EmailDashboard: React.FC = () => {
     ];
 
     const miniCards: MiniCard[] = [
-        { label: 'Tasa de entrega', value: pct(k.deliveryRate), icon: Send, color: 'text-emerald-600 bg-emerald-50' },
+        // «Aceptado» = el proveedor recibió el correo para enviarlo. «Entregado»
+        // sólo se conoce cuando el proveedor lo confirma por webhook.
+        { label: 'Aceptados por el proveedor', value: pct(k.deliveryRate), icon: Send, color: 'text-emerald-600 bg-emerald-50' },
+        { label: 'Entregados (confirmados)', value: data.delivery?.deliveryTracked ? fmt(data.delivery.delivered) : '—', icon: MailCheck, color: 'text-teal-600 bg-teal-50' },
+        { label: 'Rebotes', value: data.delivery?.deliveryTracked ? fmt(data.delivery.bounced) : '—', icon: MailWarning, color: 'text-orange-600 bg-orange-50' },
+        { label: 'Quejas de spam', value: data.delivery?.deliveryTracked ? fmt(data.delivery.complained) : '—', icon: UserX, color: 'text-rose-600 bg-rose-50' },
+        { label: 'Envíos fallidos', value: fmt(k.failedRecipients), icon: MailWarning, color: 'text-rose-600 bg-rose-50' },
         { label: 'Dados de baja', value: fmt(k.unsubscribed), icon: UserX, color: 'text-rose-600 bg-rose-50' },
         { label: 'Sin email', value: fmt(k.noEmail), icon: Inbox, color: 'text-gray-500 bg-gray-100' },
         { label: 'Con rebotes/fallos', value: fmt(k.withFailures), icon: MailWarning, color: 'text-orange-600 bg-orange-50' },
@@ -224,6 +232,10 @@ const EmailDashboard: React.FC = () => {
                     </div>
                 ))}
             </div>
+            <p className="text-[11px] text-gray-400">
+                Métricas sólo de este sitio. «Aceptado» no es «entregado»: la entrega, los rebotes y las quejas los informa tu proveedor{data.delivery?.deliveryTracked ? '' : ' (activa el webhook en la pestaña Proveedor para verlos)'}.
+                Las aperturas y los clics son indicadores de seguimiento: los clientes de correo con protección de privacidad pueden inflarlos u ocultarlos.
+            </p>
 
             {/* Gráficas */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

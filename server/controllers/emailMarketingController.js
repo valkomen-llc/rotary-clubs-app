@@ -1,15 +1,21 @@
 import { randomUUID } from 'crypto';
 import prisma from '../lib/prisma.js';
 import db from '../lib/db.js';
-import EmailService from '../services/EmailService.js';
-import { resolveClubId } from './crmController.js';
+// v4.1442 — el sitio de la petición ya no cae al central para quien no es
+// administrador de la plataforma (`emailMarketingTenant.js`).
+import { resolveMarketingClubId as resolveClubId } from '../lib/emailMarketingTenant.js';
+import { getSiteSender } from '../lib/siteEmailSender.js';
+import {
+    ensureEmailProviderSchema, getSendState, markClaimed, recordSendResult, acceptedToday,
+    deliveryTotals, setProviderStatus, audit as providerAudit,
+} from '../lib/emailProviderStore.js';
 import { buildCrmScopes, renderWithDefaults, findUnknownVars } from '../lib/contentActivationVariables.js';
 import { resolveInstitutionalSegment } from '../lib/institutionalCrm.js';
 
 // v4.438 — Sistema de Email Marketing (campañas tipo Mailchimp).
 // Reutiliza la audiencia del CRM (CrmContact/CrmList) y EmailService (Resend/SMTP)
 // para enviar. Cada campaña queda scopeada a un sitio (clubId) y respeta el opt-out.
-console.log('[emailMarketingController] v4.1226.0 — Editor Visual WYSIWYG, Merge Tags dinámicas y entrega multi-canal');
+console.log('[emailMarketingController] v4.1442.0 — proveedor de correo independiente por sitio, cola por destinatario y webhook por organización');
 
 // resolveClubId se comparte con el CRM (crmController) para operar sobre el MISMO sitio
 // que el Directorio CRM: admins sin clubId en el token caen al Platform Club (Origen).
@@ -339,14 +345,47 @@ const buildEmailHtml = (contentHtml, preheaderText, rid, contact, baseUrl) => {
     </body></html>`;
 };
 
+// ════════════════════════════════════════════════════════════════════
+// LA PUERTA DE ENVÍO (v4.1442)
+//
+// Antes de mover una campaña se pregunta al sitio DUEÑO si puede enviar. Un
+// sitio sin proveedor propio conectado (ni envío delegado por el
+// administrador central) prepara sus campañas, pero no las ejecuta. No hay
+// respaldo automático al proveedor central.
+// ════════════════════════════════════════════════════════════════════
+const assertCanSend = async (clubId) => {
+    const sender = await getSiteSender(clubId);
+    if (!sender.ok) {
+        const err = new Error(sender.reason || 'El sitio no tiene un proveedor de correo listo para enviar.');
+        err.code = 'PROVIDER_NOT_READY';
+        err.providerCode = sender.code;
+        throw err;
+    }
+    return sender;
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Reclama la campaña de forma ATÓMICA: dos clics (o el clic y el cron a la
+ *  vez) no producen dos envíos. Devuelve false si otro ya la tomó. */
+const claimCampaign = async (id, fromStatuses) => {
+    const r = await db.query(
+        `UPDATE "EmailCampaign" SET status = 'sending', "updatedAt" = NOW() WHERE id = $1 AND status = ANY($2::text[]) RETURNING id`,
+        [id, fromStatuses]
+    );
+    return r.rowCount === 1;
+};
+
 // Envía un asunto/contenido concreto a una lista de contactos, registrando un
-// EmailCampaignRecipient por cada uno (con la variante indicada). Reutilizado por el
-// envío normal, la fase de prueba A/B y el envío del ganador.
-// Personaliza `{{variables}}` por destinatario con el catálogo centralizado.
-const sendToContacts = async ({ clubId, campaignId, contacts, subject, content, preheader, variant, baseUrl, userId, campaign, scopesCtx }) => {
+// EmailCampaignRecipient por cada uno (con la variante indicada). Lo usan la
+// fase de prueba A/B y el envío del ganador (muestras acotadas, síncronas).
+// El emisor es el del sitio DUEÑO de la campaña.
+const sendToContacts = async ({ clubId, campaignId, contacts, subject, content, preheader, variant, baseUrl, userId, campaign, scopesCtx, sender: givenSender }) => {
     let sent = 0;
     let failed = 0;
     const rows = [];
+    const sender = givenSender || await assertCanSend(clubId);
+    const gap = Math.ceil(1000 / (sender.ratePerSecond || 4));
     for (const contact of contacts) {
         const rid = randomUUID();
         const personal = personalizeEmail(
@@ -354,8 +393,8 @@ const sendToContacts = async ({ clubId, campaignId, contacts, subject, content, 
             scopesForContact(contact, scopesCtx || {}, campaign || {})
         );
         const html = buildEmailHtml(personal.content ?? content, personal.preheader ?? preheader, rid, contact, baseUrl);
-        const result = await EmailService.sendEmail({
-            clubId,
+        const started = Date.now();
+        const result = await sender.send({
             to: contact.email.trim(),
             subject: personal.subject ?? subject,
             html,
@@ -363,6 +402,7 @@ const sendToContacts = async ({ clubId, campaignId, contacts, subject, content, 
             fromEmail: campaign?.fromEmail || undefined,
             fromName: campaign?.fromName || undefined,
             replyTo: campaign?.replyTo || undefined,
+            idempotencyKey: `em-${rid}`,
         });
         const ok = !!result?.success;
         if (ok) sent += 1; else failed += 1;
@@ -370,15 +410,257 @@ const sendToContacts = async ({ clubId, campaignId, contacts, subject, content, 
             id: rid, campaignId, clubId, contactId: contact.id,
             email: contact.email.trim(), status: ok ? 'sent' : 'failed', variant: variant || null,
         });
+        await recordSendResult({ rid, clubId, campaignId, provider: sender.provider, mode: sender.mode, messageId: result?.messageId, ok, error: result?.error });
+        // Credencial rechazada: seguir sería fallarle a todos.
+        if (!ok && result?.kind === 'auth') {
+            if (sender.mode === 'own') await setProviderStatus(clubId, { status: 'error', error: result.error, action: 'provider_rejected' });
+            break;
+        }
+        const wait = gap - (Date.now() - started);
+        if (wait > 0) await sleep(wait);
     }
     if (rows.length) await prisma.emailCampaignRecipient.createMany({ data: rows, skipDuplicates: true });
+    if (!givenSender) await sender.close?.();
     return { sent, failed };
 };
 
-// Despacho real de una campaña (compartido por el envío manual y el cron de programados).
-// Lanza un Error si no hay destinatarios; el llamador decide cómo reportarlo.
-const dispatchCampaign = async ({ campaign, baseUrl, userId }) => {
+// ════════════════════════════════════════════════════════════════════
+// LA COLA DE ENVÍO (v4.1442)
+//
+// Una campaña ya no se envía entera dentro de la petición del navegador.
+// Al enviarla se MATERIALIZA su audiencia como filas «queued» de
+// "EmailCampaignRecipient" (cada una con el `clubId` dueño) y la cola las va
+// drenando:
+//
+//   · Reclamo por fila con `FOR UPDATE SKIP LOCKED`: dos procesos nunca
+//     toman al mismo destinatario → no hay correos duplicados.
+//   · Cada fila guarda su resultado: trazabilidad por destinatario.
+//   · Si la función se corta, lo no reclamado sigue «queued» y el cron lo
+//     retoma. Lo que quedó a medias («sending» viejo) se marca fallido con
+//     «resultado incierto» y NO se reenvía.
+//   · El emisor se resuelve por el `clubId` de la CAMPAÑA, nunca por el
+//     sitio abierto en pantalla.
+//   · Reparto por turnos entre campañas: una campaña grande de un sitio no
+//     deja esperando a las de los demás.
+//   · Ritmo y tope diario del proveedor de cada sitio.
+// ════════════════════════════════════════════════════════════════════
+const QUEUE_CLAIM_SIZE = 20;
+const STALE_CLAIM_MINUTES = 15;
+
+/** Recalcula los contadores de la campaña desde sus filas y, si ya no queda
+ *  nada por enviar, la cierra. Idempotente. */
+const settleCampaign = async (campaignId) => {
+    const r = await db.query(
+        `SELECT COUNT(*) FILTER (WHERE status = 'sent')::int AS sent,
+                COUNT(*) FILTER (WHERE status = 'failed')::int AS failed,
+                COUNT(*) FILTER (WHERE status IN ('queued', 'sending'))::int AS pending
+         FROM "EmailCampaignRecipient" WHERE "campaignId" = $1`,
+        [campaignId]
+    );
+    const c = r.rows[0] || { sent: 0, failed: 0, pending: 0 };
+    if (c.pending > 0) {
+        await db.query(`UPDATE "EmailCampaign" SET "sentCount" = $2, "failedCount" = $3, "updatedAt" = NOW() WHERE id = $1`, [campaignId, c.sent, c.failed]);
+        return { ...c, done: false };
+    }
+    await db.query(
+        `UPDATE "EmailCampaign" SET "sentCount" = $2, "failedCount" = $3,
+            status = CASE WHEN status = 'sending' THEN $4 ELSE status END,
+            "sentAt" = CASE WHEN status = 'sending' AND $2 > 0 THEN NOW() ELSE "sentAt" END,
+            "scheduledAt" = NULL, "updatedAt" = NOW()
+         WHERE id = $1`,
+        [campaignId, c.sent, c.failed, c.sent > 0 ? 'sent' : 'failed']
+    );
+    return { ...c, done: true };
+};
+
+/** Detiene una campaña a mitad de camino (proveedor caído o credencial
+ *  rechazada). Lo pendiente se conserva: «reintentar» la retoma sin repetir a
+ *  quien ya la recibió. */
+const pauseCampaign = async (campaign, reason) => {
+    await db.query(`UPDATE "EmailCampaignRecipient" SET status = 'queued' WHERE "campaignId" = $1 AND status = 'sending'`, [campaign.id]);
+    await db.query(`UPDATE "EmailCampaign" SET status = 'failed', "updatedAt" = NOW() WHERE id = $1 AND status = 'sending'`, [campaign.id]);
+    await providerAudit(campaign.clubId, 'campaign_paused', null, { campaignId: campaign.id, name: campaign.name, reason: String(reason || '').slice(0, 300) });
+    console.warn(`[emailMarketing] campaña ${campaign.id} detenida: ${reason}`);
+};
+
+/**
+ * Drena la cola de UNA campaña hasta `deadline` o `maxRows`.
+ * Devuelve { processed, sent, failed, pending, paused, deferred }.
+ */
+export const drainCampaign = async (campaignId, { baseUrl, deadline, maxRows = Infinity, userId = null } = {}) => {
+    const out = { processed: 0, sent: 0, failed: 0, pending: 0, paused: false, deferred: null };
+    const campaign = await prisma.emailCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign || campaign.status !== 'sending') return out;
+    const clubId = campaign.clubId; // el DUEÑO: de aquí sale el proveedor
+
+    const sender = await getSiteSender(clubId);
+    if (!sender.ok) {
+        await pauseCampaign(campaign, sender.reason);
+        return { ...out, paused: true, deferred: sender.reason };
+    }
+    const scopesCtx = await scopesForSend(clubId, campaign);
+    const gap = Math.ceil(1000 / (sender.ratePerSecond || 4));
+    let sentToday = sender.dailyLimit ? await acceptedToday(clubId) : 0;
+
+    try {
+        while (Date.now() < deadline && out.processed < maxRows) {
+            if (sender.dailyLimit && sentToday >= sender.dailyLimit) {
+                out.deferred = `Tope diario del sitio alcanzado (${sender.dailyLimit}). El resto sale mañana.`;
+                break;
+            }
+            const room = Math.min(QUEUE_CLAIM_SIZE, maxRows - out.processed, sender.dailyLimit ? sender.dailyLimit - sentToday : QUEUE_CLAIM_SIZE);
+            const claimed = await db.query(
+                `WITH picked AS (
+                    SELECT id FROM "EmailCampaignRecipient"
+                    WHERE "campaignId" = $1 AND status = 'queued'
+                    ORDER BY "createdAt", id LIMIT $2
+                    FOR UPDATE SKIP LOCKED
+                 )
+                 UPDATE "EmailCampaignRecipient" r SET status = 'sending'
+                 FROM picked WHERE r.id = picked.id
+                 RETURNING r.id, r."contactId", r.email`,
+                [campaignId, Math.max(1, room)]
+            );
+            if (!claimed.rows.length) break;
+            await markClaimed(claimed.rows.map((x) => x.id), { clubId, campaignId });
+
+            const ids = claimed.rows.map((x) => x.contactId).filter(Boolean);
+            // (Una lista compartida entre sitios puede traer contactos de otro
+            // sitio: por eso se leen por id, tal como los resolvió la audiencia.)
+            const contacts = ids.length ? await prisma.crmContact.findMany({ where: { id: { in: ids } } }) : [];
+            const byId = new Map(contacts.map((c) => [c.id, c]));
+
+            for (let i = 0; i < claimed.rows.length; i++) {
+                const row = claimed.rows[i];
+                if (Date.now() >= deadline) {
+                    // Sin tiempo: lo no enviado vuelve a la cola, intacto.
+                    const rest = claimed.rows.slice(i).map((x) => x.id);
+                    await db.query(`UPDATE "EmailCampaignRecipient" SET status = 'queued' WHERE id = ANY($1::text[]) AND status = 'sending'`, [rest]);
+                    break;
+                }
+                const contact = byId.get(row.contactId) || { id: row.contactId || row.id, email: row.email, name: '' };
+                // Se dio de baja (o se archivó) después de encolar: no se le envía.
+                if (contact.optedOutAt || contact.archivedAt) {
+                    await db.query(`UPDATE "EmailCampaignRecipient" SET status = 'cancelled' WHERE id = $1`, [row.id]);
+                    out.processed += 1;
+                    continue;
+                }
+                const personal = personalizeEmail(
+                    { subject: campaign.subject, content: campaign.content, preheader: campaign.preheader },
+                    scopesForContact(contact, scopesCtx, campaign)
+                );
+                const html = buildEmailHtml(personal.content ?? campaign.content, personal.preheader ?? campaign.preheader, row.id, contact, baseUrl);
+                const started = Date.now();
+                const result = await sender.send({
+                    to: String(row.email).trim(),
+                    subject: personal.subject ?? campaign.subject,
+                    html,
+                    userId: userId || campaign.createdById || null,
+                    fromEmail: campaign.fromEmail || undefined,
+                    fromName: campaign.fromName || undefined,
+                    replyTo: campaign.replyTo || undefined,
+                    idempotencyKey: `em-${row.id}`,
+                });
+                const ok = !!result?.success;
+
+                if (!ok && result?.kind === 'auth') {
+                    // La cuenta rechaza el envío: se detiene la campaña y el
+                    // proveedor queda «con errores». Esta fila y las demás
+                    // vuelven a la cola; sólo afecta a ESTE sitio.
+                    if (sender.mode === 'own') await setProviderStatus(clubId, { status: 'error', error: result.error, action: 'provider_rejected' });
+                    await pauseCampaign(campaign, result.error);
+                    out.paused = true;
+                    out.deferred = result.error;
+                    const totals = await settleCampaign(campaignId);
+                    return { ...out, pending: totals.pending };
+                }
+
+                await db.query(`UPDATE "EmailCampaignRecipient" SET status = $2 WHERE id = $1`, [row.id, ok ? 'sent' : 'failed']);
+                await recordSendResult({ rid: row.id, clubId, campaignId, provider: sender.provider, mode: sender.mode, messageId: result?.messageId, ok, error: result?.error });
+                out.processed += 1;
+                if (ok) { out.sent += 1; sentToday += 1; } else out.failed += 1;
+                const wait = gap - (Date.now() - started);
+                if (wait > 0) await sleep(wait);
+            }
+        }
+    } finally {
+        await sender.close?.();
+    }
+    const totals = await settleCampaign(campaignId);
+    return { ...out, pending: totals.pending };
+};
+
+/** Lo que quedó «sending» de una función que se cortó: no se sabe si salió.
+ *  Se marca fallido con ese motivo y NO se reenvía (preferimos un correo de
+ *  menos a un correo repetido). */
+const recoverStaleClaims = async () => {
+    const r = await db.query(
+        `UPDATE "EmailCampaignRecipient" r SET status = 'failed'
+         FROM "EmailSendDelivery" d
+         WHERE d.rid = r.id AND r.status = 'sending'
+           AND d."claimedAt" < NOW() - ($1 || ' minutes')::interval
+         RETURNING r.id, r."campaignId"`,
+        [String(STALE_CLAIM_MINUTES)]
+    ).catch(() => ({ rows: [] }));
+    if (r.rows.length) {
+        await db.query(
+            `UPDATE "EmailSendDelivery" SET error = 'Envío interrumpido: resultado incierto. No se reintenta para no duplicar.', "failedAt" = NOW()
+             WHERE rid = ANY($1::text[])`,
+            [r.rows.map((x) => x.id)]
+        ).catch(() => {});
+    }
+    return [...new Set(r.rows.map((x) => x.campaignId))];
+};
+
+/**
+ * Cron: drena las colas de TODAS las campañas en envío, por turnos.
+ * Cada turno da a cada campaña un tramo corto; así ningún sitio acapara.
+ */
+export const processEmailQueue = async ({ baseUrl, budgetMs = 45000, now = Date.now() } = {}) => {
+    await ensureEmailProviderSchema();
+    const deadline = now + budgetMs;
+    const recovered = await recoverStaleClaims();
+    for (const id of recovered) await settleCampaign(id).catch(() => {});
+
+    const active = await db.query(
+        `SELECT c.id, c."clubId" FROM "EmailCampaign" c
+         WHERE c.status = 'sending' AND c."abPhase" IS DISTINCT FROM 'testing'
+           AND EXISTS (SELECT 1 FROM "EmailCampaignRecipient" r WHERE r."campaignId" = c.id AND r.status = 'queued')
+         ORDER BY c."updatedAt" ASC LIMIT 40`
+    );
+    let live = active.rows.map((r) => r.id);
+    const summary = { campaigns: live.length, sent: 0, failed: 0, paused: 0, recovered: recovered.length };
+    while (live.length && Date.now() < deadline) {
+        const next = [];
+        for (const id of live) {
+            if (Date.now() >= deadline) break;
+            try {
+                const r = await drainCampaign(id, { baseUrl, deadline: Math.min(deadline, Date.now() + 8000), maxRows: 30 });
+                summary.sent += r.sent; summary.failed += r.failed;
+                if (r.paused) summary.paused += 1;
+                // Sigue en la ronda sólo si avanzó y le queda cola.
+                if (!r.paused && !r.deferred && r.pending > 0 && r.processed > 0) next.push(id);
+            } catch (e) {
+                console.error(`[emailMarketing] cola: campaña ${id}:`, e?.message);
+            }
+        }
+        live = next;
+    }
+    return summary;
+};
+
+// Tiempo que la petición «Enviar ahora» dedica a empezar el envío antes de
+// contestar. Lo que no alcance queda en la cola (el cron sigue cada minuto).
+const INLINE_BUDGET_MS = 40000;
+
+// Despacho de una campaña (compartido por el envío manual y el de programadas).
+// Lanza un Error con `code` si no se puede; el llamador decide cómo reportarlo.
+const dispatchCampaign = async ({ campaign, baseUrl, userId, inlineBudgetMs = INLINE_BUDGET_MS }) => {
     const clubId = campaign.clubId;
+    await ensureEmailProviderSchema();
+    const gate = await assertCanSend(clubId);
+    await gate.close?.();
+
     const recipients = await resolveRecipients(clubId, campaign.audience, campaign.listId, campaign.segmentTag, campaign.listIds, campaign.institutionalSegment);
     if (recipients.length === 0) {
         const err = new Error('No hay destinatarios con email válido para esta audiencia');
@@ -392,28 +674,38 @@ const dispatchCampaign = async ({ campaign, baseUrl, userId }) => {
         err.code = 'UNKNOWN_VARS';
         throw err;
     }
-    const scopesCtx = await scopesForSend(clubId, campaign);
-    const batch = recipients.slice(0, MAX_RECIPIENTS_PER_SEND);
+
+    if (!(await claimCampaign(campaign.id, ['draft', 'scheduled', 'failed']))) {
+        const err = new Error('La campaña ya se está enviando o ya fue enviada.');
+        err.code = 'ALREADY_SENDING';
+        throw err;
+    }
+
+    // Reintento de una campaña detenida o fallida: quien YA la recibió no la
+    // recibe otra vez. Sólo se vuelve a encolar el resto.
+    await prisma.emailCampaignRecipient.deleteMany({ where: { campaignId: campaign.id, status: { not: 'sent' } } });
+    const already = await prisma.emailCampaignRecipient.findMany({ where: { campaignId: campaign.id }, select: { email: true } });
+    const done = new Set(already.map((a) => a.email.trim().toLowerCase()));
+    const pendingContacts = recipients.filter((c) => !done.has(c.email.trim().toLowerCase()));
+
+    const rows = pendingContacts.map((c) => ({
+        id: randomUUID(), campaignId: campaign.id, clubId, contactId: c.id,
+        email: c.email.trim(), status: 'queued', variant: null,
+    }));
+    for (let i = 0; i < rows.length; i += 1000) {
+        await prisma.emailCampaignRecipient.createMany({ data: rows.slice(i, i + 1000), skipDuplicates: true });
+    }
     await prisma.emailCampaign.update({
         where: { id: campaign.id },
-        data: { status: 'sending', totalRecipients: batch.length, openCount: 0, clickCount: 0 },
-    });
-    // Reinicia destinatarios de un reenvío anterior (campaña fallida que se reintenta).
-    await prisma.emailCampaignRecipient.deleteMany({ where: { campaignId: campaign.id } });
-
-    const { sent, failed } = await sendToContacts({
-        clubId, campaignId: campaign.id, contacts: batch,
-        subject: campaign.subject, content: campaign.content, preheader: campaign.preheader,
-        variant: null, baseUrl, userId, campaign, scopesCtx,
+        data: {
+            totalRecipients: done.size + rows.length,
+            ...(done.size === 0 ? { openCount: 0, clickCount: 0 } : {}),
+        },
     });
 
-    const finalStatus = sent > 0 ? 'sent' : 'failed';
-    const updated = await prisma.emailCampaign.update({
-        where: { id: campaign.id },
-        data: { status: finalStatus, sentCount: sent, failedCount: failed, scheduledAt: null, sentAt: new Date() },
-    });
-
-    return { campaign: updated, sent, failed, skipped: recipients.length - batch.length };
+    const r = await drainCampaign(campaign.id, { baseUrl, deadline: Date.now() + inlineBudgetMs, userId });
+    const updated = await prisma.emailCampaign.findUnique({ where: { id: campaign.id } });
+    return { campaign: updated, sent: r.sent, failed: r.failed, queued: r.pending, paused: r.paused, deferred: r.deferred, skipped: 0 };
 };
 
 // Audiencia mínima para poder hacer una prueba A/B (al menos 2 por variante).
@@ -439,6 +731,22 @@ const dispatchAbTest = async ({ campaign, baseUrl, userId }) => {
     const groupA = sample.slice(0, half);
     const groupB = sample.slice(half);
 
+    const desconocidasPrev = unknownVarsInCampaign(campaign);
+    if (desconocidasPrev.length) {
+        const err = new Error(`Variables desconocidas: ${desconocidasPrev.map((v) => `{{${v}}}`).join(', ')}. Corrige la plantilla antes de enviar.`);
+        err.code = 'UNKNOWN_VARS';
+        throw err;
+    }
+    // Puerta de envío del sitio dueño + reclamo atómico (v4.1442).
+    await ensureEmailProviderSchema();
+    const sender = await assertCanSend(clubId);
+    if (!(await claimCampaign(campaign.id, ['draft', 'scheduled', 'failed']))) {
+        await sender.close?.();
+        const err = new Error('La campaña ya se está enviando o ya fue enviada.');
+        err.code = 'ALREADY_SENDING';
+        throw err;
+    }
+
     await prisma.emailCampaignRecipient.deleteMany({ where: { campaignId: campaign.id } });
     await prisma.emailCampaign.update({
         where: { id: campaign.id },
@@ -458,15 +766,16 @@ const dispatchAbTest = async ({ campaign, baseUrl, userId }) => {
     const rA = await sendToContacts({
         clubId, campaignId: campaign.id, contacts: groupA,
         subject: campaign.subject, content: campaign.content, preheader: campaign.preheader,
-        variant: 'A', baseUrl, userId, campaign, scopesCtx: scopesCtxAB,
+        variant: 'A', baseUrl, userId, campaign, scopesCtx: scopesCtxAB, sender,
     });
     const rB = await sendToContacts({
         clubId, campaignId: campaign.id, contacts: groupB,
         subject: campaign.variantSubject || campaign.subject,
         content: campaign.variantContent || campaign.content,
         preheader: campaign.variantPreheader || campaign.preheader,
-        variant: 'B', baseUrl, userId, campaign, scopesCtx: scopesCtxAB,
+        variant: 'B', baseUrl, userId, campaign, scopesCtx: scopesCtxAB, sender,
     });
+    await sender.close?.();
 
     const sent = rA.sent + rB.sent;
     const failed = rA.failed + rB.failed;
@@ -521,6 +830,10 @@ export const processAbTests = async ({ baseUrl, now = new Date() } = {}) => {
 
             let res = { sent: 0, failed: 0 };
             if (remainder.length) {
+                // Sin proveedor listo el ganador NO se envía ni se cierra la
+                // prueba: se reintenta en la próxima corrida.
+                const st = await getSendState(campaign.clubId);
+                if (!st.canSend) { console.warn(`[emailMarketing] A/B ${campaign.id} en espera: ${st.reason}`); continue; }
                 const scopesCtxW = await scopesForSend(campaign.clubId, campaign);
                 res = await sendToContacts({
                     clubId: campaign.clubId, campaignId: campaign.id, contacts: remainder,
@@ -556,6 +869,9 @@ export const sendCampaign = async (req, res) => {
         if (campaign.status === 'sending') {
             return res.status(400).json({ error: 'La campaña ya se está enviando' });
         }
+        if (campaign.status === 'archivada') {
+            return res.status(400).json({ error: 'Restaura la campaña antes de enviarla' });
+        }
         if (campaign.status === 'sent') {
             return res.status(400).json({ error: 'Esta campaña ya fue enviada' });
         }
@@ -573,9 +889,22 @@ export const sendCampaign = async (req, res) => {
         if (error.code === 'NO_RECIPIENTS' || error.code === 'AB_TOO_SMALL' || error.code === 'UNKNOWN_VARS') {
             return res.status(400).json({ error: error.message });
         }
+        // Sin proveedor listo la campaña NO cambia de estado: sigue preparada.
+        if (error.code === 'PROVIDER_NOT_READY') {
+            return res.status(409).json({ error: error.message, code: error.providerCode || 'PROVIDER_NOT_READY' });
+        }
+        if (error.code === 'ALREADY_SENDING') {
+            return res.status(409).json({ error: error.message, code: 'ALREADY_SENDING' });
+        }
         console.error('[emailMarketing] sendCampaign:', error);
+        // Sólo se marca fallida si ESTA petición la tenía tomada y no quedó
+        // cola: una campaña con destinatarios encolados la termina el cron.
         try {
-            await prisma.emailCampaign.update({ where: { id: req.params.id }, data: { status: 'failed' } });
+            await db.query(
+                `UPDATE "EmailCampaign" c SET status = 'failed' WHERE c.id = $1 AND c.status = 'sending'
+                   AND NOT EXISTS (SELECT 1 FROM "EmailCampaignRecipient" r WHERE r."campaignId" = c.id AND r.status IN ('queued', 'sending'))`,
+                [req.params.id]
+            );
         } catch { /* noop */ }
         res.status(500).json({ error: 'Error al enviar la campaña' });
     }
@@ -601,8 +930,9 @@ export const sendTest = async (req, res) => {
                 ${personal.content ?? content}
             </div>
         </body></html>`;
-        const result = await EmailService.sendEmail({
-            clubId,
+        const sender = await getSiteSender(clubId);
+        if (!sender.ok) return res.status(409).json({ error: sender.reason, code: sender.code });
+        const result = await sender.send({
             to: String(to).trim(),
             subject: `[PRUEBA] ${personal.subject ?? subject}`,
             html,
@@ -611,6 +941,7 @@ export const sendTest = async (req, res) => {
             fromName: fromName || undefined,
             replyTo: replyTo || undefined,
         });
+        await sender.close?.();
         if (!result?.success) {
             return res.status(502).json({ error: result?.error || 'El proveedor no pudo enviar la prueba' });
         }
@@ -670,6 +1001,36 @@ export const unscheduleCampaign = async (req, res) => {
     } catch (error) {
         console.error('[emailMarketing] unscheduleCampaign:', error);
         res.status(500).json({ error: 'Error al cancelar la programación' });
+    }
+};
+
+// POST /:id/cancel — cancela lo que queda por enviar de una campaña en curso.
+// Lo ya enviado no se deshace; lo encolado pasa a «cancelled» y no sale.
+export const cancelCampaign = async (req, res) => {
+    try {
+        const clubId = await resolveClubId(req);
+        const campaign = await prisma.emailCampaign.findUnique({ where: { id: req.params.id } });
+        if (!campaign || campaign.clubId !== clubId) {
+            return res.status(404).json({ error: 'Campaña no encontrada' });
+        }
+        if (campaign.status !== 'sending' || campaign.abPhase === 'testing') {
+            return res.status(400).json({ error: 'Sólo se cancela una campaña que se está enviando' });
+        }
+        const r = await db.query(
+            `UPDATE "EmailCampaignRecipient" SET status = 'cancelled' WHERE "campaignId" = $1 AND status = 'queued'`,
+            [campaign.id]
+        );
+        const totals = await settleCampaign(campaign.id);
+        // Nada salió: vuelve a borrador para poder corregirla y reenviarla.
+        if (totals.done && totals.sent === 0) {
+            await db.query(`UPDATE "EmailCampaign" SET status = 'draft', "sentAt" = NULL WHERE id = $1 AND status = 'failed'`, [campaign.id]);
+        }
+        await providerAudit(clubId, 'campaign_cancelled', req.user, { campaignId: campaign.id, name: campaign.name, cancelled: r.rowCount, sent: totals.sent });
+        const updated = await prisma.emailCampaign.findUnique({ where: { id: campaign.id } });
+        res.json({ campaign: updated, cancelled: r.rowCount, sent: totals.sent });
+    } catch (error) {
+        console.error('[emailMarketing] cancelCampaign:', error);
+        res.status(500).json({ error: 'Error al cancelar el envío' });
     }
 };
 
@@ -798,26 +1159,47 @@ export const processScheduledCampaigns = async ({ baseUrl, now = new Date() } = 
     const due = await prisma.emailCampaign.findMany({
         where: { status: 'scheduled', scheduledAt: { not: null, lte: now } },
         orderBy: { scheduledAt: 'asc' },
-        take: 25, // límite por corrida para respetar el tiempo del serverless
+        take: 100, // aquí sólo se encola (v4.1442): el envío lo hace la cola
     });
     let processed = 0;
     let failed = 0;
+    let waiting = 0;
     for (const campaign of due) {
         try {
+            // El sitio dueño es `campaign.clubId`: el cron no tiene «sitio
+            // abierto». Aquí sólo se ENCOLA; la cola drena por turnos.
             if (campaign.abEnabled && campaign.abPhase !== 'completed') {
                 await dispatchAbTest({ campaign, baseUrl, userId: campaign.createdById });
             } else {
-                await dispatchCampaign({ campaign, baseUrl, userId: campaign.createdById });
+                await dispatchCampaign({ campaign, baseUrl, userId: campaign.createdById, inlineBudgetMs: 0 });
             }
             processed += 1;
         } catch (error) {
+            // Proveedor del sitio no listo: la campaña queda PROGRAMADA y sale
+            // sola cuando el sitio lo corrija. No se marca fallida ni afecta
+            // a las de otros sitios.
+            if (error.code === 'PROVIDER_NOT_READY') {
+                waiting += 1;
+                // Una sola constancia por campaña y día (el cron pasa cada 5 min).
+                const seen = await db.query(
+                    `SELECT 1 FROM "EmailSiteProviderAudit" WHERE "clubId" = $1 AND action = 'scheduled_waiting_provider'
+                       AND detail->>'campaignId' = $2 AND "createdAt" > NOW() - INTERVAL '1 day' LIMIT 1`,
+                    [campaign.clubId, campaign.id]
+                ).catch(() => ({ rows: [1] }));
+                if (!seen.rows.length) {
+                    await providerAudit(campaign.clubId, 'scheduled_waiting_provider', null, { campaignId: campaign.id, name: campaign.name, reason: error.message });
+                }
+                continue;
+            }
+            if (error.code === 'ALREADY_SENDING') continue;
             failed += 1;
-            const status = error.code === 'NO_RECIPIENTS' ? 'failed' : 'failed';
-            try { await prisma.emailCampaign.update({ where: { id: campaign.id }, data: { status } }); } catch { /* noop */ }
+            try {
+                await db.query(`UPDATE "EmailCampaign" SET status = 'failed' WHERE id = $1 AND status IN ('scheduled', 'sending')`, [campaign.id]);
+            } catch { /* noop */ }
             console.error(`[emailMarketing] scheduled dispatch failed for ${campaign.id}:`, error.message);
         }
     }
-    return { evaluated: due.length, processed, failed };
+    return { evaluated: due.length, processed, failed, waiting };
 };
 
 // GET /:id/report — métricas de una campaña enviada (aperturas/clics únicos)
@@ -872,6 +1254,14 @@ export const getReport = async (req, res) => {
         res.json({
             campaign: { id: campaign.id, name: campaign.name, subject: campaign.subject, sentAt: campaign.sentAt, status: campaign.status },
             sent, failed,
+            // v4.1442 — «enviado» = aceptado por el proveedor; «entregado» sólo
+            // se conoce si el proveedor lo informó por webhook.
+            queue: await db.query(
+                `SELECT COUNT(*) FILTER (WHERE status IN ('queued','sending'))::int AS pending,
+                        COUNT(*) FILTER (WHERE status = 'cancelled')::int AS cancelled
+                 FROM "EmailCampaignRecipient" WHERE "campaignId" = $1`, [campaign.id]
+            ).then((q) => q.rows[0]).catch(() => ({ pending: 0, cancelled: 0 })),
+            delivery: await deliveryTotals(clubId, { campaignId: campaign.id }).catch(() => null),
             totalOpens: campaign.openCount,
             totalClicks: campaign.clickCount,
             uniqueOpens, uniqueClicks,
@@ -1216,6 +1606,9 @@ export const getDashboard = async (req, res) => {
             recentCampaigns,
             topCampaigns,
             alerts,
+            // v4.1442 — lo que informó el proveedor DE ESTE SITIO y cómo envía.
+            delivery: await deliveryTotals(clubId).catch(() => null),
+            sending: await getSendState(clubId).then((st) => ({ mode: st.mode, canSend: st.canSend, reason: st.reason || null })).catch(() => null),
         });
     } catch (error) {
         console.error('[emailMarketing] getDashboard:', error);
@@ -1289,6 +1682,22 @@ export const handleResendWebhook = async (req, res) => {
         } catch (e) {
             console.warn('[resend-webhook] no se pudo actualizar la entrega:', e?.message);
         }
+        // v4.1442 — la misma cuenta central informa la entrega de las campañas
+        // que salieron por ella (sitio central y envíos delegados). Los sitios
+        // con proveedor propio tienen SU webhook; aquí sólo se tocan filas
+        // enviadas por la infraestructura central.
+        try {
+            const messageId = event?.data?.email_id || event?.data?.id || null;
+            const campo = { 'email.delivered': 'deliveredAt', 'email.bounced': 'bouncedAt', 'email.complained': 'complainedAt' }[type];
+            if (campo && messageId) {
+                await db.query(
+                    `UPDATE "EmailSendDelivery" SET "${campo}" = COALESCE("${campo}", NOW())
+                        ${campo === 'bouncedAt' ? `, "bounceType" = 'permanent'` : ''}
+                     WHERE "providerMessageId" = $1 AND mode IN ('central', 'delegated')`,
+                    [messageId]
+                );
+            }
+        } catch { /* la tabla lateral es opcional para este webhook */ }
         const optOutTypes = ['email.bounced', 'email.complained', 'bounced', 'complained', 'spam'];
         if (optOutTypes.includes(type)) {
             const data = event.data || {};

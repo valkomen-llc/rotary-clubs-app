@@ -32,6 +32,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/email-queue-tick",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/refresh-dossiers",
       "schedule": "*/10 * * * *"
     },

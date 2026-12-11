@@ -1,6 +1,6 @@
 import prisma from '../lib/prisma.js';
 import { routeToModel, getDefaultModel } from '../lib/ai-router.js';
-import { resolveClubId } from './crmController.js';
+import { resolveMarketingClubId as resolveClubId } from '../lib/emailMarketingTenant.js';
 import { getCampaignConversions } from './emailMarketingController.js';
 
 // v4.567 — Asistente de IA para Email Marketing.

@@ -4,7 +4,7 @@ import AdminLayout from '../../components/admin/AdminLayout';
 import {
     Plus, Send, X, Trash2, Edit2, Mail, Users, Eye, EyeOff, Code,
     RefreshCw, CheckCircle2, Clock, AlertTriangle, Megaphone,
-    BarChart3, Tag, MousePointerClick, MailCheck, FileText, Save, Workflow, LayoutDashboard, Sparkles, Server, FlaskConical, Trophy, Activity, CalendarDays
+    BarChart3, Tag, MousePointerClick, MailCheck, FileText, Save, Workflow, LayoutDashboard, Sparkles, Server, FlaskConical, Trophy, Activity, CalendarDays, Ban, PlugZap
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Automations from '../../components/admin/email-marketing/Automations';
@@ -14,6 +14,8 @@ import EmailDashboard from '../../components/admin/email-marketing/Dashboard';
 import EmailBuilder from '../../components/admin/email-marketing/EmailBuilder';
 import EmailAiAssistant from '../../components/admin/email-marketing/EmailAiAssistant';
 import ProviderSettings from '../../components/admin/email-marketing/ProviderSettings';
+import SiteProviderSettings, { type SendingState } from '../../components/admin/email-marketing/SiteProviderSettings';
+import SitesProviderOverview from '../../components/admin/email-marketing/SitesProviderOverview';
 import CampaignAnalytics from '../../components/admin/email-marketing/CampaignAnalytics';
 
 // El super administrador (rol 'administrator') gestiona el proveedor de correo (config de plataforma).
@@ -174,6 +176,30 @@ const EmailMarketing: React.FC = () => {
     // Referencia a la plantilla central adoptada (snapshot): se guarda en
     // `design._template` para que Uso/Métricas la rastreen sin acoplar vivo.
     const [templateRef, setTemplateRef] = useState<{ id: string; version: number } | null>(null);
+    // v4.1442 — cómo envía ESTE sitio (proveedor propio, central o sin proveedor).
+    const [sending, setSending] = useState<SendingState | null>(null);
+
+    const fetchSending = useCallback(async () => {
+        try {
+            const res = await fetch(`${API}/email-marketing/provider`, { headers: authHeaders() });
+            if (res.ok) setSending(await res.json());
+        } catch { /* el servidor igual impide enviar sin proveedor */ }
+    }, []);
+
+    useEffect(() => { fetchSending(); }, [fetchSending]);
+
+    // Mientras haya una campaña saliendo por la cola, el listado se refresca solo.
+    const anySending = campaigns.some((c) => c.status === 'sending');
+    useEffect(() => {
+        if (!anySending) return;
+        const t = window.setInterval(() => {
+            fetch(`${API}/email-marketing`, { headers: authHeaders() })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d) => { if (Array.isArray(d)) setCampaigns(d); })
+                .catch(() => {});
+        }, 15000);
+        return () => window.clearInterval(t);
+    }, [anySending]);
 
     const fetchCampaigns = useCallback(async () => {
         try {
@@ -488,8 +514,19 @@ const EmailMarketing: React.FC = () => {
         try {
             const res = await fetch(`${API}/email-marketing/${c.id}/send`, { method: 'POST', headers: authHeaders() });
             const d = await res.json();
+            if (res.status === 409 && String(d.code || '').startsWith('PROVIDER_')) {
+                toast.error(d.error || 'Configura el proveedor de correo del sitio para poder enviar.');
+                fetchSending();
+                setTab('provider');
+                return;
+            }
             if (!res.ok) throw new Error(d.error || 'No se pudo enviar la campaña');
-            if (d.phase === 'testing') {
+            if (d.paused) {
+                toast.error(`El envío se detuvo: ${d.deferred || 'el proveedor rechazó el envío'}. Lo pendiente se conserva.`);
+                fetchSending();
+            } else if (d.queued > 0) {
+                toast.success(`Envío en curso: ${d.sent} enviado(s) y ${d.queued} en cola${d.failed ? `, ${d.failed} fallido(s)` : ''}. Continúa en segundo plano.${d.deferred ? ` ${d.deferred}` : ''}`);
+            } else if (d.phase === 'testing') {
                 toast.success(`Prueba A/B iniciada: ${d.aSent} variante A + ${d.bSent} variante B. El ganador se enviará al resto (${d.remainder}) al vencer la ventana.`);
             } else {
                 const skippedTxt = d.skipped ? ` · ${d.skipped} pospuestos (límite por envío)` : '';
@@ -502,6 +539,20 @@ const EmailMarketing: React.FC = () => {
             fetchCampaigns();
         } finally {
             setSendingId(null);
+        }
+    };
+
+    const handleCancel = async (c: Campaign) => {
+        if (!window.confirm(`¿Cancelar lo que falta por enviar de "${c.name}"? Lo ya enviado no se puede deshacer.`)) return;
+        try {
+            const res = await fetch(`${API}/email-marketing/${c.id}/cancel`, { method: 'POST', headers: authHeaders() });
+            const d = await res.json();
+            if (!res.ok) throw new Error(d.error || 'No se pudo cancelar el envío');
+            toast.success(`Envío cancelado: ${d.cancelled} pendiente(s) no saldrán · ${d.sent} ya enviado(s)`);
+            fetchCampaigns();
+            fetchStats();
+        } catch (err: any) {
+            toast.error(err.message);
         }
     };
 
@@ -522,7 +573,7 @@ const EmailMarketing: React.FC = () => {
             <div className="flex justify-between items-center mb-6">
                 <div>
                     <h1 className="text-2xl font-black text-rotary-blue flex items-center gap-2">
-                        <Megaphone className="w-6 h-6" /> Email Marketing
+                        <Megaphone className="w-6 h-6" /> Marketing por Correo Electrónico
                     </h1>
                     <p className="text-gray-500 text-sm">Crea y envía campañas de correo a tus contactos.</p>
                 </div>
@@ -570,7 +621,7 @@ const EmailMarketing: React.FC = () => {
                 >
                     <CalendarDays className="w-4 h-4" /> Calendario
                 </button>
-                {isSuperAdmin && (
+                {(
                     <button
                         onClick={() => setTab('provider')}
                         className={`px-4 py-2 text-sm font-bold border-b-2 -mb-px transition-colors flex items-center gap-2 ${tab === 'provider' ? 'border-rotary-blue text-rotary-blue' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
@@ -580,15 +631,67 @@ const EmailMarketing: React.FC = () => {
                 )}
             </div>
 
+            {/* v4.1442 — estado inicial: el sitio aún no puede enviar. */}
+            {sending && !sending.canSend && tab !== 'provider' && (
+                <div className="mb-6 bg-white border border-sky-100 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+                    <div className="flex items-start gap-3 max-w-3xl">
+                        <div className="w-10 h-10 rounded-xl bg-sky-50 text-rotary-blue flex items-center justify-center flex-shrink-0"><PlugZap className="w-5 h-5" /></div>
+                        <div>
+                            <p className="font-black text-gray-800">
+                                {sending.code === 'PROVIDER_NOT_CONFIGURED' ? 'Activa el marketing por correo electrónico de tu organización' : 'Tu proveedor de correo necesita atención'}
+                            </p>
+                            <p className="text-sm text-gray-500 mt-0.5">
+                                {sending.code === 'PROVIDER_NOT_CONFIGURED'
+                                    ? 'Configura tu proveedor de correo electrónico y comienza a crear campañas, conectar con tu comunidad y gestionar tus comunicaciones desde Club Platform.'
+                                    : sending.reason}
+                            </p>
+                            <p className="text-xs text-gray-400 mt-1">Mientras tanto puedes preparar campañas, plantillas y automatizaciones; se enviarán cuando el proveedor esté conectado.</p>
+                        </div>
+                    </div>
+                    <button onClick={() => setTab('provider')} className="flex items-center gap-2 bg-rotary-blue text-white px-4 py-2 rounded-lg hover:bg-sky-800 font-bold text-sm">
+                        <Server className="w-4 h-4" /> Configurar proveedor
+                    </button>
+                </div>
+            )}
+
+            {/* El sistema central conserva SU configuración; cada sitio tiene la suya. */}
             {tab === 'dashboard' && <EmailDashboard />}
 
-            {tab === 'provider' && isSuperAdmin && <ProviderSettings />}
+            {tab === 'provider' && (sending?.isCentral && isSuperAdmin
+                ? <><ProviderSettings /><SitesProviderOverview /></>
+                : <SiteProviderSettings onChange={setSending} />)}
 
             {tab === 'automations' && <Automations />}
 
             {tab === 'templates' && <TemplatesTab initialTemplateId={searchParams.get('plantilla')} />}
 
-            {tab === 'calendar' && <GlobalCalendar />}
+            {tab === 'calendar' && (
+                <>
+                    {/* v4.1442 — las campañas de correo programadas de ESTE sitio. */}
+                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-6">
+                        <h3 className="font-black text-gray-800 flex items-center gap-2 mb-3"><Clock className="w-5 h-5 text-rotary-blue" /> Campañas de correo programadas</h3>
+                        {campaigns.filter((c) => c.status === 'scheduled' && c.scheduledAt).length === 0 ? (
+                            <p className="text-sm text-gray-400">No hay campañas de correo programadas en este sitio.</p>
+                        ) : (
+                            <ul className="divide-y divide-gray-100">
+                                {campaigns
+                                    .filter((c) => c.status === 'scheduled' && c.scheduledAt)
+                                    .sort((a, b) => new Date(a.scheduledAt as string).getTime() - new Date(b.scheduledAt as string).getTime())
+                                    .map((c) => (
+                                        <li key={c.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                                            <span className="font-medium text-gray-800">{c.name}</span>
+                                            <span className="text-violet-600 font-bold text-xs">
+                                                {new Date(c.scheduledAt as string).toLocaleString('es-CO', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}
+                                            </span>
+                                        </li>
+                                    ))}
+                            </ul>
+                        )}
+                        {sending && !sending.canSend && <p className="text-xs text-amber-700 mt-3">Las campañas programadas quedarán en espera hasta que el proveedor de correo del sitio esté conectado.</p>}
+                    </div>
+                    <GlobalCalendar />
+                </>
+            )}
 
             {tab === 'campaigns' && <>
 
@@ -663,10 +766,13 @@ const EmailMarketing: React.FC = () => {
                                         )}
                                     </td>
                                     <td className="px-6 py-4 text-sm">
-                                        {c.status === 'sent' || c.status === 'failed' ? (
+                                        {c.status === 'sent' || c.status === 'failed' || c.status === 'sending' ? (
                                             <div className="flex gap-4">
                                                 <div className="text-center"><p className="text-[10px] text-gray-400 uppercase">Enviados</p><p className="font-bold text-emerald-600">{c.sentCount}</p></div>
                                                 <div className="text-center"><p className="text-[10px] text-gray-400 uppercase">Fallidos</p><p className="font-bold text-rose-500">{c.failedCount}</p></div>
+                                                {c.status === 'sending' && c.abPhase !== 'testing' && (
+                                                    <div className="text-center"><p className="text-[10px] text-gray-400 uppercase">En cola</p><p className="font-bold text-amber-600">{Math.max(0, (c.totalRecipients || 0) - c.sentCount - c.failedCount)}</p></div>
+                                                )}
                                             </div>
                                         ) : <span className="text-gray-300 text-xs">—</span>}
                                     </td>
@@ -695,12 +801,17 @@ const EmailMarketing: React.FC = () => {
                                                     <Activity className="w-4 h-4" />
                                                 </button>
                                             )}
+                                            {c.status === 'sending' && c.abPhase !== 'testing' && (
+                                                <button onClick={() => handleCancel(c)} className="p-2 text-gray-400 hover:text-rose-600 transition-colors" title="Cancelar lo que falta por enviar">
+                                                    <Ban className="w-4 h-4" />
+                                                </button>
+                                            )}
                                             {(c.status === 'draft' || c.status === 'scheduled' || c.status === 'failed') && (
                                                 <button
                                                     onClick={() => handleSend(c)}
                                                     disabled={sendingId === c.id}
                                                     className="p-2 text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-40"
-                                                    title="Enviar ahora"
+                                                    title={sending && !sending.canSend ? 'Configura el proveedor de correo del sitio para enviar' : 'Enviar ahora'}
                                                 >
                                                     {sendingId === c.id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                                                 </button>

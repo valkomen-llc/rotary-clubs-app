@@ -21,8 +21,11 @@ import prisma from '../lib/prisma.js';
 
 // Tracking de Email Marketing (sin autenticación): pixel de apertura y redirección de clics.
 import { trackOpen, trackClick, handleResendWebhook } from '../controllers/emailMarketingController.js';
+import { handleSiteWebhook } from '../controllers/emailProviderController.js';
 router.get('/em/o/:rid', trackOpen);
 router.get('/em/c/:rid', trackClick);
+// v4.1442 — webhook del proveedor de correo de CADA sitio (firma Svix propia).
+router.post('/em/webhook/:token', handleSiteWebhook);
 
 // Centro público de preferencias + doble opt-in (v4.570).
 import { getPreferencesPage, updatePreferences, subscribe, confirmSubscription } from '../controllers/emailPreferencesController.js';

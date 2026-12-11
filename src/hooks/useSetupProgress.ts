@@ -64,6 +64,9 @@ export const SETUP_ALLOWED_PATHS = [
     '/admin/analytics',
     '/admin/content-studio',
     '/admin/email',
+    // v4.1442: Marketing por Correo Electrónico es de cada sitio desde el día 1
+    // (conectar el proveedor no depende de haber terminado el setup del sitio web).
+    '/admin/email-marketing',
     '/admin/eventos',
     '/admin/configuracion',
     // Módulo de Capacitaciones y Soporte (v4.563): accesible desde el día 1 para
