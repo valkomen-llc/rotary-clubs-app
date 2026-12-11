@@ -68,7 +68,12 @@ const asDesign = (v: unknown): EmailDesign | null => {
   return null;
 };
 
-const TemplatesTab: React.FC<{ initialTemplateId?: string | null }> = ({ initialTemplateId = null }) => {
+// `siteOnly` (v4.1444.0): en el Marketing por Correo de un SITIO, la pestaña
+// muestra sólo las plantillas propias del sitio —ni las globales de la
+// plataforma ni las del distrito— y lo que se crea o duplica nace en ese
+// sitio. El servidor lo hace cumplir por la sesión (`?site=1` / `site: true`);
+// para el administrador de la plataforma no cambia nada.
+const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boolean }> = ({ initialTemplateId = null, siteOnly = false }) => {
   const [list, setList] = useState<Tpl[]>([]);
   const [q, setQ] = useState('');
   const [soloActivas, setSoloActivas] = useState(true);
@@ -105,7 +110,7 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null }> = ({ initial
   const load = useCallback(async (solo: boolean) => {
     setLoading(true);
     try {
-      const qs = solo ? '?channel=email' : '?channel=email&all=1';
+      const qs = (solo ? '?channel=email' : '?channel=email&all=1') + (siteOnly ? '&site=1' : '');
       const r = await fetch(`${API}/content-activation/templates${qs}`, { headers: authHeaders() });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'No se pudo listar');
@@ -115,7 +120,7 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null }> = ({ initial
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [siteOnly]);
 
   useEffect(() => { load(soloActivas); }, [load, soloActivas]);
 
@@ -240,7 +245,7 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null }> = ({ initial
         method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: name.trim(), channel: 'email', design: {}, html: '',
-          subject: 'Asunto de la campaña {{campaign_name}}', preheader: '',
+          subject: 'Asunto de la campaña {{campaign_name}}', preheader: '', site: siteOnly,
         }),
       });
       const d = await r.json();
@@ -277,7 +282,7 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null }> = ({ initial
         method: 'POST', headers: H,
         body: JSON.stringify({
           name: `IA: ${objective.slice(0, 60)}`, channel: 'email', design, html: renderDesignToHtml(design),
-          subject: ds.subjects?.[0] || 'Propuesta IA', preheader: ds.preheaders?.[0] || '',
+          subject: ds.subjects?.[0] || 'Propuesta IA', preheader: ds.preheaders?.[0] || '', site: siteOnly,
         }),
       });
       const d = await r.json();
@@ -325,7 +330,12 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null }> = ({ initial
           <input type="checkbox" checked={soloActivas} onChange={(e) => setSoloActivas(e.target.checked)} />
           Solo activas (sin el check se gestiona todo el ciclo de vida)
         </label>
-        {loading && <div className="text-xs text-gray-400">Cargando biblioteca central…</div>}
+        {siteOnly && (
+          <div className="text-[11px] text-gray-500 bg-gray-50 border rounded-xl px-3 py-2">
+            Aquí sólo aparecen las plantillas de tu sitio. Las de la plataforma y del distrito no se muestran.
+          </div>
+        )}
+        {loading && <div className="text-xs text-gray-400">{siteOnly ? 'Cargando plantillas del sitio…' : 'Cargando biblioteca central…'}</div>}
         {!loading && filtradas.length === 0 && (
           <div className="text-xs text-gray-400 border rounded-xl p-4">
             Sin plantillas de email con este filtro.
@@ -458,7 +468,7 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null }> = ({ initial
               ) : (
                 <button onClick={() => acc(sel.id, 'archive', { archived: false }, 'Restaurada a activa.')} className="px-3 py-1.5 rounded-xl border font-bold">Restaurar</button>
               )}
-              <button onClick={() => acc(sel.id, 'duplicate', {}, 'Duplicada como borrador.')} className="px-3 py-1.5 rounded-xl border font-bold">Duplicar</button>
+              <button onClick={() => acc(sel.id, 'duplicate', { site: siteOnly }, 'Duplicada como borrador.')} className="px-3 py-1.5 rounded-xl border font-bold">Duplicar</button>
               <button onClick={() => acc(sel.id, 'set-default', {}, 'Marcada como predeterminada.')} className="px-3 py-1.5 rounded-xl border font-bold">Predeterminada</button>
               <button onClick={del} className="px-3 py-1.5 rounded-xl border font-bold text-red-600">Eliminar…</button>
             </div>
