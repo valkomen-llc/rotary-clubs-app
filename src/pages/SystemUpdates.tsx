@@ -34,7 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1445.0 | 2026-12-11 (La plantilla del club parte de la Plantilla Maestra Institucional)
+// UI V4.1446.0 | 2026-12-11 (Todos los bloques de la plantilla del club se pueden editar)
 // UI V4.1442.0 | 2026-12-11 (Marketing por Correo Electrónico independiente por sitio: proveedor, credenciales y datos propios)
 // UI V4.1441.0 | 2026-12-07 (Correo de recuperación con el logotipo del sitio en la cabecera y el de Club Platform en el pie)
 // UI V4.1440.0 | 2026-12-07 (Recuperación de acceso unificada: un correo por solicitud, con la identidad del sitio de origen)
@@ -52,6 +52,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1446.0',
+        title: 'Todos los bloques de la plantilla del club se pueden editar',
+        description: 'En la pestaña «Plantillas», al seleccionar un «Bloque Global» (la cabecera con el logo, las áreas, la firma, la promoción de Club Platform o el pie) no aparecía ningún control, así que el logo y el contenido de esos bloques no se podían cambiar. Ahora cada bloque global muestra sus campos editables, y la copia de la plantilla del club ya no trae bloques protegidos.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'plantillas', 'editor'],
+        type: 'fix',
+        impact: 'Media: editor de la pestaña «Plantillas» del Marketing por Correo y Rotary en Acción.',
+        changes: [
+            { type: 'fixed', text: 'Los bloques globales se editan desde la pestaña: logo (elegir de la Biblioteca, pegar una URL o quitarlo para usar el del sitio), tamaño del logo, títulos, subtítulo, lema, botón y su enlace, WhatsApp, redes sociales, texto legal del pie y colores.' },
+            { type: 'changed', text: 'La lista de bloques dice qué es cada bloque global («Cabecera con logo», «Firma», «Pie de página»…), y cada uno ofrece «Más opciones en el Editor Visual de Plantillas».' },
+            { type: 'fixed', text: 'La copia «Plantilla del club · envíos masivos» nace con todos sus bloques desbloqueados, también en el Editor Visual. La copia que ya existía se desbloquea una vez si no se había editado.' },
+        ],
+    },
     {
         version: '4.1445.0',
         title: 'La plantilla del club parte de la Plantilla Maestra Institucional',

@@ -186,3 +186,20 @@ Migración: la plantilla neutra de v4.1444.0 se reemplaza UNA vez, sólo si sigu
 intacta (versión 1 y primer bloque `site-h1`, condición dentro del mismo
 `UPDATE`); se reescribe también su fila de versión 1. Una plantilla que el club
 ya editó nunca se toca. La maestra global no se modifica.
+
+### Todos los bloques de la copia se editan (v4.1446.0)
+
+**Causa:** el diseñador en línea de la pestaña «Plantillas»
+(`MessageDesigner/EmailDesigner.tsx`) no tenía caso para `type: 'global'`:
+`EditorBloque` devolvía `null`, así que al tocar el logo (bloque 1) o el pie no
+aparecía ningún control. Además la maestra marca sus bloques globales como
+`isProtected` y, en el Editor Visual, un bloque protegido no se edita en línea.
+
+**Arreglo:** `EditorGlobal` edita los campos que el bloque trae, de una lista
+cerrada con su control (`GLOBAL_FIELDS`: logo con selector de la Biblioteca,
+tamaños, títulos, lema, botón, WhatsApp, redes, texto legal y colores; el logo
+de la cabecera vacío = logo del sitio). Los tipos sin editor en línea (tabla,
+menú) ofrecen abrir el Editor Visual (`onOpenVisual`). En el servidor,
+`unlockDesign` deja la copia del sitio con `isProtected/isLocked` en `false`; la
+copia de v4.1445 que siga en versión 1 se desbloquea una vez (sólo las marcas, no
+el contenido). La maestra global sigue protegida.

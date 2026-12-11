@@ -409,7 +409,7 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boo
               </div>
             </div>
             {editable ? (
-              <EmailDesigner design={editDesign} onChange={setEditDesign} />
+              <EmailDesigner design={editDesign} onChange={setEditDesign} onOpenVisual={() => setVisualEditorOpen(true)} />
             ) : (
               <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3">
                 {sel.pinned

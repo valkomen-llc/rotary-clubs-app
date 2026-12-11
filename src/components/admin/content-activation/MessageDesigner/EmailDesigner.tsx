@@ -53,7 +53,104 @@ const Seg: React.FC<{ value: string; options: { id: string; label: string }[]; o
   </div>
 );
 
-const EditorBloque: React.FC<{ b: Block; on: (patch: Partial<Block>) => void; onPickImage: () => void }> = ({ b, on, onPickImage }) => {
+// Bloques globales institucionales (cabecera, firma, áreas, CTA de Club
+// Platform, pie) — v4.1446.0. Antes este diseñador no mostraba NINGÚN control
+// para ellos: el logo de la cabecera o el contenido del pie no se podían
+// cambiar desde la pestaña «Plantillas». Se editan los campos que el bloque
+// trae (lista cerrada con su tipo de control); el Editor Visual conserva los
+// controles avanzados.
+type GField = { k: string; label: string; kind: 'text' | 'textarea' | 'url' | 'image' | 'color' | 'number' | 'bool' };
+const GLOBAL_FIELDS: GField[] = [
+  { k: 'logoUrl', label: 'Logo (imagen)', kind: 'image' },
+  { k: 'logoMaxWidth', label: 'Ancho máx. del logo (px)', kind: 'number' },
+  { k: 'logoMaxHeight', label: 'Alto máx. del logo (px)', kind: 'number' },
+  { k: 'enabled', label: 'Mostrar este bloque', kind: 'bool' },
+  { k: 'badge', label: 'Etiqueta', kind: 'text' },
+  { k: 'title', label: 'Título', kind: 'textarea' },
+  { k: 'subtitle', label: 'Subtítulo', kind: 'textarea' },
+  { k: 'motto', label: 'Lema', kind: 'text' },
+  { k: 'buttonText', label: 'Texto del botón', kind: 'text' },
+  { k: 'buttonHref', label: 'Enlace del botón', kind: 'url' },
+  { k: 'showWhatsapp', label: 'Mostrar WhatsApp', kind: 'bool' },
+  { k: 'whatsappText', label: 'Texto de WhatsApp', kind: 'text' },
+  { k: 'whatsappUrl', label: 'Enlace de WhatsApp', kind: 'url' },
+  { k: 'showSocial', label: 'Mostrar redes sociales', kind: 'bool' },
+  { k: 'footerText', label: 'Texto legal del pie (admite HTML)', kind: 'textarea' },
+  { k: 'bgColor', label: 'Fondo', kind: 'color' },
+  { k: 'bgGradientStart', label: 'Degradado: inicio', kind: 'color' },
+  { k: 'bgGradientEnd', label: 'Degradado: fin', kind: 'color' },
+  { k: 'titleColor', label: 'Color del título', kind: 'color' },
+  { k: 'textColor', label: 'Color del texto', kind: 'color' },
+  { k: 'borderColor', label: 'Color del borde', kind: 'color' },
+  { k: 'buttonBg', label: 'Fondo del botón', kind: 'color' },
+  { k: 'buttonColor', label: 'Texto del botón (color)', kind: 'color' },
+];
+const GLOBAL_TITLES: Record<string, string> = {
+  rotary_header: 'Cabecera con logo',
+  rotary_footer: 'Pie de página',
+  rotary_signature: 'Firma',
+  rotary_areas_focus: 'Áreas / categorías',
+  rotary_categories: 'Áreas / categorías',
+  club_platform_cta: 'Promoción de Club Platform',
+};
+// Campos que siempre se muestran en estos bloques aunque vengan vacíos.
+const GLOBAL_ALWAYS: Record<string, string[]> = { rotary_header: ['logoUrl'], rotary_footer: ['logoUrl', 'footerText'] };
+
+const EditorGlobal: React.FC<{ b: any; set: (k: string, v: unknown) => void; onPickImage: (field: string) => void; onOpenVisual?: () => void }> = ({ b, set, onPickImage, onOpenVisual }) => {
+  const always = GLOBAL_ALWAYS[b.globalKey] || [];
+  const fields = GLOBAL_FIELDS.filter((f) => f.k in b || always.includes(f.k));
+  const links: { network: string; url: string; label?: string }[] = Array.isArray(b.socialLinks) ? b.socialLinks : [];
+  return (
+    <div className="space-y-2">
+      <div className="text-[11px] text-gray-500">{GLOBAL_TITLES[b.globalKey] || 'Bloque institucional'} · editable en esta plantilla</div>
+      {fields.map((f) => {
+        const v = b[f.k];
+        if (f.kind === 'bool') return (
+          <label key={f.k} className="text-[11px] flex items-center gap-1.5"><input type="checkbox" checked={v !== false} onChange={(e) => set(f.k, e.target.checked)} />{f.label}</label>
+        );
+        if (f.kind === 'color') return (
+          <label key={f.k} className="text-[11px] flex items-center gap-1.5">{f.label}<input type="color" value={typeof v === 'string' && v.startsWith('#') ? v : '#ffffff'} onChange={(e) => set(f.k, e.target.value)} /></label>
+        );
+        if (f.kind === 'number') return (
+          <label key={f.k} className="text-[11px] flex items-center gap-1">{f.label}<input type="number" min={20} max={600} className="border rounded-lg px-1 py-1 w-20 text-xs" value={v ?? ''} onChange={(e) => set(f.k, e.target.value === '' ? undefined : Number(e.target.value))} /></label>
+        );
+        if (f.kind === 'image') return (
+          <div key={f.k} className="space-y-1">
+            <div className="text-[11px] font-bold text-gray-600">{f.label}</div>
+            <div className="flex gap-1">
+              <input className={input} placeholder={b.globalKey === 'rotary_header' ? 'Vacío = logo del sitio' : 'https://…'} value={v || ''} onChange={(e) => set(f.k, e.target.value)} />
+              <button type="button" onClick={() => onPickImage(f.k)} className={mini}>Elegir</button>
+              {v ? <button type="button" onClick={() => set(f.k, '')} className={mini}>Quitar</button> : null}
+            </div>
+          </div>
+        );
+        if (f.kind === 'textarea') return (
+          <label key={f.k} className="block text-[11px] font-bold text-gray-600">{f.label}<textarea rows={f.k === 'footerText' ? 3 : 2} className={`${input} font-normal`} value={v || ''} onChange={(e) => set(f.k, e.target.value)} /></label>
+        );
+        return (
+          <label key={f.k} className="block text-[11px] font-bold text-gray-600">{f.label}<input className={`${input} font-normal`} value={v || ''} placeholder={f.kind === 'url' ? 'https://…' : ''} onChange={(e) => set(f.k, e.target.value)} /></label>
+        );
+      })}
+      {links.length > 0 && (
+        <div className="space-y-1">
+          <div className="text-[11px] font-bold text-gray-600">Redes sociales</div>
+          {links.map((l, i) => (
+            <div key={`${l.network}-${i}`} className="flex gap-1 items-center">
+              <span className="text-[11px] w-20 shrink-0">{l.label || l.network}</span>
+              <input className={input} value={l.url || ''} placeholder="https://…" onChange={(e) => set('socialLinks', links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
+              <button type="button" title="Quitar" onClick={() => set('socialLinks', links.filter((_, j) => j !== i))} className={`${mini} text-red-600`}>✕</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {onOpenVisual && (
+        <button type="button" onClick={onOpenVisual} className="text-[11px] font-bold text-rotary-blue underline">Más opciones en el Editor Visual de Plantillas</button>
+      )}
+    </div>
+  );
+};
+
+const EditorBloque: React.FC<{ b: Block; on: (patch: Partial<Block>) => void; onPickImage: (field?: string) => void; onOpenVisual?: () => void }> = ({ b, on, onPickImage, onOpenVisual }) => {
   const set = (k: string, v: unknown) => on({ [k]: v } as Partial<Block>);
   const align = [{ id: 'left', label: 'Izq' }, { id: 'center', label: 'Centro' }, { id: 'right', label: 'Der' }];
   switch (b.type) {
@@ -85,7 +182,7 @@ const EditorBloque: React.FC<{ b: Block; on: (patch: Partial<Block>) => void; on
       <div className="space-y-2">
         <input className={input} value={b.url} onChange={(e) => set('url', e.target.value)} placeholder="https://… (banner, logo)" />
         <div className="flex gap-2">
-          <button type="button" onClick={onPickImage} className={mini}>Biblioteca…</button>
+          <button type="button" onClick={() => onPickImage()} className={mini}>Biblioteca…</button>
         </div>
         <input className={input} value={b.alt} onChange={(e) => set('alt', e.target.value)} placeholder="Texto alternativo" />
         <input className={input} value={b.href} onChange={(e) => set('href', e.target.value)} placeholder="Enlace al pulsar (opcional)" />
@@ -145,7 +242,7 @@ const EditorBloque: React.FC<{ b: Block; on: (patch: Partial<Block>) => void; on
         <input className={input} value={b.url} onChange={(e) => set('url', e.target.value)} placeholder="URL del video (YouTube, etc.)" />
         <input className={input} value={b.thumbnail || ''} onChange={(e) => set('thumbnail', e.target.value)} placeholder="Miniatura https://… (opcional)" />
         <div className="flex gap-2">
-          <button type="button" onClick={onPickImage} className={mini}>Miniatura desde Biblioteca…</button>
+          <button type="button" onClick={() => onPickImage()} className={mini}>Miniatura desde Biblioteca…</button>
         </div>
         <input className={input} value={b.title || ''} onChange={(e) => set('title', e.target.value)} placeholder="Título del video" />
         <div className="flex gap-2 items-center flex-wrap">
@@ -190,14 +287,19 @@ const EditorBloque: React.FC<{ b: Block; on: (patch: Partial<Block>) => void; on
     case 'spacer': return (
       <label className="text-[11px] flex items-center gap-1">Alto (px)<input type="number" min={4} max={120} className="border rounded-lg px-1 py-1 w-16 text-xs" value={b.height} onChange={(e) => set('height', Number(e.target.value))} /></label>
     );
-    default: return null;
+    case 'global': return <EditorGlobal b={b} set={set} onPickImage={(f) => onPickImage(f)} onOpenVisual={onOpenVisual} />;
+    default: return onOpenVisual ? (
+      <button type="button" onClick={onOpenVisual} className="text-[11px] font-bold text-rotary-blue underline">Editar este bloque en el Editor Visual de Plantillas</button>
+    ) : null;
   }
 };
 
 const EmailDesigner: React.FC<{
   design: EmailDesign | null;
   onChange: (d: EmailDesign) => void;
-}> = ({ design, onChange }) => {
+  /** Abre el Editor Visual de Plantillas (controles avanzados). */
+  onOpenVisual?: () => void;
+}> = ({ design, onChange, onOpenVisual }) => {
   const [sel, setSel] = useState<string | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [pickFor, setPickFor] = useState<{ id: string; field: string } | null>(null);
@@ -277,7 +379,7 @@ const EmailDesigner: React.FC<{
               onDrop={() => { if (drag !== null && drag !== i) move(drag, i); setDrag(null); }}
               className={`border rounded-xl p-2.5 bg-white ${sel === b.id ? 'border-rotary-blue ring-1 ring-rotary-blue' : ''} ${drag === i ? 'opacity-40' : ''}`}>
               <div className="flex items-center gap-1 mb-1.5">
-                <button type="button" onClick={() => setSel(sel === b.id ? null : b.id)} className="text-xs font-black text-gray-700 flex-1 text-left">{i + 1} · {BLOCK_LABELS[b.type] || b.type}</button>
+                <button type="button" onClick={() => setSel(sel === b.id ? null : b.id)} className="text-xs font-black text-gray-700 flex-1 text-left">{i + 1} · {b.type === 'global' ? (GLOBAL_TITLES[(b as any).globalKey] || BLOCK_LABELS[b.type]) : (BLOCK_LABELS[b.type] || b.type)}</button>
                 <button type="button" title="Subir" onClick={() => i > 0 && move(i, i - 1)} className={mini}>↑</button>
                 <button type="button" title="Bajar" onClick={() => i < d.blocks.length - 1 && move(i, i + 1)} className={mini}>↓</button>
                 <button type="button" title="Duplicar" onClick={() => dup(i)} className={mini}>⧉</button>
@@ -286,7 +388,8 @@ const EmailDesigner: React.FC<{
               {sel === b.id && (
                 <EditorBloque b={b}
                   on={(p) => patch((dd) => ({ ...dd, blocks: dd.blocks.map((x) => (x.id === b.id ? { ...x, ...p } : x)) as Block[] }))}
-                  onPickImage={() => setPickFor({ id: b.id, field: b.type === 'video' ? 'thumbnail' : 'url' })} />
+                  onOpenVisual={onOpenVisual}
+                  onPickImage={(field) => setPickFor({ id: b.id, field: field || (b.type === 'video' ? 'thumbnail' : 'url') })} />
               )}
             </div>
           ))}
