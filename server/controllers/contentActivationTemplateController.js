@@ -9,12 +9,12 @@ import {
   ensureSiteStarterTemplate,
 } from '../lib/contentActivationTemplates.js';
 import { resolveMarketingClubId, isPlatformAdmin } from '../lib/emailMarketingTenant.js';
-import { renderDesignToHtml } from '../lib/emailBlocks.js';
+import { renderDesignToHtml, createRotaryMasterDesign } from '../lib/emailBlocks.js';
 import db from '../lib/db.js';
 import { assertEmailDesign, assertWhatsAppFields, DESIGN_BLOCKS_MAX } from '../lib/contentActivationMail.js';
 import { findUnknownVars } from '../lib/contentActivationVariables.js';
 
-console.log('[Plantillas] Controlador v4.1444.0 — en el Marketing por Correo de un sitio, sólo las plantillas del sitio (site=1) y una plantilla inicial editable si no tiene ninguna.');
+console.log('[Plantillas] Controlador v4.1445.0 — la plantilla inicial del sitio es una copia editable de la Plantilla Maestra Institucional (cabecera con el logo del sitio, firma y pie); la neutra sin editar de v4.1444 se reemplaza una vez.');
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
@@ -91,8 +91,23 @@ export const list = async (req, res) => {
       const clubId = await resolveMarketingClubId(req);
       if (!clubId) return res.json({ templates: [], siteScope: null });
       if (!channel || channel === 'email') {
-        const club = await db.query(`SELECT name FROM "Club" WHERE id=$1 LIMIT 1`, [clubId]).catch(() => ({ rows: [] }));
-        await ensureSiteStarterTemplate(clubId, { clubName: club.rows[0]?.name || '', renderHtml: renderDesignToHtml })
+        const club = await db.query(`SELECT name, logo, domain, district FROM "Club" WHERE id=$1 LIMIT 1`, [clubId]).catch(() => ({ rows: [] }));
+        // El HTML de la copia se pinta con la identidad del SITIO (su logo en
+        // la cabecera), igual que el editor del navegador al guardar.
+        const c = club.rows[0] || {};
+        const is4281 = String(c.district || '') === '4281' || String(c.name || '').includes('4281');
+        const siteContext = {
+          isMainPlatform: false,
+          siteName: c.name || 'Organización',
+          siteLogo: c.logo || null,
+          domain: c.domain || (is4281 ? 'rotary4281.org' : null),
+        };
+        siteContext.publicUrl = siteContext.domain ? `https://${siteContext.domain}` : null;
+        await ensureSiteStarterTemplate(clubId, {
+          clubName: c.name || '',
+          renderHtml: (d) => renderDesignToHtml(d, { siteContext }),
+          fallbackDesign: createRotaryMasterDesign(),
+        })
           .catch((e) => { console.warn('[templates] plantilla inicial del sitio:', e?.message); return false; });
       }
       const own = await listTemplates({ channel, statuses: status ? [status] : (all ? null : ['activa']), includeArchived: all, scope: clubId });

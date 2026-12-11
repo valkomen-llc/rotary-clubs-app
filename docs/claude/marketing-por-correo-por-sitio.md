@@ -169,3 +169,20 @@ Las campañas que ya congelaron una versión global no cambian. No se borró
 ninguna plantilla global. Pruebas: `scripts/test-email-site-provider.mjs`
 (estáticas, prebuild) y prueba local con Postgres (aislamiento A/B, cabecera o
 `clubId` ajenos ignorados, sin duplicados).
+
+### La plantilla inicial es una copia de la maestra (v4.1445.0)
+
+Pedido del cliente: partir de la estructura visual de «Plantilla Maestra
+Institucional · Rotary en Acción» (cabecera adaptable con el logo del sitio,
+bloques globales, firma, CTA de Club Platform y pie), no de una plantilla en
+blanco. `ensureSiteStarterTemplate` copia el diseño, asunto y preheader VIVOS de
+`tpl-rotary-en-accion-master` (`SITE_STARTER_SOURCE_ID`; respaldo
+`createRotaryMasterDesign()` y, en último caso, el neutro). El HTML se pinta en
+el servidor con la identidad del sitio (`siteContext` armado con `Club.logo`,
+`name`, `domain` y el criterio del 4281 de `getActiveSiteBrandingContext`), así
+que la cabecera muestra el logo del sitio igual que el editor.
+
+Migración: la plantilla neutra de v4.1444.0 se reemplaza UNA vez, sólo si sigue
+intacta (versión 1 y primer bloque `site-h1`, condición dentro del mismo
+`UPDATE`); se reescribe también su fila de versión 1. Una plantilla que el club
+ya editó nunca se toca. La maestra global no se modifica.

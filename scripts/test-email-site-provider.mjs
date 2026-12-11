@@ -93,6 +93,8 @@ ok(Array.isArray(sd.blocks) && sd.blocks.length >= 4 && sd.blocks.every((b) => b
 ok(JSON.stringify(sd).includes('Tuluá El Lago') && !/Rotary en Acción|Feria|Directorio/.test(JSON.stringify(sd)), 'la plantilla inicial es neutra y lleva el nombre del sitio');
 ok(TPL.siteStarterTemplateId('abc-1') === TPL.siteStarterTemplateId('abc-1') && TPL.siteStarterTemplateId('a') !== TPL.siteStarterTemplateId('b'), 'id determinista por sitio (sin duplicados)');
 const tplLib = read('server/lib/contentActivationTemplates.js');
+ok(TPL.SITE_STARTER_SOURCE_ID === 'tpl-rotary-en-accion-master' && /starterSource\(/.test(tplLib), 'la plantilla inicial es una copia de la Plantilla Maestra Institucional (v4.1445)');
+ok(/design->'blocks'->0->>'id'='site-h1'/.test(tplLib.slice(tplLib.indexOf('UPDATE "ContentActivationTemplate" SET design=$2'))), 'sólo se reemplaza la plantilla neutra que nadie editó');
 ok(/ON CONFLICT \(id\) DO NOTHING/.test(tplLib.slice(tplLib.indexOf('ensureSiteStarterTemplate'))), 'dos cargas a la vez no crean dos plantillas iniciales');
 const tplCtrl = read('server/controllers/contentActivationTemplateController.js');
 ok(/req\.query\.site === '1' && !isPlatformAdmin\(req\.user\)/.test(tplCtrl) && /scope: clubId/.test(tplCtrl), 'con site=1, un sitio lista sólo su alcance (resuelto por la sesión)');
