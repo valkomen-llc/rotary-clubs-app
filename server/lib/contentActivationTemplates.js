@@ -389,26 +389,74 @@ export function siteStarterDesign(clubName = '') {
   };
 }
 
-/** Garantiza al menos una plantilla de correo propia del sitio. Devuelve true si la creó. */
-export async function ensureSiteStarterTemplate(clubId, { clubName = '', renderHtml = null } = {}) {
+// La plantilla inicial es una COPIA de la «Plantilla Maestra Institucional ·
+// Rotary en Acción» tal como está hoy en la biblioteca (cabecera con el logo
+// del sitio, firma, pie y bloques globales configurados), para adaptarla al
+// contexto del club sin partir de cero (v4.1445.0). La maestra no se toca: el
+// club edita SU copia. Sin la maestra en la base, el diseño de respaldo que
+// pase el llamador (`fallbackDesign`) y, en último caso, el neutro.
+export const SITE_STARTER_SOURCE_ID = 'tpl-rotary-en-accion-master';
+const STARTER_NAME = 'Plantilla del club · envíos masivos';
+
+async function starterSource(fallbackDesign, clubName) {
+  const { rows } = await db.query(
+    `SELECT design, subject, preheader FROM "ContentActivationTemplate" WHERE id=$1 AND channel='email' LIMIT 1`,
+    [SITE_STARTER_SOURCE_ID]).catch(() => ({ rows: [] }));
+  const src = row(rows[0]);
+  const ok = (d) => d && Array.isArray(d.blocks) && d.blocks.length > 0;
+  if (src && ok(src.design)) return { design: src.design, subject: src.subject || '', preheader: src.preheader || '' };
+  if (ok(fallbackDesign)) return { design: fallbackDesign, subject: '', preheader: '' };
+  return { design: siteStarterDesign(clubName), subject: '', preheader: '' };
+}
+
+/**
+ * Garantiza al menos una plantilla de correo propia del sitio. Devuelve true si
+ * la creó o la actualizó. La plantilla neutra que v4.1444.0 creó y nadie editó
+ * (versión 1, su primer bloque `site-h1`) se reemplaza UNA vez por la copia de
+ * la maestra; una plantilla ya editada por el club nunca se toca.
+ */
+export async function ensureSiteStarterTemplate(clubId, { clubName = '', renderHtml = null, fallbackDesign = null } = {}) {
   if (!clubId) return false;
   await ensureTemplateSchema();
-  const { rows } = await db.query(
-    `SELECT COUNT(*)::int AS n FROM "ContentActivationTemplate" WHERE scope=$1 AND channel='email'`, [String(clubId)]);
-  if ((rows[0]?.n || 0) > 0) return false;
   const id = siteStarterTemplateId(clubId);
-  const design = siteStarterDesign(clubName);
+  const { rows } = await db.query(
+    `SELECT COUNT(*)::int AS n,
+            COUNT(*) FILTER (WHERE id=$2 AND version=1 AND design->'blocks'->0->>'id'='site-h1')::int AS legacy
+       FROM "ContentActivationTemplate" WHERE scope=$1 AND channel='email'`, [String(clubId), id]);
+  const total = rows[0]?.n || 0;
+  const legacy = (rows[0]?.legacy || 0) > 0;
+  if (total > 0 && !legacy) return false;
+
+  const src = await starterSource(fallbackDesign, clubName);
+  const design = JSON.parse(JSON.stringify(src.design));
   let html = '';
   try { html = typeof renderHtml === 'function' ? String(renderHtml(design) || '') : ''; } catch { html = ''; }
-  const name = 'Plantilla del club · envíos masivos';
-  const subject = String(clubName || '').trim() ? `Novedades de ${String(clubName).trim()}` : 'Novedades del club';
+  const club = String(clubName || '').trim();
+  const subject = (src.subject || (club ? `Novedades de ${club}` : 'Novedades del club')).slice(0, 200);
+  const preheader = (src.preheader || 'Personaliza este texto de vista previa.').slice(0, 300);
+
+  if (legacy) {
+    // Sólo si sigue intacta: la condición va en el mismo UPDATE (sin carrera
+    // con una edición que llegue a la vez).
+    const up = await db.query(
+      `UPDATE "ContentActivationTemplate" SET design=$2, html=$3, subject=$4, preheader=$5, "updatedAt"=NOW()
+        WHERE id=$1 AND version=1 AND design->'blocks'->0->>'id'='site-h1' RETURNING id`,
+      [id, JSON.stringify(design), cleanHtml(html), subject, preheader]);
+    if (!up.rows[0]) return false;
+    await db.query(
+      `UPDATE "ContentActivationTemplateVersion" SET design=$2, html=$3, subject=$4, preheader=$5, note=$6
+        WHERE "templateId"=$1 AND version=1`,
+      [id, JSON.stringify(design), cleanHtml(html), subject, preheader, 'Copia de la Plantilla Maestra Institucional']);
+    return true;
+  }
+
   const ins = await db.query(
     `INSERT INTO "ContentActivationTemplate"(id,scope,name,channel,design,html,subject,preheader,"isDefault",status,version,"createdBy")
      VALUES($1,$2,$3,'email',$4,$5,$6,$7,FALSE,'activa',1,'system') ON CONFLICT (id) DO NOTHING RETURNING id`,
-    [id, String(clubId), name, JSON.stringify(design), cleanHtml(html), subject.slice(0, 200), 'Personaliza este texto de vista previa.']);
+    [id, String(clubId), STARTER_NAME, JSON.stringify(design), cleanHtml(html), subject, preheader]);
   if (!ins.rows[0]) return false;
   const tpl = await getTemplate(id);
-  await saveVersionRow(tpl, 'Plantilla inicial del sitio', 'system');
+  await saveVersionRow(tpl, 'Copia de la Plantilla Maestra Institucional', 'system');
   return true;
 }
 

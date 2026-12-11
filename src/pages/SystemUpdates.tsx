@@ -34,7 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1444.0 | 2026-12-11 (Plantillas de correo: cada sitio ve sólo las suyas)
+// UI V4.1445.0 | 2026-12-11 (La plantilla del club parte de la Plantilla Maestra Institucional)
 // UI V4.1442.0 | 2026-12-11 (Marketing por Correo Electrónico independiente por sitio: proveedor, credenciales y datos propios)
 // UI V4.1441.0 | 2026-12-07 (Correo de recuperación con el logotipo del sitio en la cabecera y el de Club Platform en el pie)
 // UI V4.1440.0 | 2026-12-07 (Recuperación de acceso unificada: un correo por solicitud, con la identidad del sitio de origen)
@@ -52,6 +52,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1445.0',
+        title: 'La plantilla del club parte de la Plantilla Maestra Institucional',
+        description: '«Plantilla del club · envíos masivos» deja de ser una plantilla en blanco: ahora es una copia editable de la «Plantilla Maestra Institucional · Rotary en Acción», con la cabecera y el logo del sitio, los bloques institucionales, la firma y el pie ya configurados, para adaptarla al evento del club sin partir de cero.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'plantillas', 'multisitio'],
+        type: 'improvement',
+        impact: 'Media: pestaña «Plantillas» del Marketing por Correo de cada sitio.',
+        changes: [
+            { type: 'changed', text: 'La plantilla inicial de cada sitio es una copia de la Plantilla Maestra Institucional tal como está en la biblioteca, con el logo del sitio en la cabecera. Cada sitio edita SU copia; la maestra no cambia.' },
+            { type: 'changed', text: 'La plantilla en blanco que se creó en v4.1444.0 se reemplaza por la copia la próxima vez que se abre la pestaña, sólo si nadie la había editado.' },
+        ],
+    },
     {
         version: '4.1444.0',
         title: 'Plantillas de correo: cada sitio ve sólo las suyas',
