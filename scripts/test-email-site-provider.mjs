@@ -86,4 +86,19 @@ ok(/encryptToken/.test(store), 'las credenciales se cifran con tokenCrypto');
 const page = read('src/pages/admin/EmailMarketing.tsx');
 ok(page.includes('Activa el marketing por correo electrónico de tu organización') && page.includes('Configurar proveedor'), 'mensaje de primera vez y su botón');
 
+// ── Plantillas: un sitio sólo ve las suyas (v4.1444.0) ──
+const TPL = await import('../server/lib/contentActivationTemplates.js');
+const sd = TPL.siteStarterDesign('Club Rotario Tuluá El Lago');
+ok(Array.isArray(sd.blocks) && sd.blocks.length >= 4 && sd.blocks.every((b) => b.id && b.type), 'la plantilla inicial del sitio trae bloques válidos');
+ok(JSON.stringify(sd).includes('Tuluá El Lago') && !/Rotary en Acción|Feria|Directorio/.test(JSON.stringify(sd)), 'la plantilla inicial es neutra y lleva el nombre del sitio');
+ok(TPL.siteStarterTemplateId('abc-1') === TPL.siteStarterTemplateId('abc-1') && TPL.siteStarterTemplateId('a') !== TPL.siteStarterTemplateId('b'), 'id determinista por sitio (sin duplicados)');
+const tplLib = read('server/lib/contentActivationTemplates.js');
+ok(/ON CONFLICT \(id\) DO NOTHING/.test(tplLib.slice(tplLib.indexOf('ensureSiteStarterTemplate'))), 'dos cargas a la vez no crean dos plantillas iniciales');
+const tplCtrl = read('server/controllers/contentActivationTemplateController.js');
+ok(/req\.query\.site === '1' && !isPlatformAdmin\(req\.user\)/.test(tplCtrl) && /scope: clubId/.test(tplCtrl), 'con site=1, un sitio lista sólo su alcance (resuelto por la sesión)');
+ok(/siteScopeOf\(req\)/.test(tplCtrl.slice(tplCtrl.indexOf('export const create'))) && /siteScopeOf\(req\)/.test(tplCtrl.slice(tplCtrl.indexOf('export const duplicate'))), 'crear y duplicar desde el sitio nacen en el sitio de la sesión');
+const tabSrc = read('src/components/admin/email-marketing/TemplatesTab.tsx');
+ok(/siteOnly \? '&site=1'/.test(tabSrc) && /siteOnly \/>/.test(page) && /templates\?channel=email&site=1/.test(page), 'el Marketing por Correo pide sólo las plantillas del sitio');
+ok(!/<TemplatesTab[^>]*siteOnly/.test(read('src/components/admin/content-activation/ContentActivation.tsx')), 'Rotary en Acción conserva la biblioteca completa');
+
 console.log(`✅ Marketing por correo por sitio: ${n} comprobaciones`);

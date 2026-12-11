@@ -247,7 +247,9 @@ const EmailMarketing: React.FC = () => {
         // Biblioteca central versionada (v4.1166/67): la misma que Campañas de
         // Contenido. `/communications` queda solo como respaldo de lectura.
         try {
-            const res = await fetch(`${API}/content-activation/templates?channel=email`, { headers: authHeaders() });
+            // Un sitio sólo ve SUS plantillas (v4.1444.0); el administrador de
+            // la plataforma, la biblioteca completa (el servidor decide).
+            const res = await fetch(`${API}/content-activation/templates?channel=email&site=1`, { headers: authHeaders() });
             if (res.ok) {
                 const d = await res.json();
                 const rows: any[] = d.templates || [];
@@ -310,7 +312,7 @@ const EmailMarketing: React.FC = () => {
             const res = await fetch(`${API}/content-activation/templates`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...authHeaders() },
-                body: JSON.stringify({ name, channel: 'email', design: {}, html: form.content, subject: form.subject, preheader: form.preheader }),
+                body: JSON.stringify({ name, channel: 'email', design: {}, html: form.content, subject: form.subject, preheader: form.preheader, site: true }),
             });
             if (!res.ok) {
                 const d = await res.json().catch(() => ({}));
@@ -663,7 +665,7 @@ const EmailMarketing: React.FC = () => {
 
             {tab === 'automations' && <Automations />}
 
-            {tab === 'templates' && <TemplatesTab initialTemplateId={searchParams.get('plantilla')} />}
+            {tab === 'templates' && <TemplatesTab initialTemplateId={searchParams.get('plantilla')} siteOnly />}
 
             {tab === 'calendar' && (
                 <>

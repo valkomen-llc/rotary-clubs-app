@@ -363,10 +363,60 @@ export async function seedDefaults() {
   return true;
 }
 
+// ─── Plantilla inicial de un SITIO (v4.1444.0) ─────────────────────────────
+// En el Marketing por Correo de un sitio, la pestaña «Plantillas» muestra sólo
+// las plantillas PROPIAS del sitio (las globales de la plataforma y las del
+// distrito no se ofrecen allí). Para que no quede vacía, un sitio sin ninguna
+// plantilla de correo propia recibe UNA plantilla neutra, activa y editable,
+// que el club renombra y personaliza (p. ej. para los envíos masivos de su
+// evento). Id determinista por sitio + ON CONFLICT: dos pestañas abiertas a la
+// vez no crean dos. Si el club borra todas las suyas, vuelve a nacer una.
+export const siteStarterTemplateId = (clubId) => `ct_site_${String(clubId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80)}`;
+
+export function siteStarterDesign(clubName = '') {
+  const club = String(clubName || '').trim() || 'nuestro club';
+  return {
+    version: 1,
+    settings: { bg: '#EEF1F5', contentBg: '#FFFFFF', font: 'Arial, Helvetica, sans-serif', textColor: '#333333', linkColor: '#0c3c7c', width: 600 },
+    blocks: [
+      { id: 'site-h1', type: 'heading', text: 'Título del correo', level: 2, align: 'center', color: '#0c3c7c' },
+      { id: 'site-p1', type: 'text', text: 'Hola,', align: 'left', color: '#333333', size: 15 },
+      { id: 'site-p2', type: 'text', text: `Escribe aquí el mensaje de ${club}: qué ocurre, cuándo y dónde, y por qué vale la pena participar.`, align: 'left', color: '#333333', size: 15 },
+      { id: 'site-cta', type: 'button', text: 'Más información', href: 'https://', bg: '#0c3c7c', color: '#ffffff', align: 'center', radius: 8 },
+      { id: 'site-div', type: 'divider', color: '#e5e7eb', thickness: 1 },
+      { id: 'site-cierre', type: 'text', text: `Gracias por acompañar a ${club}.`, align: 'center', color: '#6b7280', size: 13 },
+    ],
+  };
+}
+
+/** Garantiza al menos una plantilla de correo propia del sitio. Devuelve true si la creó. */
+export async function ensureSiteStarterTemplate(clubId, { clubName = '', renderHtml = null } = {}) {
+  if (!clubId) return false;
+  await ensureTemplateSchema();
+  const { rows } = await db.query(
+    `SELECT COUNT(*)::int AS n FROM "ContentActivationTemplate" WHERE scope=$1 AND channel='email'`, [String(clubId)]);
+  if ((rows[0]?.n || 0) > 0) return false;
+  const id = siteStarterTemplateId(clubId);
+  const design = siteStarterDesign(clubName);
+  let html = '';
+  try { html = typeof renderHtml === 'function' ? String(renderHtml(design) || '') : ''; } catch { html = ''; }
+  const name = 'Plantilla del club · envíos masivos';
+  const subject = String(clubName || '').trim() ? `Novedades de ${String(clubName).trim()}` : 'Novedades del club';
+  const ins = await db.query(
+    `INSERT INTO "ContentActivationTemplate"(id,scope,name,channel,design,html,subject,preheader,"isDefault",status,version,"createdBy")
+     VALUES($1,$2,$3,'email',$4,$5,$6,$7,FALSE,'activa',1,'system') ON CONFLICT (id) DO NOTHING RETURNING id`,
+    [id, String(clubId), name, JSON.stringify(design), cleanHtml(html), subject.slice(0, 200), 'Personaliza este texto de vista previa.']);
+  if (!ins.rows[0]) return false;
+  const tpl = await getTemplate(id);
+  await saveVersionRow(tpl, 'Plantilla inicial del sitio', 'system');
+  return true;
+}
+
 export default {
   ensureTemplateSchema, templateVisibleTo, templateWritableBy,
   listTemplates, getTemplate, getTemplateVersions,
   createTemplate, updateTemplate, duplicateTemplate,
   archiveTemplate, setTemplateStatus, canTransitionTemplate, TEMPLATE_STATUS_IDS,
   removeTemplate, setDefaultTemplate, seedDefaults, seedFlowTemplates, flowTemplateMap,
+  ensureSiteStarterTemplate, siteStarterDesign, siteStarterTemplateId,
 };

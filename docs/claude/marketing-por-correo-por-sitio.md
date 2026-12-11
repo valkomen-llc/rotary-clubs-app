@@ -138,3 +138,34 @@ código; las cuatro tablas pueden quedarse (nada más las lee) o eliminarse.
   como sitio» en este módulo).
 - Los correos internos de «notificar» de una automatización siguen por
   `EmailService`.
+
+
+## Plantillas: cada sitio ve sólo las suyas (v4.1444.0)
+
+**Problema:** en el panel de un sitio (caso Tuluá El Lago), la pestaña
+«Plantillas» y el selector del modal de campaña listaban las plantillas
+GLOBALES (Rotary en Acción, Feria de Proyectos, Directorio de Clubes y las
+cuatro del flujo): `templateVisibleTo` ofrece toda global a cualquier sesión,
+porque Rotary en Acción las necesita.
+
+**Regla:** el Marketing por Correo de un sitio pide `?site=1` (lista) o manda
+`site: true` (crear, duplicar, «Guardar como plantilla»). Para quien NO es
+administrador de la plataforma, `contentActivationTemplateController` resuelve
+el sitio con `resolveMarketingClubId` (la sesión, nunca el navegador) y:
+
+- lista SÓLO `scope = <sitio>` (consulta filtrada en la base, no recorte del
+  `LIMIT 100` general);
+- lo creado o duplicado nace en ese sitio (`siteScopeOf`): un administrador de
+  distrito tiene varios clubes en `grant.clubIds` y `clubIds[0]` no es su sitio;
+- si el sitio no tiene NINGUNA plantilla de correo (de cualquier estado), nace
+  «Plantilla del club · envíos masivos» (`ensureSiteStarterTemplate`): activa,
+  neutra, con el nombre del club, HTML renderizado con `renderDesignToHtml` del
+  servidor e id determinista `ct_site_<clubId>` + `ON CONFLICT DO NOTHING`
+  (dos pestañas no crean dos). Si el club borra todas, vuelve a nacer una.
+
+El administrador de la plataforma (aun con `site=1`) y Rotary en Acción (sin
+`site=1`, `<TemplatesTab />` sin `siteOnly`) conservan la biblioteca completa.
+Las campañas que ya congelaron una versión global no cambian. No se borró
+ninguna plantilla global. Pruebas: `scripts/test-email-site-provider.mjs`
+(estáticas, prebuild) y prueba local con Postgres (aislamiento A/B, cabecera o
+`clubId` ajenos ignorados, sin duplicados).

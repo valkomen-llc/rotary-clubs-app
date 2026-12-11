@@ -6,9 +6,15 @@ import {
   createTemplate, updateTemplate, duplicateTemplate,
   archiveTemplate, setTemplateStatus, removeTemplate, setDefaultTemplate,
   templateVisibleTo, templateWritableBy, TEMPLATE_STATUS_IDS,
+  ensureSiteStarterTemplate,
 } from '../lib/contentActivationTemplates.js';
+import { resolveMarketingClubId, isPlatformAdmin } from '../lib/emailMarketingTenant.js';
+import { renderDesignToHtml } from '../lib/emailBlocks.js';
+import db from '../lib/db.js';
 import { assertEmailDesign, assertWhatsAppFields, DESIGN_BLOCKS_MAX } from '../lib/contentActivationMail.js';
 import { findUnknownVars } from '../lib/contentActivationVariables.js';
+
+console.log('[Plantillas] Controlador v4.1444.0 — en el Marketing por Correo de un sitio, sólo las plantillas del sitio (site=1) y una plantilla inicial editable si no tiene ninguna.');
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
@@ -57,6 +63,14 @@ function validateTemplateBody(channel, { design = {}, html = '', subject = '', p
   return true;
 }
 
+// El sitio de la sesión cuando la petición viene del Marketing por Correo de
+// un sitio (`site: true` en el cuerpo) y quien la hace no es administrador de
+// la plataforma. Lo que mande el navegador como sitio no cuenta.
+async function siteScopeOf(req) {
+  if (!(req.body?.site === true || req.body?.site === '1') || isPlatformAdmin(req.user)) return null;
+  return (await resolveMarketingClubId(req).catch(() => null)) || null;
+}
+
 export const list = async (req, res) => {
   try {
     const grant = await grantOf(req);
@@ -66,6 +80,24 @@ export const list = async (req, res) => {
     const channel = ['email', 'whatsapp'].includes(req.query.channel) ? req.query.channel : null;
     const all = req.query.all === '1' || req.query.includeArchived === '1';
     const status = TEMPLATE_STATUS_IDS.includes(req.query.status) ? req.query.status : null;
+    // `?site=1` (v4.1444.0): lo pide el Marketing por Correo de un sitio. Para
+    // quien NO es administrador de la plataforma, sólo las plantillas PROPIAS
+    // de su sitio —el sitio sale de la sesión, nunca del navegador—: las
+    // globales de la plataforma y las del distrito no se ofrecen allí. Si el
+    // sitio no tiene ninguna de correo, nace una neutra y editable.
+    // El administrador de la plataforma y Rotary en Acción (sin `site=1`)
+    // siguen viendo la biblioteca completa.
+    if (req.query.site === '1' && !isPlatformAdmin(req.user)) {
+      const clubId = await resolveMarketingClubId(req);
+      if (!clubId) return res.json({ templates: [], siteScope: null });
+      if (!channel || channel === 'email') {
+        const club = await db.query(`SELECT name FROM "Club" WHERE id=$1 LIMIT 1`, [clubId]).catch(() => ({ rows: [] }));
+        await ensureSiteStarterTemplate(clubId, { clubName: club.rows[0]?.name || '', renderHtml: renderDesignToHtml })
+          .catch((e) => { console.warn('[templates] plantilla inicial del sitio:', e?.message); return false; });
+      }
+      const own = await listTemplates({ channel, statuses: status ? [status] : (all ? null : ['activa']), includeArchived: all, scope: clubId });
+      return res.json({ templates: own, siteScope: clubId });
+    }
     const rows = await listTemplates({
       channel,
       statuses: status ? [status] : (all ? null : ['activa']),
@@ -101,7 +133,12 @@ export const create = async (req, res) => {
     const grant = await grantOf(req);
     const channel = req.body.channel === 'whatsapp' ? 'whatsapp' : 'email';
     let scope = String(req.body.scope || 'global');
-    if (scope === 'global' && !grant.isGlobal) {
+    // Desde el Marketing por Correo de un sitio (v4.1444.0): la plantilla nace
+    // en el sitio de la SESIÓN, el mismo que lista la pestaña (un
+    // administrador de distrito tiene varios clubes en `grant.clubIds`).
+    const siteScope = await siteScopeOf(req);
+    if (siteScope) scope = siteScope;
+    else if (scope === 'global' && !grant.isGlobal) {
       scope = grant.clubIds?.[0] || (grant.districtIds?.[0] ? `district:${grant.districtIds[0]}` : '');
       if (!scope) return res.status(403).json({ error: 'Tu rol no puede crear plantillas globales.' });
     }
@@ -136,7 +173,8 @@ export const duplicate = async (req, res) => {
     const cur = await getTemplate(tid(req));
     if (!cur) return res.status(404).json({ error: 'Plantilla no encontrada' });
     if (!templateVisibleTo(cur, grant)) return res.status(403).json({ error: 'Fuera de tus permisos.' });
-    const scope = grant.isGlobal ? (req.body.scope || cur.scope) : (grant.clubIds?.[0] || cur.scope);
+    const siteScope = await siteScopeOf(req);
+    const scope = siteScope || (grant.isGlobal ? (req.body.scope || cur.scope) : (grant.clubIds?.[0] || cur.scope));
     const tpl = await duplicateTemplate(tid(req), { createdBy: req.user?.id || null, scope });
     return res.status(201).json({ template: tpl });
   } catch (e) { return fail(res, e, e.status || 500); }

@@ -34,7 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1443.0 | 2026-12-11 (Sin el aviso «Tu sesión venció» al entrar a los sitios)
+// UI V4.1444.0 | 2026-12-11 (Plantillas de correo: cada sitio ve sólo las suyas)
 // UI V4.1442.0 | 2026-12-11 (Marketing por Correo Electrónico independiente por sitio: proveedor, credenciales y datos propios)
 // UI V4.1441.0 | 2026-12-07 (Correo de recuperación con el logotipo del sitio en la cabecera y el de Club Platform en el pie)
 // UI V4.1440.0 | 2026-12-07 (Recuperación de acceso unificada: un correo por solicitud, con la identidad del sitio de origen)
@@ -52,6 +52,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1444.0',
+        title: 'Plantillas de correo: cada sitio ve sólo las suyas',
+        description: 'En el Marketing por Correo Electrónico de un sitio, la pestaña «Plantillas» y el selector de plantillas de las campañas mostraban las plantillas de la plataforma y del distrito (Rotary en Acción, Feria de Proyectos, Directorio de Clubes). Ahora cada sitio ve únicamente sus propias plantillas, y un sitio sin ninguna recibe una plantilla inicial neutra, activa y editable para personalizar sus envíos masivos.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'plantillas', 'multisitio'],
+        type: 'improvement',
+        impact: 'Media: pestaña «Plantillas» y modal de campaña del Marketing por Correo de cada sitio.',
+        changes: [
+            { type: 'changed', text: 'Un sitio sólo ve y ofrece a sus campañas las plantillas propias; las de la plataforma y del distrito dejan de aparecer allí. El sitio lo decide el servidor por la sesión, no el navegador.' },
+            { type: 'added', text: '«Plantilla del club · envíos masivos»: nace sola, activa y con el nombre del club, cuando el sitio no tiene ninguna plantilla de correo propia. Se renombra y se personaliza como cualquier otra.' },
+            { type: 'changed', text: 'Lo que se crea, duplica o guarda como plantilla desde el Marketing por Correo de un sitio queda en ese sitio.' },
+            { type: 'changed', text: 'Sin cambios para el administrador de la plataforma ni para Rotary en Acción, que siguen con la biblioteca completa.' },
+        ],
+    },
     {
         version: '4.1443.0',
         title: 'El aviso «Tu sesión venció» ya no aparece al entrar a los sitios',
