@@ -105,6 +105,11 @@
 // (cada solicitud de «Olvidé mi contraseña»: estado del envío, sitio de origen
 // y la HUELLA del token —nunca el token—; es la única evidencia de por qué
 // alguien no recibió su correo).
+// Y las cuatro del Marketing por Correo Electrónico por sitio (v4.1442):
+// EmailSiteProvider (el proveedor de cada sitio con su credencial CIFRADA y la
+// delegación), EmailSiteProviderAudit (quién cambió qué), EmailSendDelivery (el
+// id del mensaje del proveedor y la entrega por destinatario: no se reconstruye)
+// y EmailProviderWebhookEvent (eventos ya procesados: idempotencia).
 //
 // ⚠️ SocialDailyMetric es el HISTÓRICO PROPIO de Facebook e Instagram, y es lo
 // que un `db push` no puede borrar sin consecuencia: Meta guarda 30 días de

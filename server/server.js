@@ -27,7 +27,13 @@ app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), str
 import { handleMetaWebhook } from './controllers/socialWebhookController.js';
 app.post('/api/social/webhooks/meta', express.raw({ type: '*/*' }), handleMetaWebhook);
 
-app.use(express.json({ limit: '25mb' }));
+app.use(express.json({
+    limit: '25mb',
+    // v4.1442 — el webhook de correo de cada sitio valida su firma sobre el cuerpo crudo.
+    verify: (req, _res, buf) => {
+        if ((req.originalUrl || req.url || '').startsWith('/api/public/em/webhook/')) req.rawBody = buf;
+    },
+}));
 
 import { createInitialAdmin } from './controllers/authController.js';
 

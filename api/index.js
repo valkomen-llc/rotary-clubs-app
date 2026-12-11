@@ -61,7 +61,7 @@ app.use(express.json({
     limit: '25mb',
     verify: (req, _res, buf) => {
         const url = req.originalUrl || req.url || '';
-        if (url.startsWith('/api/crm/webhook') || url.startsWith('/api/whatsapp/webhook')) {
+        if (url.startsWith('/api/crm/webhook') || url.startsWith('/api/whatsapp/webhook') || url.startsWith('/api/public/em/webhook/')) {
             req.rawBody = buf;
         }
     },

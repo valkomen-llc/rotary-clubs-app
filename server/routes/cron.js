@@ -7,7 +7,7 @@ import EmailService from '../services/EmailService.js';
 import { runScheduledPublicationsDue } from '../controllers/socialPublishingController.js';
 import { runComposerScheduledTargetsDue } from '../lib/socialComposerWorker.js';
 import { processAllActivations } from '../services/activationService.js';
-import { processScheduledCampaigns, processAbTests } from '../controllers/emailMarketingController.js';
+import { processScheduledCampaigns, processAbTests, processEmailQueue } from '../controllers/emailMarketingController.js';
 import { processEmailAutomations } from '../controllers/emailAutomationController.js';
 import { sweepStaleDossiers } from '../services/brainSynthesis.js';
 import { decryptToken } from '../lib/tokenCrypto.js';
@@ -289,6 +289,14 @@ router.get('/send-scheduled-emails', async (req, res) => {
         const startedAt = Date.now();
         const baseUrl = `${req.protocol}://${req.get('host')}`;
         const summary = await processScheduledCampaigns({ baseUrl });
+        // v4.1442 — las programadas sólo se ENCOLAN; la cola drena aquí y,
+        // cada minuto, en /email-queue-tick (por turnos entre sitios).
+        let queue = null;
+        try {
+            queue = await processEmailQueue({ baseUrl, budgetMs: 60000 });
+        } catch (qErr) {
+            console.error('[CRON send-scheduled-emails] cola error:', qErr.message);
+        }
         // Procesa también las automatizaciones (secuencias por etiqueta) en la misma corrida.
         let automations = null;
         try {
@@ -308,9 +316,32 @@ router.get('/send-scheduled-emails', async (req, res) => {
             (automations ? ` · automatizaciones: activas=${automations.automations} inscritos=${automations.enrolled} pasos=${automations.sent}` : '') +
             (abTests ? ` · A/B: evaluadas=${abTests.evaluated} decididas=${abTests.decided} resto=${abTests.remainderSent}` : '') +
             ` en ${elapsedMs}ms`);
-        res.json({ ok: true, ...summary, automations, abTests, elapsedMs });
+        res.json({ ok: true, ...summary, queue, automations, abTests, elapsedMs });
     } catch (e) {
         console.error('[CRON send-scheduled-emails] error:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Vercel Cron endpoint: /api/cron/email-queue-tick (v4.1442)
+// Drena la cola de envío del Marketing por Correo Electrónico: cada campaña
+// conserva el sitio dueño (`clubId`) y sale con el proveedor de ESE sitio.
+// Configurar en vercel.json con schedule "* * * * *" (cada minuto).
+router.get('/email-queue-tick', async (req, res) => {
+    const authHeader = req.headers.authorization;
+    if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+        return res.status(401).json({ error: 'Unauthorized cron trigger' });
+    }
+    try {
+        const startedAt = Date.now();
+        const baseUrl = `${req.protocol}://${req.get('host')}`;
+        const queue = await processEmailQueue({ baseUrl, budgetMs: 45000 });
+        if (queue.campaigns || queue.recovered) {
+            console.log(`[CRON email-queue-tick] campañas=${queue.campaigns} enviados=${queue.sent} fallidos=${queue.failed} detenidas=${queue.paused} recuperados=${queue.recovered}`);
+        }
+        res.json({ ok: true, ...queue, elapsedMs: Date.now() - startedAt });
+    } catch (e) {
+        console.error('[CRON email-queue-tick] error:', e);
         res.status(500).json({ error: e.message });
     }
 });

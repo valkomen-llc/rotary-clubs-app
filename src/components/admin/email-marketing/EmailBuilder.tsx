@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import MediaPicker from '../content-studio/MediaPicker';
 import {
-    EmailDesign, Block, BlockType, ColumnCell, SocialNetwork,
+    type EmailDesign, type Block, type BlockType, type ColumnCell, type SocialNetwork,
     makeBlock, renderDesignToHtml, BLOCK_LABELS, FONT_OPTIONS,
 } from '../../../lib/emailBlocks';
 

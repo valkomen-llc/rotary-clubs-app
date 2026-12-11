@@ -1,6 +1,9 @@
 import prisma from '../lib/prisma.js';
 import EmailService from '../services/EmailService.js';
-import { resolveClubId } from './crmController.js';
+// v4.1442 — el sitio de la petición y el emisor son los del Marketing por Correo:
+// cada automatización envía con el proveedor del sitio que la creó.
+import { resolveMarketingClubId as resolveClubId } from '../lib/emailMarketingTenant.js';
+import { getSiteSender } from '../lib/siteEmailSender.js';
 import { buildCrmScopes, renderWithDefaults, findUnknownVars } from '../lib/contentActivationVariables.js';
 
 // Email Marketing F5 — Automatizaciones (secuencias por etiqueta, tipo FluentCRM).
@@ -282,6 +285,14 @@ export const processEmailAutomations = async ({ baseUrl, now = new Date() } = {}
         include: { automation: { include: { steps: { orderBy: { order: 'asc' } } } } },
     });
 
+    // Un emisor por sitio y por corrida. El sitio es el DUEÑO de la
+    // automatización (`automation.clubId`), nunca el de quien mira el panel.
+    const senders = new Map();
+    const senderFor = async (clubId) => {
+        if (!senders.has(clubId)) senders.set(clubId, await getSiteSender(clubId).catch((e) => ({ ok: false, reason: e?.message })));
+        return senders.get(clubId);
+    };
+
     for (const enrollment of due) {
         const automation = enrollment.automation;
         if (!automation || automation.status !== 'active') continue;
@@ -304,15 +315,22 @@ export const processEmailAutomations = async ({ baseUrl, now = new Date() } = {}
         let jumpTo = null;
         try {
             if (type === 'email') {
+                // Sin proveedor listo el paso NO avanza ni se pierde: la
+                // inscripción queda donde está y se reintenta en la próxima
+                // corrida, cuando el sitio haya corregido su configuración.
+                const sender = await senderFor(automation.clubId);
+                if (!sender.ok) continue;
                 const personal = buildStepHtml(step, contact, baseUrl);
-                await EmailService.sendEmail({
-                    clubId: automation.clubId,
+                const out = await sender.send({
                     to: contact.email.trim(),
                     subject: personal.subject,
                     html: personal.html,
                     userId: automation.createdById || null,
+                    idempotencyKey: `auto-${enrollment.id}-${enrollment.currentStep}`,
                 });
-                sent += 1;
+                // Credencial rechazada: no se queman los demás pasos del sitio.
+                if (!out.success && out.kind === 'auth') { senders.set(automation.clubId, { ok: false, reason: out.error }); continue; }
+                if (out.success) sent += 1;
             } else if (type === 'apply_tag' && step.actionValue) {
                 if (!(contact.tags || []).includes(step.actionValue)) {
                     await prisma.crmContact.update({ where: { id: contact.id }, data: { tags: { push: step.actionValue } } });
@@ -485,12 +503,15 @@ export const testStep = async (req, res) => {
         }
         const demo = { id: 'test', name: 'Contacto de prueba', email: String(to).trim() };
         const personal = buildStepHtml(step, demo, `${req.protocol}://${req.get('host')}`);
-        const result = await EmailService.sendEmail({
-            clubId, to: String(to).trim(),
+        const sender = await getSiteSender(clubId);
+        if (!sender.ok) return res.status(409).json({ error: sender.reason, code: sender.code });
+        const result = await sender.send({
+            to: String(to).trim(),
             subject: `[PRUEBA] ${personal.subject}`,
             html: personal.html,
             userId: req.user?.id || null,
         });
+        await sender.close?.();
         if (!result?.success) {
             return res.status(502).json({ error: result?.error || 'El proveedor no pudo enviar la prueba' });
         }

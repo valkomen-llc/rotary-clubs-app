@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1442.0 | 2026-12-11 (Marketing por Correo Electrónico independiente por sitio: proveedor, credenciales y datos propios)
 // UI V4.1441.0 | 2026-12-07 (Correo de recuperación con el logotipo del sitio en la cabecera y el de Club Platform en el pie)
 // UI V4.1440.0 | 2026-12-07 (Recuperación de acceso unificada: un correo por solicitud, con la identidad del sitio de origen)
 // UI V4.1435.0 | 2026-12-06 (Color del logotipo del pie: blanco como My Rotary sin subir otra versión)
@@ -44,12 +45,31 @@ interface UpdateItem {
 // UI V4.1430.0 | 2026-12-06 (Videos del sitio institucional siempre en reproducción, en bucle, sin sonido y sin mandos)
 // UI V4.1429.0 | 2026-12-06 (Recurso multimedia del Hero del sitio institucional: ventana original, imagen o video)
 // UI V4.1428.0 | 2026-12-05 («Cursos y capacitaciones» en «Realiza una Acción» del pie)
-// Cache bust: 2026-12-07
+// Cache bust: 2026-12-11
 // TS2590 (v4.949): el arreglo completo —más de mil entradas— supera el límite
 // de complejidad de unión del typechecker al comprobarse como UN literal.
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1442.0',
+        title: 'Marketing por Correo Electrónico en cada sitio, con su propio proveedor',
+        description: 'El módulo de Marketing por Correo Electrónico deja de ser sólo del administrador central: cada club, distrito u organización lo tiene en su panel, con sus campañas, automatizaciones, plantillas, calendario y métricas. Cada sitio conecta SU proveedor de correo (Resend, o Brevo, SendGrid, Mailgun, Amazon SES, Postmark u otro por SMTP) con sus credenciales cifradas y su remitente, y envía sólo por él: un sitio sin proveedor puede preparar campañas pero no enviarlas, y nunca se usa el proveedor central como respaldo automático.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'multisitio', 'seguridad'],
+        type: 'feature',
+        impact: 'Alta: Marketing por Correo Electrónico en el panel de todos los sitios y en el administrador central.',
+        changes: [
+            { type: 'added', text: 'Pestaña «Proveedor» por sitio: elegir proveedor, credencial (se guarda cifrada y no vuelve a mostrarse), nombre y correo del remitente, responder a, límite diario y ritmo, «Verificar conexión», «Enviar prueba», estado (sin configurar, pendiente, conectado, error) y registro de actividad.' },
+            { type: 'added', text: 'Mensaje de primera vez «Activa el marketing por correo electrónico de tu organización» con el botón «Configurar proveedor». Sin proveedor conectado se puede crear y programar, pero no enviar.' },
+            { type: 'changed', text: 'El envío se resuelve por el sitio DUEÑO de la campaña, también en los envíos programados y las automatizaciones. Si el proveedor de un sitio falla, se detiene sólo su campaña, se conserva lo pendiente y se reanuda sin repetir a quienes ya recibieron.' },
+            { type: 'added', text: 'Cola de envío: lotes, ritmo y límite diario por sitio, sin duplicados aunque se pulse «Enviar» dos veces, «Cancelar envío» de lo pendiente y seguimiento por destinatario. Se retira el tope de 500 destinatarios por campaña.' },
+            { type: 'added', text: 'Webhook propio de cada sitio, con firma verificada y sin eventos repetidos: entregados, rebotes y quejas se registran sólo en ese sitio. El panel distingue «aceptados por el proveedor» de «entregados», y presenta aperturas y clics como indicadores aproximados.' },
+            { type: 'added', text: 'Administrador central: «Estado por sitio» con el modo de envío, la configuración y los errores de cada organización, sin ver sus credenciales; activar o desactivar el módulo desde Gestión de Módulos; y «Delegar envío», una autorización explícita y registrada para que un sitio use la infraestructura central.' },
+            { type: 'fixed', text: 'Un usuario de sitio sin sitio asignado ya no cae en los datos del sistema central, y el sitio no se toma de una cabecera ni de la dirección.' },
+            { type: 'changed', text: 'Los sitios que ya habían enviado o programado campañas por la infraestructura central conservan ese envío como «delegado» (visible y revocable) para no interrumpirlos.' },
+        ],
+    },
     {
         version: '4.1441.0',
         title: 'El correo de recuperación lleva el logotipo del sitio y el de Club Platform',

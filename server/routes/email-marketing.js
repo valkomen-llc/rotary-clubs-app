@@ -20,16 +20,35 @@ import {
     getStats,
     getDashboard,
     getTags,
+    cancelCampaign,
 } from '../controllers/emailMarketingController.js';
+import {
+    getProvider, putProvider, verifyProvider, testProvider, deleteProvider, getProviderAudit,
+    listSitesStatus, setSiteDelegation, getSiteAudit,
+} from '../controllers/emailProviderController.js';
+import { requireSiteModule } from '../lib/siteModulesFeatures.js';
 import { assist, campaignSummary } from '../controllers/emailAiController.js';
 
 const router = express.Router();
 
-// Email Marketing: disponible para el administrador global y los administradores de sitio.
-// La visibilidad fina (solo sitios tipo "Evento o Convención") se controla en el menú del
-// frontend; aquí se autoriza por rol y se scopea por clubId del usuario.
+// Marketing por Correo Electrónico: administrador de la plataforma y
+// administradores de sitio. Desde v4.1442 el módulo se habilita por sitio en
+// «Gestión de Módulos» (`email_marketing`) y aquí se comprueba en el servidor;
+// cada petición se limita al sitio de la sesión (`emailMarketingTenant.js`).
 router.use(authMiddleware);
 router.use(roleMiddleware(['administrator', 'superadmin', 'club_admin', 'district_admin']));
+router.use(requireSiteModule('email_marketing'));
+
+// Proveedor de correo del sitio (literales antes que `/:id`).
+router.get('/provider', getProvider);
+router.put('/provider', putProvider);
+router.delete('/provider', deleteProvider);
+router.post('/provider/verify', verifyProvider);
+router.post('/provider/test', testProvider);
+router.get('/provider/audit', getProviderAudit);
+router.get('/provider/sites', listSitesStatus);
+router.post('/provider/sites/:clubId/delegation', setSiteDelegation);
+router.get('/provider/sites/:clubId/audit', getSiteAudit);
 
 router.get('/', listCampaigns);
 router.get('/stats', getStats);
@@ -52,5 +71,6 @@ router.post('/:id/restore', restoreCampaign);
 router.post('/:id/send', sendCampaign);
 router.post('/:id/schedule', scheduleCampaign);
 router.post('/:id/unschedule', unscheduleCampaign);
+router.post('/:id/cancel', cancelCampaign);
 
 export default router;

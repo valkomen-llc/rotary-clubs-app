@@ -620,12 +620,18 @@ const AdminLayout: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ 
             { icon: Search, label: 'SEO Inteligente', path: '/admin/seo', category: 'General', keywords: ['seo', 'posicionamiento', 'google', 'buscador', 'metadatos', 'sitemap', 'robots', 'open graph', 'compartir', 'whatsapp', 'indexacion', 'keywords', 'palabras clave', 'schema'], badge: 'ia' }
         );
 
-        // Email Marketing (v4.438) — administrador global + administradores de sitios
-        // tipo "Evento o Convención". Campañas de correo masivo tipo Mailchimp.
-        if (isSuperAdmin || club?.type === 'Evento o Convención') {
+        // Marketing por Correo Electrónico — administrador global y, desde v4.1442,
+        // los administradores de CUALQUIER sitio con el módulo habilitado en
+        // «Gestión de Módulos» (`email_marketing`). Cada sitio trabaja con sus
+        // campañas, contactos y proveedor de correo propios. Los sitios de tipo
+        // «Evento o Convención» lo conservan como hasta ahora.
+        const canEmailMarketing = isSuperAdmin
+            || (['club_admin', 'district_admin'].includes(user?.role || '')
+                && (siteModules.email_marketing !== false || club?.type === 'Evento o Convención'));
+        if (canEmailMarketing) {
             items.push({
                 icon: Send,
-                label: 'Email Marketing',
+                label: 'Marketing por Correo Electrónico',
                 path: '/admin/email-marketing',
                 category: 'General',
                 keywords: ['email', 'marketing', 'campaña', 'campana', 'newsletter', 'boletin', 'correo', 'mailing', 'difusion', 'mailchimp'],

@@ -152,6 +152,20 @@ export const SITE_MODULES_CATALOG = [
         defaultEnabled: false,
     },
     {
+        // v4.1442 — Marketing por Correo Electrónico por sitio: campañas,
+        // automatizaciones, plantillas y proveedor de correo PROPIOS. Visible
+        // por defecto: sin proveedor propio conectado el sitio prepara, pero
+        // no envía (nunca usa el proveedor central).
+        key: 'email_marketing',
+        label: 'Marketing por Correo Electrónico',
+        group: 'General',
+        routes: ['/admin/email-marketing'],
+        icon: 'Send',
+        description: 'Campañas de correo, automatizaciones, plantillas y métricas del sitio, con su propio proveedor de envío y credenciales independientes.',
+        tier: 'pro',
+        defaultEnabled: true,
+    },
+    {
         key: 'inbox_email',
         label: 'Bandeja de Entrada',
         group: 'General',

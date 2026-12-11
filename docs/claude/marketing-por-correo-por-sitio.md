@@ -1,0 +1,140 @@
+# Marketing por Correo Electrónico independiente por sitio (v4.1442)
+
+El módulo `/admin/email-marketing` (Panel, Campañas, Automatizaciones,
+Plantillas, Calendario, Proveedor) ya guardaba todo por `clubId`. Lo que NO era
+por sitio, y es lo que este cambio corrige:
+
+1. **El envío.** `EmailService.sendEmail` cae al Resend de la plataforma cuando
+   el club no tiene SMTP: cualquier sitio habría enviado con la credencial
+   central.
+2. **La pestaña «Proveedor»** era la configuración global de la plataforma.
+3. **El webhook** era uno solo y daba de baja el correo en TODOS los sitios.
+4. **El menú** sólo aparecía al superadministrador y a los sitios de evento.
+5. **El sitio de la petición**: un usuario de sitio sin `clubId` caía al club
+   central (`resolveClubId` del CRM).
+6. **El envío era síncrono**, con tope de 500 y sin reclamo atómico.
+
+## Reglas que no se rompen
+
+- **Nunca el proveedor central como respaldo automático.** Todo envío de
+  marketing pasa por `getSiteSender(clubId)` (`server/lib/siteEmailSender.js`).
+  Código nuevo: NO llamar a `EmailService.sendEmail` desde campañas ni
+  automatizaciones (`test:email:provider` lo rechaza en el controlador).
+- **El sitio sale de la sesión**, nunca del cliente:
+  `server/lib/emailMarketingTenant.js` → `resolveMarketingClubId`. Sólo el
+  administrador de la plataforma conserva el `resolveClubId` del CRM. Un
+  usuario de sitio sin sitio obtiene `null` (listas vacías / 400), no el central.
+- **La credencial se cifra** (`tokenCrypto.js`, `TOKEN_ENCRYPTION_KEY`) y no
+  vuelve a salir: la API sólo dice `hasSecret` / `hasWebhookSecret`. Sin la
+  variable, guardar responde 503 `ENCRYPTION_UNAVAILABLE`; jamás texto plano.
+- **Las tareas asíncronas llevan su sitio**: cada fila de
+  `EmailCampaignRecipient` tiene `clubId` y el cron resuelve el emisor por la
+  campaña, no por lo que haya en pantalla.
+
+## Modos de envío (`resolveSendMode`, `emailProviderSpec.js`)
+
+| Modo | Quién | Por dónde sale |
+|---|---|---|
+| `central` | el sitio central (`EMAIL_MARKETING_CENTRAL_CLUB_ID` o el club de plataforma heredado) | configuración de la plataforma, como siempre |
+| `own` | sitio con proveedor **conectado** | su Resend o su SMTP |
+| `delegated` | sitio autorizado EXPRESAMENTE por el superadministrador | infraestructura central, auditado |
+| `none` | el resto | no envía: `PROVIDER_NOT_CONFIGURED`, `PROVIDER_NOT_VERIFIED`, `PROVIDER_ERROR` (HTTP 409) |
+
+Estado del proveedor: `unconfigured → pending → connected | error`. Cambiar
+credencial, proveedor, host, usuario o remitente lo devuelve a `pending`;
+guardar sólo el secreto del webhook o los límites no.
+
+**Migración única** (la primera vez que se crea `EmailSiteProvider`): los
+sitios que ya tenían campañas enviadas, enviándose o programadas quedan en
+`delegated` (auditoría `delegation_migrated`), para no cortarles un envío que
+ya hacían por la infraestructura central. Es visible y revocable en «Estado por
+sitio». No se asigna ninguna campaña central a otro sitio.
+
+## Proveedores
+
+Sin integraciones nuevas: las dos que ya existían (Resend por HTTP y SMTP con
+nodemailer). Brevo, SendGrid, Mailgun, Amazon SES, Postmark y Resend-SMTP son
+**preajustes de SMTP** (`SMTP_PRESETS`). `nodemailer` se agregó a
+`package.json`: `EmailService` lo importaba sin estar instalado.
+
+- SMTP: host público obligatorio (`isForbiddenSmtpHost` rechaza localhost,
+  `.local`, `.internal` e IP literales) y puertos 25/465/587/2525.
+- Verificar: Resend → `GET /domains` y el dominio del remitente debe estar
+  `verified` (clave restringida → `pending`, se confirma con «Enviar prueba»);
+  SMTP → `transport.verify()`.
+- El remitente de una campaña sólo se respeta si es del MISMO dominio que el
+  configurado (`pickFromAddress`).
+
+## La cola
+
+Sobre `EmailCampaignRecipient` (sin tabla nueva de cola): estados
+`queued | sending | sent | failed | cancelled`.
+
+- `dispatchCampaign`: puerta de envío → destinatarios → reclamo ATÓMICO de la
+  campaña (`UPDATE … WHERE status = ANY`) → encola → drena en línea hasta 40 s.
+  Dos clics = un envío (409 `ALREADY_SENDING`).
+- `processEmailQueue` (cron `/api/cron/email-queue-tick`, cada minuto): filas
+  con `FOR UPDATE SKIP LOCKED`, turno entre campañas, ritmo y límite diario del
+  sitio.
+- Error de **autenticación** → la campaña queda `failed` (pausada) con lo
+  pendiente en `queued`, y el proveedor en `error`. «Reintentar» reanuda sin
+  repetir a quien ya recibió. Sólo afecta a ese sitio.
+- Fila en `sending` más de 15 min → `failed` «resultado incierto»: NO se
+  reenvía (pudo haber salido).
+- Resend lleva `Idempotency-Key: em-<rid>`.
+- Programadas: el cron sólo encola. Sitio sin proveedor → la campaña SIGUE
+  programada (`waiting`), auditoría una vez al día.
+- `POST /:id/cancel` cancela lo pendiente.
+- La prueba A/B sigue síncrona (muestra ≤ 500), con la misma puerta y emisor.
+
+## Webhooks y métricas
+
+`POST /api/public/em/webhook/:token` — un token por sitio. Exige el secreto de
+firma del sitio (Svix, `whsec_…`, tolerancia 5 min), deduplica por
+`clubId:svix-id` en `EmailProviderWebhookEvent` y TODO `UPDATE` filtra por ese
+`clubId`: un evento de un sitio con el id de un mensaje ajeno no toca nada.
+Rebote permanente o queja → baja del contacto sólo en ese sitio. `api/index.js`
+y `server/server.js` guardan `req.rawBody` para esa ruta.
+
+`EmailSendDelivery` distingue **aceptado por el proveedor** / **entregado** /
+rebote / queja / fallido. Aperturas y clics siguen saliendo del píxel y los
+enlaces de la plataforma y se presentan como indicadores aproximados. Los
+eventos de entrega por webhook sólo existen para Resend; con SMTP se ve
+«aceptado» y el seguimiento propio.
+
+## Administrador central
+
+- Su módulo no cambia. En «Proveedor» ve la configuración de la plataforma y,
+  debajo, **«Estado por sitio»** (`GET /provider/sites`): modo, estado, último
+  error, campañas, en cola. Nunca credenciales.
+- «Delegar envío / Retirar delegación» (`PUT /provider/sites/:clubId/delegation`).
+- Registro de un sitio (`/provider/sites/:clubId/audit`): la consulta misma
+  queda auditada (`support_audit_viewed`).
+- Activar o desactivar: módulo `email_marketing` de Gestión de Módulos
+  (`siteModulesSpec`, encendido de fábrica), exigido en el servidor con
+  `requireSiteModule('email_marketing')`.
+
+## Tablas (runtime, fuera de Prisma)
+
+`EmailSiteProvider`, `EmailSiteProviderAudit`, `EmailSendDelivery`,
+`EmailProviderWebhookEvent` — `ensureEmailProviderSchema`
+(`emailProviderStore.js`). `schema.prisma` no se tocó. Reversa: revertir el
+código; las cuatro tablas pueden quedarse (nada más las lee) o eliminarse.
+
+## Pruebas
+
+- `npm run test:email:provider` — en `prebuild`, sin base ni red.
+- `npm run test:email:tenancy` — integración con Postgres LOCAL (se niega a
+  correr contra otra base) y red simulada: Tuluá El Lago + segundo sitio +
+  sitio sin proveedor + central. 67 comprobaciones.
+
+## Pendiente / límites conocidos
+
+- Eventos de entrega por webhook para proveedores SMTP (Brevo, SendGrid…).
+- Zona horaria de la organización (la programación usa la del navegador).
+- La audiencia sigue siendo «contactos activos no dados de baja»:
+  `consentState` no se exige todavía.
+- El superadministrador opera siempre sobre el sitio central (no hay «entrar
+  como sitio» en este módulo).
+- Los correos internos de «notificar» de una automatización siguen por
+  `EmailService`.

@@ -150,7 +150,17 @@ export const calendarGlobal = async (req, res) => {
   try {
     const grant = await getUserGrant(req).catch(() => ({ isGlobal: true }));
     const all = await listCampaigns({});
-    const vivas = all.filter((c) => campaignVisibleToGrant(c, grant) && ['activa', 'programada', 'pausada'].includes(c.status));
+    // v4.1442 — el calendario se muestra también en el Marketing por Correo de
+    // cada sitio: una campaña SIN ámbito (legado) sólo la ve su sitio dueño o
+    // remitente, no cualquier organización.
+    const ownsLegacy = (c) => {
+      if (grant.isGlobal) return true;
+      const scope = c.scopeDef || {};
+      if (scope.ids?.length) return true;
+      const mine = grant.clubIds || [];
+      return (c.clubId && mine.includes(c.clubId)) || (c.senderSiteId && mine.includes(String(c.senderSiteId)));
+    };
+    const vivas = all.filter((c) => campaignVisibleToGrant(c, grant) && ownsLegacy(c) && ['activa', 'programada', 'pausada'].includes(c.status));
     const from = req.query.from ? new Date(req.query.from).getTime() : null;
     const to = req.query.to ? new Date(req.query.to).getTime() : null;
     const limit = Math.min(2000, Math.max(1, Number(req.query.limit) || 500));
