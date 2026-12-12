@@ -236,3 +236,25 @@ tenía `max-height:48px` fijo, sin control.
   se fijó. Los campos «Ancho/Alto máx.» salieron de la pestaña.
 - `VisualTemplateEditor.tsx`: la cabecera cambia sus dos barras de máximos
   por una de alto exacto, y el pie suma la suya.
+
+## v4.1449.0 — «✂ Recortar espacios vacíos» del logo
+
+Pedido del cliente: el logo de la cabecera venía exportado sobre una mesa de
+trabajo 16:9 y, aun con la barra de tamaño, el alto vacío lo dejaba pequeño.
+
+- `server/lib/logoTrim.js` → `trimLogoBuffer`: `sharp().trim({threshold:18})`
+  (borde transparente o del color de la esquina, el criterio del sitio de Club
+  Platform y del correo de recuperación), margen de 4 px transparente, PNG,
+  lado máximo 2000 px. Si no hay borde que quitar, o el recorte dejaría menos
+  de 8 px, devuelve `changed:false` y no se sube nada.
+- `POST /api/content-activation/templates/trim-logo` `{ url }` (literal ANTES
+  de las paramétricas): descarga con `fetchReceiptFromUrl` —la guarda contra
+  SSRF de «Importar comprobante desde URL»: HTTPS, sin hosts internos, cada
+  redirección revisada, tipo por los bytes— y sólo acepta PNG/JPG/WebP (SVG
+  → 415). Sube una COPIA `clubs/<sitio de la sesión>/email-logos/logo-recortado-<sha>.png`
+  pública; el original nunca se toca. La carpeta sale de
+  `resolveMarketingClubId`, nunca del navegador.
+- `EmailDesigner.tsx` (`EditorGlobal`): botón junto a «Logo (imagen)» de la
+  cabecera y del pie, aviso con el antes/después y «Deshacer» a la dirección
+  anterior. Con el logo vacío (el del sitio) pide elegirlo primero.
+- Pendiente: el mismo botón en el Editor Visual de Plantillas.

@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1449.0 | 2026-12-12 (Recortar los espacios vacíos del logo)
 // UI V4.1448.0 | 2026-12-12 (Tamaño del logo de la cabecera y del pie con barra)
 // UI V4.1447.0 | 2026-12-12 (El editor de plantillas ocupa todo el ancho)
 // UI V4.1446.0 | 2026-12-11 (Todos los bloques de la plantilla del club se pueden editar)
@@ -54,6 +55,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1449.0',
+        title: 'Recortar los espacios vacíos del logo de la cabecera y del pie',
+        description: 'Los logos exportados sobre una mesa de trabajo 16:9 traen mucho espacio vacío alrededor y en el correo se ven diminutos. Ahora, junto al logo de la cabecera y del pie, «✂ Recortar espacios vacíos» deja sólo el área con imagen: crea una copia recortada (el original no cambia) y se puede deshacer.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'plantillas', 'editor', 'imágenes'],
+        type: 'feature',
+        impact: 'Media: logo de la cabecera y del pie de las plantillas de correo.',
+        changes: [
+            { type: 'added', text: '«✂ Recortar espacios vacíos» en el logo de la cabecera y del pie: quita el borde transparente o del color de fondo, deja un margen mínimo y guarda una copia PNG en el almacenamiento del sitio.' },
+            { type: 'added', text: 'Muestra el tamaño antes y después del recorte, y «Deshacer» vuelve al logo original.' },
+            { type: 'improved', text: 'La imagen se descarga con la misma protección que «Importar comprobante desde URL»: sólo HTTPS, sin direcciones internas, cada redirección revisada y el tipo comprobado por los bytes.' },
+        ],
+    },
     {
         version: '4.1448.0',
         title: 'El tamaño del logo de la cabecera y del pie se cambia con una barra',

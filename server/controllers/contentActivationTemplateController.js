@@ -11,10 +11,15 @@ import {
 import { resolveMarketingClubId, isPlatformAdmin } from '../lib/emailMarketingTenant.js';
 import { renderDesignToHtml, createRotaryMasterDesign } from '../lib/emailBlocks.js';
 import db from '../lib/db.js';
+import { createHash } from 'crypto';
+import pkgS3 from '@aws-sdk/client-s3';
+import { s3 } from '../lib/storage.js';
+import { fetchReceiptFromUrl } from '../lib/receiptUrlFetch.js';
+import { trimLogoBuffer, LOGO_TRIM_MAX_BYTES } from '../lib/logoTrim.js';
 import { assertEmailDesign, assertWhatsAppFields, DESIGN_BLOCKS_MAX } from '../lib/contentActivationMail.js';
 import { findUnknownVars } from '../lib/contentActivationVariables.js';
 
-console.log('[Plantillas] Controlador v4.1448.0 — tamaño EXACTO del logo de la cabecera y del pie (logoHeight), con barra.');
+console.log('[Plantillas] Controlador v4.1449.0 — «Recortar espacios vacíos» del logo (copia PNG recortada, descarga con guarda SSRF).');
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
@@ -324,3 +329,40 @@ export const metrics = async (req, res) => {
 };
 
 export default { list, detail, versions, create, update, duplicate, archive, transition, remove, setDefault, usage, metrics };
+
+
+// ── Recortar los espacios vacíos de un logo (v4.1449.0) ────────────────────
+// POST /content-activation/templates/trim-logo  { url }
+// Descarga la imagen con la MISMA guarda contra SSRF que «Importar comprobante
+// desde URL» (HTTPS, sin hosts internos, cada redirección revisada, tipo por
+// los bytes), recorta el borde vacío y sube una COPIA PNG pública a la carpeta
+// del sitio de la sesión. El original no se toca.
+const LOGO_TRIM_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp']);
+export const trimLogo = async (req, res) => {
+  try {
+    const url = String(req.body?.url || '').trim();
+    if (!url) return res.status(400).json({ error: 'Falta la dirección del logo.' });
+    const got = await fetchReceiptFromUrl(url, { maxBytes: LOGO_TRIM_MAX_BYTES });
+    if (!got.ok) return res.status(422).json({ error: got.error || 'No se pudo descargar el logo.', code: got.code });
+    if (!LOGO_TRIM_IMAGE_MIME.has(got.mime)) {
+      return res.status(415).json({ error: 'El recorte funciona con logos PNG, JPG o WebP. Sube el logo en uno de esos formatos.' });
+    }
+    const r = await trimLogoBuffer(got.buffer);
+    if (!r.changed) return res.json({ ok: true, changed: false, url, before: r.before, after: r.after });
+    const clubId = isPlatformAdmin(req.user) ? 'platform' : await resolveMarketingClubId(req).catch(() => null);
+    if (!clubId) return res.status(403).json({ error: 'No se pudo identificar tu sitio.' });
+    const safeClub = String(clubId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'platform';
+    const hash = createHash('sha256').update(r.buffer).digest('hex').slice(0, 20);
+    const key = `clubs/${safeClub}/email-logos/logo-recortado-${hash}.png`;
+    const bucket = process.env.AWS_BUCKET_NAME || 'rotary-platform-assets';
+    await s3.send(new pkgS3.PutObjectCommand({
+      Bucket: bucket, Key: key, Body: r.buffer, ContentType: 'image/png',
+      CacheControl: 'public, max-age=31536000, immutable', ACL: 'public-read',
+    }));
+    const out = `https://${bucket}.s3.${process.env.AWS_REGION || 'us-east-1'}.amazonaws.com/${key}`;
+    return res.json({ ok: true, changed: true, url: out, before: r.before, after: r.after });
+  } catch (e) {
+    console.error('[Plantillas] trim-logo:', e?.message);
+    return res.status(e?.status || 500).json({ error: e?.status ? e.message : 'No se pudo recortar el logo.' });
+  }
+};

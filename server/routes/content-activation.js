@@ -17,6 +17,8 @@ router.get('/catalog/audience-sources', ctrl.audienceSources);
 router.get('/catalog/sender-options', ctrl.senderOptions);
 router.post('/tick', ctrl.tickNow);
 // Biblioteca de plantillas (antes que /:id para que no las capture).
+// Literal antes que las paramétricas (v4.1449.0).
+router.post('/templates/trim-logo', tplCtrl.trimLogo);
 router.get('/templates', tplCtrl.list);
 router.post('/templates', tplCtrl.create);
 router.get('/templates/:templateId/versions', tplCtrl.versions);
