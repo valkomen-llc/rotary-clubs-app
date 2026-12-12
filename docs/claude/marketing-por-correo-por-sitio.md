@@ -203,3 +203,18 @@ menú) ofrecen abrir el Editor Visual (`onOpenVisual`). En el servidor,
 `unlockDesign` deja la copia del sitio con `isProtected/isLocked` en `false`; la
 copia de v4.1445 que siga en versión 1 se desbloquea una vez (sólo las marcas, no
 el contenido). La maestra global sigue protegida.
+
+## v4.1447.0 — el editor de plantillas a todo el ancho
+
+Pedido del cliente: con la lista de plantillas a la izquierda (2/5 del ancho) el
+editor quedaba angosto y la vista previa recortaba el correo de 600 px.
+
+- `TemplatesTab.tsx`: con una plantilla abierta (`sel` o `selError`) la lista
+  se repliega a una barra superior —«☰ Plantillas (n)», nombre y versión,
+  «+ Nueva», «✨ IA», «Editor Visual de Plantillas»— y el editor ocupa todo el
+  ancho. La lista (`listControls`, JSX compartido, NO un componente anidado) se
+  despliega encima en un panel flotante que se cierra al elegir o al hacer clic
+  fuera. Sin plantilla abierta se mantiene la vista de dos columnas.
+- `EmailDesigner.tsx`: columnas 5/7 (bloques / vista previa), vista previa
+  `sticky` con alto `max(480px, calc(100vh - 220px))`. Vale también para
+  Rotary en Acción, que usa el mismo diseñador.

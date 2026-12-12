@@ -96,6 +96,10 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boo
   const [aiOpen, setAiOpen] = useState(false);
   const [aiWorking, setAiWorking] = useState(false);
   const [visualEditorOpen, setVisualEditorOpen] = useState(false);
+  // v4.1447.0: con una plantilla abierta, la lista se repliega a una barra
+  // superior y el editor ocupa todo el ancho; «Plantillas» la despliega
+  // encima, sin empujar el editor.
+  const [listOpen, setListOpen] = useState(false);
 
   // IA → bloques: el HTML propuesto se convierte a bloques editables y se
   // anexa o reemplaza en el diseñador (nada se guarda sin revisión humana).
@@ -300,9 +304,11 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boo
   const filtradas = list.filter((t) => !q || String(t.name || '').toLowerCase().includes(q.toLowerCase()));
   const editable = sel && !sel.pinned && ['borrador', 'activa'].includes(sel.status);
 
-  return (
-    <div className="grid md:grid-cols-5 gap-4">
-      <div className="md:col-span-2 space-y-2">
+  const focused = !!(sel || selError);
+  const pick = (id: string) => { setListOpen(false); open(id); };
+
+  const listControls = (
+    <>
         <div className="flex gap-2">
           <input
             className="border rounded-xl px-3 py-2 text-sm flex-1"
@@ -345,7 +351,7 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boo
           {filtradas.map((t) => (
             <button
               key={t.id}
-              onClick={() => open(t.id)}
+              onClick={() => pick(t.id)}
               className={`w-full text-left border rounded-xl px-3 py-2 hover:border-gray-300 ${sel?.id === t.id ? 'border-rotary-blue ring-1 ring-rotary-blue' : ''}`}
             >
               <div className="text-sm font-bold truncate">
@@ -361,8 +367,57 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boo
             </button>
           ))}
         </div>
-      </div>
-      <div className="md:col-span-3 min-w-0">
+    </>
+  );
+
+  return (
+    <div className={focused ? 'space-y-3' : 'grid md:grid-cols-5 gap-4'}>
+      {focused ? (
+        <div className="relative">
+          <div className="flex flex-wrap items-center gap-2 border rounded-2xl px-3 py-2 bg-white">
+            <button
+              type="button"
+              onClick={() => setListOpen((v) => !v)}
+              aria-expanded={listOpen}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${listOpen ? 'bg-gray-900 text-white' : 'hover:bg-gray-50'}`}
+            >
+              ☰ Plantillas ({filtradas.length}) <span className="text-[10px]">{listOpen ? '▲' : '▼'}</span>
+            </button>
+            <div className="text-sm font-bold truncate flex-1 min-w-0">
+              {sel?.name || 'Plantilla'}
+              {sel && <span className="text-gray-400 font-normal"> · v{sel.version}{sel.pinned ? ' (versión fijada, solo lectura)' : ''}</span>}
+            </div>
+            <button onClick={createNew} disabled={creating} className="px-3 py-1.5 rounded-xl bg-gray-900 text-white text-xs font-bold disabled:opacity-50 whitespace-nowrap">+ Nueva</button>
+            <button
+              onClick={createWithAi}
+              disabled={aiWorking}
+              title="La IA propone asunto y cuerpo; se guarda en borrador para tu revisión"
+              className="px-3 py-1.5 rounded-xl text-white text-xs font-bold disabled:opacity-50 whitespace-nowrap bg-gradient-to-r from-violet-600 to-fuchsia-600"
+            >
+              {aiWorking ? '…' : '✨ IA'}
+            </button>
+            {sel && (
+              <button
+                onClick={() => setVisualEditorOpen(true)}
+                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm whitespace-nowrap"
+              >
+                🎨 Editor Visual de Plantillas
+              </button>
+            )}
+          </div>
+          {listOpen && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setListOpen(false)} />
+              <div className="absolute left-0 top-full mt-2 z-40 w-full max-w-md bg-white border rounded-2xl shadow-xl p-3 space-y-2">
+                {listControls}
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="md:col-span-2 space-y-2">{listControls}</div>
+      )}
+      <div className={focused ? 'min-w-0' : 'md:col-span-3 min-w-0'}>
         {selError && (
           <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-4">
             No se pudo abrir la plantilla: {selError}
@@ -375,17 +430,6 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boo
         )}
         {sel && (
           <div className="space-y-3 border rounded-2xl p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
-              <div className="font-bold text-sm">
-                {sel.name} <span className="text-gray-400 font-normal">· v{sel.version}{sel.pinned ? ' (versión fijada, solo lectura)' : ''}</span>
-              </div>
-              <button
-                onClick={() => setVisualEditorOpen(true)}
-                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all"
-              >
-                <span>🎨 Editor Visual de Plantillas</span>
-              </button>
-            </div>
             {sel.pinned && (
               <div className="text-xs">
                 <button onClick={() => open(sel.id)} className="text-blue-700 font-bold">← Volver a la versión actual (v{sel.version})</button>
