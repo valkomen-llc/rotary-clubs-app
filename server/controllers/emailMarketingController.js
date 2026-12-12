@@ -919,17 +919,38 @@ export const sendTest = async (req, res) => {
     try {
         const clubId = await resolveClubId(req);
         if (!clubId) return res.status(400).json({ error: 'No hay un sitio asociado a esta prueba' });
-        const { to, subject, content, fromName, fromEmail, replyTo } = req.body;
+        const { to, subject, content, fromName, fromEmail, replyTo, preheader = '', source = '' } = req.body;
         if (!isValidEmail(to)) return res.status(400).json({ error: 'La dirección de prueba no es válida' });
         if (!subject || !content) return res.status(400).json({ error: 'Asunto y contenido son obligatorios' });
+        if (Buffer.byteLength(String(content), 'utf8') > 900 * 1024) return res.status(413).json({ error: 'El contenido supera el tamaño permitido para una prueba' });
+        // Prueba desde el EDITOR DE PLANTILLAS (v4.1452.0): sin nombre de
+        // contacto, para que se vean los «|por defecto» tal como los recibirá
+        // quien no tenga nombre, y con el nombre del sitio para {{club.name}}.
+        const isTemplate = source === 'template';
+        let clubScope = {};
+        if (isTemplate) {
+            try {
+                const { rows } = await db.query('SELECT name, city, country FROM "Club" WHERE id = $1 LIMIT 1', [clubId]);
+                if (rows[0]) clubScope = { name: rows[0].name || '', city: rows[0].city || '', country: rows[0].country || '' };
+            } catch { /* sin datos del sitio: las variables usan su valor por defecto */ }
+        }
         const personal = personalizeEmail(
-            { subject, content, preheader: '' },
-            buildCrmScopes({ contact: { name: 'Contacto de prueba', email: to }, club: {}, campaign: {} })
+            { subject, content, preheader: String(preheader || '') },
+            buildCrmScopes({ contact: isTemplate ? { email: to } : { name: 'Contacto de prueba', email: to }, club: clubScope, campaign: {} })
         );
-        const html = `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f3f4f6">
-            <div style="max-width:600px;margin:0 auto;padding:24px;background:#ffffff">
+        // El enlace de baja de una prueba no da de baja a nadie: queda inerte.
+        const body = fillLinkVars(personal.content ?? content, { unsubscribeUrl: '#', preferencesUrl: '#' });
+        const pre = String(personal.preheader ?? preheader ?? '').trim();
+        const preHidden = pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${pre.replace(/</g, '&lt;')}</div>` : '';
+        const html = isTemplate
+            ? `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0">
+            ${preHidden}<div style="background:#fef3c7;color:#92400e;font-family:Arial,sans-serif;font-size:12px;padding:8px 12px;text-align:center">✉️ Correo de PRUEBA de la plantilla — los enlaces de baja no están activos.</div>
+            ${body}
+        </body></html>`
+            : `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f3f4f6">
+            ${preHidden}<div style="max-width:600px;margin:0 auto;padding:24px;background:#ffffff">
                 <div style="background:#fef3c7;color:#92400e;font-family:Arial,sans-serif;font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:16px">✉️ Correo de PRUEBA — así se verá tu campaña (sin el pie de baja real).</div>
-                ${personal.content ?? content}
+                ${body}
             </div>
         </body></html>`;
         const sender = await getSiteSender(clubId);

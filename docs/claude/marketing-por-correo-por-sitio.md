@@ -310,3 +310,23 @@ así que el enlace quedaba con la dirección literal `{{unsubscribe_url}}`.
 - WhatsApp (`validateWhatsAppFields` / `assertWhatsAppFields`) las sigue
   rechazando, y sus fichas de variables sólo muestran las de `whatsapp`.
 - Pruebas: `scripts/test-content-activation-templates.mjs` (108).
+
+
+## v4.1452.0 — Correo de prueba desde el editor de plantillas
+
+`TemplatesTab.tsx`: bloque «Enviar correo de prueba a» (prellenado con el
+correo de `rotary_user`) + «✉️ Enviar prueba», visible con cualquier plantilla
+abierta. Manda `renderDesignToHtml(editDesign)` —lo que está en pantalla, SIN
+guardar— al endpoint EXISTENTE `POST /email-marketing/test-send` con
+`source: 'template'` y el preheader; no hay endpoint nuevo.
+
+`sendTest` (emailMarketingController) con `source: 'template'`:
+- sin nombre de contacto, para que los `|por defecto` se vean como los verá
+  quien no tenga nombre; `{{club.name}}` = nombre del sitio de la sesión;
+- el HTML del diseño va a ancho completo bajo una franja «PRUEBA» (antes se
+  encerraba en un contenedor de 600 px con relleno, pensado para el contenido
+  de una campaña), con el preheader oculto;
+- `{{unsubscribe_url}}` / `{{preferences_url}}` → `#`: una prueba no da de
+  baja a nadie;
+- tope de 900 KB; sale por `getSiteSender(clubId)` —el proveedor del SITIO,
+  nunca el central como respaldo— y no crea destinatarios ni métricas.

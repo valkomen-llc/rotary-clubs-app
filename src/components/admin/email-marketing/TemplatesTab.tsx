@@ -16,6 +16,7 @@
 //   auto-muta en silencio. Uso y métricas se rastrean por `templateId`.
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { leerJson, describirNoJson } from '../../../lib/leerJson';
 import EmailDesigner from '../content-activation/MessageDesigner/EmailDesigner';
 import EmailAiAssistant from './EmailAiAssistant';
 import VisualTemplateEditor from './VisualTemplateEditor';
@@ -100,6 +101,12 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boo
   // superior y el editor ocupa todo el ancho; «Plantillas» la despliega
   // encima, sin empujar el editor.
   const [listOpen, setListOpen] = useState(false);
+  // Correo de prueba desde el editor (v4.1452.0): lo que está en pantalla,
+  // también sin guardar, por el proveedor del sitio.
+  const [testTo, setTestTo] = useState<string>(() => {
+    try { return String(JSON.parse(localStorage.getItem('rotary_user') || '{}')?.email || ''); } catch { return ''; }
+  });
+  const [testSending, setTestSending] = useState(false);
 
   // IA → bloques: el HTML propuesto se convierte a bloques editables y se
   // anexa o reemplaza en el diseñador (nada se guarda sin revisión humana).
@@ -206,6 +213,30 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boo
       load(soloActivas);
     } catch (e: any) {
       toast.error(e.message);
+    }
+  };
+
+  const sendTestEmail = async () => {
+    const to = testTo.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { toast.error('Escribe un correo válido para la prueba'); return; }
+    if (!editSubject.trim()) { toast.error('Escribe un asunto antes de enviar la prueba'); return; }
+    let html = '';
+    try { html = editDesign ? renderDesignToHtml(editDesign) : (sel?.html || ''); } catch { html = sel?.html || ''; }
+    if (!html.trim()) { toast.error('La plantilla no tiene contenido para enviar'); return; }
+    setTestSending(true);
+    try {
+      const r = await fetch(`${API}/email-marketing/test-send`, {
+        method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to, subject: editSubject, preheader: editPreheader, content: html, source: 'template' }),
+      });
+      const { data: d, crudo } = await leerJson<any>(r);
+      if (!r.ok) throw new Error(d?.error || (crudo ? describirNoJson(r, crudo) : 'No se pudo enviar la prueba'));
+      const faltan = Array.isArray(d?.missing) && d.missing.length ? ` Sin dato en la prueba: ${d.missing.map((v: string) => `{{${v}}}`).join(', ')}.` : '';
+      toast.success(`Correo de prueba enviado a ${to}. Revisa también la carpeta de spam.${faltan}`);
+    } catch (e: any) {
+      toast.error(e.message || 'No se pudo enviar la prueba');
+    } finally {
+      setTestSending(false);
     }
   };
 
@@ -487,6 +518,31 @@ const TemplatesTab: React.FC<{ initialTemplateId?: string | null; siteOnly?: boo
                 </button>
               </div>
             )}
+            <div className="flex flex-wrap gap-2 items-end bg-sky-50 border border-sky-200 rounded-xl p-3">
+              <label className="grid gap-1 text-sm flex-1 min-w-[220px]">
+                <span className="text-[11px] font-bold text-sky-800 uppercase tracking-wider">Enviar correo de prueba a</span>
+                <input
+                  type="email"
+                  className="border rounded-xl px-3 py-2 bg-white"
+                  value={testTo}
+                  onChange={(e) => setTestTo(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void sendTestEmail(); } }}
+                  placeholder="tu-correo@ejemplo.org"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={sendTestEmail}
+                disabled={testSending}
+                title="Envía lo que ves en el editor (también sin guardar) por el proveedor de correo del sitio"
+                className="px-4 py-2 rounded-xl bg-sky-600 text-white text-sm font-bold disabled:opacity-50"
+              >
+                {testSending ? 'Enviando…' : '✉️ Enviar prueba'}
+              </button>
+              <p className="w-full text-[11px] text-sky-800">
+                Llega con «[PRUEBA]» en el asunto, tal como está ahora en el editor (no hace falta guardar). Se envía por el proveedor de correo de este sitio y no cuenta en las métricas.
+              </p>
+            </div>
             <EmailAiAssistant
               open={aiOpen}
               onClose={() => setAiOpen(false)}

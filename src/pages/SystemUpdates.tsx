@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1452.0 | 2026-12-12 (Correo de prueba desde el editor de plantillas)
 // UI V4.1451.0 | 2026-12-12 (Guardar una plantilla con el enlace de baja)
 // UI V4.1450.0 | 2026-12-12 (El recorte del logo funciona y llega a la Biblioteca)
 // UI V4.1449.0 | 2026-12-12 (Recortar los espacios vacíos del logo)
@@ -57,6 +58,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1452.0',
+        title: 'Enviar un correo de prueba desde el editor de plantillas',
+        description: 'En Marketing por Correo → Plantillas, el editor tiene ahora «Enviar correo de prueba a» con el botón «✉️ Enviar prueba». Envía la plantilla tal como está en pantalla, también sin guardar, para ver cómo se ve en una bandeja de entrada real.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'plantillas'],
+        type: 'feature',
+        impact: 'Media: revisión de plantillas de correo antes de usarlas en campañas.',
+        changes: [
+            { type: 'added', text: 'Campo «Enviar correo de prueba a» (con tu correo ya escrito) y botón «✉️ Enviar prueba» en el editor de cada plantilla.' },
+            { type: 'added', text: 'La prueba sale por el proveedor de correo del propio sitio, con «[PRUEBA]» en el asunto, y no cuenta en las métricas.' },
+            { type: 'improved', text: 'Las variables muestran su valor por defecto (por ejemplo «Líder Rotario(a)») y {{club.name}} toma el nombre del sitio; el enlace de baja de la prueba queda inactivo.' },
+        ],
+    },
     {
         version: '4.1451.0',
         title: 'Guardar una plantilla con el enlace «cancelar suscripción»',

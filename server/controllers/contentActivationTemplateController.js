@@ -16,7 +16,7 @@ import { trimLogoBuffer, storeTrimmedCopy, ownS3KeyOf, readS3Object, imageMimeOf
 import { assertEmailDesign, assertWhatsAppFields, DESIGN_BLOCKS_MAX } from '../lib/contentActivationMail.js';
 import { findUnknownVars } from '../lib/contentActivationVariables.js';
 
-console.log('[Plantillas] Controlador v4.1451.0 — {{unsubscribe_url}} y {{preferences_url}} reconocidas: guardar ya no las rechaza y el envío pone el enlace de baja de cada contacto.');
+console.log('[Plantillas] Controlador v4.1452.0 — correo de prueba desde el editor de plantillas (por /email-marketing/test-send y el proveedor del sitio).');
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
