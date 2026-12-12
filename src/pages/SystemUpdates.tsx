@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1451.0 | 2026-12-12 (Guardar una plantilla con el enlace de baja)
 // UI V4.1450.0 | 2026-12-12 (El recorte del logo funciona y llega a la Biblioteca)
 // UI V4.1449.0 | 2026-12-12 (Recortar los espacios vacíos del logo)
 // UI V4.1448.0 | 2026-12-12 (Tamaño del logo de la cabecera y del pie con barra)
@@ -56,6 +57,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1451.0',
+        title: 'Guardar una plantilla con el enlace «cancelar suscripción»',
+        description: 'Al guardar una plantilla personalizada aparecía «Variables desconocidas en el email: {{unsubscribe_url}}». El pie de la Plantilla Maestra usa esa variable para el enlace de baja, pero el catálogo no la conocía. Ahora {{unsubscribe_url}} y {{preferences_url}} son variables del correo: la plantilla se guarda y, al enviar, cada destinatario recibe su propio enlace para darse de baja o cambiar sus preferencias.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'plantillas'],
+        type: 'fix',
+        impact: 'Media: guardar plantillas de correo con el pie institucional.',
+        changes: [
+            { type: 'fixed', text: 'Guardar una plantilla con «Preferencias de comunicación y cancelar suscripción» en el pie ya no muestra el error de variables desconocidas.' },
+            { type: 'fixed', text: 'En los envíos de Marketing por correo, automatizaciones y Marketing Inteligente, {{unsubscribe_url}} se cambia por el enlace de baja del destinatario (antes quedaba escrito tal cual en el enlace).' },
+            { type: 'improved', text: 'Donde no hay un destinatario con enlace de baja propio, el enlace queda inactivo en lugar de apuntar a «{{unsubscribe_url}}».' },
+            { type: 'improved', text: 'WhatsApp sigue sin aceptar estas variables: no hay enlace de baja por contacto en ese canal.' },
+        ],
+    },
     {
         version: '4.1450.0',
         title: 'El recorte de espacios vacíos funciona, también desde la Biblioteca',

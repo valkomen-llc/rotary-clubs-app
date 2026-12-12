@@ -9,7 +9,7 @@ import {
     ensureEmailProviderSchema, getSendState, markClaimed, recordSendResult, acceptedToday,
     deliveryTotals, setProviderStatus, audit as providerAudit,
 } from '../lib/emailProviderStore.js';
-import { buildCrmScopes, renderWithDefaults, findUnknownVars } from '../lib/contentActivationVariables.js';
+import { buildCrmScopes, renderWithDefaults, findUnknownVars, fillLinkVars } from '../lib/contentActivationVariables.js';
 import { resolveInstitutionalSegment } from '../lib/institutionalCrm.js';
 
 // v4.438 — Sistema de Email Marketing (campañas tipo Mailchimp).
@@ -49,7 +49,7 @@ const personalizeEmail = (parts, scopes) => {
   let missing = [];
   for (const k of ['subject', 'content', 'preheader']) {
     if (parts[k] === undefined || parts[k] === null) continue;
-    const r = renderWithDefaults(String(parts[k]), scopes);
+    const r = renderWithDefaults(String(parts[k]), scopes, { deferLinks: true });
     out[k] = r.text;
     missing = [...missing, ...r.missing];
   }
@@ -325,7 +325,9 @@ const wrapLinks = (html, rid, baseUrl) =>
 const buildEmailHtml = (contentHtml, preheaderText, rid, contact, baseUrl) => {
     const unsubscribeUrl = `${baseUrl}/api/public/unsubscribe?cid=${contact.id}`;
     const preferencesUrl = `${baseUrl}/api/public/preferences?cid=${contact.id}`;
-    const trackedContent = wrapLinks(contentHtml, rid, baseUrl);
+    // El pie de la plantilla trae {{unsubscribe_url}}: aquí recibe el enlace
+    // real de ESTE contacto (v4.1451.0).
+    const trackedContent = wrapLinks(fillLinkVars(contentHtml, { unsubscribeUrl, preferencesUrl }), rid, baseUrl);
     const pixel = `<img src="${baseUrl}/api/public/em/o/${rid}" width="1" height="1" alt="" style="display:none">`;
     const preheader = preheaderText
         ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${preheaderText}</div>`

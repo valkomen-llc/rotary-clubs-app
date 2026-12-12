@@ -38,7 +38,10 @@ const check = (n, cond, extra = '') => {
 const grupo = (t) => console.log(`\n── ${t} ──`);
 
 grupo('1 · Variables: catálogo cerrado y alias');
-check('7 canónicas únicas', new Set(V.VARIABLE_IDS).size === 7 && V.VARIABLE_IDS.includes('form_url'));
+check('9 canónicas únicas (7 + 2 enlaces de baja, v4.1451)', new Set(V.VARIABLE_IDS).size === 9 && V.VARIABLE_IDS.includes('form_url') && V.VARIABLE_IDS.includes('unsubscribe_url'));
+check('{{unsubscribe_url}} no es desconocida en el email', V.findUnknownVars('<a href="{{unsubscribe_url}}">x</a>').length === 0);
+check('deferLinks deja el enlace intacto y no falta', (() => { const r = V.renderWithDefaults('{{unsubscribe_url}}', {}, { deferLinks: true }); return r.text === '{{unsubscribe_url}}' && r.missing.length === 0; })());
+check('fillLinkVars pone el enlace escapado', V.fillLinkVars('<a href="{{ unsubscribe_url }}">', { unsubscribeUrl: 'https://s/u?cid=1&x=2' }) === '<a href="https://s/u?cid=1&amp;x=2">');
 check('alias español resuelven', V.canonicalVar('nombre_club') === 'club_name'
   && V.canonicalVar('nombre_contacto') === 'recipient_name'
   && V.canonicalVar('distrito') === 'district_name'
