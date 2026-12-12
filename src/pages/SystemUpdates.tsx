@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1447.0 | 2026-12-12 (El editor de plantillas ocupa todo el ancho)
 // UI V4.1446.0 | 2026-12-11 (Todos los bloques de la plantilla del club se pueden editar)
 // UI V4.1442.0 | 2026-12-11 (Marketing por Correo Electrónico independiente por sitio: proveedor, credenciales y datos propios)
 // UI V4.1441.0 | 2026-12-07 (Correo de recuperación con el logotipo del sitio en la cabecera y el de Club Platform en el pie)
@@ -52,6 +53,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1447.0',
+        title: 'El editor de plantillas ocupa todo el ancho',
+        description: 'Al abrir una plantilla en la pestaña «Plantillas», la lista de plantillas ya no ocupa la columna izquierda: se repliega a una barra superior y el editor —bloques y vista previa del correo— usa todo el ancho de la ventana, sin recortar el correo.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'plantillas', 'editor'],
+        type: 'improvement',
+        impact: 'Baja: distribución de la pestaña «Plantillas» del Marketing por Correo y Rotary en Acción.',
+        changes: [
+            { type: 'changed', text: 'Con una plantilla abierta, la lista se repliega a la barra «☰ Plantillas», que la despliega encima del editor; desde la barra también están «+ Nueva», «✨ IA» y «Editor Visual de Plantillas».' },
+            { type: 'changed', text: 'La vista previa del correo es más ancha y alta, ocupa la altura de la ventana y queda fija al desplazar la lista de bloques.' },
+        ],
+    },
     {
         version: '4.1446.0',
         title: 'Todos los bloques de la plantilla del club se pueden editar',

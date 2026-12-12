@@ -350,9 +350,9 @@ const EmailDesigner: React.FC<{
   }, [d]);
 
   return (
-    <div className="grid lg:grid-cols-2 gap-3">
+    <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-4 items-start">
       {/* Paleta + bloques */}
-      <div className="space-y-2">
+      <div className="space-y-2 min-w-0">
         <div className="flex flex-wrap gap-1.5">
           {PALETTE.map((t) => (
             <button key={t} type="button" onClick={() => add(t)} className="px-2.5 py-1.5 rounded-xl border text-xs font-bold hover:bg-gray-50">+ {BLOCK_LABELS[t]}</button>
@@ -395,14 +395,14 @@ const EmailDesigner: React.FC<{
           ))}
         </div>
       </div>
-      {/* Vista previa */}
-      <div className="space-y-2">
+      {/* Vista previa: fija al desplazar la lista de bloques (v4.1447.0) */}
+      <div className="space-y-2 min-w-0 lg:sticky lg:top-4">
         <div className="flex gap-1 text-xs">
           <button type="button" onClick={() => setDevice('desktop')} className={`px-3 py-1 rounded-xl border font-bold ${device === 'desktop' ? 'bg-gray-900 text-white' : ''}`}>Escritorio</button>
           <button type="button" onClick={() => setDevice('mobile')} className={`px-3 py-1 rounded-xl border font-bold ${device === 'mobile' ? 'bg-gray-900 text-white' : ''}`}>Móvil</button>
         </div>
         <div className={`mx-auto border rounded-xl overflow-hidden bg-white ${device === 'mobile' ? 'max-w-[375px]' : 'w-full'}`}>
-          <iframe title="Vista previa del diseño" srcDoc={html} className="w-full bg-white" style={{ height: 480 }} />
+          <iframe title="Vista previa del diseño" srcDoc={html} className="w-full bg-white" style={{ height: 'max(480px, calc(100vh - 220px))' }} />
         </div>
         <p className="text-[11px] text-gray-400">Clic en cualquier bloque de la vista previa para editarlo. Las variables ({"{{nombre_club}}"}, …) se ven tal cual acá; en la vista previa de la campaña se resuelven con datos de prueba.</p>
       </div>
