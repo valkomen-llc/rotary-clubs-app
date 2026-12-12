@@ -6,7 +6,12 @@
 // que se envía, byte por byte de contenido.
 //
 // Sin dependencias nuevas: allowlist + escapado, como `notificationTemplate`.
-import { canonicalVar, findUnknownVars, renderWithDefaults } from './contentActivationVariables.js';
+import { canonicalVar, findUnknownVars as findUnknownVarsAll, findMentionedVars, renderWithDefaults, fillLinkVars, LINK_VARS } from './contentActivationVariables.js';
+
+// En WhatsApp no hay enlace de baja por contacto: ahí siguen siendo
+// desconocidas. En el email las reconoce el catálogo (v4.1451.0).
+const findUnknownVars = (t) => findUnknownVarsAll(t);
+const findUnknownWaVars = (t) => [...new Set([...findUnknownVarsAll(t), ...findMentionedVars(t).filter((v) => LINK_VARS.includes(String(v).trim()))])];
 
 export const EMAIL_HTML_MAX = 200 * 1024;
 export const WA_HEADER_MAX = 60;
@@ -138,9 +143,15 @@ export function buildFinalEmail({ subject = '', preheader = '', htmlBody = '', f
   const scopes = toScopes(vars);
   const s = renderWithDefaults(subject, scopes);
   const p = renderWithDefaults(preheader, scopes);
-  const f = renderWithDefaults(footer, scopes);
+  // Enlaces de baja (v4.1451.0): los pone quien conoce al destinatario
+  // (`vars.unsubscribe_url`). Sin uno, NUNCA un `{{unsubscribe_url}}` literal
+  // como dirección del enlace: queda inerte (`#`).
+  const links = (t) => fillLinkVars(fillLinkVars(t, { unsubscribeUrl: vars.unsubscribe_url || '', preferencesUrl: vars.preferences_url || '' }), { unsubscribeUrl: '#', preferencesUrl: '#' });
+  const f = renderWithDefaults(footer, scopes, { deferLinks: true });
   const c = renderWithDefaults(ctaUrl, scopes);
-  const b = renderWithDefaults(htmlBody, scopes);
+  const b = renderWithDefaults(htmlBody, scopes, { deferLinks: true });
+  f.text = links(f.text);
+  b.text = links(b.text);
   const limpio = sanitizeEmailHtml(b.text);
   const missing = [...new Set([...s.missing, ...p.missing, ...f.missing, ...c.missing, ...b.missing])];
   const html = buildEmailShell({ subject: s.text, preheader: p.text, bodyHtml: limpio, footer: f.text });
@@ -173,7 +184,7 @@ export function validateWhatsAppFields(wa = {}) {
     if (b?.type === 'url' && str(b?.url).length > WA_URL_MAX) errores.push(`La URL del botón ${i + 1} es demasiado larga.`);
   });
   const todo = [wa.headerText, wa.body, wa.footer, ...buttons.map((b) => `${b?.label || ''} ${b?.url || ''}`)].join('\n');
-  const desconocidas = findUnknownVars(todo);
+  const desconocidas = findUnknownWaVars(todo);
   if (desconocidas.length) errores.push(`Variables desconocidas: ${desconocidas.map((v) => `{{${v}}}`).join(', ')}. Usa solo las variables del catálogo.`);
   return { ok: errores.length === 0, errores, desconocidas };
 }
@@ -207,7 +218,7 @@ export function assertWhatsAppFields(wa = {}) {
       btnTextos.push(`${b.label || ''} ${b.url || ''}`);
     }
   }
-  const nombradas = String(findUnknownVars([w.headerText, w.body, w.footer, ...btnTextos].join('\n')) || '');
+  const nombradas = String(findUnknownWaVars([w.headerText, w.body, w.footer, ...btnTextos].join('\n')) || '');
   if (nombradas) fail(`Variables desconocidas: ${nombradas.split(',').map((v) => `{{${v}}}`).join(', ')}. Usa solo las variables del catálogo.`);
   return true;
 }

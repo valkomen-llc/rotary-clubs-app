@@ -1,3 +1,4 @@
+import { fillLinkVars } from '../lib/contentActivationVariables.js';
 // Controlador del módulo Marketing Inteligente para Rotary en Acción.
 // Orquesta la segmentación inteligente de clubes, la planificación editorial por horizontes,
 // las automatizaciones y disparadores, los experimentos A/B, el agente de IA
@@ -2669,7 +2670,7 @@ const wrapEmailLinks = (html, rid, baseUrl) =>
 const buildFullEmailHtml = (contentHtml, preheaderText, rid, contact, baseUrl) => {
   const unsubscribeUrl = `${baseUrl}/api/public/unsubscribe?cid=${contact.id || ''}`;
   const preferencesUrl = `${baseUrl}/api/public/preferences?cid=${contact.id || ''}`;
-  const trackedContent = wrapEmailLinks(contentHtml, rid, baseUrl);
+  const trackedContent = wrapEmailLinks(fillLinkVars(contentHtml, { unsubscribeUrl, preferencesUrl }), rid, baseUrl);
   const pixel = `<img src="${baseUrl}/api/public/em/o/${rid}" width="1" height="1" alt="" style="display:none">`;
   const preheader = preheaderText
     ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${preheaderText}</div>`

@@ -4,7 +4,7 @@ import EmailService from '../services/EmailService.js';
 // cada automatización envía con el proveedor del sitio que la creó.
 import { resolveMarketingClubId as resolveClubId } from '../lib/emailMarketingTenant.js';
 import { getSiteSender } from '../lib/siteEmailSender.js';
-import { buildCrmScopes, renderWithDefaults, findUnknownVars } from '../lib/contentActivationVariables.js';
+import { buildCrmScopes, renderWithDefaults, findUnknownVars, fillLinkVars } from '../lib/contentActivationVariables.js';
 
 // Email Marketing F5 — Automatizaciones (secuencias por etiqueta, tipo FluentCRM).
 console.log('[emailAutomationController] v4.573 — flujos con nodos + bifurcación (condición/fin de condición) + notificar equipo + webhook');
@@ -22,8 +22,8 @@ const addDays = (date, days) => new Date(date.getTime() + (days || 0) * 24 * 60 
 const buildStepHtml = (step, contact, baseUrl) => {
     const scopes = buildCrmScopes({ contact, club: {}, campaign: {} });
     const subj = renderWithDefaults(String(step.subject || ''), scopes).text;
-    const body = renderWithDefaults(String(step.content || ''), scopes).text;
     const unsubscribeUrl = `${baseUrl}/api/public/unsubscribe?cid=${contact.id}`;
+    const body = fillLinkVars(renderWithDefaults(String(step.content || ''), scopes, { deferLinks: true }).text, { unsubscribeUrl });
     const footer = `
         <div style="margin-top:32px;padding-top:16px;border-top:1px solid #e5e7eb;font-size:12px;color:#9ca3af;text-align:center;font-family:Arial,sans-serif">
             <p>Recibes este correo porque estás en la base de contactos de este sitio.</p>
@@ -468,7 +468,7 @@ export const previewStep = async (req, res) => {
         const scopes = buildCrmScopes({ contact: demo, club: {}, campaign: {} });
         const missing = [...new Set([
             ...renderWithDefaults(String(step.subject || ''), scopes).missing,
-            ...renderWithDefaults(String(step.content || ''), scopes).missing,
+            ...renderWithDefaults(String(step.content || ''), scopes, { deferLinks: true }).missing,
         ])];
         res.json({
             subject: personal.subject, html: personal.html, missing,

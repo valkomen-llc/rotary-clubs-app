@@ -19,7 +19,26 @@ export const VARIABLE_CATALOG = [
   { id: 'form_url', label: 'URL del formulario (con token)', ejemplo: 'https://rotary4281.org/rotary-en-accion?ca_token=…', canales: ['email', 'whatsapp'] },
   { id: 'site_name', label: 'Sitio remitente', ejemplo: 'Distrito 4281 de Rotary International', canales: ['email', 'whatsapp'] },
   { id: 'fecha', label: 'Fecha de generación del mensaje', ejemplo: '5 de octubre de 2026', canales: ['email', 'whatsapp'] },
+  // Enlaces de SISTEMA (v4.1451.0): los pone el envío, uno por contacto
+  // (`/api/public/unsubscribe?cid=…`). La Plantilla Maestra y el Editor Visual
+  // ya los usaban en el pie, pero el catálogo no los conocía: guardar la
+  // plantilla fallaba con «Variables desconocidas: {{unsubscribe_url}}».
+  { id: 'unsubscribe_url', label: 'Enlace para cancelar la suscripción', ejemplo: 'https://…/api/public/unsubscribe?cid=…', canales: ['email'] },
+  { id: 'preferences_url', label: 'Enlace de preferencias de comunicación', ejemplo: 'https://…/api/public/preferences?cid=…', canales: ['email'] },
 ];
+
+/** Enlaces que resuelve el ENVÍO por contacto, no los datos del contacto. */
+export const LINK_VARS = ['unsubscribe_url', 'preferences_url'];
+
+/**
+ * Pone los enlaces de sistema en el HTML de UN destinatario (v4.1451.0).
+ * Acepta `{{ unsubscribe_url }}` con espacios y con `|por defecto`.
+ */
+export const fillLinkVars = (html, { unsubscribeUrl = '', preferencesUrl = '' } = {}) => {
+  const val = { unsubscribe_url: unsubscribeUrl, preferences_url: preferencesUrl || unsubscribeUrl };
+  return String(html ?? '').replace(/\{\{\s*(unsubscribe_url|preferences_url)(?:\s*\|\s*[^}]*)?\s*\}\}/g, (m, k) => (val[k] ? escHtmlAttr(val[k]) : m));
+};
+const escHtmlAttr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export const VARIABLE_IDS = VARIABLE_CATALOG.map((v) => v.id);
 
@@ -168,11 +187,14 @@ export function resolveDottedVar(path, scopes = {}) {
  * Los valores se escapan para HTML. Lo desconocido se conserva literal y se
  * reporta en `missing` (nunca se inventa ni se borra en silencio).
  */
-export function renderWithDefaults(text, scopes = {}, { escape = true } = {}) {
+export function renderWithDefaults(text, scopes = {}, { escape = true, deferLinks = false } = {}) {
   const missing = [];
   const out = String(text ?? '').replace(/\{\{\s*([a-zA-Z0-9_áéíóúñü.]+)(?:\s*\|\s*([^}]*))?\s*\}\}/g, (m, name, def) => {
     const k = String(name || '').trim();
     const porDefecto = def !== undefined ? String(def).trim() : undefined;
+    // Los enlaces de sistema los pone después quien arma el sobre del correo
+    // (`fillLinkVars`): se dejan intactos y no cuentan como faltantes.
+    if (deferLinks && LINK_VARS.includes(k)) return m;
     let found = false;
     let value = '';
     if (k.includes('.')) {
@@ -232,7 +254,7 @@ export function renderWithDefaults(text, scopes = {}, { escape = true } = {}) {
 }
 
 export default {
-  VARIABLE_CATALOG, VARIABLE_IDS, VARIABLE_ALIASES, VARIABLE_SCOPES, canonicalVar,
+  VARIABLE_CATALOG, VARIABLE_IDS, VARIABLE_ALIASES, VARIABLE_SCOPES, canonicalVar, LINK_VARS, fillLinkVars,
   findMentionedVars, findUnknownVars, resolveCampaignVars, TEST_RECIPIENT, testVars,
   buildCrmScopes, resolveDottedVar, renderWithDefaults,
 };

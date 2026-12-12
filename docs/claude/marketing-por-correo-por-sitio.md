@@ -280,3 +280,33 @@ comprobantes, innecesaria para un objeto propio.
 - Biblioteca (`server/routes/media.js` → `POST /media/:id/trim-whitespace`,
   mismo permiso que «Convertir»; `MediaLibrary.tsx`, botón en el detalle de
   la imagen): copia PNG en la misma carpeta, el original intacto.
+
+
+## v4.1451.0 — `{{unsubscribe_url}}` es una variable del correo
+
+**Síntoma**: guardar una plantilla personalizada (copia de la Plantilla Maestra)
+respondía «Variables desconocidas en el email: {{unsubscribe_url}}.» El pie
+legal de la maestra y del Editor Visual traen
+`<a href="{{unsubscribe_url}}">Preferencias de comunicación y cancelar suscripción</a>`,
+pero `VARIABLE_CATALOG` (`server/lib/contentActivationVariables.js`) no la
+conocía y `assertEmailDesign` → `findUnknownVars` rechazaba el guardado.
+Además, NINGÚN envío la sustituía: los constructores sólo añadían su propio pie,
+así que el enlace quedaba con la dirección literal `{{unsubscribe_url}}`.
+
+**Arreglo**:
+- `unsubscribe_url` y `preferences_url` entran al catálogo (servidor y espejo
+  `src/lib/contentActivationVariables.ts`) con `canales: ['email']`. Son
+  enlaces de SISTEMA (`LINK_VARS`): los pone el envío, uno por contacto.
+- `renderWithDefaults(…, { deferLinks: true })` los deja intactos y no los
+  cuenta como faltantes; `fillLinkVars(html, { unsubscribeUrl, preferencesUrl })`
+  los reemplaza (escapados, con espacios y `|por defecto`).
+- Envío: `buildEmailHtml` (emailMarketingController, antes de `wrapLinks`),
+  `buildStepHtml` (emailAutomationController) y `buildFullEmailHtml`
+  (rotaryMarketingController) ponen `${baseUrl}/api/public/unsubscribe?cid=<contacto>`
+  y `/api/public/preferences?cid=<contacto>`.
+- Activación de contenido (`buildFinalEmail`): usa `vars.unsubscribe_url` si
+  quien llama lo trae; si no, el enlace queda inerte (`#`), nunca el literal.
+  Pendiente: esos destinatarios no son `CrmContact` y no tienen baja propia.
+- WhatsApp (`validateWhatsAppFields` / `assertWhatsAppFields`) las sigue
+  rechazando, y sus fichas de variables sólo muestran las de `whatsapp`.
+- Pruebas: `scripts/test-content-activation-templates.mjs` (108).

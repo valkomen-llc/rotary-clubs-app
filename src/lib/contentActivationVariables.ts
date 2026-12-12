@@ -18,6 +18,9 @@ export const VARIABLE_CATALOG: TemplateVar[] = [
   { id: 'form_url', label: 'URL del formulario (con token)', ejemplo: 'https://rotary4281.org/rotary-en-accion?ca_token=…', canales: ['email', 'whatsapp'] },
   { id: 'site_name', label: 'Sitio remitente', ejemplo: 'Distrito 4281 de Rotary International', canales: ['email', 'whatsapp'] },
   { id: 'fecha', label: 'Fecha de generación del mensaje', ejemplo: '5 de octubre de 2026', canales: ['email', 'whatsapp'] },
+  // Enlaces de sistema (v4.1451.0): los pone el envío por contacto; sólo email.
+  { id: 'unsubscribe_url', label: 'Enlace para cancelar la suscripción', ejemplo: 'https://…/api/public/unsubscribe?cid=…', canales: ['email'] },
+  { id: 'preferences_url', label: 'Enlace de preferencias de comunicación', ejemplo: 'https://…/api/public/preferences?cid=…', canales: ['email'] },
 ];
 
 export const VARIABLE_IDS = VARIABLE_CATALOG.map((v) => v.id);
@@ -78,6 +81,8 @@ export const TEST_VARS: Record<string, string> = {
   form_url: 'https://rotary4281.org/rotary-en-accion?ca_token=PRUEBA',
   site_name: 'Distrito 4281 de Rotary International',
   fecha: '5 de octubre de 2026',
+  unsubscribe_url: '#',
+  preferences_url: '#',
 };
 
 /** Ámbitos con notación de punto para el selector de variables. */
