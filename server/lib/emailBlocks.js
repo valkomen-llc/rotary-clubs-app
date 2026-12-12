@@ -164,6 +164,11 @@ var DEFAULT_DESIGN = {
   ]
 };
 var esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+var logoHeightOf = (b) => {
+  const n = Number(b?.logoHeight);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(Math.min(240, Math.max(16, n)));
+};
 var safeUrl = (u) => {
   const v = String(u || "").trim();
   if (/^(https?:|mailto:|tel:)/i.test(v)) return v.replace(/"/g, "%22");
@@ -612,7 +617,10 @@ var renderBlock = (b, s, interactive = false, siteContext, renderCtx) => {
         const resolvedUrl = branding.url || branding.logoUrl;
         const resolvedText = branding.text || branding.siteName;
         let logoHtml = "";
-        if (resolvedUrl) {
+        const exactH = logoHeightOf(b);
+        if (resolvedUrl && exactH) {
+          logoHtml = `<img src="${safeUrl(resolvedUrl)}" alt="${esc(branding.alt || ctx.siteName || "Identidad Institucional")}" height="${exactH}" style="height: ${exactH}px; width: auto; max-width: 100%; display: inline-block; vertical-align: middle; object-fit: contain; border: 0; outline: none; text-decoration: none;" />`;
+        } else if (resolvedUrl) {
           logoHtml = `<img src="${safeUrl(resolvedUrl)}" alt="${esc(branding.alt || ctx.siteName || "Identidad Institucional")}" style="max-height: ${maxH}px; max-width: ${maxW}px; width: auto; height: auto; display: inline-block; vertical-align: middle; object-fit: contain; border: 0; outline: none; text-decoration: none;" />`;
         } else if (resolvedText) {
           logoHtml = `<span style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:${esc(b.textColor || "#013388")};display:inline-block;text-transform:uppercase">${esc(resolvedText)}</span>`;
@@ -656,7 +664,8 @@ var renderBlock = (b, s, interactive = false, siteContext, renderCtx) => {
         const whatsappFontWeight = b.whatsappFontWeight || "600";
         const whatsappAlign = b.whatsappAlign || "center";
         const footerText = b.footerText !== void 0 ? b.footerText : 'Rotary en Acci\xF3n \xB7 Distritos 4271 y 4281 Colombia.<br/>&copy; 2026 Rotary International. Todos los derechos reservados.<br/><a href="{{unsubscribe_url}}" target="_blank" style="color:#cbd5e1;text-decoration:underline">Preferencias de comunicaci\xF3n y cancelar suscripci\xF3n</a>';
-        const footerLogo = b.logoUrl ? `<div style="margin-bottom:14px"><img src="${safeUrl(b.logoUrl)}" alt="Footer Logo" style="max-height:48px;max-width:220px;display:inline-block;vertical-align:middle;border:0" /></div>` : "";
+        const footerH = logoHeightOf(b);
+        const footerLogo = b.logoUrl ? footerH ? `<div style="margin-bottom:14px"><img src="${safeUrl(b.logoUrl)}" alt="Footer Logo" height="${footerH}" style="height:${footerH}px;width:auto;max-width:100%;display:inline-block;vertical-align:middle;object-fit:contain;border:0" /></div>` : `<div style="margin-bottom:14px"><img src="${safeUrl(b.logoUrl)}" alt="Footer Logo" style="max-height:48px;max-width:220px;display:inline-block;vertical-align:middle;border:0" /></div>` : "";
         const areasHtml = showAreas ? `<div style="margin-bottom:18px">
                     <span style="display:inline-block;background-color:rgba(255,255,255,0.12);padding:4px 10px;border-radius:20px;font-size:11px;margin:2px 3px;color:#e2e8f0">&#128167; Agua</span>
                     <span style="display:inline-block;background-color:rgba(255,255,255,0.12);padding:4px 10px;border-radius:20px;font-size:11px;margin:2px 3px;color:#e2e8f0">&#128737;&#65039; Salud</span>
@@ -1869,6 +1878,7 @@ export {
   getRotaryGlobalBlocksCatalog,
   injectCampaignIntoDesign,
   isRichTextHtml,
+  logoHeightOf,
   makeBlock,
   newId,
   normalizeInstitutionalDesign,

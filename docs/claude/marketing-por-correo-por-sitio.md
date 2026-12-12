@@ -218,3 +218,21 @@ editor quedaba angosto y la vista previa recortaba el correo de 600 px.
 - `EmailDesigner.tsx`: columnas 5/7 (bloques / vista previa), vista previa
   `sticky` con alto `max(480px, calc(100vh - 220px))`. Vale también para
   Rotary en Acción, que usa el mismo diseñador.
+
+## v4.1448.0 — el tamaño del logo de la cabecera y del pie
+
+Causa: `logoMaxWidth`/`logoMaxHeight` se pintaban como `max-width`/`max-height`
+con `width/height:auto`: son TOPES, y un logo de menos píxeles que el tope no
+crece. Por eso subir «Ancho máx.» a 800 no cambiaba nada. El logo del pie
+tenía `max-height:48px` fijo, sin control.
+
+- Campo nuevo `logoHeight` (alto EXACTO, 16–240 px, `logoHeightOf` en
+  `src/lib/emailBlocks.ts`) en `rotary_header` y `rotary_footer`: con valor,
+  la imagen sale con `height` (atributo y estilo), `width:auto` y
+  `max-width:100%`; sin valor, rige lo de siempre, así que las plantillas no
+  tocadas se ven igual.
+- `EmailDesigner.tsx`: tipo de campo `logosize` (barra + número + − / +),
+  siempre visible en cabecera y pie; muestra el tamaño actual cuando aún no
+  se fijó. Los campos «Ancho/Alto máx.» salieron de la pestaña.
+- `VisualTemplateEditor.tsx`: la cabecera cambia sus dos barras de máximos
+  por una de alto exacto, y el pie suma la suya.

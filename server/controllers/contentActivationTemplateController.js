@@ -14,7 +14,7 @@ import db from '../lib/db.js';
 import { assertEmailDesign, assertWhatsAppFields, DESIGN_BLOCKS_MAX } from '../lib/contentActivationMail.js';
 import { findUnknownVars } from '../lib/contentActivationVariables.js';
 
-console.log('[Plantillas] Controlador v4.1447.0 — la pestaña «Plantillas» abre el editor a todo el ancho; la lista se repliega a una barra superior.');
+console.log('[Plantillas] Controlador v4.1448.0 — tamaño EXACTO del logo de la cabecera y del pie (logoHeight), con barra.');
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
