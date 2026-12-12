@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1448.0 | 2026-12-12 (Tamaño del logo de la cabecera y del pie con barra)
 // UI V4.1447.0 | 2026-12-12 (El editor de plantillas ocupa todo el ancho)
 // UI V4.1446.0 | 2026-12-11 (Todos los bloques de la plantilla del club se pueden editar)
 // UI V4.1442.0 | 2026-12-11 (Marketing por Correo Electrónico independiente por sitio: proveedor, credenciales y datos propios)
@@ -53,6 +54,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1448.0',
+        title: 'El tamaño del logo de la cabecera y del pie se cambia con una barra',
+        description: 'En las plantillas de correo, cambiar el «Ancho máx.» o el «Alto máx.» del logo no tenía efecto: eran sólo límites y no agrandaban un logo más pequeño, y el logo del pie tenía un tamaño fijo. Ahora la cabecera y el pie tienen «Tamaño del logo» con barra, número y botones − / +, y el logo crece o se achica de verdad, conservando sus proporciones.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'plantillas', 'editor'],
+        type: 'fix',
+        impact: 'Media: logo de la cabecera y del pie de las plantillas de correo.',
+        changes: [
+            { type: 'fixed', text: 'El logo de la cabecera toma el alto elegido (16–240 px) con el ancho automático, en la vista previa y en el correo enviado.' },
+            { type: 'fixed', text: 'El logo del pie también se puede agrandar o achicar; antes estaba fijo en 48 px de alto como máximo.' },
+            { type: 'changed', text: 'La pestaña «Plantillas» y el Editor Visual muestran una sola barra «Tamaño del logo» en lugar de «Ancho máx.» y «Alto máx.». Las plantillas que no se tocan se siguen viendo igual.' },
+        ],
+    },
     {
         version: '4.1447.0',
         title: 'El editor de plantillas ocupa todo el ancho',

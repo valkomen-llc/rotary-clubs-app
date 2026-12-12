@@ -109,6 +109,10 @@ export interface GlobalBlockItem extends BaseBlock {
     logoUrl?: string;
     logoMaxWidth?: number;
     logoMaxHeight?: number;
+    /** Alto EXACTO del logo en px (v4.1448.0). Los máximos sólo limitaban y
+     *  no agrandaban un logo pequeño; con este valor el logo crece o se
+     *  achica de verdad, conservando la proporción (ancho automático). */
+    logoHeight?: number;
     bgGradient?: string;
     bgColor?: string;
     textColor?: string;
@@ -305,6 +309,14 @@ export const DEFAULT_DESIGN: EmailDesign = {
 
 const esc = (s: string): string =>
     String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Alto exacto del logo de la cabecera o del pie (v4.1448.0): 16–240 px, o
+ *  null si no se fijó (entonces rigen los máximos de siempre). */
+export const logoHeightOf = (b: { logoHeight?: unknown }): number | null => {
+    const n = Number(b?.logoHeight);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return Math.round(Math.min(240, Math.max(16, n)));
+};
 
 const safeUrl = (u: string): string => {
     const v = String(u || '').trim();
@@ -925,7 +937,10 @@ export const renderBlock = (
                 const resolvedUrl = branding.url || branding.logoUrl;
                 const resolvedText = branding.text || branding.siteName;
                 let logoHtml = '';
-                if (resolvedUrl) {
+                const exactH = logoHeightOf(b);
+                if (resolvedUrl && exactH) {
+                    logoHtml = `<img src="${safeUrl(resolvedUrl)}" alt="${esc(branding.alt || ctx.siteName || 'Identidad Institucional')}" height="${exactH}" style="height: ${exactH}px; width: auto; max-width: 100%; display: inline-block; vertical-align: middle; object-fit: contain; border: 0; outline: none; text-decoration: none;" />`;
+                } else if (resolvedUrl) {
                     logoHtml = `<img src="${safeUrl(resolvedUrl)}" alt="${esc(branding.alt || ctx.siteName || 'Identidad Institucional')}" style="max-height: ${maxH}px; max-width: ${maxW}px; width: auto; height: auto; display: inline-block; vertical-align: middle; object-fit: contain; border: 0; outline: none; text-decoration: none;" />`;
                 } else if (resolvedText) {
                     logoHtml = `<span style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:${esc(b.textColor || '#013388')};display:inline-block;text-transform:uppercase">${esc(resolvedText)}</span>`;
@@ -972,8 +987,11 @@ export const renderBlock = (
                 const whatsappAlign = b.whatsappAlign || 'center';
                 const footerText = b.footerText !== undefined ? b.footerText : 'Rotary en Acción · Distritos 4271 y 4281 Colombia.<br/>&copy; 2026 Rotary International. Todos los derechos reservados.<br/><a href="{{unsubscribe_url}}" target="_blank" style="color:#cbd5e1;text-decoration:underline">Preferencias de comunicación y cancelar suscripción</a>';
 
+                const footerH = logoHeightOf(b);
                 const footerLogo = b.logoUrl
-                    ? `<div style="margin-bottom:14px"><img src="${safeUrl(b.logoUrl)}" alt="Footer Logo" style="max-height:48px;max-width:220px;display:inline-block;vertical-align:middle;border:0" /></div>`
+                    ? (footerH
+                        ? `<div style="margin-bottom:14px"><img src="${safeUrl(b.logoUrl)}" alt="Footer Logo" height="${footerH}" style="height:${footerH}px;width:auto;max-width:100%;display:inline-block;vertical-align:middle;object-fit:contain;border:0" /></div>`
+                        : `<div style="margin-bottom:14px"><img src="${safeUrl(b.logoUrl)}" alt="Footer Logo" style="max-height:48px;max-width:220px;display:inline-block;vertical-align:middle;border:0" /></div>`)
                     : '';
 
                 const areasHtml = showAreas ? `<div style="margin-bottom:18px">

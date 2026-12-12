@@ -59,11 +59,12 @@ const Seg: React.FC<{ value: string; options: { id: string; label: string }[]; o
 // cambiar desde la pestaña «Plantillas». Se editan los campos que el bloque
 // trae (lista cerrada con su tipo de control); el Editor Visual conserva los
 // controles avanzados.
-type GField = { k: string; label: string; kind: 'text' | 'textarea' | 'url' | 'image' | 'color' | 'number' | 'bool' };
+type GField = { k: string; label: string; kind: 'text' | 'textarea' | 'url' | 'image' | 'color' | 'number' | 'bool' | 'logosize' };
 const GLOBAL_FIELDS: GField[] = [
   { k: 'logoUrl', label: 'Logo (imagen)', kind: 'image' },
-  { k: 'logoMaxWidth', label: 'Ancho máx. del logo (px)', kind: 'number' },
-  { k: 'logoMaxHeight', label: 'Alto máx. del logo (px)', kind: 'number' },
+  // v4.1448.0: tamaño EXACTO con barra. «Ancho/Alto máx.» sólo limitaban y
+  // no agrandaban un logo pequeño: subirlos no cambiaba nada en el correo.
+  { k: 'logoHeight', label: 'Tamaño del logo', kind: 'logosize' },
   { k: 'enabled', label: 'Mostrar este bloque', kind: 'bool' },
   { k: 'badge', label: 'Etiqueta', kind: 'text' },
   { k: 'title', label: 'Título', kind: 'textarea' },
@@ -94,7 +95,7 @@ const GLOBAL_TITLES: Record<string, string> = {
   club_platform_cta: 'Promoción de Club Platform',
 };
 // Campos que siempre se muestran en estos bloques aunque vengan vacíos.
-const GLOBAL_ALWAYS: Record<string, string[]> = { rotary_header: ['logoUrl'], rotary_footer: ['logoUrl', 'footerText'] };
+const GLOBAL_ALWAYS: Record<string, string[]> = { rotary_header: ['logoUrl', 'logoHeight'], rotary_footer: ['logoUrl', 'logoHeight', 'footerText'] };
 
 const EditorGlobal: React.FC<{ b: any; set: (k: string, v: unknown) => void; onPickImage: (field: string) => void; onOpenVisual?: () => void }> = ({ b, set, onPickImage, onOpenVisual }) => {
   const always = GLOBAL_ALWAYS[b.globalKey] || [];
@@ -111,6 +112,24 @@ const EditorGlobal: React.FC<{ b: any; set: (k: string, v: unknown) => void; onP
         if (f.kind === 'color') return (
           <label key={f.k} className="text-[11px] flex items-center gap-1.5">{f.label}<input type="color" value={typeof v === 'string' && v.startsWith('#') ? v : '#ffffff'} onChange={(e) => set(f.k, e.target.value)} /></label>
         );
+        if (f.kind === 'logosize') {
+          // Sin valor guardado se muestra el tamaño con que hoy se ve.
+          const actual = typeof v === 'number' && v > 0 ? v : (b.globalKey === 'rotary_header' ? (Number(b.logoMaxHeight) > 0 ? Number(b.logoMaxHeight) : 60) : 48);
+          const fijar = (n: number) => set(f.k, Math.round(Math.min(240, Math.max(16, n || 16))));
+          return (
+            <div key={f.k} className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-bold text-gray-600">
+                <span>{f.label} (alto)</span>
+                <span className="flex items-center gap-1 font-normal">
+                  <input type="number" min={16} max={240} className="border rounded-lg px-1 py-0.5 w-16 text-xs" value={actual} onChange={(e) => fijar(Number(e.target.value))} /> px
+                  <button type="button" onClick={() => fijar(actual - 4)} className={mini} title="Más pequeño">−</button>
+                  <button type="button" onClick={() => fijar(actual + 4)} className={mini} title="Más grande">+</button>
+                </span>
+              </div>
+              <input type="range" min={16} max={240} step={2} value={actual} onChange={(e) => fijar(Number(e.target.value))} className="w-full accent-rotary-blue cursor-pointer" aria-label={f.label} />
+            </div>
+          );
+        }
         if (f.kind === 'number') return (
           <label key={f.k} className="text-[11px] flex items-center gap-1">{f.label}<input type="number" min={20} max={600} className="border rounded-lg px-1 py-1 w-20 text-xs" value={v ?? ''} onChange={(e) => set(f.k, e.target.value === '' ? undefined : Number(e.target.value))} /></label>
         );

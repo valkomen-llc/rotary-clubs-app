@@ -4134,7 +4134,6 @@ export const VisualTemplateEditor: React.FC<VisualTemplateEditorProps> = ({
                         const isCustom = Boolean(selectedBlock.logoUrl && selectedBlock.logoUrl.trim());
                         const activeAlign = selectedBlock.align || 'center';
                         const currentBg = selectedBlock.bgGradient || selectedBlock.bgColor || '#ffffff';
-                        const maxW = typeof selectedBlock.logoMaxWidth === 'number' && selectedBlock.logoMaxWidth > 0 ? selectedBlock.logoMaxWidth : 240;
                         const maxH = typeof selectedBlock.logoMaxHeight === 'number' && selectedBlock.logoMaxHeight > 0 ? selectedBlock.logoMaxHeight : 60;
                         const currentPadding = selectedBlock.padding || '24px 20px';
 
@@ -4260,39 +4259,29 @@ export const VisualTemplateEditor: React.FC<VisualTemplateEditorProps> = ({
 
                             {/* Dimensiones y Proporciones */}
                             <div className="space-y-2 pt-1 border-t border-slate-200">
-                              <label className="text-[11px] font-bold text-slate-700 block">Dimensiones del Logo</label>
-                              <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                  <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
-                                    <span>Ancho Máx</span>
-                                    <span className="font-mono font-bold text-slate-900">{maxW}px</span>
+                              <label className="text-[11px] font-bold text-slate-700 block">Tamaño del Logo</label>
+                              {/* v4.1448.0: alto EXACTO (ancho automático). Los máximos de antes
+                                  sólo limitaban y no agrandaban un logo pequeño. */}
+                              {(() => {
+                                const actualH = typeof selectedBlock.logoHeight === 'number' && selectedBlock.logoHeight > 0 ? selectedBlock.logoHeight : maxH;
+                                return (
+                                  <div>
+                                    <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                                      <span>Alto</span>
+                                      <span className="font-mono font-bold text-slate-900">{actualH}px</span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min="16"
+                                      max="240"
+                                      step="2"
+                                      value={actualH}
+                                      onChange={(e) => updateBlock(selectedBlock.id, { logoHeight: Number(e.target.value) })}
+                                      className="w-full accent-rotary-blue cursor-pointer"
+                                    />
                                   </div>
-                                  <input
-                                    type="range"
-                                    min="80"
-                                    max="400"
-                                    step="10"
-                                    value={maxW}
-                                    onChange={(e) => updateBlock(selectedBlock.id, { logoMaxWidth: Number(e.target.value) })}
-                                    className="w-full accent-rotary-blue cursor-pointer"
-                                  />
-                                </div>
-                                <div>
-                                  <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
-                                    <span>Alto Máx</span>
-                                    <span className="font-mono font-bold text-slate-900">{maxH}px</span>
-                                  </div>
-                                  <input
-                                    type="range"
-                                    min="24"
-                                    max="140"
-                                    step="4"
-                                    value={maxH}
-                                    onChange={(e) => updateBlock(selectedBlock.id, { logoMaxHeight: Number(e.target.value) })}
-                                    className="w-full accent-rotary-blue cursor-pointer"
-                                  />
-                                </div>
-                              </div>
+                                );
+                              })()}
                               <p className="text-[10px] text-slate-500 leading-tight">
                                 Conserva 100% las proporciones y calidad original del logo sin deformaciones ni regeneraciones.
                               </p>
@@ -4479,6 +4468,22 @@ export const VisualTemplateEditor: React.FC<VisualTemplateEditorProps> = ({
                                 <ImageIcon className="w-3.5 h-3.5" />
                                 <span>Biblioteca</span>
                               </button>
+                            </div>
+                            {/* v4.1448.0: alto exacto del logo del pie (antes fijo en 48 px máx.). */}
+                            <div>
+                              <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                                <span>Tamaño del logo (alto)</span>
+                                <span className="font-mono font-bold text-slate-900">{typeof selectedBlock.logoHeight === 'number' && selectedBlock.logoHeight > 0 ? selectedBlock.logoHeight : 48}px</span>
+                              </div>
+                              <input
+                                type="range"
+                                min="16"
+                                max="240"
+                                step="2"
+                                value={typeof selectedBlock.logoHeight === 'number' && selectedBlock.logoHeight > 0 ? selectedBlock.logoHeight : 48}
+                                onChange={(e) => updateBlock(selectedBlock.id, { logoHeight: Number(e.target.value) })}
+                                className="w-full accent-rotary-blue cursor-pointer"
+                              />
                             </div>
                           </div>
 
