@@ -11,15 +11,12 @@ import {
 import { resolveMarketingClubId, isPlatformAdmin } from '../lib/emailMarketingTenant.js';
 import { renderDesignToHtml, createRotaryMasterDesign } from '../lib/emailBlocks.js';
 import db from '../lib/db.js';
-import { createHash } from 'crypto';
-import pkgS3 from '@aws-sdk/client-s3';
-import { s3 } from '../lib/storage.js';
 import { fetchReceiptFromUrl } from '../lib/receiptUrlFetch.js';
-import { trimLogoBuffer, LOGO_TRIM_MAX_BYTES } from '../lib/logoTrim.js';
+import { trimLogoBuffer, storeTrimmedCopy, ownS3KeyOf, readS3Object, imageMimeOf, LOGO_TRIM_MAX_BYTES } from '../lib/logoTrim.js';
 import { assertEmailDesign, assertWhatsAppFields, DESIGN_BLOCKS_MAX } from '../lib/contentActivationMail.js';
 import { findUnknownVars } from '../lib/contentActivationVariables.js';
 
-console.log('[Plantillas] Controlador v4.1449.0 — «Recortar espacios vacíos» del logo (copia PNG recortada, descarga con guarda SSRF).');
+console.log('[Plantillas] Controlador v4.1450.0 — recorte del logo leído de S3, copia SIN ACL y registrada en la Biblioteca.');
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
@@ -331,38 +328,46 @@ export const metrics = async (req, res) => {
 export default { list, detail, versions, create, update, duplicate, archive, transition, remove, setDefault, usage, metrics };
 
 
-// ── Recortar los espacios vacíos de un logo (v4.1449.0) ────────────────────
+// ── Recortar los espacios vacíos de un logo (v4.1449.0; reparado v4.1450.0) ─
 // POST /content-activation/templates/trim-logo  { url }
-// Descarga la imagen con la MISMA guarda contra SSRF que «Importar comprobante
-// desde URL» (HTTPS, sin hosts internos, cada redirección revisada, tipo por
-// los bytes), recorta el borde vacío y sube una COPIA PNG pública a la carpeta
-// del sitio de la sesión. El original no se toca.
+// Un logo del bucket propio se lee directo de S3; uno de otro sitio web se
+// descarga con la guarda contra SSRF de «Importar comprobante desde URL». La
+// copia recortada se sube SIN ACL (el bucket no admite ACL: ésa era la falla
+// de v4.1449) y queda en la Biblioteca del sitio de la SESIÓN, en la misma
+// carpeta que el original cuando éste es del mismo sitio. El original no se toca.
 const LOGO_TRIM_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp']);
 export const trimLogo = async (req, res) => {
   try {
     const url = String(req.body?.url || '').trim();
     if (!url) return res.status(400).json({ error: 'Falta la dirección del logo.' });
-    const got = await fetchReceiptFromUrl(url, { maxBytes: LOGO_TRIM_MAX_BYTES });
-    if (!got.ok) return res.status(422).json({ error: got.error || 'No se pudo descargar el logo.', code: got.code });
-    if (!LOGO_TRIM_IMAGE_MIME.has(got.mime)) {
+    const clubId = isPlatformAdmin(req.user) ? (req.user?.clubId || null) : await resolveMarketingClubId(req).catch(() => null);
+    if (!clubId && !isPlatformAdmin(req.user)) return res.status(403).json({ error: 'No se pudo identificar tu sitio.' });
+
+    let buffer; let baseName = 'logo'; let folderId = null;
+    const own = ownS3KeyOf(url);
+    if (own) {
+      try { buffer = await readS3Object(own.bucket, own.key, LOGO_TRIM_MAX_BYTES); }
+      catch (e) { return res.status(e?.status || 422).json({ error: e?.status ? e.message : 'No se encontró el logo en el almacenamiento. Elígelo de nuevo desde la Biblioteca.', details: e?.name || e?.message }); }
+      baseName = own.key.split('/').pop() || 'logo';
+      try {
+        const { rows } = await db.query('SELECT "clubId", "folderId", filename FROM "Media" WHERE "s3Key" = $1 OR url = $2 LIMIT 1', [own.key, url]);
+        if (rows[0]) { baseName = rows[0].filename || baseName; if (rows[0].clubId && rows[0].clubId === clubId) folderId = rows[0].folderId || null; }
+      } catch { /* sin carpeta: la copia va a la raíz */ }
+    } else {
+      const got = await fetchReceiptFromUrl(url, { maxBytes: LOGO_TRIM_MAX_BYTES });
+      if (!got.ok) return res.status(422).json({ error: got.error || 'No se pudo descargar el logo.', code: got.code });
+      buffer = got.buffer;
+      try { baseName = new URL(url).pathname.split('/').pop() || 'logo'; } catch { /* nombre por defecto */ }
+    }
+    if (!LOGO_TRIM_IMAGE_MIME.has(imageMimeOf(buffer))) {
       return res.status(415).json({ error: 'El recorte funciona con logos PNG, JPG o WebP. Sube el logo en uno de esos formatos.' });
     }
-    const r = await trimLogoBuffer(got.buffer);
+    const r = await trimLogoBuffer(buffer);
     if (!r.changed) return res.json({ ok: true, changed: false, url, before: r.before, after: r.after });
-    const clubId = isPlatformAdmin(req.user) ? 'platform' : await resolveMarketingClubId(req).catch(() => null);
-    if (!clubId) return res.status(403).json({ error: 'No se pudo identificar tu sitio.' });
-    const safeClub = String(clubId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'platform';
-    const hash = createHash('sha256').update(r.buffer).digest('hex').slice(0, 20);
-    const key = `clubs/${safeClub}/email-logos/logo-recortado-${hash}.png`;
-    const bucket = process.env.AWS_BUCKET_NAME || 'rotary-platform-assets';
-    await s3.send(new pkgS3.PutObjectCommand({
-      Bucket: bucket, Key: key, Body: r.buffer, ContentType: 'image/png',
-      CacheControl: 'public, max-age=31536000, immutable', ACL: 'public-read',
-    }));
-    const out = `https://${bucket}.s3.${process.env.AWS_REGION || 'us-east-1'}.amazonaws.com/${key}`;
-    return res.json({ ok: true, changed: true, url: out, before: r.before, after: r.after });
+    const stored = await storeTrimmedCopy({ db, buffer: r.buffer, clubId, baseName, folderId });
+    return res.json({ ok: true, changed: true, url: stored.url, mediaId: stored.media?.id || null, before: r.before, after: r.after });
   } catch (e) {
-    console.error('[Plantillas] trim-logo:', e?.message);
-    return res.status(e?.status || 500).json({ error: e?.status ? e.message : 'No se pudo recortar el logo.' });
+    console.error('[Plantillas] trim-logo:', e?.name, e?.message);
+    return res.status(e?.status || 500).json({ error: e?.status ? e.message : 'No se pudo recortar el logo.', details: e?.name || e?.message });
   }
 };

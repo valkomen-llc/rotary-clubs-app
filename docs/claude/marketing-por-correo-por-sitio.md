@@ -258,3 +258,25 @@ trabajo 16:9 y, aun con la barra de tamaño, el alto vacío lo dejaba pequeño.
   cabecera y del pie, aviso con el antes/después y «Deshacer» a la dirección
   anterior. Con el logo vacío (el del sitio) pide elegirlo primero.
 - Pendiente: el mismo botón en el Editor Visual de Plantillas.
+
+## v4.1450.0 — el recorte del logo, reparado y en la Biblioteca
+
+Falla de v4.1449: el botón respondía «No se pudo recortar el logo.» (el 500
+genérico). La copia se subía con `ACL: 'public-read'` y el bucket no admite
+ACL —ninguna subida de la Biblioteca la manda; lo público lo da la política del
+bucket—. Además la descarga pasaba por la red pública con la guarda de los
+comprobantes, innecesaria para un objeto propio.
+
+- `server/lib/logoTrim.js`: `ownS3KeyOf` reconoce las direcciones del bucket
+  propio (virtual-host y path-style, sólo HTTPS); `readS3Object` lee con
+  GetObject y tope de 8 MB; `imageMimeOf` decide el tipo por los bytes;
+  `storeTrimmedCopy` sube la copia SIN ACL a `clubs/<club>/images/` y la
+  REGISTRA en `Media` (misma forma que `/media/save`; si el registro falla, la
+  copia igual sirve).
+- `trim-logo`: bucket propio → S3 directo; otra web → `fetchReceiptFromUrl`.
+  La copia va a la Biblioteca del sitio de la sesión, en la carpeta del
+  original sólo si el original es de ese mismo sitio. Los errores devuelven
+  `details`, y el editor los muestra.
+- Biblioteca (`server/routes/media.js` → `POST /media/:id/trim-whitespace`,
+  mismo permiso que «Convertir»; `MediaLibrary.tsx`, botón en el detalle de
+  la imagen): copia PNG en la misma carpeta, el original intacto.

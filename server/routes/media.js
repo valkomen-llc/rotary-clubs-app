@@ -1420,6 +1420,36 @@ router.put('/focal', authMiddleware, async (req, res) => {
     }
 });
 
+// ── Recortar los espacios vacíos de una imagen (v4.1450.0) ───────────────
+// Pensado para logos exportados sobre una mesa de trabajo grande: quita el
+// borde transparente o del color de fondo y guarda una COPIA PNG en la misma
+// carpeta. El original no se toca. Mismo permiso que «Convertir».
+router.post('/:id/trim-whitespace', authMiddleware, async (req, res) => {
+    try {
+        const { rows } = await db.query('SELECT * FROM "Media" WHERE id = $1', [req.params.id]);
+        const item = rows[0];
+        if (!item) return res.status(404).json({ error: 'Archivo no encontrado' });
+        if (req.user.role !== 'administrator' && item.clubId !== req.user.clubId) {
+            return res.status(403).json({ error: 'No autorizado' });
+        }
+        if (item.type !== 'image') return res.status(400).json({ error: 'Sólo se pueden recortar imágenes.' });
+        const { trimLogoBuffer, storeTrimmedCopy, readS3Object, imageMimeOf, ownS3KeyOf, ownBucket } = await import('../lib/logoTrim.js');
+        const loc = item.s3Key ? { bucket: item.bucket || ownBucket(), key: item.s3Key } : ownS3KeyOf(item.url);
+        if (!loc) return res.status(400).json({ error: 'No se sabe dónde está guardada la imagen.' });
+        const buffer = await readS3Object(loc.bucket, loc.key);
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(imageMimeOf(buffer))) {
+            return res.status(415).json({ error: 'El recorte funciona con imágenes PNG, JPG o WebP.' });
+        }
+        const r = await trimLogoBuffer(buffer);
+        if (!r.changed) return res.json({ changed: false, before: r.before, after: r.after });
+        const stored = await storeTrimmedCopy({ db, buffer: r.buffer, clubId: item.clubId, baseName: item.filename, folderId: item.folderId || null });
+        res.json({ changed: true, url: stored.url, media: stored.media, before: r.before, after: r.after });
+    } catch (error) {
+        console.error('[Media] trim-whitespace error:', error);
+        res.status(error?.status || 500).json({ error: error?.status ? error.message : 'No se pudo recortar la imagen', details: error.message });
+    }
+});
+
 router.post('/:id/convert', authMiddleware, async (req, res) => {
     try {
         const { rows } = await db.query('SELECT * FROM "Media" WHERE id = $1', [req.params.id]);

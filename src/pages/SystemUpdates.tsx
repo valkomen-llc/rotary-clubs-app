@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1450.0 | 2026-12-12 (El recorte del logo funciona y llega a la Biblioteca)
 // UI V4.1449.0 | 2026-12-12 (Recortar los espacios vacíos del logo)
 // UI V4.1448.0 | 2026-12-12 (Tamaño del logo de la cabecera y del pie con barra)
 // UI V4.1447.0 | 2026-12-12 (El editor de plantillas ocupa todo el ancho)
@@ -55,6 +56,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1450.0',
+        title: 'El recorte de espacios vacíos funciona, también desde la Biblioteca',
+        description: '«✂ Recortar espacios vacíos» respondía «No se pudo recortar el logo.»: la copia se subía con un permiso que el almacenamiento no admite. Ahora el logo se lee directo del almacenamiento, la copia recortada se guarda en la Biblioteca del sitio (en la misma carpeta que el original) y la Biblioteca tiene su propio botón «Recortar espacios vacíos» para cualquier imagen.',
+        date: new Date().toISOString(),
+        tags: ['correo', 'marketing', 'plantillas', 'biblioteca', 'imágenes'],
+        type: 'fix',
+        impact: 'Media: recorte de logos en las plantillas de correo y en la Biblioteca de medios.',
+        changes: [
+            { type: 'fixed', text: 'El recorte del logo de la cabecera y del pie ya no falla: la copia se sube igual que cualquier archivo de la Biblioteca.' },
+            { type: 'added', text: 'La copia recortada aparece en la Biblioteca del sitio, en la misma carpeta que el original, para reutilizarla.' },
+            { type: 'added', text: 'Biblioteca de medios: «Recortar espacios vacíos» en el detalle de cada imagen PNG, JPG o WebP; crea una copia y el original no cambia.' },
+            { type: 'improved', text: 'Si el recorte falla, el aviso muestra el motivo en lugar de un mensaje genérico.' },
+        ],
+    },
     {
         version: '4.1449.0',
         title: 'Recortar los espacios vacíos del logo de la cabecera y del pie',
