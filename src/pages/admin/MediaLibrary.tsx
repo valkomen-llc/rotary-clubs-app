@@ -1126,6 +1126,29 @@ const MediaLibrary: React.FC = () => {
         setSelectedItem(enLista || mediaItemFrom({ ...row, type: 'video', size: row.size ?? 0 }));
     };
 
+    // «Recortar espacios vacíos» (v4.1450.0): copia PNG sin el borde vacío,
+    // en la misma carpeta; el original no cambia.
+    const [trimmingSpace, setTrimmingSpace] = useState(false);
+    const trimWhitespace = async (item: MediaItem) => {
+        setTrimmingSpace(true);
+        try {
+            const res = await fetch(`${API}/media/${item.id}/trim-whitespace`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token()}` },
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) { toast.error(data?.error || 'No se pudo recortar la imagen', { description: data?.details }); return; }
+            if (!data.changed) { toast.info('Esta imagen no tiene espacios vacíos que quitar.'); return; }
+            toast.success(`Copia recortada creada: ${data.before?.width}×${data.before?.height} → ${data.after?.width}×${data.after?.height} px`);
+            fetchMedia();
+            setSelectedItem(null);
+        } catch {
+            toast.error('Error de conexión al recortar');
+        } finally {
+            setTrimmingSpace(false);
+        }
+    };
+
     const convertHeic = async (item: MediaItem) => {
         setConverting(item.id);
         try {
@@ -2261,6 +2284,23 @@ const MediaLibrary: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
+
+                            {selectedItem.type === 'image' && !isHeicFile({ filename: selectedItem.filename }) && (
+                                <div className="mt-6 space-y-2">
+                                    <button
+                                        disabled={trimmingSpace}
+                                        onClick={() => trimWhitespace(selectedItem)}
+                                        className="w-full bg-rotary-blue text-white py-3 rounded-xl font-extrabold hover:bg-rotary-navy transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                                    >
+                                        {trimmingSpace
+                                            ? <><Loader2 className="w-4 h-4 animate-spin" /> Recortando…</>
+                                            : <><Scissors className="w-4 h-4" /> Recortar espacios vacíos</>}
+                                    </button>
+                                    <p className="text-[11px] text-gray-400 leading-relaxed">
+                                        Quita el borde vacío (transparente o del color de fondo), ideal para logos exportados en una mesa de trabajo grande. Crea una copia PNG en esta carpeta; el original no cambia.
+                                    </p>
+                                </div>
+                            )}
 
                             {selectedItem.type === 'video' && (
                                 <div className="mt-6 space-y-2">

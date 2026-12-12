@@ -114,12 +114,12 @@ const EditorGlobal: React.FC<{ b: any; set: (k: string, v: unknown) => void; onP
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('rotary_token')}` },
         body: JSON.stringify({ url }),
       });
-      const { data } = await leerJson<{ changed?: boolean; url?: string; error?: string; before?: { width: number; height: number }; after?: { width: number; height: number } }>(r);
-      if (!r.ok || !data) { setAvisoRecorte((x) => ({ ...x, [campo]: data?.error || 'No se pudo recortar el logo.' })); return; }
+      const { data } = await leerJson<{ changed?: boolean; url?: string; error?: string; details?: string; before?: { width: number; height: number }; after?: { width: number; height: number } }>(r);
+      if (!r.ok || !data) { setAvisoRecorte((x) => ({ ...x, [campo]: `${data?.error || 'No se pudo recortar el logo.'}${data?.details ? ` (${data.details})` : ''}` })); return; }
       if (!data.changed || !data.url) { setAvisoRecorte((x) => ({ ...x, [campo]: 'Este logo no tiene espacios vacíos que quitar.' })); return; }
       setPrevia((x) => ({ ...x, [campo]: url }));
       set(campo, data.url);
-      setAvisoRecorte((x) => ({ ...x, [campo]: `Recortado: ${data.before?.width}×${data.before?.height} → ${data.after?.width}×${data.after?.height} px. Ajusta el tamaño con la barra.` }));
+      setAvisoRecorte((x) => ({ ...x, [campo]: `Recortado: ${data.before?.width}×${data.before?.height} → ${data.after?.width}×${data.after?.height} px. La copia quedó en la Biblioteca; ajusta el tamaño con la barra.` }));
     } catch {
       setAvisoRecorte((x) => ({ ...x, [campo]: 'No se pudo recortar el logo. Intenta de nuevo.' }));
     } finally { setRecortando(null); }
