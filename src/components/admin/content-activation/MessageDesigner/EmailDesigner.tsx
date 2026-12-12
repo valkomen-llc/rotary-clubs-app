@@ -10,6 +10,7 @@ import {
   type EmailDesign, type Block, type BlockType, type Align,
 } from '../../../../lib/emailBlocks';
 import MediaPicker from '../../content-studio/MediaPicker';
+import { leerJson } from '../../../../lib/leerJson';
 
 const PALETTE: BlockType[] = ['heading', 'text', 'image', 'button', 'columns', 'divider', 'spacer', 'social', 'video', 'html'];
 const input = 'w-full border rounded-lg px-2 py-1.5 text-xs';
@@ -99,6 +100,30 @@ const GLOBAL_ALWAYS: Record<string, string[]> = { rotary_header: ['logoUrl', 'lo
 
 const EditorGlobal: React.FC<{ b: any; set: (k: string, v: unknown) => void; onPickImage: (field: string) => void; onOpenVisual?: () => void }> = ({ b, set, onPickImage, onOpenVisual }) => {
   const always = GLOBAL_ALWAYS[b.globalKey] || [];
+  // «Recortar espacios vacíos» (v4.1449.0): el servidor devuelve una COPIA
+  // recortada; se guarda la dirección anterior para poder deshacer.
+  const [recortando, setRecortando] = useState<string | null>(null);
+  const [previa, setPrevia] = useState<Record<string, string>>({});
+  const [avisoRecorte, setAvisoRecorte] = useState<Record<string, string>>({});
+  const recortar = async (campo: string, url: string) => {
+    setRecortando(campo);
+    setAvisoRecorte((x) => ({ ...x, [campo]: '' }));
+    try {
+      const r = await fetch(`${import.meta.env.VITE_API_URL || '/api'}/content-activation/templates/trim-logo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('rotary_token')}` },
+        body: JSON.stringify({ url }),
+      });
+      const { data } = await leerJson<{ changed?: boolean; url?: string; error?: string; before?: { width: number; height: number }; after?: { width: number; height: number } }>(r);
+      if (!r.ok || !data) { setAvisoRecorte((x) => ({ ...x, [campo]: data?.error || 'No se pudo recortar el logo.' })); return; }
+      if (!data.changed || !data.url) { setAvisoRecorte((x) => ({ ...x, [campo]: 'Este logo no tiene espacios vacíos que quitar.' })); return; }
+      setPrevia((x) => ({ ...x, [campo]: url }));
+      set(campo, data.url);
+      setAvisoRecorte((x) => ({ ...x, [campo]: `Recortado: ${data.before?.width}×${data.before?.height} → ${data.after?.width}×${data.after?.height} px. Ajusta el tamaño con la barra.` }));
+    } catch {
+      setAvisoRecorte((x) => ({ ...x, [campo]: 'No se pudo recortar el logo. Intenta de nuevo.' }));
+    } finally { setRecortando(null); }
+  };
   const fields = GLOBAL_FIELDS.filter((f) => f.k in b || always.includes(f.k));
   const links: { network: string; url: string; label?: string }[] = Array.isArray(b.socialLinks) ? b.socialLinks : [];
   return (
@@ -141,6 +166,20 @@ const EditorGlobal: React.FC<{ b: any; set: (k: string, v: unknown) => void; onP
               <button type="button" onClick={() => onPickImage(f.k)} className={mini}>Elegir</button>
               {v ? <button type="button" onClick={() => set(f.k, '')} className={mini}>Quitar</button> : null}
             </div>
+            {f.k === 'logoUrl' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" disabled={!v || recortando === f.k} onClick={() => v && recortar(f.k, String(v))}
+                  title={v ? 'Quita el espacio vacío alrededor del logo (crea una copia; el original no cambia)' : 'Elige primero el logo'}
+                  className={`${mini} disabled:opacity-50`}>
+                  {recortando === f.k ? 'Recortando…' : '✂ Recortar espacios vacíos'}
+                </button>
+                {previa[f.k] && v !== previa[f.k] && (
+                  <button type="button" onClick={() => { set(f.k, previa[f.k]); setPrevia((x) => ({ ...x, [f.k]: '' })); setAvisoRecorte((x) => ({ ...x, [f.k]: 'Se volvió al logo original.' })); }} className={mini}>Deshacer</button>
+                )}
+                {!v && b.globalKey === 'rotary_header' && <span className="text-[10px] text-gray-400">Para recortar, elige el logo con «Elegir».</span>}
+              </div>
+            )}
+            {f.k === 'logoUrl' && avisoRecorte[f.k] && <div className="text-[10px] text-gray-500">{avisoRecorte[f.k]}</div>}
           </div>
         );
         if (f.kind === 'textarea') return (
