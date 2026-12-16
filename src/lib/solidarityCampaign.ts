@@ -32,9 +32,17 @@ export interface Indicador { valor: string; etiqueta: string }
 export interface Tarjeta { titulo: string; texto: string }
 export interface Pregunta { pregunta: string; respuesta: string }
 export interface Documento { titulo: string; descripcion: string; url: string }
+/**
+ * v4.1453 — Un hito de la línea de tiempo. `fecha` (opcional) es AAAA-MM-DD o
+ * AAAA-MM, o `{fecha_limite}`; de ahí sale si está cumplido, en curso o
+ * próximo. Sin `fecha` el hito es «Por confirmar» y nunca aparece cumplido.
+ */
+export interface Hito extends Tarjeta { fecha?: string }
 
 export interface SolidarityContent {
     estado: {
+        /** v4.1453 — Revisión del contenido guardado (ver `CONTENT_REVISION`). */
+        revision: string;
         publicacion: Publicacion;
         /** `auto` deriva la fase de la fecha límite; lo demás la fija a mano. */
         fase: 'auto' | Fase;
@@ -57,6 +65,12 @@ export interface SolidarityContent {
         /** v4.1394 — `activado` (de fábrica): el video suena; `silencio`: arranca sin sonido. */
         videoSonido: string;
     };
+    /** v4.1453 — Aviso destacado de la ampliación del plazo, después de la portada. */
+    aviso: {
+        visible: boolean;
+        etiqueta: string; titulo: string; descripcion: string;
+        destacado: string; fechaDestacada: string; frase: string; cta: string;
+    };
     datos: { items: Indicador[] };
     causa: {
         etiqueta: string; titulo: string; parrafos: string;
@@ -70,22 +84,42 @@ export interface SolidarityContent {
     };
     reconocimiento: {
         etiqueta: string; titulo: string; descripcion: string;
-        items: Tarjeta[]; seleccion: string; nota: string;
+        items: Tarjeta[];
+        /** Vacío = sin fecha confirmada: la página muestra «Próximamente». */
+        seleccion: string; nota: string;
         imagen: string; imagenAlt: string;
     };
     fechas: {
         titulo: string;
         /** AAAA-MM-DD, hora de Bogotá. De acá salen la fase y el contador. */
         limite: string;
-        items: Tarjeta[];
+        items: Hito[];
     };
-    clubes: { etiqueta: string; titulo: string; descripcion: string; roles: Tarjeta[]; aclaracion: string };
+    clubes: {
+        etiqueta: string; titulo: string; descripcion: string; roles: Tarjeta[]; aclaracion: string;
+        /** v4.1453 — Distribución, activación y validez de los códigos de control. */
+        codigosTitulo: string; codigos: Tarjeta[];
+    };
     banco: {
         validado: boolean;
         entidad: string; tipo: string; numero: string; titular: string; nit: string;
     };
+    /** v4.1453 — Cómo reporta el tesorero los aportes (después de los datos bancarios). */
+    reporte: {
+        titulo: string; descripcion: string;
+        /** Un requisito por línea. */
+        requisitos: string;
+        correosTitulo: string;
+        /** Un correo por línea. */
+        correos: string;
+        asunto: string;
+    };
     faq: { titulo: string; items: Pregunta[] };
-    documentos: { titulo: string; items: Documento[] };
+    documentos: {
+        titulo: string; items: Documento[];
+        /** v4.1453 — Documentos retirados del público (fechas anteriores a la ampliación). Nunca se pintan. */
+        retirados: Documento[];
+    };
     cierre: {
         titulo: string; descripcion: string; frase: string;
         ctaPrincipal: string; ctaSecundario: string;
@@ -94,15 +128,28 @@ export interface SolidarityContent {
     seo: { titulo: string; descripcion: string; ogTitulo: string; ogDescripcion: string; imagen: string };
 }
 
+/**
+ * v4.1453 — La fecha límite de reporte (ampliada por la administración
+ * distrital). Es la de FÁBRICA; la que manda es `fechas.limite`, editable en
+ * el panel. Todo texto que diga `{fecha_limite}` se pinta con ella.
+ */
+export const SOLIDARITY_DEADLINE = '2027-01-30';
+export const DEADLINE_TOKEN = '{fecha_limite}';
+/** Los correos autorizados para el reporte de los tesoreros. */
+export const REPORT_EMAILS = ['secretaria4281.2627@gmail.com', 'finanzas@colrotarios.org', 'caarango@comercializaresp.com'];
+/** v4.1453 — Revisión del contenido: lo guardado antes de ella se actualiza al leer (`applyDeadlineExtension`). */
+export const CONTENT_REVISION = 2;
+
 /** La tarjeta social de fábrica: tipográfica, sin fotos ni logotipos ajenos. */
 export const SOLIDARITY_OG_IMAGE = '/images/rotario-ayuda-a-rotario-og.jpg';
 
 export const SOLIDARITY_DEFAULTS: SolidarityContent = {
     estado: {
+        revision: '2',
         publicacion: 'borrador',
         fase: 'auto',
         cierreTitulo: 'Gracias por sumarte a esta causa',
-        cierreTexto: 'El plazo para reportar los aportes solidarios ha finalizado. Gracias a cada socio y a cada club que respondió al llamado de nuestra familia rotaria. La selección del benefactor que recibirá el reconocimiento se realizará el 19 de diciembre de 2026.',
+        cierreTexto: 'El plazo para reportar los aportes solidarios ha finalizado. Gracias a cada socio y a cada club que respondió al llamado de nuestra familia rotaria. La fecha de selección del benefactor que recibirá el reconocimiento será informada oportunamente a través de los canales oficiales de Rotary Distrito 4281.',
         resultadoTitulo: '',
         resultadoTexto: '',
         informeUrl: '',
@@ -123,11 +170,21 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         videoModo: 'reproductor',
         videoSonido: 'activado',
     },
+    aviso: {
+        visible: true,
+        etiqueta: 'AMPLIAMOS EL PLAZO',
+        titulo: 'Tenemos más tiempo para ayudar.',
+        descripcion: 'Atendiendo la solicitud de algunos clubes rotarios, extendemos el plazo de nuestra campaña Rotario ayuda a Rotario para incrementar los aportes solidarios y brindar mayores oportunidades de participación.',
+        destacado: 'Nueva fecha límite de reporte',
+        fechaDestacada: DEADLINE_TOKEN,
+        frase: '¡Sigamos multiplicando nuestra acción rotaria!',
+        cta: 'Súmate a la campaña',
+    },
     datos: {
         items: [
             { valor: '$50.000 COP', etiqueta: 'Aporte solidario sugerido' },
-            { valor: '16 de diciembre', etiqueta: 'Fecha límite de reporte de aportes' },
-            { valor: '19 de diciembre', etiqueta: 'Selección del benefactor' },
+            { valor: DEADLINE_TOKEN, etiqueta: 'Fecha límite de reporte de aportes' },
+            { valor: 'Próximamente', etiqueta: 'Selección del benefactor' },
             { valor: 'Villavicencio 2027', etiqueta: 'Reconocimiento a la solidaridad' },
         ],
     },
@@ -159,12 +216,12 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         descripcion: 'Con un aporte solidario de $50.000 COP puedes contribuir a la recuperación de nuestros compañeros rotarios. Invitamos a cada socio activo del Distrito 4281 a realizar al menos un aporte.',
         monto: '$50.000 COP',
         montoEtiqueta: 'Aporte solidario sugerido por socio',
-        nota: 'Quienes deseen contribuir con un valor superior podrán realizar aportes adicionales en múltiplos de $50.000.',
+        nota: 'Quienes deseen realizar un aporte mayor podrán hacerlo en múltiplos de $50.000. Con el reporte enviado por el tesorero del club se asignarán y activarán los códigos de control correspondientes a los aportes adicionales.',
         pasos: [
-            { titulo: 'Contacta a tu club', texto: 'Comunícate con el presidente, secretario o tesorero de tu club rotario para conocer los detalles de la campaña.' },
-            { titulo: 'Realiza tu aporte', texto: 'Entrega tu aporte solidario al tesorero de tu club, quien apoyará el proceso de recaudo.' },
-            { titulo: 'Validación del aporte', texto: 'El club realizará el reporte correspondiente para validar tu aporte y activar los códigos de control preasignados.' },
-            { titulo: 'Multiplica nuestra acción rotaria', texto: 'Con tu participación estarás contribuyendo a la recuperación y bienestar de nuestros compañeros.' },
+            { titulo: 'Contacta a tu club', texto: 'Comunícate con el presidente, secretario o tesorero de tu club rotario para conocer los detalles de la campaña y los códigos de control asignados.' },
+            { titulo: 'Realiza tu aporte solidario', texto: 'Realiza tu aporte de $50.000 a través del tesorero de tu club rotario. Quienes deseen realizar un aporte superior podrán hacerlo en múltiplos de $50.000.' },
+            { titulo: 'Reporte y validación del aporte', texto: 'El tesorero de cada club apoyará el recaudo, realizará la consignación correspondiente y enviará el soporte junto con los nombres de los aportantes a los correos autorizados.' },
+            { titulo: 'Activación de códigos', texto: 'Una vez validado el reporte, se activarán los códigos de control correspondientes al aporte solidario.' },
         ],
         cta: 'Consulta el procedimiento con tu club.',
     },
@@ -176,19 +233,22 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
             { titulo: 'Inscripción doble', texto: 'Dos cupos de inscripción a la XIII Conferencia Rotaria del Distrito 4281, Villavicencio, mayo de 2027.' },
             { titulo: 'Alojamiento para dos personas', texto: 'Tres días y dos noches en habitación doble en el Hotel Estelar Villavicencio, hotel sede de la conferencia.' },
         ],
-        seleccion: '19 de diciembre de 2026',
-        nota: 'La selección se realizará tomando como referencia la Lotería de Boyacá.',
+        // Sin fecha confirmada por la administración distrital: «Próximamente».
+        seleccion: '',
+        nota: 'La nueva fecha de selección del benefactor será informada oportunamente a través de los canales oficiales de Rotary Distrito 4281. Se mantiene como referencia la Lotería de Boyacá.',
         imagen: '',
         imagenAlt: '',
     },
     fechas: {
         titulo: 'Fechas importantes',
-        limite: '2026-12-16',
+        // v4.1453 — Plazo ampliado por la administración distrital. ÚNICA fuente de
+        // la fecha de cierre: el contador, la fase y cada `{fecha_limite}` salen de acá.
+        limite: SOLIDARITY_DEADLINE,
         items: [
-            { titulo: '16 de noviembre de 2026', texto: 'Semana de envío de los listados de códigos de control a los clubes rotarios.' },
-            { titulo: '16 de diciembre de 2026', texto: 'Fecha límite para el reporte de aportes solidarios.' },
-            { titulo: '19 de diciembre de 2026', texto: 'Selección del benefactor que recibirá el reconocimiento.' },
-            { titulo: 'Mayo de 2027', texto: 'XIII Conferencia Rotaria del Distrito 4281 en Villavicencio.' },
+            { titulo: '22 de noviembre de 2026', fecha: '2026-11-22', texto: 'Envío de códigos de control: distribución de los códigos asignados a los socios mediante comunicación dirigida a presidentes, secretarios y tesoreros.' },
+            { titulo: DEADLINE_TOKEN, fecha: DEADLINE_TOKEN, texto: 'Cierre de aportes solidarios: nueva fecha límite para el reporte de los aportes realizados por los clubes rotarios.' },
+            { titulo: 'Fecha por confirmar', fecha: '', texto: 'Selección del benefactor: selección aleatoria para la entrega del reconocimiento simbólico de agradecimiento.' },
+            { titulo: 'Mayo de 2027', fecha: '2027-05', texto: 'XIII Conferencia Rotaria: realización de la Conferencia Distrital en Villavicencio.' },
         ],
     },
     clubes: {
@@ -196,11 +256,18 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         titulo: 'El compromiso de nuestros clubes hace posible esta iniciativa.',
         descripcion: 'Los presidentes, secretarios y tesoreros de los clubes rotarios desempeñan un papel fundamental en la socialización de la campaña, el recaudo y la validación de los aportes solidarios.',
         roles: [
-            { titulo: 'Presidentes', texto: 'Socializar la iniciativa y motivar la participación de los socios activos.' },
-            { titulo: 'Secretarios', texto: 'Consultar y gestionar los listados de códigos de control preasignados a los socios del club.' },
-            { titulo: 'Tesoreros', texto: 'Apoyar el recaudo, realizar las consignaciones y reportar los aportes para su correspondiente validación.' },
+            { titulo: 'Presidentes', texto: `Socializar la campaña con los miembros de sus clubes, motivar la participación y promover la realización de aportes solidarios antes del ${DEADLINE_TOKEN}.` },
+            { titulo: 'Secretarios', texto: 'Consultar la comunicación enviada el 22 de noviembre de 2026 y apoyar la gestión de los códigos de control asignados a los socios del club. En caso de no encontrar el mensaje, verificar la bandeja de correo no deseado.' },
+            { titulo: 'Tesoreros', texto: 'Apoyar el recaudo de los aportes solidarios, realizar las consignaciones correspondientes y reportar los soportes junto con los nombres de los aportantes para facilitar la validación y activación de los códigos de control.' },
         ],
         aclaracion: 'Los aportes deben ser gestionados a través de los tesoreros de los clubes.',
+        codigosTitulo: 'Códigos de control',
+        // Sin cantidad de códigos por socio: la presentación V3 no la especifica.
+        codigos: [
+            { titulo: 'Distribución de códigos', texto: 'El 22 de noviembre de 2026, los presidentes, secretarios y tesoreros de cada club recibieron los códigos de control asignados a los socios de su club. Si no encuentras esta comunicación, revisa la bandeja de correo no deseado (Spam): el mensaje fue enviado desde la Secretaría Distrital.' },
+            { titulo: 'Activación de códigos', texto: 'Una vez validado el aporte solidario, los códigos del socio quedarán activos para la selección aleatoria de agradecimiento.' },
+            { titulo: 'Criterio de validez', texto: 'Los códigos preasignados que no cuenten con un aporte confirmado antes del cierre de la campaña no serán considerados en el proceso de selección.' },
+        ],
     },
     banco: {
         validado: false,
@@ -210,17 +277,29 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         titular: 'Colrotarios',
         nit: '805.007.478-9',
     },
+    reporte: {
+        titulo: 'Reporta los aportes de tu club',
+        descripcion: 'Para facilitar la validación de los aportes y la activación de los códigos de control, el tesorero de cada club deberá enviar la siguiente información:',
+        requisitos: 'Soporte de la consignación realizada.\nNombre de los aportantes.',
+        correosTitulo: 'Enviar la información a los siguientes correos electrónicos:',
+        correos: REPORT_EMAILS.join('\n'),
+        asunto: 'Reporte de aportes solidarios — Rotario ayuda a Rotario',
+    },
     faq: {
         titulo: 'Preguntas frecuentes',
         items: [
             { pregunta: '¿Cuál es el valor del aporte solidario?', respuesta: 'El valor sugerido es de $50.000 COP por socio activo.' },
-            { pregunta: '¿Puedo realizar un aporte superior?', respuesta: 'Sí. Los aportes adicionales podrán realizarse en múltiplos de $50.000.' },
+            { pregunta: '¿Puedo realizar aportes superiores a $50.000?', respuesta: 'Sí. Los aportes adicionales podrán realizarse en múltiplos de $50.000.' },
+            { pregunta: '¿Hasta cuándo puedo realizar mi aporte solidario?', respuesta: `La fecha límite para el reporte de los aportes solidarios es el ${DEADLINE_TOKEN}. El plazo fue ampliado atendiendo la solicitud de algunos clubes rotarios para incrementar los aportes a esta causa.` },
             { pregunta: '¿A través de quién debo realizar mi aporte?', respuesta: 'A través del tesorero de tu club rotario, quien apoyará el recaudo y reporte correspondiente.' },
-            { pregunta: '¿A qué cuenta se deben consignar los aportes y cómo se reporta el pago?', respuesta: 'El Tesorero de cada club rotario apoyará con el recaudo de los aportes y los consignará en la siguiente cuenta:\n• Banco de Occidente, cuenta: Ahorros 019848365. Titular: Colrotarios. NIT: 805.007.478-9\n\nUna vez realizada la consignación, se debe enviar un correo a finanzas@colrotarios.org (con copia a secretaria4281.2627@gmail.com) indicando el valor depositado, copia de la consignación y los nombres de las personas asociadas a la donación.' },
-            { pregunta: '¿Cómo funcionan los códigos de control?', respuesta: 'Cada socio activo cuenta con dos códigos preasignados, que serán activados una vez se valide su aporte solidario.' },
-            { pregunta: '¿Qué sucede si deseo realizar aportes adicionales?', respuesta: 'El tesorero del club reportará los aportes adicionales para que se asignen los códigos de control correspondientes.' },
-            { pregunta: '¿Hasta cuándo puedo participar?', respuesta: 'La fecha límite para el reporte de aportes es el 16 de diciembre de 2026.' },
-            { pregunta: '¿Cuándo se realizará la selección del benefactor?', respuesta: 'El 19 de diciembre de 2026, tomando como referencia la Lotería de Boyacá.' },
+            { pregunta: '¿A qué cuenta se deben consignar los aportes?', respuesta: 'El tesorero de cada club rotario apoyará el recaudo de los aportes y los consignará en la siguiente cuenta:\n• Banco de Occidente, cuenta de ahorros 019848365. Titular: Colrotarios. NIT: 805.007.478-9' },
+            { pregunta: '¿Cómo debe reportar los aportes el tesorero de mi club?', respuesta: `El tesorero deberá enviar el soporte de la consignación y los nombres de los aportantes a los siguientes correos:\n${REPORT_EMAILS.map(e => `• ${e}`).join('\n')}` },
+            { pregunta: '¿Quiénes recibieron los códigos de control?', respuesta: 'El 22 de noviembre de 2026, los presidentes, secretarios y tesoreros de cada club recibieron los códigos asignados a sus socios.' },
+            { pregunta: '¿Qué debo hacer si mi club no encuentra la comunicación con los códigos?', respuesta: 'Se recomienda revisar la bandeja de correo no deseado (Spam). La comunicación fue enviada desde la Secretaría Distrital.' },
+            { pregunta: '¿Cómo se activan los códigos de control?', respuesta: 'Una vez validado el aporte solidario, se activarán los códigos correspondientes para la selección aleatoria de agradecimiento.' },
+            { pregunta: '¿Cómo se asignan los códigos de los aportes adicionales?', respuesta: 'Con el reporte enviado se asignarán y activarán los códigos de control correspondientes.' },
+            { pregunta: '¿Qué sucede con los códigos que no tienen un aporte confirmado?', respuesta: 'Los códigos preasignados que no cuenten con un aporte confirmado antes del cierre de la campaña no serán considerados en el proceso de selección.' },
+            { pregunta: '¿Cuándo se realizará la selección del benefactor?', respuesta: 'La nueva fecha será anunciada oportunamente a través de los canales oficiales del Distrito 4281. Se mantiene como referencia la Lotería de Boyacá.' },
             { pregunta: '¿Qué sucede si ya estoy inscrito en la conferencia?', respuesta: 'Si el socio seleccionado ya se encuentra inscrito, podrá ceder el reconocimiento únicamente a otro socio o invitado que aún no esté inscrito.' },
             { pregunta: '¿Puedo solicitar el reconocimiento en dinero?', respuesta: 'No. El reconocimiento no es canjeable por dinero en efectivo ni aplica como reembolso o reemplazo de una inscripción previamente adquirida.' },
         ],
@@ -230,6 +309,7 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         // Vacío a propósito: un botón de descarga sólo existe con un archivo
         // REAL publicado desde el panel. Nada de enlaces de relleno.
         items: [],
+        retirados: [],
     },
     cierre: {
         titulo: 'Somos compañeros de servicio. Somos una familia.',
@@ -242,9 +322,9 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
     },
     seo: {
         titulo: 'Rotario ayuda a Rotario | Rotary Distrito 4281',
-        descripcion: 'Súmate a Rotario ayuda a Rotario, una campaña solidaria del Distrito 4281 para apoyar a nuestros compañeros rotarios afectados por el terremoto del 10 de agosto.',
-        ogTitulo: 'Rotario ayuda a Rotario — Hoy, quienes siempre ayudan, necesitan de nosotros.',
-        ogDescripcion: 'Con tu aporte solidario puedes contribuir a la recuperación de nuestros compañeros. Únete a esta iniciativa de Rotary Distrito 4281.',
+        descripcion: `Ampliamos el plazo hasta el ${DEADLINE_TOKEN}. Súmate a Rotario ayuda a Rotario y apoya a nuestros compañeros afectados por el terremoto del 10 de agosto.`,
+        ogTitulo: 'Rotario ayuda a Rotario — ¡Ampliamos el plazo!',
+        ogDescripcion: `Tenemos más tiempo para ayudar. Súmate a nuestra campaña solidaria hasta el ${DEADLINE_TOKEN} y contribuye a la recuperación de nuestros compañeros rotarios.`,
         imagen: '',
     },
 };
@@ -314,9 +394,129 @@ export function mergeSolidarityContent(sections: Record<string, any> | null | un
     if (savedFaq.length === LEGACY_FAQ_V4_1421.length && savedFaq.every((q: string, i: number) => q === LEGACY_FAQ_V4_1421[i])) {
         out.faq.items = SOLIDARITY_DEFAULTS.faq.items.map(q => ({ ...q }));
     }
+    // v4.1453 — Ampliación del plazo al 30 de enero de 2027: lo guardado ANTES de
+    // esta revisión tenía las fechas anteriores. Se actualiza al leer; al guardar
+    // desde el editor queda persistido con `revision = 2` y desde ahí lo escrito
+    // a mano se respeta.
+    if (needsDeadlineExtension(sections)) applyDeadlineExtension(out, sections as Record<string, any>);
+    out.estado.revision = String(CONTENT_REVISION);
     if (out.estado.publicacion !== 'publicada') out.estado.publicacion = 'borrador';
     if (!['auto', 'activa', 'cerrada', 'finalizada'].includes(out.estado.fase)) out.estado.fase = 'auto';
     return out as SolidarityContent;
+}
+
+// ── v4.1453 — Ampliación del plazo ───────────────────────────────────────────
+
+/** ¿Hay contenido guardado anterior a la revisión 2? (Sin nada guardado, la fábrica ya está al día.) */
+export function needsDeadlineExtension(sections: Record<string, any> | null | undefined): boolean {
+    if (!sections || typeof sections !== 'object') return false;
+    if (!SECTION_KEYS.some(k => sections[k] && typeof sections[k] === 'object')) return false;
+    const rev = Number(sections.estado?.revision || 0);
+    return !(rev >= CONTENT_REVISION);
+}
+
+// Las preguntas que la ampliación reemplaza o conserva: todo lo que NO esté
+// acá lo escribió la administración a mano y se agrega al final, intacto.
+const KNOWN_FAQ = new Set([
+    ...LEGACY_FAQ_V4_1421,
+    '¿A qué cuenta se deben consignar los aportes y cómo se reporta el pago?',
+]);
+
+/**
+ * Actualiza lo guardado antes de la ampliación: fechas, pasos, roles, códigos,
+ * selección del benefactor, preguntas frecuentes y SEO. NO toca la portada, el
+ * valor del aporte, los datos bancarios, el reconocimiento ni las fotos.
+ * Los documentos publicados antes de hoy tienen las fechas anteriores: se
+ * RETIRAN del público (quedan en `documentos.retirados` para reponerlos).
+ */
+function applyDeadlineExtension(out: any, sections: Record<string, any>): void {
+    const D: any = SOLIDARITY_DEFAULTS;
+    const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+
+    out.fechas.limite = D.fechas.limite;
+    out.fechas.items = copy(D.fechas.items);
+    out.datos.items = copy(D.datos.items);
+    out.participar.pasos = copy(D.participar.pasos);
+    out.participar.nota = D.participar.nota;
+    out.clubes.roles = copy(D.clubes.roles);
+    out.reconocimiento.seleccion = D.reconocimiento.seleccion;
+    out.reconocimiento.nota = D.reconocimiento.nota;
+    out.estado.cierreTexto = D.estado.cierreTexto;
+    // Una campaña cerrada a mano lo fue por la fecha anterior: vuelve a la fase automática.
+    if (out.estado.fase === 'cerrada') out.estado.fase = 'auto';
+    for (const f of ['titulo', 'descripcion', 'ogTitulo', 'ogDescripcion']) out.seo[f] = D.seo[f];
+
+    const custom = (Array.isArray(sections.faq?.items) ? sections.faq.items : [])
+        .filter((q: any) => q && q.pregunta && !KNOWN_FAQ.has(String(q.pregunta).trim())
+            && !D.faq.items.some((d: Pregunta) => d.pregunta === String(q.pregunta).trim()));
+    out.faq.items = [...copy(D.faq.items), ...custom];
+
+    // Los datos bancarios oficiales, confirmados con la presentación: si lo
+    // guardado coincide EXACTAMENTE, quedan validados y visibles.
+    const b = out.banco;
+    if (['entidad', 'tipo', 'numero', 'titular', 'nit'].every(k => String(b[k] || '').trim() === D.banco[k])) b.validado = true;
+
+    const retirados: Documento[] = [...(out.documentos.retirados || [])];
+    for (const d of out.documentos.items || []) if (d && (d.url || d.titulo)) retirados.push({ ...d });
+    const heroUrl = String(out.hero.ctaSecundarioUrl || '').trim();
+    if (heroUrl) {
+        retirados.push({ titulo: 'Enlace del botón «Conoce la iniciativa»', descripcion: 'Retirado en la ampliación del plazo (v4.1453): tenía las fechas anteriores.', url: heroUrl });
+        out.hero.ctaSecundarioUrl = '';
+    }
+    out.documentos.items = [];
+    out.documentos.retirados = retirados;
+}
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** «2027-01-30» → «30 de enero de 2027». Lo que no es una fecha se devuelve igual. */
+export function formatFechaLarga(iso: string): string {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+    if (!m) return String(iso || '');
+    const mes = MESES[Number(m[2]) - 1];
+    if (!mes) return String(iso);
+    return `${Number(m[3])} de ${mes} de ${m[1]}`;
+}
+
+/**
+ * El contenido listo para PINTAR: cada `{fecha_limite}` se reemplaza por la
+ * fecha límite en letras («30 de enero de 2027»); en el campo `fecha` de un
+ * hito, por la fecha AAAA-MM-DD. El editor trabaja SIN resolver, para que la
+ * marca siga ahí y la fecha se cambie en un solo lugar.
+ */
+export function resolveSolidarityDates(content: SolidarityContent): SolidarityContent {
+    const limite = content.fechas.limite;
+    const larga = formatFechaLarga(limite);
+    const walk = (v: any, key = ''): any => {
+        if (typeof v === 'string') return v.split(DEADLINE_TOKEN).join(key === 'fecha' ? limite : larga);
+        if (Array.isArray(v)) return v.map(x => walk(x));
+        if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
+        return v;
+    };
+    return walk(content) as SolidarityContent;
+}
+
+export type HitoEstado = 'cumplido' | 'en-curso' | 'proximo' | 'por-confirmar';
+
+/**
+ * El estado de cada hito de la línea de tiempo, por fechas de Bogotá. Un hito
+ * sin fecha es «por confirmar» (nunca cumplido). El primero que no ha pasado
+ * es el que está «en curso»; los siguientes, próximos. AAAA-MM se cumple al
+ * terminar ese mes.
+ */
+export function timelineStates(items: Hito[], now: Date = new Date()): HitoEstado[] {
+    const hoy = bogotaToday(now);
+    let enCursoAsignado = false;
+    return (items || []).map(h => {
+        const f = String(h?.fecha || '').trim();
+        let fin = '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(f)) fin = f;
+        else if (/^\d{4}-\d{2}$/.test(f)) fin = `${f}-31`;
+        if (!fin) return 'por-confirmar';
+        if (fin < hoy) return 'cumplido';
+        if (!enCursoAsignado) { enCursoAsignado = true; return 'en-curso'; }
+        return 'proximo';
+    });
 }
 
 const norm = (s: unknown) => String(s ?? '').trim().toLowerCase();
@@ -404,6 +604,8 @@ export type SolidarityEvent =
     | 'solidarity_campaign_share'
     | 'solidarity_campaign_bank_copy'
     | 'solidarity_campaign_faq_open'
+    | 'solidarity_campaign_report_copy'
+    | 'solidarity_campaign_report_mailto'
     | 'solidarity_campaign_contact_submit';
 
 /** Los `utm_*` de la visita, para saber de qué canal vino cada evento. */

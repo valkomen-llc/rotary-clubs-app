@@ -17,21 +17,36 @@
 
 import db from './db.js';
 
-console.log('[solidarity] v4.1422.0 — «Rotario ayuda a Rotario»: la página sólo existe en el sitio del Distrito 4281, publicada; tarjeta social y sitemap en el servidor.');
+console.log('[solidarity] v4.1453.0 — «Rotario ayuda a Rotario»: plazo ampliado al 30 de enero de 2027; {fecha_limite} resuelto en la tarjeta social; sólo en el sitio del Distrito 4281, publicada.');
 
 export const SOLIDARITY_PAGE = 'rotario-ayuda-a-rotario';
 export const SOLIDARITY_PATH = '/rotario-ayuda-a-rotario';
 export const SOLIDARITY_DISTRICT = '4281';
 export const SOLIDARITY_OG_IMAGE = '/images/rotario-ayuda-a-rotario-og.jpg';
 
+// v4.1453 — La fecha límite de fábrica y la revisión del contenido: espejo de
+// `SOLIDARITY_DEADLINE` y `CONTENT_REVISION` del navegador.
+export const SOLIDARITY_DEADLINE = '2027-01-30';
+export const DEADLINE_TOKEN = '{fecha_limite}';
+export const CONTENT_REVISION = 2;
+
 // Los metadatos de fábrica. Tienen que decir LO MISMO que `SOLIDARITY_DEFAULTS.seo`
 // del navegador: si se cambia uno, se cambia el otro.
 export const SOLIDARITY_SEO_DEFAULTS = {
     titulo: 'Rotario ayuda a Rotario | Rotary Distrito 4281',
-    descripcion: 'Súmate a Rotario ayuda a Rotario, una campaña solidaria del Distrito 4281 para apoyar a nuestros compañeros rotarios afectados por el terremoto del 10 de agosto.',
-    ogTitulo: 'Rotario ayuda a Rotario — Hoy, quienes siempre ayudan, necesitan de nosotros.',
-    ogDescripcion: 'Con tu aporte solidario puedes contribuir a la recuperación de nuestros compañeros. Únete a esta iniciativa de Rotary Distrito 4281.',
+    descripcion: `Ampliamos el plazo hasta el ${DEADLINE_TOKEN}. Súmate a Rotario ayuda a Rotario y apoya a nuestros compañeros afectados por el terremoto del 10 de agosto.`,
+    ogTitulo: 'Rotario ayuda a Rotario — ¡Ampliamos el plazo!',
+    ogDescripcion: `Tenemos más tiempo para ayudar. Súmate a nuestra campaña solidaria hasta el ${DEADLINE_TOKEN} y contribuye a la recuperación de nuestros compañeros rotarios.`,
 };
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** «2027-01-30» → «30 de enero de 2027». Igual que `formatFechaLarga` del navegador. */
+export function formatFechaLarga(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+    if (!m || !MESES[Number(m[2]) - 1]) return String(iso || '');
+    return `${Number(m[3])} de ${MESES[Number(m[2]) - 1]} de ${m[1]}`;
+}
 
 const norm = (s) => String(s ?? '').trim().toLowerCase();
 
@@ -76,19 +91,25 @@ export async function solidarityPageFor(club, hostname = '') {
 
         const { rows } = await db.query(
             `SELECT section, content FROM "ContentSection"
-              WHERE "clubId" = $1 AND page = $2 AND section IN ('estado', 'seo', 'hero')`,
+              WHERE "clubId" = $1 AND page = $2 AND section IN ('estado', 'seo', 'hero', 'fechas')`,
             [club.id, SOLIDARITY_PAGE],
         );
         const by = {};
         for (const r of rows) by[r.section] = parse(r.content);
-        const seo = by.seo || {};
+        // v4.1453 — Lo guardado antes de la ampliación tenía las fechas anteriores:
+        // mismo criterio que `applyDeadlineExtension` del navegador (textos de
+        // fábrica nuevos y fecha límite nueva hasta que se guarde desde el editor).
+        const vieja = rows.length > 0 && !(Number(by.estado?.revision || 0) >= CONTENT_REVISION);
+        const seo = vieja ? {} : (by.seo || {});
+        const limite = (!vieja && /^\d{4}-\d{2}-\d{2}$/.test(text(by.fechas?.limite))) ? text(by.fechas.limite) : SOLIDARITY_DEADLINE;
+        const fecha = (v) => v.split(DEADLINE_TOKEN).join(formatFechaLarga(limite));
         const value = {
             published: text(by.estado?.publicacion) === 'publicada',
-            title: text(seo.titulo) || SOLIDARITY_SEO_DEFAULTS.titulo,
-            socialTitle: text(seo.ogTitulo) || SOLIDARITY_SEO_DEFAULTS.ogTitulo,
-            description: text(seo.descripcion) || SOLIDARITY_SEO_DEFAULTS.descripcion,
-            socialDescription: text(seo.ogDescripcion) || SOLIDARITY_SEO_DEFAULTS.ogDescripcion,
-            image: text(seo.imagen) || text(by.hero?.imagen) || SOLIDARITY_OG_IMAGE,
+            title: fecha(text(seo.titulo) || SOLIDARITY_SEO_DEFAULTS.titulo),
+            socialTitle: fecha(text(seo.ogTitulo) || SOLIDARITY_SEO_DEFAULTS.ogTitulo),
+            description: fecha(text(seo.descripcion) || SOLIDARITY_SEO_DEFAULTS.descripcion),
+            socialDescription: fecha(text(seo.ogDescripcion) || SOLIDARITY_SEO_DEFAULTS.ogDescripcion),
+            image: text(by.seo?.imagen) || text(by.hero?.imagen) || SOLIDARITY_OG_IMAGE,
         };
         cache.set(club.id, { at: Date.now(), value });
         return value;

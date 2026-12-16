@@ -15,9 +15,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    BedDouble, CalendarDays, Check, Clock, Copy, Download, ExternalLink, FileText,
-    HeartHandshake, HeartPulse, Landmark, Link2, Mail, Megaphone, MessageCircle,
-    ClipboardList, Share2, Store, Ticket, Users, Wallet,
+    BedDouble, CalendarDays, CalendarClock, Check, Clock, Copy, Download, ExternalLink, FileText,
+    HeartHandshake, HeartPulse, KeyRound, Landmark, Link2, Mail, Megaphone, MessageCircle,
+    ClipboardList, Send, Share2, ShieldCheck, Store, Ticket, Users, Wallet,
 } from 'lucide-react';
 import Navbar from '../sections/Navbar';
 import Footer from '../sections/Footer';
@@ -34,7 +34,8 @@ import {
     SOLIDARITY_PAGE, SOLIDARITY_PATH, SOLIDARITY_OG_IMAGE,
     mergeSolidarityContent, isSolidarityCampaignSite, solidarityPhase,
     daysUntilDeadline, countdownLabel, trackSolidarity, solidarityPublicUrl,
-    type Tarjeta,
+    resolveSolidarityDates, timelineStates,
+    type Tarjeta, type HitoEstado,
 } from '../lib/solidarityCampaign';
 
 // v4.1422 — La respuesta de una pregunta frecuente: un salto de línea es un
@@ -85,6 +86,15 @@ const ANCHORS = ['sobre-la-campana', 'como-participar', 'reconocimiento', 'infor
 
 const PROPOSITO_ICONS = [Store, HeartPulse, Users];
 const ROLES_ICONS = [Megaphone, ClipboardList, Wallet];
+const CODIGOS_ICONS = [Mail, KeyRound, ShieldCheck];
+
+// v4.1453 — Cómo se ve cada hito de la línea de tiempo.
+const HITO_BADGE: Record<HitoEstado, { label: string; className: string }> = {
+    'cumplido': { label: 'Realizado', className: 'bg-gray-100 text-gray-600' },
+    'en-curso': { label: 'Vigente', className: 'bg-[#F7A81B] text-[#00246C]' },
+    'proximo': { label: 'Próximo', className: 'bg-blue-50 text-rotary-blue' },
+    'por-confirmar': { label: 'Por confirmar', className: 'bg-blue-50 text-rotary-blue' },
+};
 const RECONOCIMIENTO_ICONS = [Ticket, BedDouble];
 
 const prefersReducedMotion = () =>
@@ -92,7 +102,7 @@ const prefersReducedMotion = () =>
 
 const paragraphs = (text: string) => String(text || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
 const lines = (text: string) => String(text || '').split('\n').map(l => l.trim()).filter(Boolean);
-const withTitle = (items: Tarjeta[]) => (items || []).filter(i => i && (i.titulo || i.texto));
+const withTitle = <T extends Tarjeta>(items: T[]): T[] => (items || []).filter(i => i && (i.titulo || i.texto));
 
 // ── Piezas ───────────────────────────────────────────────────────────────────
 
@@ -221,6 +231,89 @@ function BankCard({ banco, aclaracion }: { banco: { entidad: string; tipo: strin
     );
 }
 
+/** Copia un texto y avisa durante unos segundos. */
+function useCopy() {
+    const [copied, setCopied] = useState('');
+    const copy = async (key: string, text: string, params: Record<string, unknown> = {}) => {
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopied(key);
+            trackSolidarity('solidarity_campaign_report_copy', params);
+            setTimeout(() => setCopied(c => (c === key ? '' : c)), 2500);
+        } catch { /* sin permiso de portapapeles: el texto sigue a la vista */ }
+    };
+    return { copied, copy };
+}
+
+/**
+ * v4.1453 — Cómo reporta el tesorero los aportes. Sólo informa: el envío lo hace
+ * el tesorero desde SU correo; la página no recibe soportes ni datos de aportantes.
+ */
+function ReportCard({ reporte }: { reporte: { titulo: string; descripcion: string; requisitos: string; correosTitulo: string; correos: string; asunto: string } }) {
+    const { copied, copy } = useCopy();
+    const correos = lines(reporte.correos).filter(c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c));
+    const requisitos = lines(reporte.requisitos);
+    if (!reporte.titulo && correos.length === 0) return null;
+    const mailto = `mailto:${correos.join(',')}${reporte.asunto ? `?subject=${encodeURIComponent(reporte.asunto)}` : ''}`;
+
+    return (
+        <div className="mt-8 rounded-2xl border border-gray-200 bg-white p-6 sm:p-8">
+            <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F7A81B] text-[#00246C]">
+                    <Send className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <h3 className="text-xl font-bold text-[#333333]">{reporte.titulo}</h3>
+            </div>
+            {reporte.descripcion && <p className="mt-5 leading-relaxed text-gray-700">{reporte.descripcion}</p>}
+            {requisitos.length > 0 && (
+                <ul className="mt-4 space-y-2">
+                    {requisitos.map((r, i) => (
+                        <li key={i} className="flex items-start gap-2 font-semibold text-gray-900">
+                            <Check className="mt-0.5 h-5 w-5 shrink-0 text-rotary-blue" aria-hidden="true" /> {r}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {correos.length > 0 && (
+                <>
+                    {reporte.correosTitulo && <p className="mt-6 text-sm font-semibold text-gray-700">{reporte.correosTitulo}</p>}
+                    <ul className="mt-3 grid gap-3">
+                        {correos.map(c => (
+                            <li key={c} className="flex flex-col gap-2 rounded-xl bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                <a href={`mailto:${c}`} className="break-all font-semibold text-rotary-blue underline underline-offset-2" data-no-translate>{c}</a>
+                                <button
+                                    type="button" onClick={() => copy(c, c, { target: 'email' })}
+                                    className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border border-rotary-blue px-3 py-1.5 text-xs font-bold text-rotary-blue transition-colors hover:bg-rotary-blue hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 sm:self-auto"
+                                >
+                                    {copied === c ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    <span aria-live="polite">{copied === c ? 'Copiado' : 'Copiar'}</span>
+                                    <span className="sr-only">: {c}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                    <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                        <button
+                            type="button" onClick={() => copy('*', correos.join(', '), { target: 'all_emails' })}
+                            className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-rotary-blue px-6 py-2.5 text-sm font-bold text-rotary-blue transition-colors hover:bg-rotary-blue hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200"
+                        >
+                            {copied === '*' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+                            <span aria-live="polite">{copied === '*' ? 'Correos copiados' : 'Copiar todos los correos'}</span>
+                        </button>
+                        <a
+                            href={mailto}
+                            onClick={() => trackSolidarity('solidarity_campaign_report_mailto')}
+                            className="inline-flex items-center justify-center gap-2 rounded-full bg-rotary-blue px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#00246C] focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200"
+                        >
+                            <Mail className="h-4 w-4" aria-hidden="true" /> Enviar reporte de aportes
+                        </a>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
 /**
  * Lo que ocupa en vertical la portada SIN el video: relleno, etiqueta, título en
  * dos líneas, márgenes, descripción en dos o tres líneas, botones y un respiro.
@@ -262,7 +355,8 @@ const RotarioAyudaARotario = () => {
     const { isAuthenticated } = useAuth();
     const { sections, isLoading: cmsLoading } = useCMSContent(SOLIDARITY_PAGE, club?.id);
 
-    const content = useMemo(() => mergeSolidarityContent(sections), [sections]);
+    // v4.1453 — Cada `{fecha_limite}` se pinta con la fecha límite de `fechas.limite`.
+    const content = useMemo(() => resolveSolidarityDates(mergeSolidarityContent(sections)), [sections]);
     const esSitio = isSolidarityCampaignSite(club, typeof window !== 'undefined' ? window.location.hostname : '');
     const publicada = content.estado.publicacion === 'publicada';
     // v4.1388 — La vista previa del borrador se abre con `?vista-previa=1`. La
@@ -407,11 +501,13 @@ const RotarioAyudaARotario = () => {
     const heroVideo = heroVideoOf(content.hero);
     // Con video, la portada va centrada: la foto lateral no se muestra (sigue guardada).
     const conFoto = !!content.hero.imagen && !heroVideo;
-    const { hero, causa, proposito, participar, reconocimiento, fechas, clubes, banco, faq, documentos, cierre, estado } = content;
+    const { hero, aviso, causa, proposito, participar, reconocimiento, fechas, clubes, banco, reporte, faq, documentos, cierre, estado } = content;
     const shareUrl = solidarityPublicUrl(club);
     const docs = (documentos.items || []).filter(d => d && d.titulo && /^https?:\/\//i.test(d.url || ''));
     const preguntas = (faq.items || []).filter(q => q && q.pregunta && q.respuesta);
     const hitos = withTitle(fechas.items);
+    const hitoEstados = timelineStates(hitos, now);
+    const codigos = withTitle(clubes.codigos);
     const pasos = withTitle(participar.pasos);
     const section = { scrollMarginTop: anchorOffset };
     const hayResultado = fase === 'finalizada' && !!(estado.resultadoTitulo || estado.resultadoTexto);
@@ -480,6 +576,37 @@ const RotarioAyudaARotario = () => {
                 </section>
 
                 {/* 02 · La franja de datos se retiró a pedido del cliente (v4.1391). */}
+
+                {/* 02b · v4.1453 — Aviso de la ampliación del plazo: compacto, sin tocar la portada. */}
+                {abierta && aviso.visible && (aviso.titulo || aviso.fechaDestacada) && (
+                    <section aria-labelledby="aviso-ampliacion" className="bg-white py-8 md:py-10">
+                        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+                            <div className="grid items-center gap-6 rounded-2xl border border-gray-200 border-l-[6px] border-l-[#F7A81B] bg-white p-6 shadow-sm sm:p-8 lg:grid-cols-[1fr_auto] lg:gap-10">
+                                <div>
+                                    <Etiqueta>{aviso.etiqueta}</Etiqueta>
+                                    <h2 id="aviso-ampliacion" className="text-2xl font-bold leading-tight text-[#333333] md:text-3xl">{aviso.titulo}</h2>
+                                    {aviso.descripcion && <p className="mt-3 leading-relaxed text-gray-700">{aviso.descripcion}</p>}
+                                    {aviso.frase && <p className="mt-3 font-semibold text-rotary-blue">{aviso.frase}</p>}
+                                </div>
+                                <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-center lg:flex-col lg:items-stretch">
+                                    {aviso.fechaDestacada && (
+                                        <div className="rounded-xl px-6 py-4 text-center" style={GEO_BLUE}>
+                                            {aviso.destacado && <p className="text-xs font-bold uppercase tracking-wider text-white/90">{aviso.destacado}</p>}
+                                            <p className="mt-1 flex items-center justify-center gap-2 text-xl font-bold text-[#F7A81B] sm:text-2xl">
+                                                <CalendarClock className="h-5 w-5 shrink-0" aria-hidden="true" /> {aviso.fechaDestacada}
+                                            </p>
+                                        </div>
+                                    )}
+                                    {aviso.cta && (
+                                        <a href="#como-participar" onClick={(e) => { e.preventDefault(); goTo('como-participar', 'extension_notice'); }} className={BTN_GOLD}>
+                                            {aviso.cta}
+                                        </a>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                )}
 
                 {/* 03 · Sobre la campaña */}
                 <section id="sobre-la-campana" style={section} className="bg-rotary-concrete py-16 md:py-24">
@@ -634,15 +761,12 @@ const RotarioAyudaARotario = () => {
                                 );
                             })}
                         </ul>
-                        {(reconocimiento.seleccion || reconocimiento.nota) && (
-                            <p className="mx-auto mt-10 max-w-3xl text-center text-gray-700">
-                                {reconocimiento.seleccion && (
-                                    <><CalendarDays className="mr-2 inline h-5 w-5 text-rotary-blue" aria-hidden="true" />
-                                        <strong className="text-[#333333]">Fecha de selección: {reconocimiento.seleccion}.</strong>{' '}</>
-                                )}
-                                {reconocimiento.nota}
-                            </p>
-                        )}
+                        {/* v4.1453 — Sin fecha confirmada, «Próximamente»: nunca se infiere de la Lotería. */}
+                        <p className="mx-auto mt-10 max-w-3xl text-center text-gray-700">
+                            <CalendarDays className="mr-2 inline h-5 w-5 text-rotary-blue" aria-hidden="true" />
+                            <strong className="text-[#333333]">Fecha de selección: {reconocimiento.seleccion.trim() || 'Próximamente'}.</strong>{' '}
+                            {reconocimiento.nota}
+                        </p>
                     </div>
                 </section>
 
@@ -660,13 +784,18 @@ const RotarioAyudaARotario = () => {
                             </div>
                             {/* Vertical en el móvil, horizontal desde `lg`. */}
                             <ol className="relative mt-12 border-l-2 border-gray-200 pl-8 lg:grid lg:border-l-0 lg:border-t-2 lg:pl-0" style={{ gridTemplateColumns: `repeat(${hitos.length}, minmax(0, 1fr))` }}>
-                                {hitos.map((h, i) => (
+                                {hitos.map((h, i) => {
+                                    const st = hitoEstados[i];
+                                    const badge = HITO_BADGE[st];
+                                    return (
                                     <li key={i} className="relative pb-10 last:pb-0 lg:px-4 lg:pb-0 lg:pt-8 lg:text-center">
-                                        <span className="absolute -left-[41px] top-1 h-4 w-4 rounded-full border-4 border-white bg-[#F7A81B] ring-2 ring-rotary-blue lg:-top-[9px] lg:left-1/2 lg:-translate-x-1/2" aria-hidden="true" />
-                                        <h3 className="text-lg font-bold text-rotary-blue">{h.titulo}</h3>
+                                        <span className={`absolute -left-[41px] top-1 h-4 w-4 rounded-full border-4 border-white ring-2 lg:-top-[9px] lg:left-1/2 lg:-translate-x-1/2 ${st === 'cumplido' ? 'bg-gray-400 ring-gray-300' : st === 'en-curso' ? 'bg-[#F7A81B] ring-rotary-blue' : 'bg-white ring-rotary-blue'}`} aria-hidden="true" />
+                                        <span className={`mb-2 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${badge.className}`}>{badge.label}</span>
+                                        <h3 className={`text-lg font-bold ${st === 'cumplido' ? 'text-gray-500' : 'text-rotary-blue'}`}>{h.titulo}</h3>
                                         <p className="mt-2 text-sm leading-relaxed text-gray-700">{h.texto}</p>
                                     </li>
-                                ))}
+                                    );
+                                })}
                             </ol>
                         </div>
                     </section>
@@ -694,7 +823,31 @@ const RotarioAyudaARotario = () => {
                         </ul>
                         {/* v4.1392: sin la línea suelta de aclaración ni el aviso de vista
                             previa. La aclaración sólo va dentro de la tarjeta bancaria. */}
+                        {/* v4.1453 — Distribución, activación y validez de los códigos de control. */}
+                        {codigos.length > 0 && (
+                            <div className="mt-12">
+                                {clubes.codigosTitulo && <h3 className="text-center text-2xl font-bold text-[#333333]">{clubes.codigosTitulo}</h3>}
+                                <ul className="mt-6 grid gap-6 md:grid-cols-3">
+                                    {codigos.map((c, i) => {
+                                        const Icon = CODIGOS_ICONS[i % CODIGOS_ICONS.length];
+                                        return (
+                                            <li key={i} className="flex gap-4 rounded-2xl bg-white p-6">
+                                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-rotary-blue">
+                                                    <Icon className="h-5 w-5" aria-hidden="true" />
+                                                </span>
+                                                <div>
+                                                    <h4 className="font-bold text-[#333333]">{c.titulo}</h4>
+                                                    <p className="mt-1 text-sm leading-relaxed text-gray-700">{c.texto}</p>
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </div>
+                        )}
                         {banco.validado && banco.numero && <BankCard banco={banco} aclaracion={clubes.aclaracion} />}
+                        {/* v4.1453 — Inmediatamente después de los datos bancarios. */}
+                        <ReportCard reporte={reporte} />
                     </div>
                 </section>
 

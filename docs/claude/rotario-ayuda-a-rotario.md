@@ -208,3 +208,48 @@ queda persistida.
 Las respuestas se pintan con `RespuestaFaq`: salto de línea = renglón, línea en
 blanco = párrafo, «• »/«* »/«- » al inicio = viñeta, correos → `mailto:`.
 Siempre texto, nunca HTML.
+
+## v4.1453 — ampliación del plazo al 30 de enero de 2027
+
+Decisión de la administración distrital (a pedido de algunos clubes). La
+presentación «Rotario ayuda a rotario V3» queda superada en las fechas.
+
+- **Una sola fecha de cierre**: `fechas.limite` (fábrica `SOLIDARITY_DEADLINE =
+  '2027-01-30'`). De ella salen la fase, el contador y cada `{fecha_limite}` de
+  los textos (aviso, hito, rol de presidentes, FAQ, meta description y Open
+  Graph). `resolveSolidarityDates` la reemplaza AL PINTAR («30 de enero de
+  2027»; en el campo `fecha` de un hito, AAAA-MM-DD); el editor guarda la marca.
+  El servidor (`solidarityPageFor`) la resuelve igual en la tarjeta social y
+  ahora lee también la fila `fechas`. Sin hora de cierre confirmada: el 30 de
+  enero entero cuenta como abierto (hora de Bogotá).
+- **Lo guardado antes se actualiza AL LEER** (`needsDeadlineExtension` /
+  `applyDeadlineExtension`, revisión `estado.revision = '2'`, `CONTENT_REVISION`
+  en los dos archivos): fecha límite, hitos, pasos, nota de aportes
+  adicionales, roles, selección del benefactor, texto de cierre, FAQ (las
+  preguntas escritas a mano se agregan al final), SEO (la imagen se conserva) y
+  una fase `cerrada` vuelve a `auto`. Los datos bancarios oficiales, si
+  coinciden EXACTAMENTE, quedan validados. NO toca portada, valor del aporte,
+  reconocimiento ni fotos. Al guardar desde el editor (que avisa y queda con
+  «cambios pendientes») se persiste con revisión 2 y desde ahí manda lo escrito.
+- **Documentos**: todo documento o enlace de «Conoce la iniciativa» publicado
+  antes de la ampliación tiene las fechas anteriores: se RETIRA del público y
+  queda en `documentos.retirados` (lista del editor, nunca se pinta). Reponer
+  sólo una versión oficial corregida.
+- **Bloques nuevos**: `aviso` (02b, debajo de la portada, sólo con la campaña
+  activa; CTA baja a `#como-participar`) y `reporte` (después de los datos
+  bancarios: requisitos, correos con `mailto:`, copiar cada uno, «Copiar todos
+  los correos» y «Enviar reporte de aportes» con asunto). Sin formulario ni
+  envío automático: el tesorero envía desde su correo. Eventos
+  `solidarity_campaign_report_copy` / `_report_mailto`.
+- **Códigos de control** (`clubes.codigos`): distribución del 22-11-2026,
+  activación y validez, SIN cantidad por socio (la V3 no la dice).
+- **Selección del benefactor**: `reconocimiento.seleccion` vacío = «Fecha de
+  selección: Próximamente». No inferirla de la Lotería de Boyacá.
+- **Línea de tiempo con estado** (`timelineStates`): `fecha` opcional por hito
+  (AAAA-MM-DD, AAAA-MM o `{fecha_limite}`) → Realizado / Vigente / Próximo; sin
+  fecha, «Por confirmar» (nunca realizado).
+- Prueba: `npm run test:solidarity` (en `prebuild`).
+
+**Pendiente de la administración distrital**: fecha de selección del
+benefactor, cantidad de códigos por socio, hora de cierre (si la hay) y la
+presentación oficial corregida con el 30 de enero de 2027.
