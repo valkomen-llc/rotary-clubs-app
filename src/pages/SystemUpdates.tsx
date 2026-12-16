@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1453.0 | 2026-12-16 («Rotario ayuda a Rotario»: plazo ampliado al 30 de enero de 2027)
 // UI V4.1452.0 | 2026-12-12 (Correo de prueba desde el editor de plantillas)
 // UI V4.1451.0 | 2026-12-12 (Guardar una plantilla con el enlace de baja)
 // UI V4.1450.0 | 2026-12-12 (El recorte del logo funciona y llega a la Biblioteca)
@@ -58,6 +59,24 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1453.0',
+        title: '«Rotario ayuda a Rotario»: ampliamos el plazo hasta el 30 de enero de 2027',
+        description: 'La landing de la campaña solidaria del Distrito 4281 queda con la nueva fecha límite en un solo lugar (contador, cierre automático, línea de tiempo, preguntas frecuentes y SEO), un aviso destacado de la ampliación debajo de la portada, la información actualizada de los códigos de control y un bloque «Reporta los aportes de tu club» con los tres correos autorizados.',
+        date: new Date().toISOString(),
+        tags: ['rotario ayuda a rotario', 'distrito 4281', 'campaña solidaria'],
+        type: 'feature',
+        impact: 'Alta: la campaña seguía con el cierre del 16 de diciembre de 2026.',
+        changes: [
+            { type: 'changed', text: 'Fecha límite de reporte: 30 de enero de 2027 (hora de Bogotá). La campaña sigue activa y el contador cuenta hasta esa fecha; cada «{fecha_limite}» de los textos se pinta con ella.' },
+            { type: 'added', text: 'Aviso «Ampliamos el plazo — Tenemos más tiempo para ayudar» debajo de la portada, con la nueva fecha y el botón «Súmate a la campaña».' },
+            { type: 'added', text: '«Reporta los aportes de tu club»: los tres correos con enlace, copiar cada uno, «Copiar todos los correos» y «Enviar reporte de aportes».' },
+            { type: 'changed', text: 'Pasos de participación, responsabilidades de presidentes, secretarios y tesoreros, y códigos de control (enviados el 22 de noviembre de 2026; sin indicar cuántos por socio).' },
+            { type: 'changed', text: 'Selección del benefactor: «Próximamente», con la Lotería de Boyacá como referencia; la línea de tiempo la muestra «Por confirmar».' },
+            { type: 'changed', text: 'Preguntas frecuentes y metadatos SEO / Open Graph actualizados.' },
+            { type: 'fixed', text: 'Lo guardado con las fechas anteriores se actualiza al leer; los documentos publicados antes de la ampliación se retiran del público y quedan en el editor.' },
+        ],
+    },
     {
         version: '4.1452.0',
         title: 'Enviar un correo de prueba desde el editor de plantillas',

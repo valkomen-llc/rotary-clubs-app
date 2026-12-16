@@ -27,6 +27,7 @@ import { leerJson } from '../../lib/leerJson';
 import {
     SOLIDARITY_PAGE, SOLIDARITY_PATH, SECTION_KEYS, solidarityPublicUrl,
     mergeSolidarityContent, isSolidarityCampaignSite, solidarityPhase, daysUntilDeadline,
+    needsDeadlineExtension, formatFechaLarga,
     type SolidarityContent, type SectionKey,
 } from '../../lib/solidarityCampaign';
 
@@ -99,6 +100,20 @@ const GROUPS: GroupDef[] = [
         ],
     },
     {
+        section: 'aviso', title: '02 · Aviso de ampliación del plazo',
+        description: 'Franja compacta debajo de la portada (sólo mientras la campaña está activa). Escribe {fecha_limite} donde deba ir la fecha límite: se reemplaza por la de «07 · Fechas importantes».',
+        fields: [
+            { key: 'visible', label: 'Mostrar el aviso de ampliación en la página', type: 'bool' },
+            { key: 'etiqueta', label: 'Etiqueta superior' },
+            { key: 'titulo', label: 'Título' },
+            { key: 'descripcion', label: 'Descripción', type: 'textarea', rows: 3 },
+            { key: 'destacado', label: 'Texto sobre la fecha' },
+            { key: 'fechaDestacada', label: 'Fecha destacada', help: 'Déjalo en {fecha_limite} para que siempre coincida con la fecha límite.' },
+            { key: 'frase', label: 'Frase de cierre' },
+            { key: 'cta', label: 'Botón (baja a «¿Cómo puedes ayudar?»)' },
+        ],
+    },
+    {
         section: 'causa', title: '03 · Sobre la campaña',
         fields: [
             { key: 'etiqueta', label: 'Etiqueta' },
@@ -133,8 +148,8 @@ const GROUPS: GroupDef[] = [
             { key: 'etiqueta', label: 'Etiqueta' },
             { key: 'titulo', label: 'Título' },
             { key: 'descripcion', label: 'Descripción', type: 'textarea', rows: 3 },
-            { key: 'seleccion', label: 'Fecha de selección' },
-            { key: 'nota', label: 'Condición de la selección' },
+            { key: 'seleccion', label: 'Fecha de selección', help: 'Vacío mientras la administración distrital no la confirme: la página muestra «Próximamente».' },
+            { key: 'nota', label: 'Condición de la selección', type: 'textarea', rows: 2 },
             { key: 'imagen', label: 'Imagen de la Conferencia', type: 'image', help: 'Recurso gráfico oficial de la Conferencia Villavicencio 2027.' },
             { key: 'imagenAlt', label: 'Descripción de la imagen (texto alternativo)' },
         ],
@@ -144,10 +159,12 @@ const GROUPS: GroupDef[] = [
         section: 'fechas', title: '07 · Fechas importantes',
         fields: [
             { key: 'titulo', label: 'Título' },
-            { key: 'limite', label: 'Fecha límite de reporte de aportes', type: 'date', help: 'De esta fecha salen el contador y el cierre automático (hora de Bogotá; el día completo cuenta como abierto).' },
+            { key: 'limite', label: 'Fecha límite de reporte de aportes', type: 'date', help: 'ÚNICA fuente de la fecha de cierre: de ella salen el contador, el cierre automático (hora de Bogotá; el día completo cuenta como abierto) y cada {fecha_limite} de los textos.' },
         ],
         lists: [{ key: 'items', label: 'Línea de tiempo', itemLabel: 'Fecha', fields: [
-            { key: 'titulo', label: 'Fecha' }, { key: 'texto', label: 'Qué ocurre', type: 'textarea', rows: 2 },
+            { key: 'titulo', label: 'Fecha' },
+            { key: 'fecha', label: 'Fecha para el estado (opcional)', help: 'AAAA-MM-DD, AAAA-MM o {fecha_limite}. Vacío = «Por confirmar» (nunca aparece como realizado).' },
+            { key: 'texto', label: 'Qué ocurre', type: 'textarea', rows: 2 },
         ] }],
     },
     {
@@ -157,8 +174,12 @@ const GROUPS: GroupDef[] = [
             { key: 'titulo', label: 'Título' },
             { key: 'descripcion', label: 'Descripción', type: 'textarea', rows: 3 },
             { key: 'aclaracion', label: 'Aclaración sobre los aportes' },
+            { key: 'codigosTitulo', label: 'Título del bloque de códigos de control' },
         ],
-        lists: [{ key: 'roles', label: 'Roles', itemLabel: 'Rol', fields: TARJETA }],
+        lists: [
+            { key: 'roles', label: 'Roles', itemLabel: 'Rol', fields: TARJETA },
+            { key: 'codigos', label: 'Códigos de control (sin indicar cantidad por socio hasta que se confirme)', itemLabel: 'Tarjeta', fields: TARJETA },
+        ],
     },
     {
         section: 'banco', title: '08 · Datos bancarios para consignaciones',
@@ -173,6 +194,18 @@ const GROUPS: GroupDef[] = [
         ],
     },
     {
+        section: 'reporte', title: '08 · Reporte de aportes solidarios',
+        description: 'Se muestra debajo de los datos bancarios, con un botón para copiar cada correo, «Copiar todos los correos» y «Enviar reporte de aportes» (abre el correo del tesorero). La página no recibe soportes ni guarda datos de aportantes.',
+        fields: [
+            { key: 'titulo', label: 'Título' },
+            { key: 'descripcion', label: 'Descripción', type: 'textarea', rows: 2 },
+            { key: 'requisitos', label: 'Qué debe enviar el tesorero (uno por línea)', type: 'textarea', rows: 3 },
+            { key: 'correosTitulo', label: 'Texto sobre los correos' },
+            { key: 'correos', label: 'Correos autorizados (uno por línea)', type: 'textarea', rows: 3 },
+            { key: 'asunto', label: 'Asunto del botón «Enviar reporte de aportes»' },
+        ],
+    },
+    {
         section: 'faq', title: '09 · Preguntas frecuentes',
         fields: [{ key: 'titulo', label: 'Título' }],
         lists: [{ key: 'items', label: 'Preguntas', itemLabel: 'Pregunta', fields: [
@@ -181,13 +214,20 @@ const GROUPS: GroupDef[] = [
     },
     {
         section: 'documentos', title: '10 · Documentación oficial',
-        description: 'Cada documento necesita un archivo real subido aquí. Sin documentos, el bloque no se muestra al público. El primero de la lista es el botón principal.',
+        description: 'Cada documento necesita un archivo real subido aquí. Sin documentos, el bloque no se muestra al público. El primero de la lista es el botón principal. No publicar presentaciones con fechas anteriores a la ampliación del plazo.',
         fields: [{ key: 'titulo', label: 'Título' }],
-        lists: [{ key: 'items', label: 'Documentos', itemLabel: 'Documento', fields: [
-            { key: 'titulo', label: 'Nombre' },
-            { key: 'descripcion', label: 'Descripción' },
-            { key: 'url', label: 'Archivo (PDF, PPTX…)', type: 'file' },
-        ] }],
+        lists: [
+            { key: 'items', label: 'Documentos', itemLabel: 'Documento', fields: [
+                { key: 'titulo', label: 'Nombre' },
+                { key: 'descripcion', label: 'Descripción' },
+                { key: 'url', label: 'Archivo (PDF, PPTX…)', type: 'file' },
+            ] },
+            { key: 'retirados', label: 'Retirados del público (fechas anteriores a la ampliación; no se muestran). Para reponer uno, cópialo a «Documentos» con su versión corregida.', itemLabel: 'Retirado', fields: [
+                { key: 'titulo', label: 'Nombre' },
+                { key: 'descripcion', label: 'Descripción' },
+                { key: 'url', label: 'Archivo', type: 'file' },
+            ] },
+        ],
     },
     {
         section: 'cierre', title: '11 · Cierre y llamado a la acción',
@@ -203,6 +243,7 @@ const GROUPS: GroupDef[] = [
     },
     {
         section: 'seo', title: 'SEO y tarjeta para compartir',
+        description: '{fecha_limite} se reemplaza por la fecha límite, también en la tarjeta que ven WhatsApp, Facebook y LinkedIn.',
         fields: [
             { key: 'titulo', label: 'Título de la página (meta title)' },
             { key: 'descripcion', label: 'Descripción (meta description)', type: 'textarea', rows: 2 },
@@ -368,6 +409,8 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [dirty, setDirty] = useState(false);
+    // v4.1453 — Lo guardado era anterior a la ampliación del plazo y se actualizó al leer.
+    const [migrated, setMigrated] = useState(false);
     const [picker, setPicker] = useState<{ apply: (url: string) => void; kind: PickKind } | null>(null);
 
     // ── A qué sitio se escribe: SIEMPRE al del Distrito 4281 ──
@@ -410,7 +453,9 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
                 try { mapped[row.section] = typeof row.content === 'string' ? JSON.parse(row.content) : row.content; } catch { /* fila ilegible: fábrica */ }
             }
             setContent(mergeSolidarityContent(mapped));
-            setDirty(false);
+            const needs = needsDeadlineExtension(mapped);
+            setMigrated(needs);
+            setDirty(needs);
         } catch {
             toast.error('No pudimos cargar el contenido guardado de la campaña.');
         } finally {
@@ -440,6 +485,7 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
             if (!res.ok) throw new Error();
             if (override) setContent(override);
             setDirty(false);
+            setMigrated(false);
             toast.success('Campaña guardada. Los cambios pueden tardar hasta un minuto en verse al compartir el enlace.');
         } catch {
             toast.error('No pudimos guardar los cambios. Intenta de nuevo.');
@@ -501,6 +547,13 @@ const RotarioAyudaARotarioAdmin: React.FC = () => {
                             className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
                             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Publicar ahora
                         </button>
+                    </div>
+                )}
+
+                {siteId && !loading && migrated && (
+                    <div role="status" className="rounded-2xl border-2 border-blue-200 bg-blue-50 p-5 text-sm text-blue-900">
+                        <p className="text-base font-black">Ampliación del plazo aplicada: nueva fecha límite {formatFechaLarga(content.fechas.limite)}.</p>
+                        <p className="mt-1">El contenido guardado tenía las fechas anteriores. La página pública ya muestra las nuevas; pulsa «Guardar cambios» para dejarlas guardadas. Los documentos publicados antes de la ampliación quedaron en «Retirados del público».</p>
                     </div>
                 )}
 
