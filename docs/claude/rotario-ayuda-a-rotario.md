@@ -253,3 +253,19 @@ presentación «Rotario ayuda a rotario V3» queda superada en las fechas.
 **Pendiente de la administración distrital**: fecha de selección del
 benefactor, cantidad de códigos por socio, hora de cierre (si la hay) y la
 presentación oficial corregida con el 30 de enero de 2027.
+
+## v4.1454 — corrección: cierre el 23 de diciembre de 2026, selección el 26
+
+La administración envió la presentación oficial (diapositivas «Información
+importante» y «¿Qué sigue?»): la fecha límite de reporte es el **23 de diciembre
+de 2026** (no el 30 de enero de 2027 de v4.1453) y la selección del benefactor
+el **26 de diciembre de 2026**, con la Lotería de Boyacá como referencia
+(`SOLIDARITY_SELECTION`). Lo anterior de v4.1453 sobre la fecha única, el
+`{fecha_limite}`, el aviso y el reporte sigue vigente; sólo cambian las fechas.
+
+- `SOLIDARITY_DEADLINE = '2026-12-23'` y `CONTENT_REVISION = 3` en los DOS
+  archivos. Lo guardado con revisión < 3 se actualiza al leer; los documentos
+  sólo se retiran si lo guardado era anterior a la revisión 2.
+- El hito de la selección tiene fecha (`2026-12-26`): ya no es «Por confirmar».
+- Texto de la presentación: aporte «mínimo sugerido», al menos uno por socio
+  activo; el correo de los códigos «llegó desde secretaria4281».

@@ -17,7 +17,7 @@
 
 import db from './db.js';
 
-console.log('[solidarity] v4.1453.0 — «Rotario ayuda a Rotario»: plazo ampliado al 30 de enero de 2027; {fecha_limite} resuelto en la tarjeta social; sólo en el sitio del Distrito 4281, publicada.');
+console.log('[solidarity] v4.1454.0 — «Rotario ayuda a Rotario»: plazo hasta el 23 de diciembre de 2026, selección el 26; {fecha_limite} resuelto en la tarjeta social; sólo en el sitio del Distrito 4281, publicada.');
 
 export const SOLIDARITY_PAGE = 'rotario-ayuda-a-rotario';
 export const SOLIDARITY_PATH = '/rotario-ayuda-a-rotario';
@@ -26,9 +26,9 @@ export const SOLIDARITY_OG_IMAGE = '/images/rotario-ayuda-a-rotario-og.jpg';
 
 // v4.1453 — La fecha límite de fábrica y la revisión del contenido: espejo de
 // `SOLIDARITY_DEADLINE` y `CONTENT_REVISION` del navegador.
-export const SOLIDARITY_DEADLINE = '2027-01-30';
+export const SOLIDARITY_DEADLINE = '2026-12-23';
 export const DEADLINE_TOKEN = '{fecha_limite}';
-export const CONTENT_REVISION = 2;
+export const CONTENT_REVISION = 3;
 
 // Los metadatos de fábrica. Tienen que decir LO MISMO que `SOLIDARITY_DEFAULTS.seo`
 // del navegador: si se cambia uno, se cambia el otro.
@@ -41,7 +41,7 @@ export const SOLIDARITY_SEO_DEFAULTS = {
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
-/** «2027-01-30» → «30 de enero de 2027». Igual que `formatFechaLarga` del navegador. */
+/** «2026-12-23» → «23 de diciembre de 2026». Igual que `formatFechaLarga` del navegador. */
 export function formatFechaLarga(iso) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
     if (!m || !MESES[Number(m[2]) - 1]) return String(iso || '');
