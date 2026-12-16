@@ -1,10 +1,10 @@
 // ════════════════════════════════════════════════════════════════════
-// «Rotario ayuda a Rotario» — ampliación del plazo (v4.1453)
+// «Rotario ayuda a Rotario» — plazo hasta el 23 de diciembre de 2026 (v4.1453–v4.1454)
 //
 //   npm run test:solidarity
 //
 // Comprueba el CRITERIO de `src/lib/solidarityCampaign.ts` y su espejo del
-// servidor: la fecha límite única (30 de enero de 2027), la actualización al
+// servidor: la fecha límite única (23 de diciembre de 2026; selección el 26), la actualización al
 // leer de lo guardado con las fechas anteriores, la fase y el contador, la
 // línea de tiempo con un hito sin fecha, y que no quede ninguna fecha de
 // cierre anterior en lo que se pinta. Sin base, credenciales ni red.
@@ -32,7 +32,7 @@ try {
     process.exit(0);
 }
 
-const OLD_DATES = /16 de diciembre|19 de diciembre|23 de diciembre|26 de diciembre|2026-12-16|16 de noviembre/;
+const OLD_DATES = /16 de diciembre|19 de diciembre|2026-12-16|16 de noviembre|30 de enero|2027-01-30|Próximamente|por confirmar/i;
 const at = iso => new Date(`${iso}T17:00:00Z`); // mediodía en Bogotá
 
 // Lo que había guardado en producción antes de la ampliación (fábrica v4.1422).
@@ -53,16 +53,16 @@ const LEGACY = {
 };
 
 grupo('── La fecha única ─────────────────────────────────────────');
-check('fábrica: fechas.limite = 2027-01-30', S.SOLIDARITY_DEFAULTS.fechas.limite === '2027-01-30');
-check('formatFechaLarga', S.formatFechaLarga('2027-01-30') === '30 de enero de 2027');
+check('fábrica: fechas.limite = 2026-12-23', S.SOLIDARITY_DEFAULTS.fechas.limite === '2026-12-23');
+check('formatFechaLarga', S.formatFechaLarga('2026-12-23') === '23 de diciembre de 2026');
 const fresh = S.resolveSolidarityDates(S.mergeSolidarityContent(null));
-check('el aviso dice la fecha en letras', fresh.aviso.fechaDestacada === '30 de enero de 2027');
-check('el hito del cierre tiene la fecha ISO en `fecha`', fresh.fechas.items[1].fecha === '2027-01-30' && fresh.fechas.items[1].titulo === '30 de enero de 2027');
-check('la meta description dice la fecha', fresh.seo.descripcion.startsWith('Ampliamos el plazo hasta el 30 de enero de 2027.'));
+check('el aviso dice la fecha en letras', fresh.aviso.fechaDestacada === '23 de diciembre de 2026');
+check('el hito del cierre tiene la fecha ISO en `fecha`', fresh.fechas.items[1].fecha === '2026-12-23' && fresh.fechas.items[1].titulo === '23 de diciembre de 2026');
+check('la meta description dice la fecha', fresh.seo.descripcion.startsWith('Ampliamos el plazo hasta el 23 de diciembre de 2026.'));
 check('ningún {fecha_limite} sin resolver', !JSON.stringify(fresh).includes('{fecha_limite}'));
 check('ninguna fecha anterior en la fábrica', !OLD_DATES.test(JSON.stringify(fresh)), JSON.stringify(fresh).match(OLD_DATES)?.[0]);
 check('los tres correos', ['secretaria4281.2627@gmail.com', 'finanzas@colrotarios.org', 'caarango@comercializaresp.com'].every(c => fresh.reporte.correos.split('\n').includes(c)));
-check('selección del benefactor sin fecha (Próximamente)', fresh.reconocimiento.seleccion === '');
+check('selección del benefactor el 26 de diciembre de 2026', fresh.reconocimiento.seleccion === '26 de diciembre de 2026' && fresh.fechas.items[2].fecha === '2026-12-26');
 check('sin cantidad de códigos por socio', !/dos códigos/i.test(JSON.stringify(fresh)));
 check('valor del aporte intacto', fresh.participar.monto === '$50.000 COP');
 
@@ -71,9 +71,9 @@ check('needsDeadlineExtension(legado)', S.needsDeadlineExtension(LEGACY));
 check('needsDeadlineExtension(nada guardado) = false', !S.needsDeadlineExtension(null) && !S.needsDeadlineExtension({}));
 const m = S.mergeSolidarityContent(LEGACY);
 const r = S.resolveSolidarityDates(m);
-check('limite pasa a 2027-01-30', m.fechas.limite === '2027-01-30');
+check('limite pasa a 2026-12-23', m.fechas.limite === '2026-12-23');
 check('ninguna fecha anterior visible', !OLD_DATES.test(JSON.stringify({ ...r, documentos: { ...r.documentos, retirados: [] } })), JSON.stringify(r).match(OLD_DATES)?.[0]);
-check('queda en revisión 2 (al guardar ya no se repite)', m.estado.revision === '2' && !S.needsDeadlineExtension({ ...LEGACY, estado: { ...LEGACY.estado, revision: '2' } }));
+check('queda en revisión 3 (al guardar ya no se repite)', m.estado.revision === '3' && !S.needsDeadlineExtension({ ...LEGACY, estado: { ...LEGACY.estado, revision: '3' } }));
 check('se conserva la publicación', m.estado.publicacion === 'publicada');
 check('la portada no cambia', m.hero.titulo === LEGACY.hero.titulo);
 check('la pregunta escrita a mano se conserva al final', m.faq.items.at(-1).pregunta === '¿Hay transmisión en vivo de la selección?');
@@ -85,20 +85,24 @@ check('la imagen social guardada se conserva', m.seo.imagen === LEGACY.seo.image
 check('og:title nuevo', m.seo.ogTitulo === 'Rotario ayuda a Rotario — ¡Ampliamos el plazo!');
 const cerrada = S.mergeSolidarityContent({ ...LEGACY, estado: { ...LEGACY.estado, fase: 'cerrada' } });
 check('una campaña cerrada a mano por la fecha vieja vuelve a «auto»', cerrada.estado.fase === 'auto');
-const editado = S.mergeSolidarityContent({ ...LEGACY, estado: { ...LEGACY.estado, revision: '2' }, fechas: { ...LEGACY.fechas, limite: '2027-02-15' } });
+const editado = S.mergeSolidarityContent({ ...LEGACY, estado: { ...LEGACY.estado, revision: '3' }, fechas: { ...LEGACY.fechas, limite: '2027-02-15' } });
 check('tras guardar, lo escrito a mano manda', editado.fechas.limite === '2027-02-15');
+// Lo guardado con v4.1453 (revisión 2: 30 de enero) pasa al 23 de diciembre sin retirar documentos nuevos.
+const rev2 = S.mergeSolidarityContent({ ...LEGACY, estado: { ...LEGACY.estado, revision: '2' }, fechas: { ...LEGACY.fechas, limite: '2027-01-30' } });
+check('revisión 2 → 23 de diciembre, documentos conservados', rev2.fechas.limite === '2026-12-23' && rev2.documentos.items.length === 1 && rev2.reconocimiento.seleccion === '26 de diciembre de 2026');
 
 grupo('── Fase, contador y línea de tiempo ──────────────────────');
 check('16 dic 2026: activa', S.solidarityPhase(m, at('2026-12-16')) === 'activa');
 check('17 dic 2026: sigue activa', S.solidarityPhase(m, at('2026-12-17')) === 'activa');
-check('30 ene 2027: último día, activa', S.solidarityPhase(m, at('2027-01-30')) === 'activa' && S.daysUntilDeadline(m.fechas.limite, at('2027-01-30')) === 0);
-check('31 ene 2027 en Bogotá: cerrada', S.solidarityPhase(m, new Date('2027-01-31T05:30:00Z')) === 'cerrada');
-check('30 ene 23:59 Bogotá: aún abierta', S.solidarityPhase(m, new Date('2027-01-31T04:59:00Z')) === 'activa');
-check('contador el 16 dic: 45 días', S.daysUntilDeadline(m.fechas.limite, at('2026-12-16')) === 45);
+check('23 dic 2026: último día, activa', S.solidarityPhase(m, at('2026-12-23')) === 'activa' && S.daysUntilDeadline(m.fechas.limite, at('2026-12-23')) === 0);
+check('24 dic 2026 en Bogotá: cerrada', S.solidarityPhase(m, new Date('2026-12-24T05:30:00Z')) === 'cerrada');
+check('23 dic 23:59 Bogotá: aún abierta', S.solidarityPhase(m, new Date('2026-12-24T04:59:00Z')) === 'activa');
+check('contador el 16 dic: 7 días', S.daysUntilDeadline(m.fechas.limite, at('2026-12-16')) === 7);
 const st = S.timelineStates(r.fechas.items, at('2026-12-16'));
-check('hitos el 16 dic: realizado, vigente, por confirmar, próximo', JSON.stringify(st) === JSON.stringify(['cumplido', 'en-curso', 'por-confirmar', 'proximo']), JSON.stringify(st));
-const st2 = S.timelineStates(r.fechas.items, at('2027-03-01'));
-check('hito sin fecha nunca «cumplido»', st2[2] === 'por-confirmar');
+check('hitos el 16 dic: realizado, vigente, próximo, próximo', JSON.stringify(st) === JSON.stringify(['cumplido', 'en-curso', 'proximo', 'proximo']), JSON.stringify(st));
+const st2 = S.timelineStates([{ titulo: 'x', fecha: '' }], at('2027-03-01'));
+check('hito sin fecha nunca «cumplido»', st2[0] === 'por-confirmar');
+check('el 27 dic la selección ya está realizada', S.timelineStates(r.fechas.items, at('2026-12-27'))[2] === 'cumplido');
 check('mayo 2027 vigente hasta fin de mes', S.timelineStates([{ titulo: 'Mayo', fecha: '2027-05' }], at('2027-05-20'))[0] === 'en-curso');
 
 grupo('── Espejo del servidor ───────────────────────────────────');
@@ -108,7 +112,7 @@ for (const k of ['titulo', 'descripcion', 'ogTitulo', 'ogDescripcion']) {
     const v = pick(k)?.replace('${DEADLINE_TOKEN}', '{fecha_limite}');
     check(`seo.${k} igual en navegador y servidor`, v === S.SOLIDARITY_DEFAULTS.seo[k], v);
 }
-check("servidor: SOLIDARITY_DEADLINE = '2027-01-30'", srv.includes("SOLIDARITY_DEADLINE = '2027-01-30'"));
+check("servidor: SOLIDARITY_DEADLINE = '2026-12-23'", srv.includes("SOLIDARITY_DEADLINE = '2026-12-23'") && srv.includes('CONTENT_REVISION = 3'));
 check('servidor: lee la fila fechas', /section IN \([^)]*'fechas'/.test(srv));
 
 console.log(`\n${ok} correctas, ${malos.length} con fallas`);

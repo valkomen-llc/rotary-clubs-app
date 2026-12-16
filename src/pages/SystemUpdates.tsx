@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1454.0 | 2026-12-16 («Rotario ayuda a Rotario»: cierre el 23 de diciembre y selección el 26)
 // UI V4.1453.0 | 2026-12-16 («Rotario ayuda a Rotario»: plazo ampliado al 30 de enero de 2027)
 // UI V4.1452.0 | 2026-12-12 (Correo de prueba desde el editor de plantillas)
 // UI V4.1451.0 | 2026-12-12 (Guardar una plantilla con el enlace de baja)
@@ -59,6 +60,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1454.0',
+        title: '«Rotario ayuda a Rotario»: reporte de aportes hasta el 23 de diciembre y selección el 26 de diciembre',
+        description: 'Corrección según la presentación oficial: la fecha límite de reporte de aportes es el 23 de diciembre de 2026 (no el 30 de enero de 2027) y la selección del benefactor se realiza el 26 de diciembre de 2026, tomando como referencia la Lotería de Boyacá.',
+        date: new Date().toISOString(),
+        tags: ['rotario ayuda a rotario', 'distrito 4281', 'campaña solidaria'],
+        type: 'fix',
+        impact: 'Alta: la página anunciaba el 30 de enero de 2027.',
+        changes: [
+            { type: 'fixed', text: 'Fecha límite de reporte: 23 de diciembre de 2026 en el aviso, el contador, la línea de tiempo, los roles, las preguntas frecuentes y el SEO.' },
+            { type: 'fixed', text: 'Selección del benefactor: 26 de diciembre de 2026 (antes «Próximamente») en el reconocimiento, la línea de tiempo, el cierre y las preguntas frecuentes.' },
+            { type: 'changed', text: 'Aporte «mínimo sugerido» de $50.000, al menos uno por socio activo; el correo con los códigos llegó desde secretaria4281.' },
+            { type: 'fixed', text: 'Lo guardado con el 30 de enero se corrige al leer, sin retirar documentos publicados después.' },
+        ],
+    },
     {
         version: '4.1453.0',
         title: '«Rotario ayuda a Rotario»: ampliamos el plazo hasta el 30 de enero de 2027',

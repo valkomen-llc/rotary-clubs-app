@@ -133,23 +133,25 @@ export interface SolidarityContent {
  * distrital). Es la de FÁBRICA; la que manda es `fechas.limite`, editable en
  * el panel. Todo texto que diga `{fecha_limite}` se pinta con ella.
  */
-export const SOLIDARITY_DEADLINE = '2027-01-30';
+export const SOLIDARITY_DEADLINE = '2026-12-23';
+/** v4.1454 — Fecha de selección del benefactor confirmada (presentación oficial). */
+export const SOLIDARITY_SELECTION = '26 de diciembre de 2026';
 export const DEADLINE_TOKEN = '{fecha_limite}';
 /** Los correos autorizados para el reporte de los tesoreros. */
 export const REPORT_EMAILS = ['secretaria4281.2627@gmail.com', 'finanzas@colrotarios.org', 'caarango@comercializaresp.com'];
 /** v4.1453 — Revisión del contenido: lo guardado antes de ella se actualiza al leer (`applyDeadlineExtension`). */
-export const CONTENT_REVISION = 2;
+export const CONTENT_REVISION = 3;
 
 /** La tarjeta social de fábrica: tipográfica, sin fotos ni logotipos ajenos. */
 export const SOLIDARITY_OG_IMAGE = '/images/rotario-ayuda-a-rotario-og.jpg';
 
 export const SOLIDARITY_DEFAULTS: SolidarityContent = {
     estado: {
-        revision: '2',
+        revision: '3',
         publicacion: 'borrador',
         fase: 'auto',
         cierreTitulo: 'Gracias por sumarte a esta causa',
-        cierreTexto: 'El plazo para reportar los aportes solidarios ha finalizado. Gracias a cada socio y a cada club que respondió al llamado de nuestra familia rotaria. La fecha de selección del benefactor que recibirá el reconocimiento será informada oportunamente a través de los canales oficiales de Rotary Distrito 4281.',
+        cierreTexto: 'El plazo para reportar los aportes solidarios ha finalizado. Gracias a cada socio y a cada club que respondió al llamado de nuestra familia rotaria. La selección del benefactor que recibirá el reconocimiento se realizará el 26 de diciembre de 2026, tomando como referencia la Lotería de Boyacá.',
         resultadoTitulo: '',
         resultadoTexto: '',
         informeUrl: '',
@@ -184,7 +186,7 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         items: [
             { valor: '$50.000 COP', etiqueta: 'Aporte solidario sugerido' },
             { valor: DEADLINE_TOKEN, etiqueta: 'Fecha límite de reporte de aportes' },
-            { valor: 'Próximamente', etiqueta: 'Selección del benefactor' },
+            { valor: '26 de diciembre', etiqueta: 'Selección del benefactor' },
             { valor: 'Villavicencio 2027', etiqueta: 'Reconocimiento a la solidaridad' },
         ],
     },
@@ -233,9 +235,9 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
             { titulo: 'Inscripción doble', texto: 'Dos cupos de inscripción a la XIII Conferencia Rotaria del Distrito 4281, Villavicencio, mayo de 2027.' },
             { titulo: 'Alojamiento para dos personas', texto: 'Tres días y dos noches en habitación doble en el Hotel Estelar Villavicencio, hotel sede de la conferencia.' },
         ],
-        // Sin fecha confirmada por la administración distrital: «Próximamente».
-        seleccion: '',
-        nota: 'La nueva fecha de selección del benefactor será informada oportunamente a través de los canales oficiales de Rotary Distrito 4281. Se mantiene como referencia la Lotería de Boyacá.',
+        // v4.1454 — Confirmada en la presentación oficial. Vacío = «Próximamente».
+        seleccion: SOLIDARITY_SELECTION,
+        nota: 'La selección para la entrega del reconocimiento simbólico se realizará tomando como referencia la Lotería de Boyacá.',
         imagen: '',
         imagenAlt: '',
     },
@@ -247,7 +249,7 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         items: [
             { titulo: '22 de noviembre de 2026', fecha: '2026-11-22', texto: 'Envío de códigos de control: distribución de los códigos asignados a los socios mediante comunicación dirigida a presidentes, secretarios y tesoreros.' },
             { titulo: DEADLINE_TOKEN, fecha: DEADLINE_TOKEN, texto: 'Cierre de aportes solidarios: nueva fecha límite para el reporte de los aportes realizados por los clubes rotarios.' },
-            { titulo: 'Fecha por confirmar', fecha: '', texto: 'Selección del benefactor: selección aleatoria para la entrega del reconocimiento simbólico de agradecimiento.' },
+            { titulo: SOLIDARITY_SELECTION, fecha: '2026-12-26', texto: 'Selección del benefactor: selección aleatoria para la entrega del reconocimiento simbólico de agradecimiento.' },
             { titulo: 'Mayo de 2027', fecha: '2027-05', texto: 'XIII Conferencia Rotaria: realización de la Conferencia Distrital en Villavicencio.' },
         ],
     },
@@ -264,7 +266,7 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
         codigosTitulo: 'Códigos de control',
         // Sin cantidad de códigos por socio: la presentación V3 no la especifica.
         codigos: [
-            { titulo: 'Distribución de códigos', texto: 'El 22 de noviembre de 2026, los presidentes, secretarios y tesoreros de cada club recibieron los códigos de control asignados a los socios de su club. Si no encuentras esta comunicación, revisa la bandeja de correo no deseado (Spam): el mensaje fue enviado desde la Secretaría Distrital.' },
+            { titulo: 'Distribución de códigos', texto: 'El 22 de noviembre de 2026, los presidentes, secretarios y tesoreros de cada club recibieron los códigos de control asignados a los socios de su club. Si no encuentras esta comunicación, revisa la bandeja de correo no deseado (Spam): el correo llegó desde secretaria4281.' },
             { titulo: 'Activación de códigos', texto: 'Una vez validado el aporte solidario, los códigos del socio quedarán activos para la selección aleatoria de agradecimiento.' },
             { titulo: 'Criterio de validez', texto: 'Los códigos preasignados que no cuenten con un aporte confirmado antes del cierre de la campaña no serán considerados en el proceso de selección.' },
         ],
@@ -288,18 +290,18 @@ export const SOLIDARITY_DEFAULTS: SolidarityContent = {
     faq: {
         titulo: 'Preguntas frecuentes',
         items: [
-            { pregunta: '¿Cuál es el valor del aporte solidario?', respuesta: 'El valor sugerido es de $50.000 COP por socio activo.' },
+            { pregunta: '¿Cuál es el valor del aporte solidario?', respuesta: 'El valor mínimo sugerido es de $50.000 COP. Se espera al menos un aporte por cada socio activo del Distrito 4281.' },
             { pregunta: '¿Puedo realizar aportes superiores a $50.000?', respuesta: 'Sí. Los aportes adicionales podrán realizarse en múltiplos de $50.000.' },
             { pregunta: '¿Hasta cuándo puedo realizar mi aporte solidario?', respuesta: `La fecha límite para el reporte de los aportes solidarios es el ${DEADLINE_TOKEN}. El plazo fue ampliado atendiendo la solicitud de algunos clubes rotarios para incrementar los aportes a esta causa.` },
             { pregunta: '¿A través de quién debo realizar mi aporte?', respuesta: 'A través del tesorero de tu club rotario, quien apoyará el recaudo y reporte correspondiente.' },
             { pregunta: '¿A qué cuenta se deben consignar los aportes?', respuesta: 'El tesorero de cada club rotario apoyará el recaudo de los aportes y los consignará en la siguiente cuenta:\n• Banco de Occidente, cuenta de ahorros 019848365. Titular: Colrotarios. NIT: 805.007.478-9' },
             { pregunta: '¿Cómo debe reportar los aportes el tesorero de mi club?', respuesta: `El tesorero deberá enviar el soporte de la consignación y los nombres de los aportantes a los siguientes correos:\n${REPORT_EMAILS.map(e => `• ${e}`).join('\n')}` },
             { pregunta: '¿Quiénes recibieron los códigos de control?', respuesta: 'El 22 de noviembre de 2026, los presidentes, secretarios y tesoreros de cada club recibieron los códigos asignados a sus socios.' },
-            { pregunta: '¿Qué debo hacer si mi club no encuentra la comunicación con los códigos?', respuesta: 'Se recomienda revisar la bandeja de correo no deseado (Spam). La comunicación fue enviada desde la Secretaría Distrital.' },
+            { pregunta: '¿Qué debo hacer si mi club no encuentra la comunicación con los códigos?', respuesta: 'Se recomienda revisar la bandeja de correo no deseado (Spam). La comunicación llegó desde el correo de secretaria4281 (Secretaría Distrital).' },
             { pregunta: '¿Cómo se activan los códigos de control?', respuesta: 'Una vez validado el aporte solidario, se activarán los códigos correspondientes para la selección aleatoria de agradecimiento.' },
             { pregunta: '¿Cómo se asignan los códigos de los aportes adicionales?', respuesta: 'Con el reporte enviado se asignarán y activarán los códigos de control correspondientes.' },
             { pregunta: '¿Qué sucede con los códigos que no tienen un aporte confirmado?', respuesta: 'Los códigos preasignados que no cuenten con un aporte confirmado antes del cierre de la campaña no serán considerados en el proceso de selección.' },
-            { pregunta: '¿Cuándo se realizará la selección del benefactor?', respuesta: 'La nueva fecha será anunciada oportunamente a través de los canales oficiales del Distrito 4281. Se mantiene como referencia la Lotería de Boyacá.' },
+            { pregunta: '¿Cuándo se realizará la selección del benefactor?', respuesta: 'El 26 de diciembre de 2026, tomando como referencia la Lotería de Boyacá.' },
             { pregunta: '¿Qué sucede si ya estoy inscrito en la conferencia?', respuesta: 'Si el socio seleccionado ya se encuentra inscrito, podrá ceder el reconocimiento únicamente a otro socio o invitado que aún no esté inscrito.' },
             { pregunta: '¿Puedo solicitar el reconocimiento en dinero?', respuesta: 'No. El reconocimiento no es canjeable por dinero en efectivo ni aplica como reembolso o reemplazo de una inscripción previamente adquirida.' },
         ],
@@ -394,7 +396,7 @@ export function mergeSolidarityContent(sections: Record<string, any> | null | un
     if (savedFaq.length === LEGACY_FAQ_V4_1421.length && savedFaq.every((q: string, i: number) => q === LEGACY_FAQ_V4_1421[i])) {
         out.faq.items = SOLIDARITY_DEFAULTS.faq.items.map(q => ({ ...q }));
     }
-    // v4.1453 — Ampliación del plazo al 30 de enero de 2027: lo guardado ANTES de
+    // v4.1453 — Ampliación del plazo (v4.1454: hasta el 23 de diciembre de 2026): lo guardado ANTES de
     // esta revisión tenía las fechas anteriores. Se actualiza al leer; al guardar
     // desde el editor queda persistido con `revision = 2` y desde ahí lo escrito
     // a mano se respeta.
@@ -456,6 +458,9 @@ function applyDeadlineExtension(out: any, sections: Record<string, any>): void {
     const b = out.banco;
     if (['entidad', 'tipo', 'numero', 'titular', 'nit'].every(k => String(b[k] || '').trim() === D.banco[k])) b.validado = true;
 
+    // Los documentos sólo se retiran si lo guardado era anterior a la revisión 2
+    // (la presentación con el 16 de diciembre); lo publicado después se respeta.
+    if (Number(sections.estado?.revision || 0) >= 2) return;
     const retirados: Documento[] = [...(out.documentos.retirados || [])];
     for (const d of out.documentos.items || []) if (d && (d.url || d.titulo)) retirados.push({ ...d });
     const heroUrl = String(out.hero.ctaSecundarioUrl || '').trim();
@@ -469,7 +474,7 @@ function applyDeadlineExtension(out: any, sections: Record<string, any>): void {
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
-/** «2027-01-30» → «30 de enero de 2027». Lo que no es una fecha se devuelve igual. */
+/** «2026-12-23» → «23 de diciembre de 2026». Lo que no es una fecha se devuelve igual. */
 export function formatFechaLarga(iso: string): string {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
     if (!m) return String(iso || '');
@@ -480,7 +485,7 @@ export function formatFechaLarga(iso: string): string {
 
 /**
  * El contenido listo para PINTAR: cada `{fecha_limite}` se reemplaza por la
- * fecha límite en letras («30 de enero de 2027»); en el campo `fecha` de un
+ * fecha límite en letras («23 de diciembre de 2026»); en el campo `fecha` de un
  * hito, por la fecha AAAA-MM-DD. El editor trabaja SIN resolver, para que la
  * marca siga ahí y la fecha se cambie en un solo lugar.
  */
