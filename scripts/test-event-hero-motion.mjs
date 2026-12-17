@@ -38,7 +38,7 @@ check('lee «Reducir movimiento» y lo sigue en vivo', comp.includes('prefers-re
 check('arranca cuando la imagen cargó (onLoad + complete)', comp.includes('onLoad={() => setLoaded(true)}') && comp.includes('img.complete'));
 check('animación CSS continua (alternate infinite) sin temporizadores', comp.includes('infinite alternate') && !/setInterval/.test(comp));
 const rutas = readFileSync('server/routes/calendar.js', 'utf8');
-check('heroMotion lo escribe la capacidad Multimedia', rutas.includes("media: ['video', 'hotels', 'heroMotion']"));
+check('heroMotion lo escribe la capacidad Multimedia', /media: \['video', 'hotels', 'heroMotion'[^\]]*\]/.test(rutas));
 const panel = readFileSync('src/pages/admin/Events.tsx', 'utf8');
 check('panel: editor en Multimedia guardando metadata.heroMotion', panel.includes('<EventHeroMotionEditor') && panel.includes('{ ...event.metadata, heroMotion }'));
 

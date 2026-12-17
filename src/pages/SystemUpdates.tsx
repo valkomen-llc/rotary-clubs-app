@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1457.0 | 2026-12-17 (Programación del evento: un segundo carrusel en la ficha pública)
 // UI V4.1456.0 | 2026-12-17 (Feria: cada indicador de presentaciones y videos muestra sus clubes)
 // UI V4.1455.0 | 2026-12-17 (Feria de Proyectos: seguimiento de presentaciones y videos por clubes y por proyectos)
 // UI V4.1454.0 | 2026-12-16 («Rotario ayuda a Rotario»: cierre el 23 de diciembre y selección el 26)
@@ -62,6 +63,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1457.0',
+        title: 'Eventos: «Programación del evento», un segundo carrusel en la ficha pública',
+        description: 'La ficha pública de un evento puede mostrar ahora un segundo carrusel, igual al de la galería de fotos, con su propio título (por ejemplo «Programación de la Feria de Proyectos») y sus propias imágenes, justo antes del contenido HTML («¿Por qué asistir…?»). Se administra en la pestaña Multimedia del evento.',
+        date: new Date().toISOString(),
+        tags: ['eventos', 'feria de proyectos', 'programación', 'multimedia'],
+        type: 'improved',
+        impact: 'Media: el comité publica la agenda sin tocar el HTML.',
+        changes: [
+            { type: 'added', text: 'Bloque «📅 Programación del evento» en Multimedia: título, descripción opcional, proporción de las miniaturas y el mismo gestor de imágenes de la galería (subir, elegir de la Biblioteca, pegar URL, quitar).' },
+            { type: 'added', text: 'En la ficha pública, el mismo carrusel de tres con paginación y visor a pantalla completa que muestra cada imagen entera.' },
+            { type: 'changed', text: 'Apagado o sin imágenes no se muestra nada; los eventos que no lo usan no cambian.' },
+        ],
+    },
     {
         version: '4.1456.0',
         title: 'Feria de Proyectos: cada indicador de presentaciones y videos muestra sus clubes',
