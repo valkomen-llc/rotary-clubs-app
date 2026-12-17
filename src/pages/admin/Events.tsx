@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { normalizeSchedule, SCHEDULE_DEFAULT_TITLE, SCHEDULE_MAX_IMAGES, type EventSchedule } from '../../lib/eventSchedule';
 import type { Ref } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -798,13 +799,76 @@ const ImageUploader = ({
     );
 };
 
+// ── Programación del evento (v4.1457.0) ──────────────────────────────────────
+// El segundo carrusel de la ficha: el MISMO gestor de imágenes que la galería
+// (subir, elegir de la Biblioteca, pegar URL, quitar) con título, descripción,
+// proporción y un interruptor. Se guarda en `metadata.schedule`.
+const EventScheduleEditor = ({
+    schedule,
+    onChange,
+}: {
+    schedule: unknown;
+    onChange: (s: EventSchedule) => void;
+}) => {
+    const s = normalizeSchedule(schedule);
+    const set = (patch: Partial<EventSchedule>) => onChange({ ...s, ...patch });
+    return (
+        <div className="space-y-4 rounded-2xl border border-gray-200 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h4 className="text-sm font-bold text-gray-900">📅 Programación del evento</h4>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                        Un segundo carrusel, igual al de la galería, que se publica justo antes del contenido HTML de la ficha (por ejemplo, antes de «¿Por qué asistir…?»). Sube aquí las imágenes de la agenda o la programación por día.
+                    </p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700">
+                    <input type="checkbox" checked={s.enabled} onChange={e => set({ enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300" />
+                    Mostrar en la ficha
+                </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                    <span className="block text-xs font-semibold text-gray-600 mb-1">Título de la sección</span>
+                    <input value={s.title} onChange={e => set({ title: e.target.value })} maxLength={140}
+                        placeholder="Programación de la Feria de Proyectos"
+                        className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+                    <span className="mt-1 block text-[11px] text-gray-400">Vacío, se publica «{SCHEDULE_DEFAULT_TITLE}».</span>
+                </label>
+                <label className="block">
+                    <span className="block text-xs font-semibold text-gray-600 mb-1">Proporción de las miniaturas</span>
+                    <select value={s.ratio} onChange={e => set({ ratio: e.target.value as EventSchedule['ratio'] })}
+                        className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm">
+                        <option value="horizontal">Horizontal 4:3 (igual a la galería)</option>
+                        <option value="cuadrada">Cuadrada</option>
+                        <option value="vertical">Vertical 3:4 (afiches)</option>
+                    </select>
+                    <span className="mt-1 block text-[11px] text-gray-400">Al hacer clic, cada imagen se ve completa, sin recortar.</span>
+                </label>
+            </div>
+            <label className="block">
+                <span className="block text-xs font-semibold text-gray-600 mb-1">Descripción (opcional)</span>
+                <textarea value={s.description} onChange={e => set({ description: e.target.value })} maxLength={600} rows={2}
+                    placeholder="Conoce la agenda de cada día de la Feria."
+                    className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            </label>
+            <GalleryManager label="Imágenes de la programación" images={s.images} onChange={images => set({ images })} />
+            {s.images.length > SCHEDULE_MAX_IMAGES - 1 && (
+                <p className="text-xs text-amber-700">Se publican hasta {SCHEDULE_MAX_IMAGES} imágenes.</p>
+            )}
+        </div>
+    );
+};
+
 // ── Gallery Manager ───────────────────────────────────────────────────────────
 const GalleryManager = ({
     images,
     onChange,
+    label = 'Galería Multimedia',
 }: {
     images: string[];
     onChange: (imgs: string[]) => void;
+    /** v4.1457.0 — La programación usa el mismo gestor con su propio rótulo. */
+    label?: string;
 }) => {
     const [uploading, setUploading] = useState(false);
     const [urlInput, setUrlInput] = useState('');
@@ -868,7 +932,7 @@ const GalleryManager = ({
         <div className="space-y-3">
             <label className="block text-sm font-semibold text-gray-700">
                 <Image className="w-4 h-4 inline mr-1.5" />
-                Galería Multimedia ({images.length} imagen{images.length !== 1 ? 'es' : ''})
+                {label} ({images.length} imagen{images.length !== 1 ? 'es' : ''})
             </label>
 
             {/* Grid */}
@@ -1703,6 +1767,11 @@ const EventsManagement = () => {
                                                         <GalleryManager
                                                             images={event.images || []}
                                                             onChange={imgs => updateEventField(event.id, 'images', imgs)}
+                                                        />
+                                                        {/* v4.1457.0 — Programación del evento: el segundo carrusel. */}
+                                                        <EventScheduleEditor
+                                                            schedule={event.metadata?.schedule}
+                                                            onChange={schedule => updateEventField(event.id, 'metadata', { ...event.metadata, schedule })}
                                                         />
                                                         <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                                             <div>

@@ -11,6 +11,7 @@ import { hasEventVideo } from '../lib/eventVideo';
 import EventVenueCard from '../components/EventVenueCard';
 import EventSidebarImageWidget from '../components/EventSidebarImageWidget';
 import EventHotelsSection from '../components/EventHotelsSection';
+import EventScheduleSection from '../components/EventScheduleSection';
 import EventHeroImage from '../components/EventHeroImage';
 import { normalizeHeroMotion } from '../lib/eventHeroMotion';
 import { normalizeVenue } from '../lib/eventVenue';
@@ -375,6 +376,15 @@ const EventoDetalle = () => {
                             hotels={(event as any)?.metadata?.hotels}
                             eventTitle={event.title}
                             eventId={event.id}
+                            className="my-10"
+                        />
+
+                        {/* Programación del evento — v4.1457.0
+                            El mismo carrusel de la galería, con sus propias imágenes y
+                            título, justo antes del contenido HTML. Sin imágenes, nada. */}
+                        <EventScheduleSection
+                            schedule={(event as any)?.metadata?.schedule}
+                            eventTitle={event.title}
                             className="my-10"
                         />
 

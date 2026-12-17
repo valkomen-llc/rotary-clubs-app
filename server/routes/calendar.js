@@ -265,7 +265,8 @@ const EVENT_FIELDS_BY_CAPABILITY = {
 // «todo el día» son parte de la información del evento.
 // v4.1275.0 — `hotels` (Hoteles de la conferencia) es de Multimedia.
 // v4.1276.0 — `heroMotion` (movimiento de la portada) también.
-const METADATA_KEYS_BY_CAPABILITY = { venue: ['venue'], registration_panel: ['latir'], media: ['video', 'hotels', 'heroMotion'], info: LIFECYCLE_METADATA_KEYS };
+// v4.1457.0 — `schedule` (Programación del evento, el segundo carrusel) también.
+const METADATA_KEYS_BY_CAPABILITY = { venue: ['venue'], registration_panel: ['latir'], media: ['video', 'hotels', 'heroMotion', 'schedule'], info: LIFECYCLE_METADATA_KEYS };
 
 const mergeEventUpdate = (actual, cuerpo, caps) => {
     const puede = (c) => caps === null || caps.includes(c);
