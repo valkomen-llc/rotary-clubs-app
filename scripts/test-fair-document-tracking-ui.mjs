@@ -153,6 +153,28 @@ try {
         check('la presentación dice «Pendiente» y el Video Pitch va aparte', await page.getByRole('button', { name: /Presentación de Dotación escolar[^:]*: Pendiente/ }).isVisible() && (await page.getByText('No solicitado').count()) > 0);
         check('semáforo: vence en 2 días', (await page.getByText(/Vence en 2 días/).count()) > 0);
         await shot(page, 'comite-tabla-1500');
+        // v4.1455 — Seguimiento de presentaciones y videos.
+        const ent = page.getByRole('region', { name: 'Seguimiento de presentaciones y videos' });
+        check('el bloque «Seguimiento de presentaciones y videos» está dentro del seguimiento documental', await ent.isVisible());
+        check('cuenta por clubes de fábrica', (await ent.getByRole('radio', { name: 'Por clubes' }).getAttribute('aria-checked')) === 'true');
+        check('con «Clubes postulantes» y «Cumplimiento de ambos requisitos»', await ent.getByRole('button', { name: /Clubes postulantes/ }).isVisible() && await ent.getByText('Cumplimiento de ambos requisitos').isVisible());
+        await shot(page, 'entregas-clubes-1500');
+        await ent.getByRole('button', { name: /^\d+\s*Presentaciones pendientes/ }).click();
+        await ent.getByText(/Tabla filtrada:/).waitFor({ timeout: 10000 }).catch(() => {});
+        await page.waitForTimeout(1200);
+        check('una tarjeta filtra la tabla y lo dice', await ent.getByText(/Tabla filtrada:/).isVisible() && (await page.getByRole('button', { name: /^Presentación de [^:]*: Pendiente/ }).count()) > 0);
+        await ent.getByRole('button', { name: 'Detalle de cumplimiento por club' }).click();
+        await ent.getByRole('columnheader', { name: 'Última carga' }).waitFor({ timeout: 10000 }).catch(() => {});
+        check('el detalle por club muestra club, proyectos, presentación, video y última carga', await ent.getByRole('columnheader', { name: 'Última carga' }).isVisible() && (await ent.locator('tbody tr').count()) > 0);
+        await shot(page, 'entregas-detalle-1500');
+        await ent.getByRole('radio', { name: 'Por proyectos' }).click();
+        await page.waitForTimeout(800);
+        check('el selector cambia a «Proyectos postulados»', await ent.getByRole('button', { name: /Proyectos postulados/ }).isVisible());
+        await ent.getByRole('button', { name: /Limpiar filtro/ }).click();
+        await page.waitForTimeout(1200);
+        check('«Limpiar filtro» vuelve a la vista general', !(await ent.getByText(/Tabla filtrada:/).count()));
+        await ent.getByRole('radio', { name: 'Por clubes' }).click();
+        await ent.getByRole('button', { name: 'Detalle de cumplimiento por club' }).click();
 
         await formCell.click();
         await page.getByRole('dialog', { name: /Dotación escolar/ }).waitFor({ timeout: 10000 }).catch(() => {});

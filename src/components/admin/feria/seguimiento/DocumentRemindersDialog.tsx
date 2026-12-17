@@ -17,6 +17,8 @@ interface Props {
     eventId: string;
     selectedIds: string[];
     scopes: { key: string; label: string }[];
+    /** v4.1455 — Alcance con el que abre (p. ej. «presentacion» desde su tarjeta). */
+    initialScope?: string;
     onClose: () => void;
     onSent: () => void;
 }
@@ -28,9 +30,9 @@ interface Plan {
 }
 interface LogRow { id: string; recipient: string; status: string; error: string | null; attempts: number; sentAt: string | null; createdAt: string; actorName: string | null; submissionIds: string[]; snapshot: any }
 
-const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes, onClose, onSent }) => {
+const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes, initialScope, onClose, onSent }) => {
     const [view, setView] = useState<'nuevo' | 'registro'>('nuevo');
-    const [scope, setScope] = useState(selectedIds.length ? 'seleccion' : 'incompletos');
+    const [scope, setScope] = useState(initialScope || (selectedIds.length ? 'seleccion' : 'incompletos'));
     const [plan, setPlan] = useState<Plan | null>(null);
     const [busy, setBusy] = useState(false);
     const [checked, setChecked] = useState(false);

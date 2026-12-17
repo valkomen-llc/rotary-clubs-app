@@ -555,6 +555,9 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
         // v4.1332 — Seguimiento documental: vista, rango de avance, última
         // actividad del club y responsable. Los filtra el SERVIDOR.
         doc: 'all', docMin: '', docMax: '', actividadDesde: '', actividadHasta: '', responsable: '',
+        // v4.1455 — Seguimiento de presentaciones y videos: vista de entrega y
+        // unidad (clubes | proyectos). Los filtra el SERVIDOR.
+        entrega: 'all', entregaPor: 'clubes',
         // v4.1335 — Exchange: estado, referencia bancaria y fecha del traslado.
         exchange: 'all', exchangeRef: '', trasladoDesde: '', trasladoHasta: '',
         // v4.1356 — Traducción EN: vista, Cadre (correo, «me» o «none») y
@@ -614,6 +617,8 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
     const [exchangeConfigOpen, setExchangeConfigOpen] = useState(false);
     const [exchangeKey, setExchangeKey] = useState(0);
     const [docReminderIds, setDocReminderIds] = useState<string[] | null>(null);
+    // v4.1455 — Alcance con el que abre el diálogo (desde una tarjeta de entregas).
+    const [docReminderScope, setDocReminderScope] = useState<string | null>(null);
     const [docConfigOpen, setDocConfigOpen] = useState(false);
     const [docStripKey, setDocStripKey] = useState(0);
     const [docScopes, setDocScopes] = useState<{ key: string; label: string }[]>([]);
@@ -1632,10 +1637,10 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                         {currentEventId() && committeeView && (
                             <DocumentTrackingStrip
                                 eventId={currentEventId()}
-                                query={queryString({ doc: '', sortBy: '', sortDir: '' })}
+                                query={queryString({ doc: '', entrega: '', entregaPor: '', sortBy: '', sortDir: '' })}
                                 activeView={filters.doc}
                                 onPickView={(key) => { setFilters(f => ({ ...f, doc: key })); setSelected([]); setTransferPlan(null); }}
-                                onOpenReminders={() => setDocReminderIds(selectMode ? selected.map(r => r.id) : [])}
+                                onOpenReminders={() => { setDocReminderScope(null); setDocReminderIds(selectMode ? selected.map(r => r.id) : []); }}
                                 onOpenConfig={() => setDocConfigOpen(true)}
                                 canRemind={!!access?.changeStatus}
                                 canConfig={!!access?.config}
@@ -1643,6 +1648,13 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                                 onToggleColumns={toggleDocCols}
                                 reloadKey={docStripKey}
                                 onSummary={(sum) => setDocScopes(sum?.reminderScopes || [])}
+                                delivery={{
+                                    unit: filters.entregaPor === 'proyectos' ? 'proyectos' : 'clubes',
+                                    activeView: filters.entrega,
+                                    onPick: (view, unit) => { setFilters(f => ({ ...f, entrega: view, entregaPor: unit })); setSelected([]); setTransferPlan(null); },
+                                    onRemind: (scope) => { setDocReminderScope(scope); setDocReminderIds([]); },
+                                    onOpenProject: (id) => setDocDrawerId(id),
+                                }}
                             />
                         )}
                         {/* ── v4.1356 — Seguimiento de traducciones (verificación por Cadre). */}
@@ -1680,6 +1692,8 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                                     ['actualizaciones', 'Actualizaciones posteriores al cierre', (catalog?.postCloseViews || []).map((o: { key: string; label: string }) => ({ value: o.key, label: o.label }))],
                                     // v4.1332 — Seguimiento documental (catálogo del servidor).
                                     ['doc', 'Seguimiento documental', (catalog?.docViews || []).map((o: { key: string; label: string }) => ({ value: o.key, label: o.label }))],
+                                    // v4.1455 — Presentaciones y videos (por la unidad elegida en su bloque).
+                                    ['entrega', `Presentaciones y videos (${filters.entregaPor === 'proyectos' ? 'por proyectos' : 'por clubes'})`, (catalog?.deliveryViews || []).map((o: { key: string; label: string }) => ({ value: o.key, label: o.label }))],
                                     // v4.1356 — Traducción EN (catálogo del servidor).
                                     ['tr', 'Traducción EN', (catalog?.translationViews || []).map((o: { key: string; label: string }) => ({ value: o.key, label: o.label }))],
                                     // v4.1335 — Exchange (catálogo del servidor; vacío sin permiso).
@@ -1751,7 +1765,7 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                                 ))}
                                 <div className="flex items-end gap-2">
                                     <button onClick={() => loadRows(1)} className="rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ background: BLUE }}>Aplicar</button>
-                                    <button onClick={() => { setFilters({ search: '', paymentStatus: 'all', workflowStatus: 'all', district: 'all', focusArea: 'all', priority: 'all', tagId: '', from: '', to: '', budgetMin: '', budgetMax: '', fddMin: '', fddMax: '', fapMin: '', fapMax: '', vista: 'all', proyectos: 'all', indice: 'all', origen: 'all', actualizaciones: 'all', doc: 'all', docMin: '', docMax: '', actividadDesde: '', actividadHasta: '', responsable: '', exchange: 'all', exchangeRef: '', trasladoDesde: '', trasladoHasta: '', tr: 'all', trCadre: '', trDesde: '', trHasta: '', archivadas: 'activas' }); reloadNext(); }}
+                                    <button onClick={() => { setFilters({ search: '', paymentStatus: 'all', workflowStatus: 'all', district: 'all', focusArea: 'all', priority: 'all', tagId: '', from: '', to: '', budgetMin: '', budgetMax: '', fddMin: '', fddMax: '', fapMin: '', fapMax: '', vista: 'all', proyectos: 'all', indice: 'all', origen: 'all', actualizaciones: 'all', doc: 'all', docMin: '', docMax: '', actividadDesde: '', actividadHasta: '', responsable: '', entrega: 'all', entregaPor: 'clubes', exchange: 'all', exchangeRef: '', trasladoDesde: '', trasladoHasta: '', tr: 'all', trCadre: '', trDesde: '', trHasta: '', archivadas: 'activas' }); reloadNext(); }}
                                         className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600">Limpiar</button>
                                 </div>
                             </div>
@@ -2482,7 +2496,8 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                     eventId={currentEventId()}
                     selectedIds={docReminderIds}
                     scopes={docScopes.length ? docScopes : [{ key: 'seleccion', label: 'Los proyectos seleccionados' }, { key: 'incompletos', label: 'Todos los proyectos incompletos' }]}
-                    onClose={() => setDocReminderIds(null)}
+                    initialScope={docReminderScope || undefined}
+                    onClose={() => { setDocReminderIds(null); setDocReminderScope(null); }}
                     onSent={() => { loadRows(pagination.page); setDocStripKey(k => k + 1); }}
                 />
             )}

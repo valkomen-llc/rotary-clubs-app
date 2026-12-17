@@ -56,8 +56,33 @@ export interface TrackingKpis {
     pendingPresentation: number; pendingVideo: number; pendingValidation: number; changesRequested: number;
     validated: number; urgent: number; inactive: number; reminded: number; averagePct: number;
 }
+// v4.1455 — Presentaciones y videos por clubes y por proyectos (todo del servidor).
+export interface DeliveryCounts {
+    total: number; presentationDelivered: number; videoDelivered: number; bothDelivered: number;
+    presentationPending: number; videoPending: number; bothPending: number; partial: number;
+    pct: { presentationDelivered: number; videoDelivered: number; bothDelivered: number };
+}
+export interface DeliveryFiles { delivered: number; validated: number; inReview: number; changesRequested: number }
+export interface DeliverySummary {
+    clubs: DeliveryCounts; projects: DeliveryCounts;
+    validation: { presentation: DeliveryFiles; video: DeliveryFiles };
+    views: { key: string; label: string }[];
+}
+export interface ReqDelivery { state: 'delivered' | 'pending' | 'na'; review: string; label: string; validated: boolean; uploadedAt: string | null; fileName?: string | null }
+export interface ReqAggregate { state: 'complete' | 'partial' | 'pending' | 'na'; label: string; delivered: number; total: number; validated: number }
+export interface ClubDeliveryProject {
+    id: string; publicRef: string | null; projectName: string; workflowStatus: string;
+    presentation: ReqDelivery; video: ReqDelivery; both: boolean; bothPending: boolean; partial: boolean; lastUploadAt: string | null;
+}
+export interface ClubDelivery {
+    key: string; clubName: string; district: string | null; projectCount: number;
+    presentation: ReqAggregate; video: ReqAggregate; both: boolean; bothPending: boolean; partial: boolean;
+    lastUploadAt: string | null; projects: ClubDeliveryProject[];
+}
+
 export interface TrackingSummary {
     kpis: TrackingKpis; config: TrackingConfig;
+    delivery?: DeliverySummary;
     requirements: { key: string; kind: string; label: string; short: string }[];
     modes: { key: string; label: string }[];
     views: { key: string; label: string }[];

@@ -10,6 +10,7 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarClock, ClipboardCheck, Loader2, Mail, RefreshCw, Settings, AlertTriangle, Columns3 } from 'lucide-react';
 import { docRequest, fmtDay, type TrackingSummary } from '../../../../lib/documentTracking';
+import DeliveryTrackingPanel from './DeliveryTrackingPanel';
 
 interface Props {
     eventId: string;
@@ -25,6 +26,14 @@ interface Props {
     onToggleColumns: () => void;
     reloadKey: number;
     onSummary?: (s: TrackingSummary | null) => void;
+    /** v4.1455 — Seguimiento de presentaciones y videos (por clubes / por proyectos). */
+    delivery?: {
+        unit: 'clubes' | 'proyectos';
+        activeView: string;
+        onPick: (view: string, unit: 'clubes' | 'proyectos') => void;
+        onRemind?: (scope: string) => void;
+        onOpenProject: (id: string) => void;
+    };
 }
 
 const CARDS: { view: string; label: string; key: keyof TrackingSummary['kpis']; tone: string; hint: string }[] = [
@@ -40,7 +49,7 @@ const CARDS: { view: string; label: string; key: keyof TrackingSummary['kpis']; 
     { view: 'urgentes', label: 'Vencidos o por vencer', key: 'urgent', tone: 'text-red-700', hint: 'Con pendientes y la fecha límite encima' },
 ];
 
-const DocumentTrackingStrip: React.FC<Props> = ({ eventId, query, activeView, onPickView, onOpenReminders, onOpenConfig, canRemind, canConfig, showColumns, onToggleColumns, reloadKey, onSummary }) => {
+const DocumentTrackingStrip: React.FC<Props> = ({ eventId, query, activeView, onPickView, onOpenReminders, onOpenConfig, canRemind, canConfig, showColumns, onToggleColumns, reloadKey, onSummary, delivery }) => {
     const [data, setData] = useState<TrackingSummary | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -131,6 +140,23 @@ const DocumentTrackingStrip: React.FC<Props> = ({ eventId, query, activeView, on
                     );
                 })}
             </div>
+            {delivery && data!.delivery && (
+                <DeliveryTrackingPanel
+                    eventId={eventId}
+                    query={q}
+                    delivery={data!.delivery}
+                    unit={delivery.unit}
+                    activeView={delivery.activeView}
+                    onPick={delivery.onPick}
+                    onRemind={canRemind ? delivery.onRemind : undefined}
+                    onOpenProject={delivery.onOpenProject}
+                    deadlines={{
+                        presentation: cfg.requirements?.presentation?.deadline || cfg.deadline || null,
+                        video: cfg.requirements?.video?.deadline || cfg.deadline || null,
+                    }}
+                    reloadKey={reloadKey}
+                />
+            )}
         </section>
     );
 };
