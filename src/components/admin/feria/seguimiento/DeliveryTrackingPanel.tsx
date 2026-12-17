@@ -11,7 +11,7 @@
 // (`server/lib/projectDeliveryTracking.js`), sobre los mismos proyectos que la
 // tabla. Cada tarjeta es un filtro de la tabla (`entrega` + `entregaPor`).
 // ════════════════════════════════════════════════════════════════════
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     Users, Presentation, Video, CheckCircle2, MonitorX, VideoOff, BarChart3, ChevronDown, ChevronRight,
     Loader2, Mail, X, Download, Eye, AlertTriangle, CircleDashed,
@@ -69,6 +69,12 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [open, setOpen] = useState<Record<string, boolean>>({});
+    // v4.1456 — Un clic en una tarjeta despliega AQUÍ la lista de clubes de ese
+    // indicador (con sus proyectos abiertos) y la trae a la vista: la tabla
+    // filtrada queda más abajo y no se veía.
+    const [expandAll, setExpandAll] = useState(false);
+    const [scrollPending, setScrollPending] = useState(false);
+    const detailRef = useRef<HTMLDivElement>(null);
 
     const k: DeliveryCounts = unit === 'clubes' ? delivery.clubs : delivery.projects;
     const noun = unit === 'clubes' ? 'clubes' : 'proyectos';
@@ -90,6 +96,21 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
             .finally(() => { if (vivo) setLoading(false); });
         return () => { vivo = false; };
     }, [showDetail, query, activeView, unit, eventId, reloadKey]);
+
+    useEffect(() => {
+        if (!scrollPending || loading || !clubs) return;
+        detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setScrollPending(false);
+    }, [scrollPending, loading, clubs]);
+
+    const pickCard = (view: string) => {
+        onPick(view, unit);
+        setShowDetail(true);
+        setExpandAll(true);
+        setOpen({});
+        setScrollPending(true);
+    };
+    const isOpenClub = (key: string) => (expandAll ? open[key] !== false : !!open[key]);
 
     const cards: { view: string; label: string; value: number; pct?: number; sub?: string; icon: React.ReactNode; tone: string; bar?: string; scope?: string }[] = [
         { view: 'all', label: unit === 'clubes' ? 'Clubes postulantes' : 'Proyectos postulados', value: k.total, icon: <Users size={16} />, tone: 'text-[#17458F]' },
@@ -165,7 +186,7 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
                     const active = activeView === c.view || (c.view === 'all' && !filtering);
                     return (
                         <div key={c.view} className={`relative rounded-xl border bg-white transition ${active ? 'border-[#17458F] ring-1 ring-[#17458F]' : 'border-slate-200 hover:bg-slate-50'}`}>
-                            <button type="button" onClick={() => onPick(c.view, unit)} aria-pressed={active} className="block w-full px-3 py-2.5 text-left">
+                            <button type="button" onClick={() => pickCard(c.view)} aria-pressed={active} title="Ver aquí la lista de clubes de este indicador" className="block w-full px-3 py-2.5 text-left">
                                 <span className={`flex items-center gap-1.5 ${c.tone}`}>{c.icon}<span className="text-2xl font-extrabold tabular-nums">{c.value}</span></span>
                                 <span className="mt-0.5 block text-[12px] font-semibold leading-tight text-slate-700">{c.label}</span>
                                 {c.pct !== undefined && <span className="block text-[11px] text-slate-500">{fmtPct(c.pct)} de {noun}</span>}
@@ -197,7 +218,7 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => setShowDetail(v => !v)} aria-expanded={showDetail}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                    {showDetail ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Detalle de cumplimiento por club
+                    {showDetail ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {showDetail ? 'Ocultar detalle por club' : 'Detalle de cumplimiento por club'}
                 </button>
                 {showDetail && clubs && clubs.length > 0 && (
                     <button type="button" onClick={exportClubs} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
@@ -207,7 +228,22 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
             </div>
 
             {showDetail && (
-                <div className="mt-2">
+                <div className="mt-2 scroll-mt-24" ref={detailRef}>
+                    {clubs && (
+                        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                            <span className="font-semibold text-slate-800">
+                                {filtering ? activeLabel : (unit === 'clubes' ? 'Todos los clubes postulantes' : 'Todos los proyectos postulados')}
+                            </span>
+                            <span className="text-slate-500">
+                                · {clubs.length} club{clubs.length === 1 ? '' : 'es'} · {clubs.reduce((a, c) => a + c.projects.length, 0)} proyecto{clubs.reduce((a, c) => a + c.projects.length, 0) === 1 ? '' : 's'}
+                            </span>
+                            {loading && <Loader2 size={12} className="animate-spin text-slate-400" />}
+                            <button type="button" onClick={() => { setExpandAll(v => !v); setOpen({}); }}
+                                className="ml-auto inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-0.5 font-semibold text-slate-600 hover:bg-slate-50">
+                                {expandAll ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {expandAll ? 'Contraer proyectos' : 'Ver los proyectos de cada club'}
+                            </button>
+                        </div>
+                    )}
                     {loading && !clubs && <div className="flex items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Cargando clubes…</div>}
                     {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">{error}</div>}
                     {clubs && (
@@ -227,12 +263,12 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
                                 <tbody>
                                     {clubs.length === 0 && <tr><td colSpan={7} className="px-3 py-4 text-center text-slate-500">Ningún club en este grupo.</td></tr>}
                                     {clubs.map(c => {
-                                        const isOpen = !!open[c.key];
+                                        const isOpen = isOpenClub(c.key);
                                         return (
                                             <React.Fragment key={c.key}>
                                                 <tr className="border-t border-slate-100 hover:bg-slate-50">
                                                     <td className="px-3 py-2 font-semibold text-slate-800">
-                                                        <button type="button" onClick={() => setOpen(o => ({ ...o, [c.key]: !o[c.key] }))} aria-expanded={isOpen} className="inline-flex items-center gap-1 text-left">
+                                                        <button type="button" onClick={() => setOpen(o => ({ ...o, [c.key]: !isOpen }))} aria-expanded={isOpen} className="inline-flex items-center gap-1 text-left">
                                                             {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {c.clubName}
                                                         </button>
                                                     </td>

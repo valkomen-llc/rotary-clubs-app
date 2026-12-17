@@ -43,7 +43,7 @@ import {
     signedResourceDownload, deleteRejectedObject,
 } from '../lib/projectFairResourceStorage.js';
 
-console.log('[projectDocumentTrackingController] v4.1455.0 cargado — Seguimiento documental de proyectos (+ presentaciones y videos por clubes y por proyectos, v4.1455): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
+console.log('[projectDocumentTrackingController] v4.1456.0 cargado — Seguimiento documental de proyectos (+ presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
