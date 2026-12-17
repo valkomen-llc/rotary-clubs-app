@@ -213,3 +213,12 @@ proyectos: contar filas inflaba las cifras.
   cuenta INDEPENDIENTE en SQL directo, detalle = tarjetas, tabla filtrada =
   indicador, combinación con el buscador, CSV filtrado y recordatorio por
   alcance (sólo vista previa).
+
+### v4.1456 — Cada indicador despliega SUS clubes
+
+El cliente hacía clic en una tarjeta y no veía nada: el filtro sí se aplicaba,
+pero a la tabla de proyectos, muy abajo. Ahora `pickCard` (en
+`DeliveryTrackingPanel.tsx`) además abre el «Detalle por club» con ESA vista
+(`/seguimiento-documental/clubes?entrega=…&entregaPor=…`), con los proyectos de
+cada club desplegados (`expandAll`) y desplaza la página hasta él cuando llega
+la respuesta. «Clubes postulantes» = todos. Sin cambios en el servidor.

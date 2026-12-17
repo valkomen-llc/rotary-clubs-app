@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1456.0 | 2026-12-17 (Feria: cada indicador de presentaciones y videos muestra sus clubes)
 // UI V4.1455.0 | 2026-12-17 (Feria de Proyectos: seguimiento de presentaciones y videos por clubes y por proyectos)
 // UI V4.1454.0 | 2026-12-16 («Rotario ayuda a Rotario»: cierre el 23 de diciembre y selección el 26)
 // UI V4.1453.0 | 2026-12-16 («Rotario ayuda a Rotario»: plazo ampliado al 30 de enero de 2027)
@@ -61,6 +62,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1456.0',
+        title: 'Feria de Proyectos: cada indicador de presentaciones y videos muestra sus clubes',
+        description: 'En «Seguimiento de presentaciones y videos», un clic en un indicador (clubes postulantes, presentaciones o videos cargados o pendientes, ambos, parcial) despliega enseguida, debajo de las tarjetas, la lista de los clubes de ese grupo con sus proyectos, el estado de la presentación y del video, la última carga y la validación. La tabla de proyectos sigue quedando filtrada igual.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'seguimiento documental', 'presentaciones', 'videos'],
+        type: 'improved',
+        impact: 'Media: el comité ve quiénes son sin bajar hasta la tabla.',
+        changes: [
+            { type: 'changed', text: 'Al hacer clic en una tarjeta se abre solo el «Detalle por club» de ese indicador, con los proyectos de cada club ya desplegados, y la página se desplaza hasta él.' },
+            { type: 'added', text: 'Encabezado del detalle con el indicador elegido y cuántos clubes y proyectos incluye; «Contraer proyectos / Ver los proyectos de cada club».' },
+            { type: 'changed', text: '«Clubes postulantes» muestra todos los clubes; «Limpiar filtro» vuelve a la lista completa.' },
+        ],
+    },
     {
         version: '4.1455.0',
         title: 'Feria de Proyectos: seguimiento de presentaciones y videos por clubes y por proyectos',

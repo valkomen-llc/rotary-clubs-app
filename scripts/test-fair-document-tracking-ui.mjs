@@ -163,9 +163,13 @@ try {
         await ent.getByText(/Tabla filtrada:/).waitFor({ timeout: 10000 }).catch(() => {});
         await page.waitForTimeout(1200);
         check('una tarjeta filtra la tabla y lo dice', await ent.getByText(/Tabla filtrada:/).isVisible() && (await page.getByRole('button', { name: /^Presentación de [^:]*: Pendiente/ }).count()) > 0);
-        await ent.getByRole('button', { name: 'Detalle de cumplimiento por club' }).click();
+        // v4.1456 — El clic en la tarjeta despliega AQUÍ los clubes de ese indicador, con sus proyectos.
         await ent.getByRole('columnheader', { name: 'Última carga' }).waitFor({ timeout: 10000 }).catch(() => {});
-        check('el detalle por club muestra club, proyectos, presentación, video y última carga', await ent.getByRole('columnheader', { name: 'Última carga' }).isVisible() && (await ent.locator('tbody tr').count()) > 0);
+        check('el clic en la tarjeta abre solo el detalle por club, con club, proyectos, presentación, video y última carga', await ent.getByRole('columnheader', { name: 'Última carga' }).isVisible() && (await ent.locator('tbody tr').count()) > 0);
+        check('… encabezado con el indicador elegido y cuántos clubes y proyectos', await ent.getByText(/^· \d+ clube?s? · \d+ proyectos?$/).isVisible());
+        check('… y los proyectos de cada club ya desplegados con su botón «Ver»', (await ent.getByRole('button', { name: /^Ver$/ }).count()) > 0);
+        const yBox = await ent.getByRole('columnheader', { name: 'Última carga' }).boundingBox();
+        check('… y lo trae a la vista', !!yBox && yBox.y < 1100);
         await shot(page, 'entregas-detalle-1500');
         await ent.getByRole('radio', { name: 'Por proyectos' }).click();
         await page.waitForTimeout(800);
@@ -174,7 +178,7 @@ try {
         await page.waitForTimeout(1200);
         check('«Limpiar filtro» vuelve a la vista general', !(await ent.getByText(/Tabla filtrada:/).count()));
         await ent.getByRole('radio', { name: 'Por clubes' }).click();
-        await ent.getByRole('button', { name: 'Detalle de cumplimiento por club' }).click();
+        await ent.getByRole('button', { name: 'Ocultar detalle por club' }).click();
 
         await formCell.click();
         await page.getByRole('dialog', { name: /Dotación escolar/ }).waitFor({ timeout: 10000 }).catch(() => {});
