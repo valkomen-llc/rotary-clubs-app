@@ -157,3 +157,59 @@ La configuración vive en la convocatoria de la edición: `cfg.documentTracking`
   exige autorización explícita. Si se piden, montarlos sobre `planReminders`
   con una programación por edición y el mismo registro.
 - **Fecha límite por tipo de proyecto**: hoy por edición y por requisito.
+
+## Seguimiento de presentaciones y videos por clubes y por proyectos — v4.1455
+
+Pedido del comité (XII Feria): saber de inmediato cuántos CLUBES ya entregaron
+presentación y video, sin contar a mano. Un club puede postular varios
+proyectos: contar filas inflaba las cifras.
+
+| Pieza | Dónde |
+|---|---|
+| Criterio PURO: proyectos activos, llave de club, estado por requisito, agregado por club, indicadores, vistas y filtro | `server/lib/projectDeliveryTracking.js` |
+| `filterDocRows` (la ÚNICA puerta de los filtros documentales de una lista: `matchesDocFilters` + vista de entrega) y alcances de recordatorio `presentacion` / `video` / `presentacion_video` | `server/lib/projectDocumentTracking.js` |
+| `delivery` dentro de `GET /admin/seguimiento-documental` y el detalle `GET /admin/seguimiento-documental/clubes` (literal antes de `/:id`) | `server/controllers/projectDocumentTrackingController.js` |
+| Listado, CSV y expediente filtran con `filterDocRows`; el catálogo expone `deliveryViews` | `projectFairAdminController.js`, `projectDossierController.js` |
+| Bloque dentro de la franja (tarjetas-filtro, selector, barra, detalle por club, CSV del detalle, «Recordar») | `src/components/admin/feria/seguimiento/DeliveryTrackingPanel.tsx` (montado por `DocumentTrackingStrip`) |
+| Filtros `entrega` + `entregaPor` (clubes \| proyectos) y alcance inicial del diálogo de recordatorios | `src/pages/admin/PostulacionesPagos.tsx`, `DocumentRemindersDialog.tsx` |
+
+### Reglas durables
+
+- **NO se redefine «cargado».** El estado de cada archivo es el de `trackingOf`
+  (presentación vigente no retirada; video con versión en `received` /
+  `in_review` / `approved`). «Cargado» = entregado según el motor; una
+  corrección pedida o un rechazo NO cuentan. «Validado» se informa aparte
+  (por archivo): cargado ≠ validado.
+- **Activos** = postulados (no `draft`/`formulating`), no `withdrawn` ni
+  `rejected`, no archivados. El pago NO interviene.
+- **«No aplica»** (Convocatoria o proyecto) no se exige: ni cargado ni
+  pendiente; un proyecto con presentación cargada y video que no aplica CUMPLE.
+- **Llave de club** = número del distrito + `clubKey(clubName)` (el mismo
+  normalizador de la sustitución de postulaciones): agrupa los proyectos del
+  club aunque estén en inscripciones distintas o escritos con otra mayúscula /
+  tilde / «Club Rotario». Mismo nombre en otro distrito = otro club. No hay un
+  id de club en `ProjectFairSubmission`; si algún día se guarda el del Catálogo
+  Maestro, cambiar SÓLO `clubIdentityOf`.
+- **Por clubes**: un requisito está completo si TODOS los proyectos que lo deben
+  lo entregaron, «X/N Parcial» si algunos, pendiente si ninguno. «Pendientes»
+  incluye los parciales (cargados + pendientes = total sin «No aplica»).
+  «Ambos pendientes» = ninguno de los dos entregado en ningún proyecto.
+  «Parcial» = algún requisito parcial. **Por proyectos**: «parcial» = entregó
+  uno de los dos y le falta el otro.
+- **Una cuenta**: tarjetas, filtro de la tabla, detalle, CSV/Excel/PDF y
+  recordatorios salen de las mismas filas (`buildFilters` + filtros
+  documentales SIN la vista elegida) y de `projectDeliveryTracking.js`. Los
+  porcentajes (un decimal) los calcula el servidor.
+- **Filtro por clubes** = TODOS los proyectos de los clubes del grupo (la tabla
+  muestra el club entero); por proyectos, sólo los proyectos del grupo.
+- El detalle por club no expone correos.
+
+### Pruebas
+
+- Puro (`test:fair:document-tracking`): clubes con 1, 2 (dos inscripciones) y 3
+  proyectos, parcial 2/3 y 1/3, corrección pedida ≠ cargado, «No aplica»,
+  excluidos, mismo nombre en otro distrito, filtros por las dos unidades.
+- e2e (`test:fair:document-tracking:e2e`, +16): los indicadores contra una
+  cuenta INDEPENDIENTE en SQL directo, detalle = tarjetas, tabla filtrada =
+  indicador, combinación con el buscador, CSV filtrado y recordatorio por
+  alcance (sólo vista previa).

@@ -31,7 +31,8 @@ import {
 } from './projectFairController.js';
 import { buildProjectDocx, DOCX_MIME } from '../lib/projectFairDocx.js';
 // v4.1332 — Seguimiento documental: el criterio (puro) y la lectura por lotes.
-import { compactTracking, hasDocQuery, matchesDocFilters, docSortValue, docViewOptions, DOC_SORTS } from '../lib/projectDocumentTracking.js';
+import { compactTracking, hasDocQuery, filterDocRows, docSortValue, docViewOptions, DOC_SORTS } from '../lib/projectDocumentTracking.js';
+import { deliveryViewOptions } from '../lib/projectDeliveryTracking.js';
 // v4.1356 — Seguimiento y verificación de traducciones por Cadres (columna
 // «Traducción EN», filtros, orden y CSV), con el mismo cálculo del expediente.
 import {
@@ -1614,7 +1615,7 @@ export const listSubmissions = withAccess(async (req, res, { cfg, access }) => {
                                      ORDER BY ${docSort || trSort ? '"createdAt" DESC' : `${sortBy} ${sortDir} NULLS LAST`}, id ASC LIMIT 5000`, params);
         const docQuery = access.view && hasDocQuery(req.query);
         tracking = docQuery ? await loadTracking(base.rows, cfg) : new Map();
-        let list = docQuery ? base.rows.filter(r => matchesDocFilters(tracking.get(r.id), req.query)) : base.rows;
+        let list = docQuery ? filterDocRows(base.rows, tracking, req.query) : base.rows;
         if (exQuery) {
             exchange = await loadExchangeFor(list);
             list = list.filter(r => matchesExchangeFilters(exchange.byId.get(String(r.id)), req.query, { refs: exchange.refsById.get(String(r.id)) || [] }));
@@ -2780,7 +2781,9 @@ export const exportCsv = withAccess(async (req, res, { cfg, access }) => {
     // v4.1332 — Seguimiento documental: las mismas cifras del listado y los
     // mismos filtros documentales (si los hay).
     const tracking = await loadTracking(allRows, cfg).catch(() => new Map());
-    let rows = allRows.filter(r => !tracking.get(r.id) || matchesDocFilters(tracking.get(r.id), req.query));
+    // v4.1455 — Con la vista de entrega (presentaciones y videos) se usa la
+    // misma puerta del listado; sin filtros documentales, todas las filas.
+    let rows = hasDocQuery(req.query) && tracking.size ? filterDocRows(allRows, tracking, req.query) : allRows;
     // v4.1356 — Traducción EN: las mismas cifras de la columna y sus filtros.
     const trQ = resolveCadreQuery(req.query, req.user?.email);
     const translation = await loadTranslationCompact(rows).catch(() => new Map());
@@ -2918,6 +2921,7 @@ export const getCatalog = withAccess(async (_req, res, { cfg, access }) => {
         postCloseViews: POST_CLOSE_OPTIONS,
         // v4.1332 — Vistas del Seguimiento documental.
         docViews: docViewOptions(),
+        deliveryViews: deliveryViewOptions(),
         // v4.1356 — Vistas del seguimiento de traducciones.
         translationViews: translationViewOptions(),
         // v4.1335 — Filtros de Exchange (traslados y conciliación).

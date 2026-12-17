@@ -333,6 +333,7 @@ router.get('/admin/seguimiento-documental', authMiddleware, fairRead, docTrackin
 router.get('/admin/seguimiento-documental/config', authMiddleware, fairRead, docTracking.getConfig);
 router.put('/admin/seguimiento-documental/config', authMiddleware, fairManage, express.json(), docTracking.saveConfig);
 router.get('/admin/seguimiento-documental/recordatorios', authMiddleware, fairRead, docTracking.listReminders);
+router.get('/admin/seguimiento-documental/clubes', authMiddleware, fairRead, docTracking.getClubs);
 router.post('/admin/seguimiento-documental/recordatorios', authMiddleware, fairEdit, express.json(), docTracking.sendReminders);
 router.post('/admin/seguimiento-documental/recordatorios/:reminderId/reintentar', authMiddleware, fairEdit, express.json(), docTracking.retryReminder);
 router.get('/admin/seguimiento-documental/:id', authMiddleware, fairRead, docTracking.getDetail);

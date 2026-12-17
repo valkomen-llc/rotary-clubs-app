@@ -24,6 +24,7 @@
 // la inscripción.
 // ════════════════════════════════════════════════════════════════════
 import { formProgressOf } from './projectFormEngine.js';
+import { hasDeliveryQuery, filterByDelivery } from './projectDeliveryTracking.js';
 
 const isPlainObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -497,8 +498,19 @@ export const matchesDocFilters = (t, query = {}) => {
 export const DOC_SORTS = { docOverall: 'overallPct', docMaster: 'master', docFdd: FDD_KEY, docPriority: 'priority', docActivity: 'lastActivityAt' };
 export const hasDocQuery = (query = {}) =>
     DOC_VIEW_KEYS.includes(String(query.doc || ''))
+    || hasDeliveryQuery(query)
     || ['docMin', 'docMax', 'actividadDesde', 'actividadHasta'].some(k => query[k] !== undefined && query[k] !== '')
     || Object.prototype.hasOwnProperty.call(DOC_SORTS, String(query.sortBy || ''));
+
+/**
+ * v4.1455 — Los filtros documentales de una LISTA: los de cada proyecto
+ * (`matchesDocFilters`) y la vista de entrega de presentaciones y videos
+ * (`entrega` + `entregaPor`), que en la unidad «clubes» necesita ver a todos
+ * los proyectos del club. Una sola puerta para el listado, el CSV y el
+ * expediente: así las cifras y las filas coinciden.
+ */
+export const filterDocRows = (rows = [], trackingMap = new Map(), query = {}) =>
+    filterByDelivery(rows.filter(r => trackingMap.get(r.id) && matchesDocFilters(trackingMap.get(r.id), query)), trackingMap, query);
 
 /** Valor para ordenar por una clave documental. */
 export const docSortValue = (t, sortBy) => {
@@ -538,6 +550,10 @@ export const REMINDER_SCOPES = [
     { key: 'formulacion', label: 'Sólo los que tienen la Formulación pendiente' },
     { key: 'fdd', label: 'Sólo los que tienen el FDD pendiente' },
     { key: 'documentos', label: 'Sólo los que tienen documentos (presentación o video) pendientes' },
+    // v4.1455 — Seguimiento de presentaciones y videos.
+    { key: 'presentacion', label: 'Sólo los que tienen la presentación pendiente' },
+    { key: 'video', label: 'Sólo los que tienen el video pendiente' },
+    { key: 'presentacion_video', label: 'Sólo los que tienen la presentación Y el video pendientes' },
 ];
 export const REMINDER_SCOPE_KEYS = REMINDER_SCOPES.map(s => s.key);
 
@@ -545,6 +561,9 @@ export const inReminderScope = (t, scope) => {
     if (scope === 'formulacion') return pendingReq(t, 'master');
     if (scope === 'fdd') return pendingReq(t, FDD_KEY);
     if (scope === 'documentos') return pendingReq(t, 'presentation') || pendingReq(t, 'video');
+    if (scope === 'presentacion') return pendingReq(t, 'presentation');
+    if (scope === 'video') return pendingReq(t, 'video');
+    if (scope === 'presentacion_video') return pendingReq(t, 'presentation') && pendingReq(t, 'video');
     return !t.complete; // incompletos y selección: sólo a quien le falta algo
 };
 

@@ -28,6 +28,9 @@ import { fairPostClosePolicyOf, fairFormEditVerdict } from '../lib/projectFairLi
 import { ensureProjectDocumentSchema } from '../lib/ensureProjectDocumentSchema.js';
 import { loadTracking } from '../lib/projectDocumentTrackingStore.js';
 import {
+    summarizeDelivery, groupClubs, clubsInView, deliveryViewOptions, deliveryUnitOf,
+} from '../lib/projectDeliveryTracking.js';
+import {
     normalizeTrackingConfig, compactTracking, summarizeTracking, matchesDocFilters, docViewOptions,
     REQUIREMENTS, REQUIREMENT_KEYS, requirementMeta, MODES, REVIEW_KEYS, REMINDER_SCOPES, REMINDER_SCOPE_KEYS,
     inReminderScope, documentReminderVerdict, groupByRecipient, reminderDedupeKey, fmtDateEs, deadlineOf,
@@ -40,7 +43,7 @@ import {
     signedResourceDownload, deleteRejectedObject,
 } from '../lib/projectFairResourceStorage.js';
 
-console.log('[projectDocumentTrackingController] v4.1332.0 cargado — Seguimiento documental de proyectos: avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
+console.log('[projectDocumentTrackingController] v4.1455.0 cargado — Seguimiento documental de proyectos (+ presentaciones y videos por clubes y por proyectos, v4.1455): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -106,10 +109,15 @@ export const getSummary = withAccess(async (req, res, { cfg }) => {
     const { clause, params } = buildFilters(req.query);
     const { rows } = await db.query(`SELECT * FROM "ProjectFairSubmission" ${clause} ORDER BY "createdAt" DESC LIMIT 5000`, params);
     const tracking = await loadTracking(rows, cfg);
-    const list = rows.map(r => tracking.get(r.id)).filter(t => t && matchesDocFilters(t, { ...req.query, doc: undefined }));
+    const passing = rows.filter(r => tracking.get(r.id) && matchesDocFilters(tracking.get(r.id), { ...req.query, doc: undefined }));
+    const list = passing.map(r => tracking.get(r.id));
     const config = normalizeTrackingConfig(cfg.documentTracking);
     res.json({
         kpis: summarizeTracking(list),
+        // v4.1455 — Presentaciones y videos, por clubes y por proyectos, sobre
+        // los MISMOS proyectos (sin la vista de entrega elegida: cada tarjeta
+        // dice cuántos hay en su grupo y sirve de filtro).
+        delivery: { ...summarizeDelivery(passing, tracking), views: deliveryViewOptions() },
         config,
         requirements: REQUIREMENTS,
         modes: MODES,
@@ -117,6 +125,34 @@ export const getSummary = withAccess(async (req, res, { cfg }) => {
         reminderScopes: REMINDER_SCOPES,
         editingClose: editingCloseOf(cfg),
         warnings: configWarnings(config, cfg),
+        generatedAt: new Date().toISOString(),
+    });
+});
+
+/**
+ * GET /admin/seguimiento-documental/clubes?evento=…&<filtros>&entrega=&entregaPor=
+ * v4.1455 — El detalle de cumplimiento POR CLUB: cada club con sus proyectos
+ * activos, el estado de la presentación y del video de cada uno, la última
+ * carga y su validación. Mismos filtros y misma cuenta que las tarjetas; con
+ * `entrega`, sólo los clubes (o proyectos) de esa vista.
+ */
+export const getClubs = withAccess(async (req, res, { cfg }) => {
+    await ensureProjectDocumentSchema();
+    if (!clean(req.query?.evento, 60)) return res.status(400).json({ error: 'Abre una edición: sin ella se mezclarían ferias.' });
+    const { clause, params } = buildFilters(req.query);
+    const { rows } = await db.query(`SELECT * FROM "ProjectFairSubmission" ${clause} ORDER BY "createdAt" DESC LIMIT 5000`, params);
+    const tracking = await loadTracking(rows, cfg);
+    const passing = rows.filter(r => tracking.get(r.id) && matchesDocFilters(tracking.get(r.id), { ...req.query, doc: undefined }));
+    const clubs = clubsInView(groupClubs(passing, tracking), req.query);
+    res.json({
+        unit: deliveryUnitOf(req.query),
+        view: clean(req.query?.entrega, 40) || null,
+        clubs: clubs.map(c => ({
+            key: c.key, clubName: c.clubName, district: c.district, projectCount: c.projectCount,
+            presentation: c.presentation, video: c.video, both: c.both, bothPending: c.bothPending, partial: c.partial,
+            lastUploadAt: c.lastUploadAt,
+            projects: c.projects.map(({ email, ...p }) => p),
+        })),
         generatedAt: new Date().toISOString(),
     });
 });
@@ -709,7 +745,7 @@ export const portalPresentationUrl = async (req, res) => {
 };
 
 export default {
-    getSummary, getConfig, saveConfig, getDetail, adminPresentationUrl, saveReview, saveApplicability, addObservation,
+    getSummary, getClubs, getConfig, saveConfig, getDetail, adminPresentationUrl, saveReview, saveApplicability, addObservation,
     sendReminders, listReminders, retryReminder, buildDocumentReminderHtml,
     portalStatus, portalPresentation, portalPresentationPresign, portalPresentationRegister, portalPresentationUrl,
 };

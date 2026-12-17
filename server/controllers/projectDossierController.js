@@ -18,7 +18,7 @@ import { resolveForms, storageOf, storageIsShared } from '../lib/projectFormsReg
 import { withComputed, completionOf, validateAnswers } from '../lib/projectFormEngine.js';
 import { ensureProjectDossierSchema } from '../lib/ensureProjectDossierSchema.js';
 import { routeToModel, getDefaultModel } from '../lib/ai-router.js';
-import { hasDocQuery, matchesDocFilters } from '../lib/projectDocumentTracking.js';
+import { hasDocQuery, filterDocRows } from '../lib/projectDocumentTracking.js';
 import { loadTracking } from '../lib/projectDocumentTrackingStore.js';
 import D from '../lib/projectDossier.js';
 // v4.1356 — Verificación y seguimiento de traducciones por Cadres.
@@ -921,7 +921,7 @@ const filteredRows = async (req, cfg, { keepView = false } = {}) => {
     // documentación completa + traducción pendiente).
     if (hasDocQuery(q)) {
         const docs = await loadTracking(list, cfg);
-        list = list.filter(r => matchesDocFilters(docs.get(r.id), { ...q, sortBy: undefined }));
+        list = filterDocRows(list, docs, { ...q, sortBy: undefined });
     }
     const tr = await loadTranslationTracking(list);
     const tq = keepView ? q : { ...q, tr: undefined };

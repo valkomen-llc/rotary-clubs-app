@@ -276,6 +276,58 @@ try {
     const kpFiltered = (await call('GET', `/admin/seguimiento-documental${EV}&search=FP-B`, admin)).data;
     ok(kpFiltered.kpis.total === 1, 'los indicadores siguen los filtros activos');
 
+    console.log('── Presentaciones y videos por clubes y por proyectos (v4.1455), contra la base');
+    // Un segundo proyecto del mismo club escrito de otra manera, y un club aparte.
+    const B2 = await sub('FP-B2', 'received', { club: (B.clubName || 'Club Valledupar').toUpperCase() });
+    const Z = await sub('FP-Z', 'in_review', { club: 'Club Rotario Riohacha' });
+    // La cuenta INDEPENDIENTE, en SQL directo: activos, presentación vigente no
+    // retirada y sin corrección pedida sobre ESA versión, video con versión en
+    // un estado entregado; «No aplica» del proyecto aparte.
+    const truth = (await db.query(`
+        SELECT s.id, s."clubName", s.district,
+          (SELECT r.applicability FROM "ProjectDocumentReview" r WHERE r."submissionId" = s.id AND r."requirementKey" = 'presentation') AS "presNa",
+          (SELECT r.applicability FROM "ProjectDocumentReview" r WHERE r."submissionId" = s.id AND r."requirementKey" = 'video') AS "vidNa",
+          EXISTS (SELECT 1 FROM (SELECT DISTINCT ON ("submissionId") * FROM "ProjectPresentationFile" WHERE "submissionId" = s.id AND "retiredAt" IS NULL ORDER BY "submissionId", "versionNumber" DESC) f
+                  WHERE NOT EXISTS (SELECT 1 FROM "ProjectDocumentReview" r WHERE r."submissionId" = s.id AND r."requirementKey" = 'presentation'
+                                    AND r.status = 'changes_requested' AND (r.fingerprint IS NULL OR r.fingerprint = f.id))) AS pres,
+          EXISTS (SELECT 1 FROM "ProjectVideo" v WHERE v."submissionId" = s.id AND v."currentVersionId" IS NOT NULL AND v.status IN ('received','in_review','approved')) AS vid
+        FROM "ProjectFairSubmission" s
+        WHERE s."eventId" = 'evt-xii' AND s."archivedAt" IS NULL
+          AND COALESCE(s."workflowStatus",'received') NOT IN ('draft','formulating','withdrawn','rejected')`)).rows
+        .map(t => ({ ...t, pres: t.presNa === 'not_applicable' ? 'na' : t.pres ? 'd' : 'p', vid: t.vidNa === 'not_applicable' ? 'na' : t.vid ? 'd' : 'p' }));
+    const del = (await call('GET', `/admin/seguimiento-documental${EV}`, admin)).data.delivery;
+    ok(del && del.projects.total === truth.length, `por proyectos: ${del.projects.total} activos, igual que la base`);
+    ok(del.projects.presentationDelivered === truth.filter(t => t.pres === 'd').length, `presentaciones cargadas = base (${del.projects.presentationDelivered})`);
+    ok(del.projects.videoDelivered === truth.filter(t => t.vid === 'd').length, `videos cargados = base (${del.projects.videoDelivered})`);
+    const norm = (n) => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(club|rotario|rotary|de|del|la|las|los|el|y)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+    const clubsTruth = new Map();
+    for (const t of truth) { const k = `${t.district}|${norm(t.clubName)}`; if (!clubsTruth.has(k)) clubsTruth.set(k, []); clubsTruth.get(k).push(t); }
+    const allOk = (list, key) => list.some(t => t[key] === 'd') && list.every(t => t[key] !== 'p');
+    ok(del.clubs.total === clubsTruth.size, `por clubes: ${del.clubs.total} clubes únicos (el mismo club en mayúsculas no se duplica)`);
+    ok(del.clubs.presentationDelivered === [...clubsTruth.values()].filter(l => allOk(l, 'pres')).length, 'clubes con TODAS sus presentaciones = base');
+    ok(del.clubs.videoDelivered === [...clubsTruth.values()].filter(l => allOk(l, 'vid')).length, 'clubes con TODOS sus videos = base');
+    ok(del.clubs.presentationDelivered + del.clubs.presentationPending <= del.clubs.total, 'cargados + pendientes no superan el total');
+    const cl = (await call('GET', `/admin/seguimiento-documental/clubes${EV}`, admin)).data;
+    ok(cl.clubs.length === del.clubs.total && cl.clubs.reduce((a, c) => a + c.projectCount, 0) === del.projects.total, 'el detalle por club suma lo mismo que las tarjetas');
+    const zClub = cl.clubs.find(c => c.projects.some(p => p.id === Z.id));
+    ok(zClub && zClub.projectCount === 1 && zClub.bothPending && !cl.clubs.some(c => c.projects.some(p => p.id === E.id || p.id === C.id)), 'Riohacha aparece con ambos pendientes; borrador y archivado no');
+    ok(!cl.clubs.some(c => c.projects.some(p => 'email' in p)), 'el detalle no expone correos');
+    const pendView = (await call('GET', `/admin/seguimiento-documental/clubes${EV}&entrega=ambos_pendientes`, admin)).data;
+    ok(pendView.clubs.length === del.clubs.bothPending, 'la vista «ambos pendientes» del detalle = su tarjeta');
+    const lst = (await call('GET', `/admin/postulaciones${EV}&entrega=ambos_pendientes&entregaPor=proyectos&pageSize=100`, admin)).data;
+    ok(lst.pagination.total === del.projects.bothPending && lst.submissions.some(s => s.id === Z.id), `la tabla filtrada por la tarjeta tiene ${lst.pagination.total} filas = el indicador`);
+    const lstClubs = (await call('GET', `/admin/postulaciones${EV}&entrega=ambos_pendientes&pageSize=100`, admin)).data;
+    ok(lstClubs.pagination.total === pendView.clubs.reduce((a, c) => a + c.projectCount, 0), 'por clubes, la tabla muestra todos los proyectos de esos clubes');
+    const lstSearch = (await call('GET', `/admin/postulaciones${EV}&entrega=ambos_pendientes&entregaPor=proyectos&search=FP-Z&pageSize=100`, admin)).data;
+    ok(lstSearch.pagination.total === 1, 'el filtro de entrega se combina con el buscador');
+    const csvRes = await call('GET', `/admin/export.csv${EV}&entrega=ambos_pendientes&entregaPor=proyectos`, admin);
+    const csvText = String(csvRes.data);
+    ok(csvRes.status === 200 && csvText.trim().split('\n').length - 1 === del.projects.bothPending, 'el CSV exporta exactamente las filas filtradas');
+    r = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'presentacion_video' });
+    ok(r.status === 200 && r.data.preview === true && r.data.plan.some(p => p.id === Z.id) && r.data.plan.every(p => p.pending.includes('Presentación') && p.pending.includes('Video')), 'recordatorio «presentación y video pendientes»: sólo a quien le faltan (vista previa, nada sale)');
+    await db.query(`DELETE FROM "ProjectFairAccount" WHERE "submissionId" = ANY($1::text[])`, [[B2.id, Z.id]]);
+    await db.query(`DELETE FROM "ProjectFairSubmission" WHERE id = ANY($1::text[])`, [[B2.id, Z.id]]);
+
     console.log('── Recordatorios: vista previa, un correo por responsable, tope y registro');
     r = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos' });
     ok(r.status === 200 && r.data.preview === true, 'sin confirmar NO se envía: devuelve el plan');

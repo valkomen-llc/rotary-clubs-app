@@ -120,6 +120,70 @@ const g = T.groupByRecipient([{ id: '1', email: 'X@club.org' }, { id: '2', email
 ok(g.length === 2 && g[0].projects.length === 2, 'un correo por responsable, con todos sus proyectos');
 ok(T.reminderDedupeKey('a@b.org', ['2', '1'], now) === T.reminderDedupeKey('A@B.org', ['1', '2'], now), 'huella del envío estable (sin duplicados el mismo día)');
 
+console.log('── Presentaciones y videos: por clubes y por proyectos (v4.1455)');
+const D = await import(`${REPO}/server/lib/projectDeliveryTracking.js`);
+// Seguimiento mínimo con la forma de `trackingOf`: el estado de entrega es el del motor.
+const fileReq = (key, st, { applies = true, counts = true, at = '2026-12-10T15:00:00Z' } = {}) => {
+    const delivered = ['uploaded', 'in_review', 'validated'].includes(st);
+    return { key, applies, counts, delivered: applies && delivered, status: { key: st, label: st }, file: delivered ? { uploadedAt: at, fileName: 'x' } : null };
+};
+const tk = (pres, vid, opts = {}) => ({ requirements: [fileReq('presentation', pres, opts.p), fileReq('video', vid, opts.v)] });
+const row = (id, club, extra = {}) => ({ id, publicRef: `FP-${id}`, clubName: club, district: 'Distrito 4281', workflowStatus: 'received', projectName: `P${id}`, ...extra });
+const rows = [
+    row('a1', 'Club Rotario Cúcuta'),                            // A: 1 proyecto, ambos
+    row('b1', 'Bogotá Norte'), row('b2', 'Club Rotario Bogotá Norte', { registrationId: 'otra' }), // B: 2 proyectos (dos inscripciones), presentación completa, video 1/2
+    row('c1', 'Cali'), row('c2', 'Cali'), row('c3', 'Cali'),    // C: 3, presentación 2/3, video 1/3
+    row('d1', 'Pasto'),                                          // D: nada
+    row('e1', 'Neiva', { workflowStatus: 'draft' }),             // borrador: fuera
+    row('f1', 'Ibagué', { workflowStatus: 'rejected' }),         // rechazado: fuera
+    row('g1', 'Tunja', { archivedAt: '2026-12-01' }),            // archivado: fuera
+    row('h1', 'Pasto', { district: 'Distrito 4271' }),           // MISMO nombre, otro distrito: otro club
+];
+const tmap = new Map([
+    ['a1', tk('validated', 'uploaded')],
+    ['b1', tk('uploaded', 'in_review')], ['b2', tk('in_review', 'pending')],
+    ['c1', tk('uploaded', 'uploaded')], ['c2', tk('uploaded', 'changes_requested')], ['c3', tk('pending', 'pending')],
+    ['d1', tk('pending', 'pending')],
+    ['e1', tk('uploaded', 'uploaded')], ['f1', tk('uploaded', 'uploaded')], ['g1', tk('uploaded', 'uploaded')],
+    ['h1', tk('changes_requested', 'rejected')],
+]);
+const clubs = D.groupClubs(rows, tmap);
+ok(clubs.length === 5, 'borradores, rechazados y archivados no cuentan; el mismo nombre en otro distrito es otro club');
+const byName = (n, dist) => clubs.find(c => c.clubName.includes(n) && (!dist || c.district === dist));
+ok(byName('Bogotá').projectCount === 2, 'dos proyectos del mismo club en inscripciones distintas se agrupan (nombre normalizado)');
+ok(byName('Cúcuta').both && byName('Cúcuta').presentation.validated === 1, 'club A: ambos entregados; la validación se cuenta aparte');
+ok(byName('Bogotá').presentation.state === 'complete' && byName('Bogotá').video.state === 'partial' && byName('Bogotá').video.label === '1/2 Parcial', 'club B: presentación completa, video parcial 1/2');
+ok(byName('Cali').presentation.label === '2/3 Parcial' && byName('Cali').video.label === '1/3 Parcial', 'club C: 2/3 y 1/3 (una corrección pedida NO es cargado)');
+ok(byName('Pasto', 'Distrito 4281').bothPending && !byName('Pasto', 'Distrito 4281').partial, 'club D: ambos pendientes');
+ok(byName('Pasto', 'Distrito 4271').presentation.state === 'pending' && byName('Pasto', 'Distrito 4271').video.state === 'pending', 'rechazado por el comité o con corrección pedida: pendiente');
+const sum = D.summarizeDelivery(rows, tmap);
+ok(sum.clubs.total === 5 && sum.projects.total === 8, '5 clubes, 8 proyectos activos');
+ok(sum.clubs.presentationDelivered === 2 && sum.clubs.videoDelivered === 1 && sum.clubs.bothDelivered === 1, 'por clubes: 2 con presentación completa, 1 con video, 1 con ambos');
+ok(sum.clubs.presentationPending === 3 && sum.clubs.videoPending === 4 && sum.clubs.bothPending === 2 && sum.clubs.partial === 2, 'por clubes: pendientes incluyen los parciales');
+ok(sum.clubs.presentationDelivered + sum.clubs.presentationPending === sum.clubs.total, 'cargadas + pendientes = total (sin «No aplica»)');
+ok(sum.projects.presentationDelivered === 5 && sum.projects.videoDelivered === 3 && sum.projects.bothDelivered === 3, 'por proyectos: 5 presentaciones, 3 videos, 3 con ambos');
+ok(sum.clubs.pct.bothDelivered === 20 && sum.projects.pct.presentationDelivered === 62.5, 'porcentajes del servidor con un decimal');
+ok(sum.validation.presentation.validated === 1 && sum.validation.video.inReview === 1, 'validación por archivo: cargado ≠ validado');
+const ids = (q) => D.filterByDelivery(rows, tmap, q).map(r => r.id).sort().join();
+ok(ids({ entrega: 'parcial' }) === 'b1,b2,c1,c2,c3', 'filtro «parcial» por clubes: todos los proyectos de los clubes parciales');
+ok(ids({ entrega: 'parcial', entregaPor: 'proyectos' }) === 'b2,c2', 'filtro «parcial» por proyectos: los que entregaron uno de los dos');
+ok(ids({ entrega: 'ambos_cargados' }) === 'a1' && ids({ entrega: 'ambos_pendientes' }) === 'd1,h1', 'ambos cargados / ambos pendientes');
+ok(!ids({ entrega: 'video_pendiente', entregaPor: 'proyectos' }).includes('e1'), 'un borrador nunca entra por un filtro de entrega');
+ok(ids({}) === rows.map(r => r.id).sort().join(), 'sin vista de entrega no filtra nada');
+const na = D.groupClubs([row('n1', 'Villavicencio')], new Map([['n1', tk('uploaded', 'pending', { v: { applies: false } })]]));
+ok(na[0].video.state === 'na' && na[0].both, '«No aplica» no se exige: presentación cargada + video que no aplica = cumple');
+ok(D.hasDeliveryQuery({ entrega: 'parcial' }) && !D.hasDeliveryQuery({ entrega: 'x' }) && T.hasDocQuery({ entrega: 'video_cargado' }), 'la vista de entrega activa el camino documental del listado');
+ok(T.filterDocRows(rows, tmap, { entrega: 'ambos_cargados' }).length === 1, 'filterDocRows combina las dos puertas');
+ok(['presentacion', 'video', 'presentacion_video'].every(k => T.REMINDER_SCOPE_KEYS.includes(k)), 'recordatorios: alcances de presentación, video y ambos');
+const full = { requirements: [{ key: 'presentation', counts: true, applies: true, complete: false }, { key: 'video', counts: true, applies: true, complete: true }], complete: false };
+ok(T.inReminderScope(full, 'presentacion') && !T.inReminderScope(full, 'video') && !T.inReminderScope(full, 'presentacion_video'), 'cada alcance escribe sólo a quien le falta eso');
+const ctlDoc = read('server/controllers/projectDocumentTrackingController.js');
+ok(/delivery: \{ \.\.\.summarizeDelivery\(passing, tracking\)/.test(ctlDoc) && /export const getClubs/.test(ctlDoc), 'los indicadores y el detalle por club salen de los mismos proyectos');
+const rts = read('server/routes/project-fair.js');
+ok(rts.indexOf("'/admin/seguimiento-documental/clubes'") > 0 && rts.indexOf("'/admin/seguimiento-documental/clubes'") < rts.indexOf("'/admin/seguimiento-documental/:id'"), '/clubes va antes de /:id');
+const strip = read('src/components/admin/feria/seguimiento/DeliveryTrackingPanel.tsx');
+ok(!/\/\s*k\.total|\* 100/.test(strip), 'el navegador no calcula los porcentajes de entrega');
+
 console.log('── Invariantes en los archivos');
 const ctl = read('server/controllers/projectDocumentTrackingController.js');
 ok(!/UPDATE\s+"ProjectFair(MasterForm|ProjectForm)"/.test(ctl), 'el seguimiento NO escribe las respuestas de los formularios');

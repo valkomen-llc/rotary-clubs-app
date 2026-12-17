@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1455.0 | 2026-12-17 (Feria de Proyectos: seguimiento de presentaciones y videos por clubes y por proyectos)
 // UI V4.1454.0 | 2026-12-16 («Rotario ayuda a Rotario»: cierre el 23 de diciembre y selección el 26)
 // UI V4.1453.0 | 2026-12-16 («Rotario ayuda a Rotario»: plazo ampliado al 30 de enero de 2027)
 // UI V4.1452.0 | 2026-12-12 (Correo de prueba desde el editor de plantillas)
@@ -60,6 +61,23 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1455.0',
+        title: 'Feria de Proyectos: seguimiento de presentaciones y videos por clubes y por proyectos',
+        description: 'Dentro de «Seguimiento documental» de Proyectos postulados, el bloque «Seguimiento de presentaciones y videos» responde de inmediato cuántos clubes postularon, cuántos entregaron su presentación, su video o ambos, y quiénes faltan. Se puede contar por clubes (un club cumple cuando TODOS sus proyectos entregaron; si sólo algunos, queda en «parcial») o por proyectos.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'seguimiento documental', 'presentaciones', 'videos', 'indicadores'],
+        type: 'improved',
+        impact: 'Alta: el comité ya no revisa registro por registro ni calcula a mano el cumplimiento.',
+        changes: [
+            { type: 'added', text: 'Indicadores: clubes (o proyectos) postulantes, presentaciones cargadas, videos cargados, ambos cargados, pendientes de cada uno, ambos pendientes y cumplimiento parcial, con cantidades exactas, porcentajes y la barra «Cumplimiento de ambos requisitos».' },
+            { type: 'added', text: 'Selector «Por clubes / Por proyectos»: un club con dos o tres proyectos se cuenta una sola vez, aunque sus proyectos vengan en inscripciones distintas o con el nombre escrito de otra manera.' },
+            { type: 'added', text: 'Cada tarjeta filtra la tabla (compatible con el buscador y los demás filtros), con «Limpiar filtro»; el CSV, el Excel y el PDF exportan lo filtrado.' },
+            { type: 'added', text: 'Detalle de cumplimiento por club: distrito, proyectos, estado de presentación y video (p. ej. «2/3 Parcial»), última carga, validación de cada archivo y acceso al detalle del proyecto; exportable en CSV.' },
+            { type: 'added', text: 'Recordatorios de documentación para quienes tienen pendiente la presentación, el video o ambos, desde su tarjeta y siempre con vista previa.' },
+            { type: 'changed', text: 'Sólo cuentan proyectos postulados y activos (sin borradores, rechazados, retirados ni archivados), sin depender del pago. «Cargado» no es «validado»: la validación del comité se muestra aparte.' },
+        ],
+    },
     {
         version: '4.1454.0',
         title: '«Rotario ayuda a Rotario»: reporte de aportes hasta el 23 de diciembre y selección el 26 de diciembre',
