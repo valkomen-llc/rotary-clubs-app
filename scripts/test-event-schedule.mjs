@@ -28,6 +28,11 @@ ok(S.publicScheduleView({ title: 'Programación de la Feria', images: ['https://
 ok(S.normalizeSchedule({ ratio: 'raro' }).ratio === 'horizontal' && S.normalizeSchedule({ ratio: 'vertical' }).ratio === 'vertical', 'proporción de lista cerrada');
 ok(S.normalizeSchedule({ images: Array.from({ length: 60 }, (_, i) => `https://x/${i}.jpg`) }).images.length === S.SCHEDULE_MAX_IMAGES, 'tope de imágenes');
 
+ok(S.normalizeSchedule({}).layout === 'single' && S.normalizeSchedule({ layout: 'mosaic' }).layout === 'mosaic' && S.normalizeSchedule({ layout: 'x' }).layout === 'single', 'v4.1458: una diapositiva a la vez de fábrica; mosaico opcional');
+const slider = read('src/components/ScheduleSlider.tsx');
+ok(/aspect-video/.test(slider) && /object-contain/.test(slider) && !/object-cover/.test(slider), 'marco fijo 16:9 y la imagen completa dentro (sin recortar)');
+ok(/\{index \+ 1\} de \{total\}/.test(slider), 'debajo dice «1 de N»');
+ok(/<ScheduleSlider/.test(read('src/components/EventScheduleSection.tsx')), 'la sección usa el carrusel de una diapositiva');
 const ficha = read('src/pages/EventoDetalle.tsx');
 const iHot = ficha.indexOf('<EventHotelsSection'), iSch = ficha.indexOf('<EventScheduleSection'), iHtml = ficha.indexOf('dangerouslySetInnerHTML={{ __html: event.htmlContent }}');
 ok(iHot > 0 && iSch > iHot && iHtml > iSch, 'en la ficha: galería → hoteles → programación → contenido HTML');
