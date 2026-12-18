@@ -865,7 +865,29 @@ const EventScheduleEditor = ({
                     placeholder="Conoce la agenda de cada día de la Feria."
                     className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
             </label>
-            <GalleryManager label="Imágenes de la programación" images={s.images} onChange={images => set({ images })} />
+            {/* v4.1459.0 — Imagen de introducción: independiente, arriba del carrusel. */}
+            <div className="space-y-2 rounded-xl border border-dashed border-gray-300 p-3">
+                <ImageUploader
+                    label="🖼️ Imagen de introducción (arriba del carrusel, opcional)"
+                    currentUrl={s.introImage}
+                    onUploaded={url => set({ introImage: url })}
+                    onUrlChange={url => set({ introImage: url })}
+                    noCrop
+                />
+                <p className="text-[11px] text-gray-400">Se muestra a todo el ancho y completa, con su propia proporción; no forma parte de las diapositivas.</p>
+                {s.introImage && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <input value={s.introAlt} onChange={e => set({ introAlt: e.target.value })} maxLength={200}
+                            placeholder="Texto alternativo (qué muestra la imagen)"
+                            className="min-w-0 flex-1 rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+                        <button type="button" onClick={() => set({ introImage: '', introAlt: '' })}
+                            className="rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">
+                            Quitar imagen de introducción
+                        </button>
+                    </div>
+                )}
+            </div>
+            <GalleryManager label="Imágenes de la programación (diapositivas del carrusel)" images={s.images} onChange={images => set({ images })} />
             {s.images.length > SCHEDULE_MAX_IMAGES - 1 && (
                 <p className="text-xs text-amber-700">Se publican hasta {SCHEDULE_MAX_IMAGES} imágenes.</p>
             )}
