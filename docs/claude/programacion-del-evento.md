@@ -54,3 +54,16 @@ diapositivas, arriba del carrusel (después del título y la descripción), a to
 el ancho y completa (`w-full h-auto`, sin forzar 16:9 ni recortar). Se sube con
 el `ImageUploader` del panel (`noCrop`). Con sólo la introducción, la sección ya
 se muestra (sin carrusel). Sólo URLs válidas.
+
+## v4.1460 — «No se ve en la página pública»
+
+Reporte del cliente tras v4.1459. El servidor y la ficha estaban bien
+(`schedule` viaja entero, el detalle público es `no-store`). Dos huecos del
+panel:
+
+- `ImageUploader` (portada e introducción) sube por la FUNCIÓN
+  (`/calendar/events/upload-image`, tope de cuerpo de Vercel ≈ 4,5 MB) y, si la
+  respuesta no traía `url`, no hacía NADA. Ahora lee con `leerJson` y explica el
+  motivo (tamaño o error del servidor).
+- Los cambios del evento sólo se publican con «Guardar todos los cambios»: el
+  editor de la programación lo avisa.

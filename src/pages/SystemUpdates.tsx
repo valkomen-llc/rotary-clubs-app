@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1460.0 | 2026-12-18 (Eventos: una imagen que no se pudo subir ahora lo dice)
 // UI V4.1459.0 | 2026-12-18 (Programación del evento: imagen de introducción arriba del carrusel)
 // UI V4.1458.0 | 2026-12-18 (Programación del evento: una diapositiva 16:9 a la vez, con «1 de N»)
 // UI V4.1457.0 | 2026-12-17 (Programación del evento: un segundo carrusel en la ficha pública)
@@ -65,6 +66,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1460.0',
+        title: 'Eventos: una imagen que no se pudo subir ahora lo dice',
+        description: 'Al subir la portada o la imagen de introducción de la programación, si el servidor rechaza la imagen (por ejemplo, porque supera el máximo de unos 4 MB) el panel lo explica en vez de no hacer nada. En la Programación del evento, un aviso recuerda pulsar «Guardar todos los cambios» para que aparezca en la página pública.',
+        date: new Date().toISOString(),
+        tags: ['eventos', 'programación', 'multimedia'],
+        type: 'fix',
+        impact: 'Media: la imagen «no aparecía» sin ninguna explicación.',
+        changes: [
+            { type: 'fixed', text: 'El cargador de imágenes del evento muestra el motivo del rechazo (tamaño u otro error del servidor) en lugar de quedarse en silencio.' },
+            { type: 'added', text: 'Aviso en «Programación del evento»: los cambios se publican al pulsar «Guardar todos los cambios».' },
+        ],
+    },
     {
         version: '4.1459.0',
         title: 'Programación del evento: imagen de introducción arriba del carrusel',

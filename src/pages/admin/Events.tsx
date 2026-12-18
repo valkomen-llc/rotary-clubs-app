@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { leerJson } from '../../lib/leerJson';
 import { normalizeSchedule, SCHEDULE_DEFAULT_TITLE, SCHEDULE_MAX_IMAGES, type EventSchedule } from '../../lib/eventSchedule';
 import type { Ref } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -639,8 +640,15 @@ const ImageUploader = ({
                 headers: { Authorization: `Bearer ${token}` },
                 body: form,
             });
-            const data = await res.json();
-            if (data.url) onUploaded(data.url);
+            // v4.1460.0 — Un rechazo del servidor ya no pasa en silencio: antes,
+            // sin `url` no ocurría nada y la imagen «no aparecía» sin explicación.
+            const { data, esJson } = await leerJson<any>(res);
+            if (res.ok && data?.url) { onUploaded(data.url); return; }
+            const size = (blobOrFile as File).size || 0;
+            const reason = res.status === 413 || (!esJson && size > 4 * 1024 * 1024)
+                ? `La imagen pesa ${(size / 1024 / 1024).toFixed(1)} MB y supera el máximo de subida (unos 4 MB). Exporta una versión más liviana (JPG) e intenta de nuevo.`
+                : (data?.error || `El servidor respondió ${res.status}.`);
+            alert(`No se pudo subir la imagen: ${reason}`);
         } catch {
             alert('Error al subir la imagen');
         } finally {
@@ -888,6 +896,9 @@ const EventScheduleEditor = ({
                 )}
             </div>
             <GalleryManager label="Imágenes de la programación (diapositivas del carrusel)" images={s.images} onChange={images => set({ images })} />
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 ring-1 ring-amber-200">
+                Para que la programación y la imagen de introducción aparezcan en la página pública, pulsa «Guardar todos los cambios» al final de la ficha del evento.
+            </p>
             {s.images.length > SCHEDULE_MAX_IMAGES - 1 && (
                 <p className="text-xs text-amber-700">Se publican hasta {SCHEDULE_MAX_IMAGES} imágenes.</p>
             )}
