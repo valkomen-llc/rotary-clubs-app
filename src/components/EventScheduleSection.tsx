@@ -8,6 +8,7 @@
 // ════════════════════════════════════════════════════════════════════
 import { CalendarDays } from 'lucide-react';
 import MediaGallery from './MediaGallery';
+import ScheduleSlider from './ScheduleSlider';
 import { publicScheduleView } from '../lib/eventSchedule';
 
 interface Props {
@@ -25,12 +26,22 @@ const EventScheduleSection = ({ schedule, eventTitle = '', className = '' }: Pro
                 <CalendarDays className="h-6 w-6 shrink-0" aria-hidden="true" /> {view.heading}
             </h2>
             {view.description && <p className="mt-2 text-base leading-relaxed text-gray-600">{view.description}</p>}
-            <MediaGallery
-                images={view.images}
-                ratio={view.ratio}
-                className="mt-5"
-                altPrefix={`${view.heading}${eventTitle ? ` — ${eventTitle}` : ''}`}
-            />
+            {/* v4.1458.0 — De fábrica, UNA diapositiva a la vez en un marco 16:9 a
+                todo el ancho, con «1 de N»; el mosaico de tres queda como opción. */}
+            {view.layout === 'single' ? (
+                <ScheduleSlider
+                    images={view.images}
+                    className="mt-5"
+                    altPrefix={`${view.heading}${eventTitle ? ` — ${eventTitle}` : ''}`}
+                />
+            ) : (
+                <MediaGallery
+                    images={view.images}
+                    ratio={view.ratio}
+                    className="mt-5"
+                    altPrefix={`${view.heading}${eventTitle ? ` — ${eventTitle}` : ''}`}
+                />
+            )}
         </section>
     );
 };

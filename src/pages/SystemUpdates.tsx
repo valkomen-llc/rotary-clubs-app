@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1458.0 | 2026-12-18 (Programación del evento: una diapositiva 16:9 a la vez, con «1 de N»)
 // UI V4.1457.0 | 2026-12-17 (Programación del evento: un segundo carrusel en la ficha pública)
 // UI V4.1456.0 | 2026-12-17 (Feria: cada indicador de presentaciones y videos muestra sus clubes)
 // UI V4.1455.0 | 2026-12-17 (Feria de Proyectos: seguimiento de presentaciones y videos por clubes y por proyectos)
@@ -63,6 +64,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1458.0',
+        title: 'Programación del evento: una diapositiva 16:9 a la vez, a todo el ancho, con «1 de N»',
+        description: 'El carrusel de la programación ahora muestra una sola diapositiva a la vez, del ancho completo del contenido del evento, en un marco fijo 16:9, con «1 de N» y flechas debajo. Las imágenes que no son 16:9 se muestran completas dentro del marco, sin recortarse y sin cambiar el tamaño del carrusel.',
+        date: new Date().toISOString(),
+        tags: ['eventos', 'feria de proyectos', 'programación'],
+        type: 'improved',
+        impact: 'Media: las tablas de la programación se leen a buen tamaño.',
+        changes: [
+            { type: 'changed', text: 'De fábrica, «Una diapositiva a la vez, 16:9 a todo el ancho»; el mosaico de tres queda como opción en «Presentación».' },
+            { type: 'added', text: 'Debajo del carrusel: «1 de N» con flechas; también flechas sobre la imagen, teclado y deslizar en el teléfono.' },
+            { type: 'added', text: 'Marco fijo 16:9: una imagen 4:3 o vertical se ajusta completa dentro, sin recortar, y el carrusel no cambia de alto entre diapositivas.' },
+            { type: 'added', text: 'Clic en la diapositiva: «Ampliar» a pantalla completa para leer las tablas.' },
+        ],
+    },
     {
         version: '4.1457.0',
         title: 'Eventos: «Programación del evento», un segundo carrusel en la ficha pública',

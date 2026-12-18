@@ -835,15 +835,29 @@ const EventScheduleEditor = ({
                     <span className="mt-1 block text-[11px] text-gray-400">Vacío, se publica «{SCHEDULE_DEFAULT_TITLE}».</span>
                 </label>
                 <label className="block">
-                    <span className="block text-xs font-semibold text-gray-600 mb-1">Proporción de las miniaturas</span>
-                    <select value={s.ratio} onChange={e => set({ ratio: e.target.value as EventSchedule['ratio'] })}
+                    <span className="block text-xs font-semibold text-gray-600 mb-1">Presentación</span>
+                    <select value={s.layout} onChange={e => set({ layout: e.target.value as EventSchedule['layout'] })}
                         className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm">
-                        <option value="horizontal">Horizontal 4:3 (igual a la galería)</option>
-                        <option value="cuadrada">Cuadrada</option>
-                        <option value="vertical">Vertical 3:4 (afiches)</option>
+                        <option value="single">Una diapositiva a la vez, 16:9 a todo el ancho (recomendado)</option>
+                        <option value="mosaic">Mosaico de tres, como la galería</option>
                     </select>
-                    <span className="mt-1 block text-[11px] text-gray-400">Al hacer clic, cada imagen se ve completa, sin recortar.</span>
+                    <span className="mt-1 block text-[11px] text-gray-400">
+                        {s.layout === 'single'
+                            ? 'Marco fijo 16:9 con «1 de N» debajo. Una imagen que no sea 16:9 se muestra completa dentro del marco, sin recortar ni cambiar el tamaño del carrusel. Ideal: 1920 × 1080 px.'
+                            : 'Al hacer clic, cada imagen se ve completa, sin recortar.'}
+                    </span>
                 </label>
+                {s.layout === 'mosaic' && (
+                    <label className="block">
+                        <span className="block text-xs font-semibold text-gray-600 mb-1">Proporción de las miniaturas</span>
+                        <select value={s.ratio} onChange={e => set({ ratio: e.target.value as EventSchedule['ratio'] })}
+                            className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm">
+                            <option value="horizontal">Horizontal 4:3 (igual a la galería)</option>
+                            <option value="cuadrada">Cuadrada</option>
+                            <option value="vertical">Vertical 3:4 (afiches)</option>
+                        </select>
+                    </label>
+                )}
             </div>
             <label className="block">
                 <span className="block text-xs font-semibold text-gray-600 mb-1">Descripción (opcional)</span>

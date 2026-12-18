@@ -19,7 +19,16 @@ export interface EventSchedule {
     description: string;
     images: string[];
     ratio: GalleryRatio;
+    /**
+     * v4.1458.0 — Cómo se presenta: `single` = UNA diapositiva a la vez, a todo
+     * el ancho del contenido, en un marco fijo 16:9 con «1 de N» (de fábrica);
+     * `mosaic` = el mosaico de tres de la galería.
+     */
+    layout: ScheduleLayout;
 }
+
+export type ScheduleLayout = 'single' | 'mosaic';
+const LAYOUTS: ScheduleLayout[] = ['single', 'mosaic'];
 
 export const SCHEDULE_DEFAULT_TITLE = 'Programación del evento';
 export const SCHEDULE_MAX_IMAGES = 40;
@@ -37,6 +46,7 @@ export const normalizeSchedule = (raw: any): EventSchedule => {
         description: typeof r.description === 'string' ? r.description.slice(0, 600) : '',
         images,
         ratio: RATIOS.includes(r.ratio) ? r.ratio : 'horizontal',
+        layout: LAYOUTS.includes(r.layout) ? r.layout : 'single',
     };
 };
 

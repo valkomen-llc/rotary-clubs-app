@@ -29,3 +29,20 @@ pegan por URL.
   fábrica, como la galería; vertical para afiches). El visor siempre muestra la
   imagen entera.
 - Es genérico: cualquier evento puede usarlo, no sólo la Feria.
+
+## v4.1458 — Una diapositiva 16:9 a la vez
+
+Pedido: la programación son tablas; en el mosaico de tres no se leían. Ahora
+`layout` (`single` de fábrica | `mosaic`):
+
+- `single` → `src/components/ScheduleSlider.tsx`: UNA diapositiva a todo el
+  ancho de la columna del contenido, en un marco FIJO `aspect-video` (16:9),
+  «1 de N» con flechas debajo, flechas sobre la imagen, teclado, deslizar y
+  «Ampliar» a pantalla completa.
+- **Adaptar a 16:9 = mostrar la imagen COMPLETA dentro del marco**
+  (`object-contain` sobre blanco), nunca recortar: son tablas y se perdería
+  información. El marco no cambia de alto entre diapositivas (la prueba en
+  navegador midió 805 × 453 con una 4:3 y con una vertical). Los archivos no se
+  modifican. Ideal para que llenen el marco: 1920 × 1080 px.
+- `mosaic` → el `MediaGallery` de siempre, con su proporción.
+- Lo guardado sin `layout` (v4.1457) pasa a `single` al leer.
