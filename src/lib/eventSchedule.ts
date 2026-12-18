@@ -25,6 +25,13 @@ export interface EventSchedule {
      * `mosaic` = el mosaico de tres de la galería.
      */
     layout: ScheduleLayout;
+    /**
+     * v4.1459.0 — Imagen de introducción a la programación, INDEPENDIENTE de
+     * las diapositivas: va arriba del carrusel, a todo el ancho y completa
+     * (sin recortar ni forzar una proporción). Vacía = no se muestra.
+     */
+    introImage: string;
+    introAlt: string;
 }
 
 export type ScheduleLayout = 'single' | 'mosaic';
@@ -47,6 +54,8 @@ export const normalizeSchedule = (raw: any): EventSchedule => {
         images,
         ratio: RATIOS.includes(r.ratio) ? r.ratio : 'horizontal',
         layout: LAYOUTS.includes(r.layout) ? r.layout : 'single',
+        introImage: isUrl(r.introImage) ? r.introImage.trim() : '',
+        introAlt: typeof r.introAlt === 'string' ? r.introAlt.slice(0, 200) : '',
     };
 };
 
@@ -54,6 +63,6 @@ export const normalizeSchedule = (raw: any): EventSchedule => {
 export const publicScheduleView = (raw: any): (EventSchedule & { heading: string }) | null => {
     if (!raw) return null;
     const s = normalizeSchedule(raw);
-    if (!s.enabled || !s.images.length) return null;
+    if (!s.enabled || (!s.images.length && !s.introImage)) return null;
     return { ...s, heading: s.title.trim() || SCHEDULE_DEFAULT_TITLE };
 };

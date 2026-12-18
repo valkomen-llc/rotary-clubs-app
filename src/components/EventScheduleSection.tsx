@@ -26,9 +26,19 @@ const EventScheduleSection = ({ schedule, eventTitle = '', className = '' }: Pro
                 <CalendarDays className="h-6 w-6 shrink-0" aria-hidden="true" /> {view.heading}
             </h2>
             {view.description && <p className="mt-2 text-base leading-relaxed text-gray-600">{view.description}</p>}
+            {/* v4.1459.0 — Imagen de introducción, independiente del carrusel:
+                a todo el ancho y completa (sin recortar). */}
+            {view.introImage && (
+                <img
+                    src={view.introImage}
+                    alt={view.introAlt || `${view.heading}${eventTitle ? ` — ${eventTitle}` : ''}`}
+                    loading="lazy"
+                    className="mt-5 block h-auto w-full rounded-2xl ring-1 ring-gray-200 shadow-sm"
+                />
+            )}
             {/* v4.1458.0 — De fábrica, UNA diapositiva a la vez en un marco 16:9 a
                 todo el ancho, con «1 de N»; el mosaico de tres queda como opción. */}
-            {view.layout === 'single' ? (
+            {!view.images.length ? null : view.layout === 'single' ? (
                 <ScheduleSlider
                     images={view.images}
                     className="mt-5"

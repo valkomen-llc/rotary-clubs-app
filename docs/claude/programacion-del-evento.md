@@ -46,3 +46,11 @@ Pedido: la programación son tablas; en el mosaico de tres no se leían. Ahora
   modifican. Ideal para que llenen el marco: 1920 × 1080 px.
 - `mosaic` → el `MediaGallery` de siempre, con su proporción.
 - Lo guardado sin `layout` (v4.1457) pasa a `single` al leer.
+
+## v4.1459 — Imagen de introducción
+
+`metadata.schedule.introImage` (+ `introAlt`): una imagen INDEPENDIENTE de las
+diapositivas, arriba del carrusel (después del título y la descripción), a todo
+el ancho y completa (`w-full h-auto`, sin forzar 16:9 ni recortar). Se sube con
+el `ImageUploader` del panel (`noCrop`). Con sólo la introducción, la sección ya
+se muestra (sin carrusel). Sólo URLs válidas.

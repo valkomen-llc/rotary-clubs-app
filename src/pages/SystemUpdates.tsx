@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1459.0 | 2026-12-18 (Programación del evento: imagen de introducción arriba del carrusel)
 // UI V4.1458.0 | 2026-12-18 (Programación del evento: una diapositiva 16:9 a la vez, con «1 de N»)
 // UI V4.1457.0 | 2026-12-17 (Programación del evento: un segundo carrusel en la ficha pública)
 // UI V4.1456.0 | 2026-12-17 (Feria: cada indicador de presentaciones y videos muestra sus clubes)
@@ -64,6 +65,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1459.0',
+        title: 'Programación del evento: imagen de introducción arriba del carrusel',
+        description: 'La programación puede llevar una imagen de introducción, independiente de las diapositivas, que se muestra arriba del carrusel a todo el ancho del contenido y completa, con su propia proporción.',
+        date: new Date().toISOString(),
+        tags: ['eventos', 'feria de proyectos', 'programación'],
+        type: 'improved',
+        impact: 'Baja: una pieza más para presentar la programación.',
+        changes: [
+            { type: 'added', text: 'Panel → Multimedia → Programación: «Imagen de introducción» (subir o pegar URL, texto alternativo y quitar), aparte de las diapositivas.' },
+            { type: 'added', text: 'En la ficha, entre el título de la sección y el carrusel, a todo el ancho y sin recortar.' },
+        ],
+    },
     {
         version: '4.1458.0',
         title: 'Programación del evento: una diapositiva 16:9 a la vez, a todo el ancho, con «1 de N»',
