@@ -15,8 +15,9 @@ import { fetchReceiptFromUrl } from '../lib/receiptUrlFetch.js';
 import { trimLogoBuffer, storeTrimmedCopy, ownS3KeyOf, readS3Object, imageMimeOf, LOGO_TRIM_MAX_BYTES } from '../lib/logoTrim.js';
 import { assertEmailDesign, assertWhatsAppFields, DESIGN_BLOCKS_MAX } from '../lib/contentActivationMail.js';
 import { findUnknownVars } from '../lib/contentActivationVariables.js';
+import { ensureDocEmailTemplatesOnSite } from '../lib/documentNotifyTemplates.js';
 
-console.log('[Plantillas] Controlador v4.1452.0 — correo de prueba desde el editor de plantillas (por /email-marketing/test-send y el proveedor del sitio).');
+console.log('[Plantillas] Controlador v4.1464.0 — el sitio de la Feria recibe sus cuatro plantillas de documentación al abrir Plantillas.');
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
@@ -111,6 +112,10 @@ export const list = async (req, res) => {
           fallbackDesign: createRotaryMasterDesign(),
         })
           .catch((e) => { console.warn('[templates] plantilla inicial del sitio:', e?.message); return false; });
+        // Sitio de la Feria: las cuatro plantillas de las notificaciones de
+        // documentación (v4.1464), aunque nadie haya abierto aún la herramienta.
+        await ensureDocEmailTemplatesOnSite(clubId)
+          .catch((e) => { console.warn('[templates] plantillas de documentación de la Feria:', e?.message); return false; });
       }
       const own = await listTemplates({ channel, statuses: status ? [status] : (all ? null : ['activa']), includeArchived: all, scope: clubId });
       return res.json({ templates: own, siteScope: clubId });

@@ -24,6 +24,7 @@ import { createTemplate, getTemplate, listTemplates, setTemplateStatus } from '.
 import { renderDesignToHtml, createRotaryMasterDesign, newId } from './emailBlocks.js';
 import { buildFinalEmail } from './contentActivationMail.js';
 import { PROJECT_FAIR_CLUB_ID } from './siteModulesSpec.js';
+import { normalizeTrackingConfig } from './projectDocumentTracking.js';
 
 export const FAIR_SITE_CLUB_ID = PROJECT_FAIR_CLUB_ID;
 const MASTER_ID = 'tpl-rotary-en-accion-master';
@@ -123,9 +124,15 @@ export const seedDocEmailTemplates = async (clubId, known = {}) => {
     const out = { ...known };
     const missing = DOC_EMAIL_TEMPLATES.filter(t => !out[t.focus]);
     if (!missing.length) return out;
+    // Una plantilla de fábrica que ya está en la biblioteca con su nombre (la
+    // creó otra edición, o la herramienta y Marketing a la vez) se ADOPTA, no
+    // se duplica.
+    const existing = await db.query(`SELECT id, name FROM "ContentActivationTemplate" WHERE scope = $1 AND channel = 'email' AND status <> 'archivada'`, [String(clubId)]).catch(() => ({ rows: [] }));
+    const byName = new Map(existing.rows.map(r => [r.name, r.id]));
     const master = await masterDesign();
     const siteContext = await siteContextOf(clubId);
     for (const spec of missing) {
+        if (byName.has(spec.name)) { out[spec.focus] = byName.get(spec.name); continue; }
         const design = buildDocDesign(spec, master);
         const tpl = await createTemplate({
             scope: String(clubId), name: spec.name, channel: 'email', design,
@@ -135,6 +142,28 @@ export const seedDocEmailTemplates = async (clubId, known = {}) => {
         out[spec.focus] = tpl.id;
     }
     return out;
+};
+
+/**
+ * v4.1464 — Las plantillas de fábrica nacen también al abrir «Marketing por
+ * Correo → Plantillas» del sitio de la Feria (hasta v4.1463 sólo nacían al
+ * abrir «Notificaciones de documentación», y quien iba primero a Plantillas no
+ * las veía). Se anotan en la configuración de la edición más reciente, la
+ * misma marca que usa la herramienta: después no se vuelven a crear (una
+ * borrada a propósito no reaparece). Sin edición de la Feria, no hace nada.
+ */
+export const ensureDocEmailTemplatesOnSite = async (clubId) => {
+    if (String(clubId) !== String(FAIR_SITE_CLUB_ID)) return false;
+    const { rows } = await db.query(`SELECT "eventId", config FROM "ProjectFairConfig" ORDER BY "updatedAt" DESC NULLS LAST`).catch(() => ({ rows: [] }));
+    if (!rows.length) return false;
+    const cfgOf = (r) => { try { return typeof r.config === 'string' ? JSON.parse(r.config) : (r.config || {}); } catch { return {}; } };
+    if (rows.some(r => cfgOf(r)?.documentTracking?.notify?.seededAt)) return false;
+    const target = rows[0];
+    const config = normalizeTrackingConfig(cfgOf(target).documentTracking);
+    const ids = await seedDocEmailTemplates(FAIR_SITE_CLUB_ID, config.notify.emailTemplates);
+    const next = { ...config, notify: { emailTemplates: ids, seededAt: new Date().toISOString() } };
+    await db.query(`UPDATE "ProjectFairConfig" SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object('documentTracking', $2::jsonb), "updatedAt" = NOW() WHERE "eventId" = $1`, [target.eventId, JSON.stringify(next)]);
+    return true;
 };
 
 /** Las plantillas de correo del sitio (las que se pueden elegir). */
@@ -195,4 +224,4 @@ export const renderDocEmail = ({ template, recipient, items, focus, link, deadli
     return { ...out, subject: unescape(out.subject) };
 };
 
-export default { DOC_EMAIL_TEMPLATES, buildDocDesign, seedDocEmailTemplates, listSiteEmailTemplates, renderDocEmail, focusKeyOf, FAIR_SITE_CLUB_ID };
+export default { DOC_EMAIL_TEMPLATES, buildDocDesign, seedDocEmailTemplates, ensureDocEmailTemplatesOnSite, listSiteEmailTemplates, renderDocEmail, focusKeyOf, FAIR_SITE_CLUB_ID };
