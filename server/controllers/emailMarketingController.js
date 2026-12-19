@@ -1,3 +1,5 @@
+import { backfillReminderCampaigns, isNotificationCampaign } from '../lib/documentReminderCampaign.js';
+import { PROJECT_FAIR_CLUB_ID } from '../lib/siteModulesSpec.js';
 import { randomUUID } from 'crypto';
 import prisma from '../lib/prisma.js';
 import db from '../lib/db.js';
@@ -141,6 +143,11 @@ export const listCampaigns = async (req, res) => {
     try {
         const clubId = await resolveClubId(req);
         if (!clubId) return res.json([]);
+        // Sitio de la Feria (v4.1466): los envíos de «Notificaciones de
+        // documentación» que aún no tengan su campaña-registro se registran.
+        if (clubId === PROJECT_FAIR_CLUB_ID) {
+            await backfillReminderCampaigns().catch((e) => console.warn('[emailMarketing] registrar notificaciones de documentación:', e?.message));
+        }
         const where = { clubId };
         if (req.query.includeArchived !== '1') {
             where.status = { not: 'archivada' };
@@ -305,6 +312,9 @@ export const deleteCampaign = async (req, res) => {
         const existing = await prisma.emailCampaign.findUnique({ where: { id: req.params.id } });
         if (!existing || existing.clubId !== clubId) {
             return res.status(404).json({ error: 'Campaña no encontrada' });
+        }
+        if (isNotificationCampaign(existing)) {
+            return res.status(409).json({ error: 'Es el registro de una notificación de documentación: se conserva para la trazabilidad. Los envíos y reintentos se hacen desde Postulación de Proyectos → Notificaciones de documentación.' });
         }
         await prisma.emailCampaign.delete({ where: { id: req.params.id } });
         res.json({ success: true });
@@ -1065,6 +1075,9 @@ export const duplicateCampaign = async (req, res) => {
         const cur = await prisma.emailCampaign.findUnique({ where: { id: req.params.id } });
         if (!cur || cur.clubId !== clubId) {
             return res.status(404).json({ error: 'Campaña no encontrada' });
+        }
+        if (isNotificationCampaign(cur)) {
+            return res.status(409).json({ error: 'Es el registro de una notificación de documentación: se conserva para la trazabilidad. Los envíos y reintentos se hacen desde Postulación de Proyectos → Notificaciones de documentación.' });
         }
         const base = String(cur.name || 'Campaña');
         const name = duplicateCampaignName(base);

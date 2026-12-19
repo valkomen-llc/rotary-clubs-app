@@ -29,7 +29,7 @@ interface Campaign {
     fromName?: string | null;
     preheader?: string | null;
     content: string;
-    audience: 'all' | 'list' | 'tag' | 'institutional';
+    audience: 'all' | 'list' | 'tag' | 'institutional' | 'notification';
     listId?: string | null;
     listIds?: string[] | null;
     segmentTag?: string | null;
@@ -369,7 +369,7 @@ const EmailMarketing: React.FC = () => {
                 fromName: c.fromName || '',
                 preheader: c.preheader || '',
                 content: c.content,
-                audience: c.audience,
+                audience: c.audience === 'notification' ? 'all' : c.audience,
                 listId: c.listId || '',
                 listIds: (c.listIds && c.listIds.length ? c.listIds : (c.listId ? [c.listId] : [])),
                 segmentTag: c.segmentTag || '',
@@ -740,7 +740,11 @@ const EmailMarketing: React.FC = () => {
                                     ? `Etiqueta: ${c.segmentTag || '—'}`
                                     : c.audience === 'institutional'
                                         ? `Institucional: ${institutionalSegments.find(s => s.key === c.institutionalSegment)?.label || c.institutionalSegment || '—'}`
-                                        : 'Todos los contactos';
+                                        : c.audience === 'notification'
+                                            ? `Notificación de documentación · ${c.totalRecipients || 0} responsable(s)`
+                                            : 'Todos los contactos';
+                            // v4.1466: el registro de una notificación de documentación no se borra.
+                            const isRecord = c.audience === 'notification';
                             return (
                                 <tr key={c.id} className="hover:bg-gray-50 transition-colors">
                                     <td className="px-6 py-4">
@@ -823,9 +827,11 @@ const EmailMarketing: React.FC = () => {
                                                     <Edit2 className="w-4 h-4" />
                                                 </button>
                                             )}
-                                            <button onClick={() => handleDelete(c)} className="p-2 text-gray-400 hover:text-red-500 transition-colors" title="Eliminar">
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
+                                            {!isRecord && (
+                                                <button onClick={() => handleDelete(c)} className="p-2 text-gray-400 hover:text-red-500 transition-colors" title="Eliminar">
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            )}
                                         </div>
                                     </td>
                                 </tr>
