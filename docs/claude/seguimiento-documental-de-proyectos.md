@@ -345,3 +345,16 @@ notificaciones sólo los ELIJA (sin entorno visual dentro, para no saturarla).
   formato integrado; WhatsApp con las 4 aprobadas y envío con la de VIDEO.
 - Navegador (+2): la herramienta preselecciona la plantilla del foco y enlaza a
   Marketing por Correo para editarla.
+
+## Las plantillas también nacen al abrir Marketing por Correo → Plantillas — v4.1464
+
+Hasta v4.1463 las cuatro plantillas de correo sólo se creaban al abrir
+«Notificaciones de documentación»; quien entraba primero a Plantillas sólo veía
+«Plantilla del club · envíos masivos». Ahora `listTemplates` con `?site=1`, en
+el sitio de la Feria (`FAIR_SITE_CLUB_ID`), llama a
+`ensureDocEmailTemplatesOnSite`: si ninguna edición tiene `notify.seededAt`, las
+crea y las anota en la edición más reciente (la misma marca de la herramienta,
+así que una borrada a propósito no reaparece). `seedDocEmailTemplates` ADOPTA
+una plantilla que ya existe con el nombre de fábrica en vez de duplicarla
+(p. ej. otra edición sin la marca). Pruebas en el e2e del seguimiento.
+

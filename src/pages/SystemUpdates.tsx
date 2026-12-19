@@ -34,7 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1463.0 | 2026-12-19 (Notificaciones de documentación: plantillas de correo y WhatsApp administradas en sus módulos)
+// UI V4.1464.0 | 2026-12-19 (Las plantillas de documentación de la Feria aparecen al abrir Marketing por Correo → Plantillas)
 // UI V4.1462.0 | 2026-12-19 (Feria: notificaciones masivas de documentación por correo y WhatsApp)
 // UI V4.1461.0 | 2026-12-19 (Programación del evento en español y en versión internacional)
 // UI V4.1460.0 | 2026-12-18 (Eventos: una imagen que no se pudo subir ahora lo dice)
@@ -69,6 +69,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1464.0',
+        title: 'Las plantillas de documentación de la Feria aparecen en Marketing por Correo → Plantillas',
+        description: 'Las cuatro plantillas de correo de las notificaciones de documentación sólo se creaban al abrir la herramienta «Notificaciones de documentación»; quien entraba primero a Marketing por Correo → Plantillas no las veía. Ahora nacen también al abrir Plantillas en el sitio de la Feria, una sola vez y sin duplicarse.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'email marketing', 'plantillas'],
+        type: 'fixed',
+        impact: 'Media: el comité encuentra las plantillas donde las administra, sin pasar antes por la herramienta de envío.',
+        changes: [
+            { type: 'fixed', text: 'Al abrir Plantillas en el sitio de la Feria se crean las cuatro plantillas de documentación si nunca se crearon (Presentación pendiente, Video pendiente, Presentación y video pendientes, Documentación pendiente).' },
+            { type: 'fixed', text: 'Una plantilla de fábrica que ya existe con su nombre se adopta en vez de crear otra igual.' },
+        ],
+    },
     {
         version: '4.1463.0',
         title: 'Notificaciones de documentación: las plantillas se administran en sus módulos y aquí sólo se eligen',

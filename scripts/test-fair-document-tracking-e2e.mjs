@@ -440,7 +440,20 @@ try {
     console.log('── Plantillas de correo de Marketing por Correo (v4.1463)');
     {
         const FAIR = '322c2f88-ad33-484d-bb54-272de9262d72';
+        // v4.1464: abrir «Marketing por Correo → Plantillas» del sitio de la
+        // Feria las crea, sin pasar antes por la herramienta.
+        const { ensureDocEmailTemplatesOnSite } = await import(`${REPO}/server/lib/documentNotifyTemplates.js`);
+        // La sección de WhatsApp ya abrió la herramienta: se parte de cero.
+        await db.query(`DELETE FROM "ContentActivationTemplate" WHERE scope = $1 AND channel = 'email'`, [FAIR]);
+        await db.query(`UPDATE "ProjectFairConfig" SET config = config #- '{documentTracking,notify}'`);
+        ok(await ensureDocEmailTemplatesOnSite('otro-club') === false, 'otro sitio no recibe las plantillas de la Feria');
+        ok(await ensureDocEmailTemplatesOnSite(FAIR) === true, 'abrir Plantillas en el sitio de la Feria crea las plantillas de documentación');
+        const countFair = async () => (await db.query(`SELECT COUNT(*)::int AS n FROM "ContentActivationTemplate" WHERE scope = $1 AND channel = 'email'`, [FAIR])).rows[0].n;
+        ok(await countFair() === 4, 'quedan las cuatro en la biblioteca del sitio');
+        ok(await ensureDocEmailTemplatesOnSite(FAIR) === false && await countFair() === 4, 'volver a abrir Plantillas no las duplica');
+        await db.query(`UPDATE "ProjectFairConfig" SET config = config #- '{documentTracking,notify}'`);
         let t = await call('GET', `/admin/seguimiento-documental/plantillas${EV}`, admin);
+        ok(await countFair() === 4, 'si la marca falta, la herramienta ADOPTA las que ya existen con su nombre (sin duplicar)');
         ok(t.status === 200 && !t.data.seedError && t.data.email.templates.length === 4 && Object.values(t.data.email.byFocus).every(Boolean), 'la primera vez se crean las cuatro plantillas en la biblioteca de la Feria, activas y asignadas a su foco');
         const rows = (await db.query(`SELECT id, scope, status, design FROM "ContentActivationTemplate" WHERE scope = $1 AND channel = 'email'`, [FAIR])).rows;
         ok(rows.length === 4 && rows.every(r => r.status === 'activa'), 'quedan en «Marketing por Correo → Plantillas» del sitio de la Feria (scope del sitio), editables');
