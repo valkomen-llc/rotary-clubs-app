@@ -37,9 +37,13 @@ import {
     normalizeChannels, focusOf, reminderSubject,
 } from '../lib/projectDocumentTracking.js';
 import {
-    DOC_WA_TEMPLATE, docTemplateVariables, docTemplatePreview, pendingPhrase, docWhatsAppStatus,
-    submitDocTemplate, syncDocTemplate, isOptedOut, sendDocTemplate,
+    docTemplateVariables, docTemplatePreview, pendingPhrase, docWhatsAppStatus,
+    submitDocTemplate, syncDocTemplate, isOptedOut, sendDocTemplate, waSpecByName, waSpecForFocus,
 } from '../lib/documentNotifyWhatsApp.js';
+import {
+    seedDocEmailTemplates, listSiteEmailTemplates, renderDocEmail, focusKeyOf, FAIR_SITE_CLUB_ID,
+} from '../lib/documentNotifyTemplates.js';
+import { getTemplate as getEmailTemplate } from '../lib/contentActivationTemplates.js';
 import { resolvePlatformClubId } from '../lib/crmTenant.js';
 import { validateForMeta } from '../lib/phone.js';
 import {
@@ -50,7 +54,7 @@ import {
     signedResourceDownload, deleteRejectedObject,
 } from '../lib/projectFairResourceStorage.js';
 
-console.log('[projectDocumentTrackingController] v4.1462.0 cargado — Seguimiento documental de proyectos (+ presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp con plantilla de Meta, v4.1462): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
+console.log('[projectDocumentTrackingController] v4.1463.0 cargado — Seguimiento documental de proyectos (+ presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp, v4.1462; plantillas elegidas de Marketing por Correo y de Meta, v4.1463): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -521,7 +525,7 @@ const planReminders = async ({ cfg, eventId, scope, ids, focus = null }) => {
  * Los envíos de WhatsApp del plan: UNO por proyecto (la plantilla nombra un
  * proyecto). Sin teléfono válido o con la baja pedida, no sale (con motivo).
  */
-const planWhatsApp = async ({ plan, cfg, focus }) => {
+const planWhatsApp = async ({ plan, cfg, focus, spec }) => {
     const clubId = await resolvePlatformClubId().catch(() => null);
     const out = [];
     for (const p of plan.filter(x => x.send).slice(0, MAX_BATCH)) {
@@ -529,7 +533,7 @@ const planWhatsApp = async ({ plan, cfg, focus }) => {
         const base = { id: p.id, publicRef: p.publicRef, projectName: p.projectName, name: p.name };
         if (!v.ok) { out.push({ ...base, send: false, reason: p._row.phone ? 'El teléfono del responsable no es válido para WhatsApp.' : 'El proyecto no tiene teléfono del responsable.' }); continue; }
         if (clubId && await isOptedOut(clubId, v.e164)) { out.push({ ...base, phone: v.e164, send: false, reason: 'Pidió no recibir mensajes de WhatsApp.' }); continue; }
-        const vars = docTemplateVariables({ name: p.name, projectName: p.projectName, pending: pendingPhrase(p.pending, focus), link: portalLinkFor(p._row, cfg) });
+        const vars = docTemplateVariables({ name: p.name, projectName: p.projectName, pending: pendingPhrase(p.pending, focus), link: portalLinkFor(p._row, cfg) }, spec);
         out.push({ ...base, phone: v.e164, send: true, vars });
     }
     return out;
@@ -556,21 +560,42 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     // v4.1462 — Canales (correo y/o WhatsApp) y foco (qué se le pide al club).
     const channels = normalizeChannels(req.body?.channels);
     const focus = focusOf(req.body?.focus, scope);
-    const subject = reminderSubject(focus);
 
     const { config, plan, recipients } = await planReminders({ cfg, eventId, scope, ids, focus });
-    const htmlFor = (rcp) => buildDocumentReminderHtml({
-        recipient: rcp, cfg, config, focus,
-        items: rcp.projects.map(p => ({ submission: p._row, tracking: p._t })),
-    });
+    // v4.1463 — La plantilla de CORREO elegida (de Marketing por Correo →
+    // Plantillas, sitio de la Feria). Sin elegir, el formato integrado.
+    const emailTemplateId = clean(req.body?.emailTemplateId, 80) || null;
+    let emailTpl = null;
+    if (emailTemplateId && channels.includes('email')) {
+        emailTpl = await getEmailTemplate(emailTemplateId).catch(() => null);
+        if (!emailTpl || emailTpl.channel !== 'email' || String(emailTpl.scope) !== String(FAIR_SITE_CLUB_ID) || emailTpl.status !== 'activa') {
+            return res.status(409).json({ error: 'La plantilla de correo elegida no existe, no es de la Feria o no está activa. Actívala en Marketing por Correo → Plantillas.' });
+        }
+    }
+    const rendered = (rcp) => {
+        const items = rcp.projects.map(p => ({ submission: p._row, tracking: p._t }));
+        if (emailTpl) {
+            const r = renderDocEmail({ template: emailTpl, recipient: rcp, items, focus, link: portalLinkFor(items[0].submission, cfg), deadline: config.deadline ? fmtDateEs(config.deadline) : '' });
+            return { subject: r.subject, html: r.html };
+        }
+        return { subject: reminderSubject(focus), html: buildDocumentReminderHtml({ recipient: rcp, cfg, config, focus, items }) };
+    };
+    const htmlFor = (rcp) => rendered(rcp).html;
+    const subjectFor = (rcp) => rendered(rcp).subject;
+    const subject = emailTpl ? (emailTpl.subject || reminderSubject(focus)) : reminderSubject(focus);
     const useEmail = channels.includes('email');
     const emailRecipients = useEmail ? recipients : [];
     let wa = { requested: channels.includes('whatsapp'), status: null, items: [] };
+    // v4.1463 — La plantilla de WhatsApp elegida (o la del foco), y APROBADA.
+    const waSpec = waSpecByName(clean(req.body?.waTemplate, 80)) || waSpecForFocus(focus);
+    let waTplReady = false;
     if (wa.requested) {
         wa.status = await docWhatsAppStatus(config.whatsapp.connectionId).catch(e => ({ status: { key: 'error', label: e.message, ready: false } }));
-        if (wa.status?.status?.ready) wa.items = await planWhatsApp({ plan, cfg, focus });
+        waTplReady = !!(wa.status?.templates || []).find(t => t.name === waSpec.name)?.status?.ready;
+        if (wa.status?.status?.ready && !waTplReady) wa.status = { ...wa.status, status: { key: 'template_not_ready', label: `La plantilla «${waSpec.displayName}» todavía no está aprobada por Meta.`, ready: false } };
+        if (waTplReady) wa.items = await planWhatsApp({ plan, cfg, focus, spec: waSpec });
     }
-    const waReady = wa.requested && !!wa.status?.status?.ready;
+    const waReady = wa.requested && waTplReady;
     const waToSend = waReady ? wa.items.filter(i => i.send) : [];
     const noEmail = useEmail ? plan.filter(p => p.send && !p.email).map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, reason: 'El proyecto no tiene correo del responsable.' })) : [];
 
@@ -584,14 +609,16 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
             projects: emailRecipients.reduce((a, r) => a + r.projects.length, 0),
             skipped: plan.filter(p => !p.send).length,
             noEmail,
-            sample: emailRecipients[0] ? { to: emailRecipients[0].email, subject, html: htmlFor(emailRecipients[0]) } : null,
+            sample: emailRecipients[0] ? { to: emailRecipients[0].email, subject: subjectFor(emailRecipients[0]), html: htmlFor(emailRecipients[0]) } : null,
+            emailTemplate: emailTpl ? { id: emailTpl.id, name: emailTpl.name } : null,
             whatsapp: wa.requested ? {
                 ready: waReady,
                 status: wa.status?.status || null,
                 line: (wa.status?.lines || []).find(l => l.id === wa.status?.connectionId) || null,
                 willSend: waToSend.length,
+                template: { name: waSpec.name, displayName: waSpec.displayName },
                 skipped: wa.items.filter(i => !i.send).map(({ vars, ...rest }) => rest),
-                sample: first ? { to: first.phone, text: docTemplatePreview(first.vars) } : null,
+                sample: first ? { to: first.phone, text: docTemplatePreview(first.vars, waSpec) } : null,
             } : null,
             deadline: config.deadline,
             limits: config.reminders,
@@ -606,15 +633,16 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     const outcomes = [];
     for (const rcp of emailRecipients) {
         const subIds = rcp.projects.map(p => p.id);
-        const snapshot = { projects: rcp.projects.map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, overallPct: p.overallPct, pending: p.pending })), deadline: config.deadline, focus };
+        const snapshot = { projects: rcp.projects.map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, overallPct: p.overallPct, pending: p.pending })), deadline: config.deadline, focus, emailTemplateId: emailTpl?.id || null };
+        const mail = rendered(rcp);
         const ins = await db.query(`
             INSERT INTO "ProjectDocumentReminder" ("batchId", "eventId", recipient, "recipientName", "submissionIds", subject, snapshot, status, "dedupeKey", "actorId", "actorName", channel)
             VALUES ($1, $2, $3, $4, $5::text[], $6, $7::jsonb, 'queued', $8, $9, $10, 'email')
             ON CONFLICT ("dedupeKey") DO NOTHING RETURNING id
-        `, [batchId, eventId, rcp.email, rcp.name || null, subIds, subject, JSON.stringify(snapshot), reminderDedupeKey(rcp.email, subIds), actor.id, actor.name]);
+        `, [batchId, eventId, rcp.email, rcp.name || null, subIds, mail.subject, JSON.stringify(snapshot), reminderDedupeKey(rcp.email, subIds), actor.id, actor.name]);
         if (!ins.rows[0]) { outcomes.push({ channel: 'email', email: rcp.email, status: 'duplicate', projects: subIds.length }); continue; }
         const id = ins.rows[0].id;
-        const r = await sendFairEmail({ to: rcp.email, subject, html: htmlFor(rcp), cfg });
+        const r = await sendFairEmail({ to: rcp.email, subject: mail.subject, html: mail.html, cfg });
         await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
             [id, r?.success ? 'sent' : 'failed', r?.success ? null : clean(r?.error || 'No se pudo enviar', 500)]);
         if (r?.success) {
@@ -625,15 +653,15 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
         outcomes.push({ id, channel: 'email', email: rcp.email, status: r?.success ? 'sent' : 'failed', error: r?.success ? null : (r?.error || 'No se pudo enviar'), projects: subIds.length });
     }
     for (const item of waToSend) {
-        const snapshot = { projects: [{ id: item.id, publicRef: item.publicRef, projectName: item.projectName }], focus, text: docTemplatePreview(item.vars) };
+        const snapshot = { projects: [{ id: item.id, publicRef: item.publicRef, projectName: item.projectName }], focus, waTemplate: waSpec.name, text: docTemplatePreview(item.vars, waSpec) };
         const ins = await db.query(`
             INSERT INTO "ProjectDocumentReminder" ("batchId", "eventId", recipient, "recipientName", "submissionIds", subject, snapshot, status, "dedupeKey", "actorId", "actorName", channel)
             VALUES ($1, $2, $3, $4, $5::text[], $6, $7::jsonb, 'queued', $8, $9, $10, 'whatsapp')
             ON CONFLICT ("dedupeKey") DO NOTHING RETURNING id
-        `, [batchId, eventId, item.phone, item.name || null, [item.id], `WhatsApp · ${DOC_WA_TEMPLATE.name}`, JSON.stringify(snapshot), reminderDedupeKey(item.phone, [item.id], Date.now(), 'whatsapp'), actor.id, actor.name]);
+        `, [batchId, eventId, item.phone, item.name || null, [item.id], `WhatsApp · ${waSpec.name}`, JSON.stringify(snapshot), reminderDedupeKey(item.phone, [item.id], Date.now(), 'whatsapp'), actor.id, actor.name]);
         if (!ins.rows[0]) { outcomes.push({ channel: 'whatsapp', phone: item.phone, status: 'duplicate', projects: 1 }); continue; }
         const id = ins.rows[0].id;
-        const r = await sendDocTemplate({ connectionId: config.whatsapp.connectionId, phone: item.phone, variables: item.vars });
+        const r = await sendDocTemplate({ connectionId: config.whatsapp.connectionId, phone: item.phone, variables: item.vars, spec: waSpec });
         await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
             [id, r.ok ? 'sent' : 'failed', r.ok ? null : clean(r.error || 'No se pudo enviar', 500)]);
         if (r.ok) await logEvent(item.id, { type: 'document_reminder', title: 'Recordatorio de documentación enviado por WhatsApp', detail: `WhatsApp a ${item.phone}`, actor, metadata: { reminderId: id, batchId, channel: 'whatsapp', focus } });
@@ -692,13 +720,19 @@ export const retryReminder = withAccess(async (req, res, { cfg, access }) => {
         const i = items[0];
         const pendingShorts = i.tracking.pending.map(p => p.short);
         const name = [i.submission.firstName, i.submission.lastName].filter(Boolean).join(' ');
-        const vars = docTemplateVariables({ name, projectName: i.submission.projectName, pending: pendingPhrase(pendingShorts, focus), link: portalLinkFor(i.submission, editionCfg) });
+        const spec = waSpecByName(rem.snapshot?.waTemplate) || waSpecForFocus(focus);
+        const vars = docTemplateVariables({ name, projectName: i.submission.projectName, pending: pendingPhrase(pendingShorts, focus), link: portalLinkFor(i.submission, editionCfg) }, spec);
         const st = await docWhatsAppStatus(config.whatsapp.connectionId).catch(() => null);
-        if (!st?.status?.ready) return res.status(409).json({ error: `WhatsApp no está listo: ${st?.status?.label || 'sin estado'}.` });
-        const r = await sendDocTemplate({ connectionId: config.whatsapp.connectionId, phone: rem.recipient, variables: vars });
+        if (!(st?.templates || []).find(t => t.name === spec.name)?.status?.ready) return res.status(409).json({ error: `WhatsApp no está listo: la plantilla «${spec.displayName}» no está aprobada.` });
+        const r = await sendDocTemplate({ connectionId: config.whatsapp.connectionId, phone: rem.recipient, variables: vars, spec });
         ok = r.ok; error = r.ok ? null : r.error;
     } else {
-        const r = await sendFairEmail({ to: rem.recipient, subject: reminderSubject(focus), html: buildDocumentReminderHtml({ recipient: { email: rem.recipient, name: rem.recipientName }, items, cfg: editionCfg, config, focus }), cfg: editionCfg });
+        const tpl = rem.snapshot?.emailTemplateId ? await getEmailTemplate(rem.snapshot.emailTemplateId).catch(() => null) : null;
+        const recipient = { email: rem.recipient, name: rem.recipientName };
+        const mail = tpl && tpl.status === 'activa'
+            ? renderDocEmail({ template: tpl, recipient, items, focus, link: portalLinkFor(items[0].submission, editionCfg), deadline: config.deadline ? fmtDateEs(config.deadline) : '' })
+            : { subject: reminderSubject(focus), html: buildDocumentReminderHtml({ recipient, items, cfg: editionCfg, config, focus }) };
+        const r = await sendFairEmail({ to: rem.recipient, subject: mail.subject, html: mail.html, cfg: editionCfg });
         ok = !!r?.success; error = ok ? null : (r?.error || 'No se pudo enviar');
     }
     await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
@@ -709,6 +743,39 @@ export const retryReminder = withAccess(async (req, res, { cfg, access }) => {
     }
     res.json({ ok, status: ok ? 'sent' : 'failed', error });
 }, 'changeStatus');
+
+// ── Plantillas que se pueden ELEGIR (v4.1463) ────────────────────────
+/**
+ * GET /admin/seguimiento-documental/plantillas?evento=…
+ * Correo: las plantillas ACTIVAS de la biblioteca del sitio de la Feria
+ * (Marketing por Correo → Plantillas) y cuál es la de cada foco. La primera
+ * vez crea allí las cuatro de fábrica y lo anota en la edición; después no
+ * vuelve a crear (una borrada a propósito no reaparece).
+ * WhatsApp: las cuatro de la línea elegida, con su estado en Meta.
+ */
+export const listNotifyTemplates = withAccess(async (req, res, { cfg }) => {
+    const eventId = clean(req.query?.evento, 60);
+    let config = normalizeTrackingConfig(cfg.documentTracking);
+    let seedError = null;
+    if (!config.notify.seededAt && eventId) {
+        try {
+            const ids = await seedDocEmailTemplates(FAIR_SITE_CLUB_ID, config.notify.emailTemplates);
+            const next = { ...config, notify: { emailTemplates: ids, seededAt: new Date().toISOString() } };
+            await db.query(`UPDATE "ProjectFairConfig" SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object('documentTracking', $2::jsonb), "updatedAt" = NOW() WHERE "eventId" = $1`, [eventId, JSON.stringify(next)]);
+            config = next;
+        } catch (err) {
+            seedError = `No se pudieron crear las plantillas de correo sugeridas: ${err.message}`;
+        }
+    }
+    const email = await listSiteEmailTemplates(FAIR_SITE_CLUB_ID);
+    const byFocus = Object.fromEntries(['presentation', 'video', 'both', 'all'].map(k => [k, email.find(t => t.id === config.notify.emailTemplates[k])?.id || null]));
+    const wa = await docWhatsAppStatus(config.whatsapp.connectionId).catch(e => ({ templates: [], status: { key: 'error', label: e.message, ready: false } }));
+    res.json({
+        email: { templates: email, byFocus, siteClubId: FAIR_SITE_CLUB_ID, manageUrl: '/admin/email-marketing?tab=plantillas' },
+        whatsapp: { status: wa.status, line: (wa.lines || []).find(l => l.id === wa.connectionId) || null, templates: (wa.templates || []).map(t => ({ name: t.name, displayName: t.displayName, focus: t.focus, status: t.status, preview: t.preview })) },
+        seedError,
+    });
+});
 
 // ── WhatsApp de los recordatorios (v4.1462) ──────────────────────────
 /** GET /admin/seguimiento-documental/whatsapp — línea elegida, plantilla y estado. */
@@ -723,8 +790,8 @@ export const manageWhatsAppTemplate = withAccess(async (req, res, { cfg }) => {
     if (!config.whatsapp.connectionId) return res.status(409).json({ error: 'Primero elige y guarda la línea de WhatsApp de la Feria.' });
     try {
         const action = clean(req.body?.action, 10) === 'sync' ? 'sync' : 'submit';
-        const status = action === 'sync' ? await syncDocTemplate(config.whatsapp.connectionId) : await submitDocTemplate(config.whatsapp.connectionId);
-        res.json({ ok: true, status, ...(await docWhatsAppStatus(config.whatsapp.connectionId)) });
+        const result = action === 'sync' ? await syncDocTemplate(config.whatsapp.connectionId) : await submitDocTemplate(config.whatsapp.connectionId, clean(req.body?.only, 80) || null);
+        res.json({ ok: true, result, ...(await docWhatsAppStatus(config.whatsapp.connectionId)) });
     } catch (err) {
         res.status(err.status || 500).json({ error: err.message });
     }
@@ -908,7 +975,7 @@ export const portalPresentationUrl = async (req, res) => {
 };
 
 export default {
-    getSummary, getClubs, getConfig, saveConfig, getWhatsAppChannel, manageWhatsAppTemplate, getDetail, adminPresentationUrl, saveReview, saveApplicability, addObservation,
+    getSummary, getClubs, getConfig, saveConfig, getWhatsAppChannel, manageWhatsAppTemplate, listNotifyTemplates, getDetail, adminPresentationUrl, saveReview, saveApplicability, addObservation,
     sendReminders, listReminders, retryReminder, buildDocumentReminderHtml,
     portalStatus, portalPresentation, portalPresentationPresign, portalPresentationRegister, portalPresentationUrl,
 };

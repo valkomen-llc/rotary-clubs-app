@@ -42,6 +42,10 @@ export const VARIABLE_SCOPES: Record<string, string[]> = {
   club: ['name', 'city', 'country'],
   district: ['name'],
   campaign: ['name', 'url'],
+  // v4.1463 — Notificaciones de documentación de la Feria: los datos del
+  // proyecto (o proyectos) del destinatario. `details` es el bloque con las
+  // tarjetas de cada proyecto; lo arma el envío con datos escapados.
+  project: ['name', 'ref', 'club', 'url', 'deadline', 'pending', 'details'],
 };
 
 export const canonicalVar = (name: string): string | null => {

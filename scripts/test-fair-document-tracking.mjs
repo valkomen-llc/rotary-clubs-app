@@ -206,6 +206,31 @@ ok(/DISTINCT ON \(s\.sid, r\."batchId"\)/.test(store2), 'correo y WhatsApp de la
 const panel2 = read('src/components/admin/feria/seguimiento/DeliveryTrackingPanel.tsx');
 ok(/Seleccionar todos/.test(panel2) && /onNotify\(\[\.\.\.sel\], notifyFocus\)/.test(panel2), 'detalle por club: selección masiva y «Enviar notificación» con el foco de la vista');
 
+console.log('── Plantillas elegibles: correo en Marketing por Correo, WhatsApp por foco (v4.1463)');
+ok(W.DOC_WA_TEMPLATES.length === 4 && W.DOC_WA_TEMPLATES.every(t => W.docTemplateValidation(t).ok && t.category === 'UTILITY'), 'cuatro plantillas de WhatsApp (presentación, video, ambos, general), todas válidas y de utilidad');
+ok(new Set(W.DOC_WA_TEMPLATES.map(t => t.name)).size === 4 && W.waSpecForFocus('video').name === 'feria_video_pendiente' && W.waSpecForFocus(null).name === 'feria_documentacion_pendiente', 'nombres únicos y una por foco');
+const vv = W.docTemplateVariables({ name: 'Ana Ruiz', projectName: 'Agua', pending: 'x', link: 'https://f.org/mi-proyecto' }, W.waSpecForFocus('video'));
+ok(vv.length === 3 && vv[0] === 'Ana' && vv[2] === 'https://f.org/mi-proyecto', 'las variables siguen los tokens de CADA plantilla');
+const E = await import(`${REPO}/server/lib/documentNotifyTemplates.js`);
+ok(E.DOC_EMAIL_TEMPLATES.length === 4 && E.DOC_EMAIL_FOCI.join() === 'presentation,video,both,all', 'cuatro plantillas de correo de fábrica');
+const d = E.buildDocDesign(E.DOC_EMAIL_TEMPLATES[1], null);
+const gk = d.blocks.filter(b => b.type === 'global').map(b => b.globalKey);
+ok(gk[0] === 'rotary_header' && gk.includes('rotary_signature') && gk.includes('rotary_footer') && !gk.includes('club_platform_cta'), 'el diseño usa la Plantilla Maestra (cabecera, firma y pie) sin bloques promocionales');
+ok(d.blocks.every(b => !b.isProtected && !b.isLocked) && d.blocks.some(b => b.type === 'html' && b.html === '{{project.details}}'), 'todos los bloques editables y el bloque de proyectos');
+const CAV = await import(`${REPO}/server/lib/contentActivationVariables.js`);
+ok(['project.name', 'project.details', 'project.url', 'project.deadline', 'project.club'].every(v => CAV.canonicalVar(v)), 'las variables del proyecto existen en el catálogo (guardar la plantilla no las rechaza)');
+const tplRow = { html: '<p>Hola {{contact.first_name|equipo}} — {{project.name}}</p><div>{{project.details}}</div><a href="https://{{project.url}}">x</a>', subject: 'Video pendiente: {{project.name}}', preheader: '' };
+const subX = { publicRef: 'FP-1', projectName: 'Agua <limpia>', clubName: 'Cali' };
+const trk = { overallPct: 50, requirements: [{ key: 'video', status: { key: 'pending' } }], pending: [{ key: 'video', label: 'Video del proyecto', short: 'Video', detail: 'Pendiente' }] };
+const out = E.renderDocEmail({ template: tplRow, recipient: { name: 'Paula Cruz', email: 'p@c.org' }, items: [{ submission: subX, tracking: trk }], focus: 'video', link: 'https://feria.org/mi-proyecto', deadline: '10 de enero de 2027' });
+ok(out.subject === 'Video pendiente: Agua <limpia>' && /Hola Paula/.test(out.html) && /href="https:\/\/feria\.org\/mi-proyecto"/.test(out.html), 'render: asunto, nombre y enlace real de «Mi Proyecto»');
+ok(/Agua &lt;limpia&gt;/.test(out.html) && /Pendiente: Video/.test(out.html) && !/\{\{project\./.test(out.html), 'las tarjetas de proyecto con datos escapados y ninguna variable sin resolver');
+const ctl3 = read('server/controllers/projectDocumentTrackingController.js');
+ok(/String\(emailTpl\.scope\) !== String\(FAIR_SITE_CLUB_ID\)/.test(ctl3) && /emailTpl\.status !== 'activa'/.test(ctl3), 'sólo se envía con una plantilla ACTIVA de la biblioteca de la Feria');
+ok(/!config\.notify\.seededAt/.test(ctl3), 'las plantillas de fábrica se crean UNA vez (una borrada no reaparece)');
+const dlg = read('src/components/admin/feria/seguimiento/DocumentRemindersDialog.tsx');
+ok(/Plantilla de correo/.test(dlg) && /Plantilla de WhatsApp/.test(dlg) && /email-marketing\?plantilla=/.test(dlg), 'la herramienta sólo ELIGE las plantillas y enlaza a Marketing por Correo para editarlas');
+
 console.log('── Invariantes en los archivos');
 const ctl = read('server/controllers/projectDocumentTrackingController.js');
 ok(!/UPDATE\s+"ProjectFair(MasterForm|ProjectForm)"/.test(ctl), 'el seguimiento NO escribe las respuestas de los formularios');
