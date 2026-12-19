@@ -429,7 +429,17 @@ export const trackingOf = ({ submission = {}, forms = [], presentation = null, v
     ].map(v => (v ? new Date(v).getTime() : NaN)).filter(Number.isFinite);
     const lastActivityAt = stamps.length ? new Date(Math.max(...stamps)).toISOString() : null;
     const inactive = !lastActivityAt || (now - new Date(lastActivityAt).getTime()) > cfg.inactivityDays * DAY;
-    const sent = (reminders || []).map(d => new Date(d).getTime()).filter(Number.isFinite).sort((a, b) => b - a);
+    // Cada envío: una fecha (formato anterior) o { at, channel, batchId }.
+    // El correo y el WhatsApp de un mismo lote son UN recordatorio (el tope);
+    // la última fecha se lleva también por canal (el intervalo, v4.1467).
+    const entries = (reminders || []).map(d => (d && typeof d === 'object' && !(d instanceof Date))
+        ? { t: new Date(d.at).getTime(), channel: d.channel || 'email', batch: d.batchId || null }
+        : { t: new Date(d).getTime(), channel: 'email', batch: null }).filter(e => Number.isFinite(e.t));
+    const byBatch = new Map();
+    entries.forEach((e, i) => { const k = e.batch || `#${i}`; byBatch.set(k, Math.max(byBatch.get(k) || 0, e.t)); });
+    const sent = [...byBatch.values()].sort((a, b) => b - a);
+    const lastByChannel = {};
+    for (const e of entries) if (!lastByChannel[e.channel] || e.t > lastByChannel[e.channel]) lastByChannel[e.channel] = e.t;
 
     const pitchKey = pitchStateOf(pitch);
     return {
@@ -449,6 +459,7 @@ export const trackingOf = ({ submission = {}, forms = [], presentation = null, v
         inactive,
         reminderCount: sent.length,
         lastReminderAt: sent.length ? new Date(sent[0]).toISOString() : null,
+        lastReminderByChannel: Object.fromEntries(Object.entries(lastByChannel).map(([k, v]) => [k, new Date(v).toISOString()])),
     };
 };
 
@@ -590,7 +601,7 @@ export const inReminderScope = (t, scope) => {
  * con el formulario abierto para él (si no puede editar, recordarle es
  * pedirle algo imposible), dentro del intervalo y el tope configurados.
  */
-export const documentReminderVerdict = ({ submission, tracking, config, formsOpen = true, now = Date.now() }) => {
+export const documentReminderVerdict = ({ submission, tracking, config, formsOpen = true, now = Date.now(), channel = null }) => {
     const cfg = config || normalizeTrackingConfig(null);
     if (!cfg.enabled || !cfg.reminders.enabled) return { ok: false, code: 'disabled', reason: 'Los recordatorios de documentación están desactivados en la configuración.' };
     if (!submission?.email) return { ok: false, code: 'no_email', reason: 'El proyecto no tiene correo del responsable.' };
@@ -601,10 +612,15 @@ export const documentReminderVerdict = ({ submission, tracking, config, formsOpe
     if (tracking?.complete) return { ok: false, code: 'complete', reason: 'La documentación ya está completa.' };
     if (!formsOpen) return { ok: false, code: 'forms_closed', reason: 'El club no puede editar sus formularios ahora (pago pendiente, cierre o bloqueo del comité).' };
     const count = Number(tracking?.reminderCount) || 0;
-    const last = tracking?.lastReminderAt ? new Date(tracking.lastReminderAt).getTime() : null;
+    // v4.1467 — El intervalo mínimo se mide en el MISMO canal: el correo de
+    // hoy no impide el primer WhatsApp (y al revés). Sin canal, el último de
+    // cualquiera (lo de antes).
+    const lastIso = channel ? (tracking?.lastReminderByChannel?.[channel] || null) : tracking?.lastReminderAt;
+    const last = lastIso ? new Date(lastIso).getTime() : null;
     if (count >= cfg.reminders.max) return { ok: false, code: 'cap', reason: `Ya recibió ${count} recordatorio${count === 1 ? '' : 's'} de documentación (máximo ${cfg.reminders.max}).` };
     if (last !== null && now - last < cfg.reminders.minDays * DAY) {
-        return { ok: false, code: 'too_soon', reason: `Recibió un recordatorio hace menos de ${cfg.reminders.minDays} día${cfg.reminders.minDays === 1 ? '' : 's'}.` };
+        const by = channel === 'whatsapp' ? ' por WhatsApp' : channel === 'email' ? ' por correo' : '';
+        return { ok: false, code: 'too_soon', reason: `Recibió un recordatorio${by} hace menos de ${cfg.reminders.minDays} día${cfg.reminders.minDays === 1 ? '' : 's'}.` };
     }
     return { ok: true, code: null, reason: null };
 };

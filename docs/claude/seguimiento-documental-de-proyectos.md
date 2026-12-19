@@ -408,3 +408,21 @@ Correo → Campañas» del sitio de la Feria.
   solicitudes por segundo del proveedor.
 - Pruebas en el e2e (tablas `EmailCampaign*` del esquema real de Prisma).
 
+## El intervalo mínimo se mide por canal — v4.1467
+
+Caso real (2026-12-19): tras enviar por correo «Presentación pendiente» a 15
+proyectos, el WhatsApp con la misma plantilla dejaba a los 15 en «No lo
+recibirán — Recibió un recordatorio hace menos de 3 días». El intervalo
+`reminders.minDays` se medía con `lastReminderAt` de CUALQUIER canal.
+
+- El almacén lee los envíos agrupados por proyecto, lote y canal
+  (`{ at, channel, batchId }`); `trackingOf` sigue aceptando fechas sueltas.
+- `reminderCount` (el TOPE `reminders.max`) cuenta lotes: correo + WhatsApp del
+  mismo envío = 1. `lastReminderByChannel` lleva la última fecha por canal.
+- `documentReminderVerdict({ …, channel })` mide el intervalo en ese canal; sin
+  canal, como antes.
+- `planReminders({ channels })` da un veredicto por canal: `sendEmail`,
+  `sendWhatsApp`, `emailReason`, `whatsappReason`; `send` = alguno de los
+  elegidos. Los correos salen sólo con `sendEmail`, los WhatsApp sólo con
+  `sendWhatsApp`.
+

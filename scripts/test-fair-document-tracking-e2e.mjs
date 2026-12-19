@@ -537,6 +537,11 @@ try {
     ok(crec.length === camp.totalRecipients && crec.some(x => x.email === 'fp-x@club.org' && x.status === 'failed'), 'y cada destinatario con su estado');
     r = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos' });
     ok(r.data.plan.filter(p => p.email === 'compartido@club.org').every(p => p.send === false && p.code === 'too_soon'), 'un segundo envío inmediato se bloquea por el intervalo mínimo');
+    // v4.1467: el correo de hoy no impide el primer WhatsApp (intervalo por canal).
+    const both = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', channels: ['email', 'whatsapp'] });
+    const shp = both.data.plan.filter(p => p.email === 'compartido@club.org');
+    ok(shp.length && shp.every(p => p.sendEmail === false && p.sendWhatsApp === true && p.send === true && /por correo/.test(p.emailReason)), 'tras el correo, el mismo proyecto SÍ puede recibir WhatsApp (el correo sigue frenado)');
+    ok(!both.data.recipients.some(x => x.email === 'compartido@club.org'), 'y no se repite el correo');
     const failed = regs.find(x => x.status === 'failed');
     failFor = null;
     r = await call('POST', `/admin/seguimiento-documental/recordatorios/${failed.id}/reintentar${EV}`, admin, {});

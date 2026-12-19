@@ -34,7 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1466.0 | 2026-12-19 (Las notificaciones de documentación quedan como campañas en Marketing por Correo)
+// UI V4.1467.0 | 2026-12-19 (El intervalo entre notificaciones de documentación se mide por canal)
 // UI V4.1462.0 | 2026-12-19 (Feria: notificaciones masivas de documentación por correo y WhatsApp)
 // UI V4.1461.0 | 2026-12-19 (Programación del evento en español y en versión internacional)
 // UI V4.1460.0 | 2026-12-18 (Eventos: una imagen que no se pudo subir ahora lo dice)
@@ -69,6 +69,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1467.0',
+        title: 'Notificaciones de documentación: un correo ya enviado no impide el WhatsApp',
+        description: 'El intervalo mínimo entre recordatorios (3 días por defecto) se medía sobre el último envío de cualquier canal, así que el correo de hoy dejaba a todos los proyectos sin poder recibir WhatsApp. Ahora el intervalo se mide por canal; el tope de recordatorios por proyecto sigue contando cada notificación una sola vez.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'notificaciones', 'whatsapp'],
+        type: 'fixed',
+        impact: 'Alta: el comité puede reforzar por WhatsApp una notificación enviada por correo el mismo día.',
+        changes: [
+            { type: 'fixed', text: 'Un proyecto que recibió el correo puede recibir su primer WhatsApp; un segundo correo o un segundo WhatsApp dentro del intervalo se siguen frenando.' },
+            { type: 'changed', text: 'El motivo de «No lo recibirán» dice por qué canal se frenó («Recibió un recordatorio por correo hace menos de 3 días»).' },
+        ],
+    },
     {
         version: '4.1466.0',
         title: 'Las notificaciones de documentación quedan registradas en Marketing por Correo → Campañas',

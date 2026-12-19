@@ -74,9 +74,11 @@ export const loadSources = async (ids) => {
         safe(db.query(`SELECT * FROM "ProjectDocumentReview" WHERE "submissionId" = ANY($1::text[])`, [list])),
         // v4.1462 — Un ENVÍO por lote: el correo y el WhatsApp de la misma
         // notificación cuentan como un recordatorio, no como dos (el tope).
-        safe(db.query(`SELECT DISTINCT ON (s.sid, r."batchId") s.sid, r."sentAt" FROM "ProjectDocumentReminder" r, unnest(r."submissionIds") AS s(sid)
+        // v4.1467 — Con su CANAL: el intervalo mínimo se mide por canal.
+        safe(db.query(`SELECT s.sid, r."batchId", COALESCE(r.channel, 'email') AS channel, MAX(r."sentAt") AS "sentAt"
+                       FROM "ProjectDocumentReminder" r, unnest(r."submissionIds") AS s(sid)
                        WHERE r.status = 'sent' AND r."submissionIds" && $1::text[]
-                       ORDER BY s.sid, r."batchId", r."sentAt" DESC`, [list])),
+                       GROUP BY s.sid, r."batchId", COALESCE(r.channel, 'email')`, [list])),
     ]);
 
     for (const r of master) out.get(r.submissionId) && (out.get(r.submissionId).records.master = r);
@@ -85,7 +87,7 @@ export const loadSources = async (ids) => {
     for (const r of videos) out.get(r.submissionId)?.videos.push(r);
     for (const r of pitches) out.get(r.submissionId) && (out.get(r.submissionId).pitch = r);
     for (const r of reviews) out.get(r.submissionId) && (out.get(r.submissionId).reviews[r.requirementKey] = r);
-    for (const r of reminders) out.get(r.sid)?.reminders.push(r.sentAt);
+    for (const r of reminders) out.get(r.sid)?.reminders.push({ at: r.sentAt, channel: r.channel, batchId: r.batchId });
     return out;
 };
 
