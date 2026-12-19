@@ -32,6 +32,7 @@ interface Props {
         activeView: string;
         onPick: (view: string, unit: 'clubes' | 'proyectos') => void;
         onRemind?: (scope: string) => void;
+        onNotify?: (ids: string[], focus: 'presentation' | 'video' | 'both' | null) => void;
         onOpenProject: (id: string) => void;
     };
 }
@@ -149,6 +150,7 @@ const DocumentTrackingStrip: React.FC<Props> = ({ eventId, query, activeView, on
                     activeView={delivery.activeView}
                     onPick={delivery.onPick}
                     onRemind={canRemind ? delivery.onRemind : undefined}
+                    onNotify={canRemind ? delivery.onNotify : undefined}
                     onOpenProject={delivery.onOpenProject}
                     deadlines={{
                         presentation: cfg.requirements?.presentation?.deadline || cfg.deadline || null,

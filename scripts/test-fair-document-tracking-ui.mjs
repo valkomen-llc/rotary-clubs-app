@@ -171,6 +171,19 @@ try {
         const yBox = await ent.getByRole('columnheader', { name: 'Última carga' }).boundingBox();
         check('… y lo trae a la vista', !!yBox && yBox.y < 1100);
         await shot(page, 'entregas-detalle-1500');
+        // v4.1462 — Selección masiva y notificación desde el detalle.
+        await ent.getByLabel(/Seleccionar todos/).check();
+        check('«Seleccionar todos» marca los proyectos del grupo', await ent.getByText(/proyectos? seleccionados?/).isVisible());
+        await ent.getByRole('button', { name: 'Enviar notificación' }).click();
+        const nd = page.getByRole('dialog', { name: 'Notificaciones de documentación' });
+        await nd.waitFor({ timeout: 10000 }).catch(() => {});
+        check('abre la herramienta de notificaciones con los proyectos marcados', await nd.isVisible() && (await nd.getByText(/proyecto\(s\) marcado\(s\)/).count()) > 0);
+        check('… con el foco de la vista («La presentación») y los dos canales', (await nd.getByRole('radio', { name: 'La presentación', exact: true }).isChecked()) && await nd.getByText('Correo electrónico').isVisible() && await nd.getByText(/WhatsApp/).first().isVisible());
+        await nd.getByRole('button', { name: /Preparar vista previa/ }).click();
+        await nd.getByText(/Vista previa del correo/).waitFor({ timeout: 15000 }).catch(() => {});
+        check('la vista previa del correo pide la presentación', (await nd.getByText(/Presentación pendiente de su proyecto/).count()) > 0);
+        await shot(page, 'notificacion-1500', false);
+        await nd.getByRole('button', { name: 'Cerrar' }).first().click();
         await ent.getByRole('radio', { name: 'Por proyectos' }).click();
         await page.waitForTimeout(800);
         check('el selector cambia a «Proyectos postulados»', await ent.getByRole('button', { name: /Proyectos postulados/ }).isVisible());
@@ -199,14 +212,14 @@ try {
         check('la tabla se actualiza: FDD «No aplica»', await page.getByRole('button', { name: /FDD de Dotación escolar[^:]*: no aplica/ }).isVisible());
 
         await page.getByRole('button', { name: 'Recordatorios de documentación' }).click();
-        const rem = page.getByRole('dialog', { name: 'Recordatorios de documentación' });
+        const rem = page.getByRole('dialog', { name: 'Notificaciones de documentación' });
         await rem.getByRole('button', { name: /Preparar vista previa/ }).click();
         await rem.getByText(/correo\(s\) a enviar/).waitFor({ timeout: 15000 }).catch(() => {});
         check('vista previa: un correo para los dos proyectos del mismo responsable', (await rem.getByText(/paula@club.org/).count()) > 0 && await rem.getByText(/FP-DOC1[\s\S]*FP-DOC2|FP-DOC2[\s\S]*FP-DOC1/).first().isVisible());
         check('la vista previa muestra el correo real', await rem.locator('iframe[title="Vista previa del correo"]').isVisible());
         check('«Confirmar y enviar» exige marcar la revisión', await rem.getByRole('button', { name: /Confirmar y enviar/ }).isDisabled());
         await shot(page, 'comite-recordatorios-1500');
-        await rem.getByRole('checkbox').check();
+        await rem.getByRole('checkbox', { name: /Revisé la vista previa/ }).check();
         await rem.getByRole('button', { name: /Confirmar y enviar/ }).click();
         await rem.getByText(/Resultado:/).waitFor({ timeout: 15000 }).catch(() => {});
         check('envío confirmado: un correo', mails.length === 1 && mails[0].to === 'paula@club.org');

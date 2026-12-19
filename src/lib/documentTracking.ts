@@ -73,6 +73,8 @@ export interface ReqAggregate { state: 'complete' | 'partial' | 'pending' | 'na'
 export interface ClubDeliveryProject {
     id: string; publicRef: string | null; projectName: string; workflowStatus: string;
     presentation: ReqDelivery; video: ReqDelivery; both: boolean; bothPending: boolean; partial: boolean; lastUploadAt: string | null;
+    /** v4.1462 — El encargado y si se le puede escribir (sin los datos). */
+    responsable?: string | null; hasEmail?: boolean; hasPhone?: boolean;
 }
 export interface ClubDelivery {
     key: string; clubName: string; district: string | null; projectCount: number;

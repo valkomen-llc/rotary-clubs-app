@@ -116,6 +116,10 @@ export const groupClubs = (rows = [], trackingMap = new Map()) => {
         map.get(key).projects.push({
             id: row.id, publicRef: row.publicRef || null, projectName: row.projectName || '(sin nombre)',
             workflowStatus: projectStateOf(row), email: row.email || null,
+            // v4.1462 — El encargado y si se le puede escribir (sin exponer los datos).
+            responsable: [row.firstName, row.lastName].filter(Boolean).join(' ') || null,
+            hasEmail: !!String(row.email || '').trim(),
+            hasPhone: !!String(row.phone || '').replace(/\D/g, ''),
             presentation: d.presentation, video: d.video, both: d.both, bothPending: d.bothPending, partial: d.partial,
             lastUploadAt: stamps.length ? new Date(Math.max(...stamps)).toISOString() : null,
         });

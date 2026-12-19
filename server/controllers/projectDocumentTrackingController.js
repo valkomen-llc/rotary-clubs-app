@@ -34,7 +34,14 @@ import {
     normalizeTrackingConfig, compactTracking, summarizeTracking, matchesDocFilters, docViewOptions,
     REQUIREMENTS, REQUIREMENT_KEYS, requirementMeta, MODES, REVIEW_KEYS, REMINDER_SCOPES, REMINDER_SCOPE_KEYS,
     inReminderScope, documentReminderVerdict, groupByRecipient, reminderDedupeKey, fmtDateEs, deadlineOf,
+    normalizeChannels, focusOf, reminderSubject,
 } from '../lib/projectDocumentTracking.js';
+import {
+    DOC_WA_TEMPLATE, docTemplateVariables, docTemplatePreview, pendingPhrase, docWhatsAppStatus,
+    submitDocTemplate, syncDocTemplate, isOptedOut, sendDocTemplate,
+} from '../lib/documentNotifyWhatsApp.js';
+import { resolvePlatformClubId } from '../lib/crmTenant.js';
+import { validateForMeta } from '../lib/phone.js';
 import {
     checkUploadMeta, judgeUploadedFile, fmtBytes, RESOURCE_FORMATS, ACCEPTED_EXTENSIONS,
 } from '../lib/projectFairResourceSpec.js';
@@ -43,11 +50,10 @@ import {
     signedResourceDownload, deleteRejectedObject,
 } from '../lib/projectFairResourceStorage.js';
 
-console.log('[projectDocumentTrackingController] v4.1456.0 cargado — Seguimiento documental de proyectos (+ presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
+console.log('[projectDocumentTrackingController] v4.1462.0 cargado — Seguimiento documental de proyectos (+ presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp con plantilla de Meta, v4.1462): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const SUBJECT = 'Actualización pendiente de documentación — Feria de Proyectos Rotary Colombia';
 // La presentación vive bajo el prefijo PRIVADO de los recursos de la Feria,
 // en su propio ámbito por proyecto: private/project-fair-resources/club-presentations/{id}/
 const PRESENTATION_SCOPE = 'club-presentations';
@@ -374,48 +380,92 @@ export const addObservation = withAccess(async (req, res, { access }) => {
 const pct = (r) => (!r ? '—' : !r.applies ? 'No aplica' : `${r.pct} %`);
 
 /** El correo para UN destinatario con uno o varios proyectos. */
-export const buildDocumentReminderHtml = ({ recipient, items, cfg, config }) => {
-    const primary = '#17458F';
+/**
+ * El correo de la notificación de documentación (v4.1462: diseño con la
+ * estructura de la «Plantilla Maestra Institucional» de Email Marketing —
+ * cabecera con logo, banda institucional con filete dorado, tarjetas por
+ * proyecto, botón principal, firma y pie— con la marca de la Feria).
+ *
+ * `focus` (presentation | video | both | null) dice QUÉ se le pide: el asunto,
+ * el titular y las tarjetas lo ponen primero. Sin foco, todo lo pendiente.
+ * Sólo HTML con estilos en línea y tablas: los clientes de correo no leen hojas.
+ */
+export const buildDocumentReminderHtml = ({ recipient, items, cfg, config, focus = null }) => {
+    const blue = '#17458F';
+    const navy = '#0C3C7C';
+    const gold = '#F7A81B';
+    const font = "'Open Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
     const clubs = [...new Set(items.map(i => i.submission.clubName).filter(Boolean))].join(', ');
     const link = portalLinkFor(items[0].submission, cfg);
+    const deadline = config.deadline ? fmtDateEs(config.deadline) : null;
+    const many = items.length > 1;
+    const focusKeys = focus === 'presentation' ? ['presentation'] : focus === 'video' ? ['video'] : focus === 'both' ? ['presentation', 'video'] : null;
+    const headline = {
+        presentation: `${many ? 'Sus proyectos tienen' : 'Su proyecto tiene'} pendiente la presentación`,
+        video: `${many ? 'Sus proyectos tienen' : 'Su proyecto tiene'} pendiente el video`,
+        both: `${many ? 'Sus proyectos tienen' : 'Su proyecto tiene'} pendientes la presentación y el video`,
+    }[focus] || 'Documentación pendiente de su proyecto';
+    const how = {
+        presentation: 'La presentación se carga desde la tarjeta «Entrega de la presentación del proyecto» en «Mi Proyecto» (PDF o PowerPoint).',
+        video: 'El video se carga desde la tarjeta «Video del proyecto» en «Mi Proyecto».',
+        both: 'La presentación y el video se cargan desde sus tarjetas en «Mi Proyecto».',
+    }[focus] || 'Abran cada formulario pendiente desde «Mi Proyecto» y guarden los cambios; las presentaciones y videos se cargan desde sus tarjetas en la misma página.';
+
+    const chip = (label, tone) => {
+        const c = { amber: ['#FEF3C7', '#92400E'], red: ['#FEE2E2', '#991B1B'], green: ['#D1FAE5', '#065F46'] }[tone] || ['#E2E8F0', '#334155'];
+        return `<span style="display:inline-block;background:${c[0]};color:${c[1]};border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin:0 6px 6px 0">${esc(label)}</span>`;
+    };
     const blocks = items.map(({ submission, tracking }) => {
-        const f = tracking.requirements.find(r => r.key === 'master');
-        const fdd = tracking.requirements.find(r => r.key === 'fdd_2026_2027');
-        const pend = tracking.pending.map(p => {
+        const pending = tracking.pending.filter(p => !focusKeys || focusKeys.includes(p.key));
+        const others = focusKeys ? tracking.pending.filter(p => !focusKeys.includes(p.key)) : [];
+        const rows = pending.map(p => {
             const req = tracking.requirements.find(r => r.key === p.key);
-            const secciones = req?.kind === 'form' && req.sections ? req.sections.filter(s => !s.complete).map(s => s.title).slice(0, 6) : [];
-            return `<li style="margin:0 0 6px">${esc(p.label)} — ${esc(p.detail)}${secciones.length ? `<br><span style="color:#64748b;font-size:13px">Secciones por completar: ${esc(secciones.join(' · '))}</span>` : ''}${p.deadline ? `<br><span style="color:#b45309;font-size:13px">Fecha límite: ${esc(fmtDateEs(p.deadline))}</span>` : ''}</li>`;
+            const secciones = req?.kind === 'form' && req.sections ? req.sections.filter(sx => !sx.complete).map(sx => sx.title).slice(0, 6) : [];
+            const correction = req?.status?.key === 'changes_requested' && req.reviewNote ? `<br><span style="color:#9A3412;font-size:13px">Corrección pedida por el comité: ${esc(req.reviewNote)}</span>` : '';
+            return `<tr><td style="padding:8px 0;border-top:1px solid #EEF2F7;font-size:14px;line-height:1.5;color:#1F2937">
+                <strong>${esc(p.label)}</strong> — ${esc(p.detail)}${correction}
+                ${secciones.length ? `<br><span style="color:#64748B;font-size:13px">Secciones por completar: ${esc(secciones.join(' · '))}</span>` : ''}
+                ${p.deadline ? `<br><span style="color:#B45309;font-size:13px">Fecha límite: ${esc(fmtDateEs(p.deadline))}</span>` : ''}
+            </td></tr>`;
         }).join('');
         return `
-      <div style="border:1px solid #e5e7eb;border-radius:12px;padding:16px 18px;margin:0 0 16px">
-        <p style="margin:0 0 8px;font-size:15px"><strong>Proyecto:</strong> ${esc(submission.projectName)} <span style="color:#64748b">(${esc(submission.publicRef)})</span></p>
-        <p style="margin:0 0 4px;font-size:14px"><strong>Club:</strong> ${esc(submission.clubName)}</p>
-        <p style="margin:0 0 4px;font-size:14px"><strong>Avance documental:</strong> ${tracking.overallPct} %</p>
-        <p style="margin:0 0 4px;font-size:14px"><strong>Avance de formulación:</strong> ${pct(f)}</p>
-        <p style="margin:0 0 10px;font-size:14px"><strong>Avance de solicitud FDD:</strong> ${pct(fdd)}</p>
-        <p style="margin:0 0 6px;font-size:14px"><strong>Documentación pendiente:</strong></p>
-        <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.5">${pend || '<li>—</li>'}</ul>
-      </div>`;
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #E2E8F0;border-radius:12px;margin:0 0 16px;border-collapse:separate">
+          <tr><td style="padding:16px 18px">
+            <div style="font-size:12px;color:#64748B;font-weight:700;letter-spacing:.04em;text-transform:uppercase">${esc(submission.publicRef || '')}</div>
+            <div style="font-size:16px;font-weight:700;color:${navy};margin:2px 0 6px">${esc(submission.projectName)}</div>
+            <div style="font-size:13px;color:#475569;margin:0 0 10px">Club ${esc(submission.clubName || '')} · Avance documental: <strong>${tracking.overallPct} %</strong></div>
+            <div>${pending.map(p => chip(`Pendiente: ${p.short}`, 'amber')).join('') || chip('Sin pendientes de este tipo', 'green')}</div>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rows}</table>
+            ${others.length ? `<div style="font-size:12px;color:#64748B;margin-top:8px">También pendiente: ${esc(others.map(o => o.short).join(', '))}.</div>` : ''}
+          </td></tr>
+        </table>`;
     }).join('');
-    const deadline = config.deadline ? fmtDateEs(config.deadline) : null;
-    const note = config.reminderNote ? `<p style="font-size:14px;line-height:1.6;margin:0 0 14px;white-space:pre-line">${esc(config.reminderNote)}</p>` : '';
+    const note = config.reminderNote ? `<p style="font-size:14px;line-height:1.6;margin:0 0 14px;white-space:pre-line;color:#334155">${esc(config.reminderNote)}</p>` : '';
     return `
-<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1f2937;max-width:640px;margin:0 auto;padding:24px 0">
-  <div style="background:#fff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb">
-    <div style="background:${primary};color:#fff;padding:26px 32px">${headerLogoHtml(cfg)}<div style="font-size:18px;font-weight:700">${esc(cfg.edition?.name || 'Feria de Proyectos Rotary Colombia')}</div></div>
-    <div style="padding:30px 32px">
-      <p style="font-size:15px;line-height:1.6;margin:0 0 14px">Estimado equipo del club${clubs ? ` ${esc(clubs)}` : ''}:</p>
-      <p style="font-size:15px;line-height:1.6;margin:0 0 18px">Durante la revisión del estado de ${items.length > 1 ? 'sus proyectos' : 'su proyecto'}, identificamos que todavía existen campos o documentos pendientes de completar.</p>
+<div style="background:#F1F5F9;padding:24px 12px;font-family:${font};color:#1F2937">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2E8F0">
+    <tr><td style="padding:22px 32px 14px;text-align:left;background:#FFFFFF">${headerLogoHtml(cfg) || `<div style="font-size:16px;font-weight:800;color:${navy}">${esc(cfg.edition?.name || 'Feria de Proyectos Rotary Colombia')}</div>`}</td></tr>
+    <tr><td style="background:${blue};padding:22px 32px;color:#FFFFFF">
+      <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.85">Comité Organizador · Notificación de documentación</div>
+      <div style="font-size:21px;font-weight:800;line-height:1.3;margin-top:4px">${esc(headline)}</div>
+    </td></tr>
+    <tr><td style="height:4px;background:${gold};line-height:4px;font-size:0">&nbsp;</td></tr>
+    <tr><td style="padding:28px 32px 8px">
+      <p style="font-size:15px;line-height:1.6;margin:0 0 14px">Estimado equipo del club${clubs ? ` ${esc(clubs)}` : ''}${recipient?.name ? ` (${esc(recipient.name)})` : ''}:</p>
+      <p style="font-size:15px;line-height:1.6;margin:0 0 18px">Durante la revisión del estado de ${many ? 'sus proyectos' : 'su proyecto'} en la Feria, identificamos que todavía ${focusKeys ? 'falta el material que se indica a continuación' : 'existen campos o documentos pendientes de completar'}.</p>
       ${blocks}
-      <p style="font-size:15px;line-height:1.6;margin:0 0 14px">Les invitamos a ingresar a la sección «Mi Proyecto» para completar o actualizar la información${deadline ? ` antes del <strong>${esc(deadline)}</strong>` : ''}.</p>
-      <p style="font-size:14px;line-height:1.6;margin:0 0 14px;color:#475569">Para actualizar: ingresen con el correo del responsable (${esc(recipient.email)}), abran cada formulario pendiente desde «Mi Proyecto» y guarden los cambios; las presentaciones y videos se cargan desde sus tarjetas en la misma página.</p>
+      <p style="font-size:15px;line-height:1.6;margin:6px 0 10px">Les invitamos a ingresar a «Mi Proyecto» para completarlo${deadline ? ` antes del <strong>${esc(deadline)}</strong>` : ' lo antes posible'}.</p>
+      <p style="font-size:14px;line-height:1.6;margin:0 0 14px;color:#475569">${esc(how)} Ingresen con el correo del responsable${recipient?.email ? ` (${esc(recipient.email)})` : ''}.</p>
       ${note}
-      <p style="margin:22px 0"><a href="${esc(link)}" style="display:inline-block;background:${primary};color:#fff;padding:12px 26px;border-radius:8px;text-decoration:none;font-weight:bold">Acceder a Mi Proyecto</a></p>
-      <p style="font-size:15px;line-height:1.6;margin:0 0 14px">Agradecemos su colaboración para mantener actualizada la información de los proyectos participantes.</p>
-      <p style="font-size:15px;line-height:1.6;margin:0">Equipo organizador<br>Feria de Proyectos Rotary Colombia</p>
-    </div>
-    ${footerBrandingHtml(cfg)}
-  </div>
+      <table role="presentation" cellspacing="0" cellpadding="0" style="margin:22px 0"><tr><td style="background:${blue};border-radius:8px">
+        <a href="${esc(link)}" style="display:inline-block;padding:13px 28px;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:15px">Completar en Mi Proyecto</a>
+      </td></tr></table>
+      <p style="font-size:15px;line-height:1.6;margin:0 0 6px">Agradecemos su colaboración para que todos los proyectos lleguen completos a la Feria.</p>
+      <p style="font-size:15px;line-height:1.6;margin:0 0 24px"><strong>Comité Organizador</strong><br>Feria de Proyectos Rotary Colombia</p>
+    </td></tr>
+    <tr><td>${footerBrandingHtml(cfg)}</td></tr>
+    <tr><td style="padding:14px 32px 22px;text-align:center;font-size:12px;color:#94A3B8">Recibe este mensaje porque es responsable de un proyecto postulado a la Feria. Si ya completó lo pendiente, puede ignorarlo.</td></tr>
+  </table>
 </div>`;
 };
 
@@ -425,8 +475,12 @@ const formsOpenFor = (row, cfg) => {
     return fairFormEditVerdict(row, cfg, MASTER_FORM_KEY, null).canEdit !== false;
 };
 
-/** El PLAN de un envío: quién lo recibe, quién no y por qué. No envía nada. */
-const planReminders = async ({ cfg, eventId, scope, ids }) => {
+/**
+ * El PLAN de un envío: quién lo recibe, por qué canal, quién no y por qué. No
+ * envía nada. v4.1462: con `focus` (presentación / video / ambos), un proyecto
+ * seleccionado que ya entregó ESO no recibe nada (se dice por qué).
+ */
+const planReminders = async ({ cfg, eventId, scope, ids, focus = null }) => {
     const config = normalizeTrackingConfig(cfg.documentTracking);
     let rows;
     if (scope === 'seleccion') {
@@ -437,22 +491,48 @@ const planReminders = async ({ cfg, eventId, scope, ids }) => {
         rows = (await db.query(`SELECT * FROM "ProjectFairSubmission" ${clause} ORDER BY "createdAt" ASC LIMIT 2000`, params)).rows;
     }
     const tracking = await loadTracking(rows, cfg);
+    const focusScope = { presentation: 'presentacion', video: 'video', both: 'presentacion_video' }[focus] || null;
     const plan = [];
     for (const row of rows) {
         const t = tracking.get(row.id);
         if (!t) continue;
         if (scope !== 'seleccion' && !inReminderScope(t, scope)) continue;
-        const v = documentReminderVerdict({ submission: row, tracking: t, config, formsOpen: formsOpenFor(row, cfg) });
+        // La elegibilidad no depende del canal: se evalúa con un correo presente
+        // y el correo se comprueba aparte (WhatsApp no lo necesita).
+        let v = documentReminderVerdict({ submission: { ...row, email: row.email || 'sin-correo@canal' }, tracking: t, config, formsOpen: formsOpenFor(row, cfg) });
+        if (v.ok && focusScope && !inReminderScope(t, focusScope)) {
+            v = { ok: false, code: 'focus_done', reason: focus === 'video' ? 'Ya entregó el video.' : focus === 'presentation' ? 'Ya entregó la presentación.' : 'No tiene pendientes la presentación y el video a la vez.' };
+        }
+        const pendingShorts = t.pending.map(p => p.short);
         plan.push({
             id: row.id, publicRef: row.publicRef, projectName: row.projectName, clubName: row.clubName, email: row.email,
             name: [row.firstName, row.lastName].filter(Boolean).join(' '),
-            overallPct: t.overallPct, pending: t.pending.map(p => p.short), reminderCount: t.reminderCount, lastReminderAt: t.lastReminderAt,
+            hasPhone: !!String(row.phone || '').replace(/\D/g, ''),
+            overallPct: t.overallPct, pending: pendingShorts, reminderCount: t.reminderCount, lastReminderAt: t.lastReminderAt,
             send: v.ok, code: v.code, reason: v.reason,
             _row: row, _t: t,
         });
     }
-    const recipients = groupByRecipient(plan.filter(p => p.send)).slice(0, MAX_BATCH);
+    const recipients = groupByRecipient(plan.filter(p => p.send && p.email)).slice(0, MAX_BATCH);
     return { config, plan, recipients };
+};
+
+/**
+ * Los envíos de WhatsApp del plan: UNO por proyecto (la plantilla nombra un
+ * proyecto). Sin teléfono válido o con la baja pedida, no sale (con motivo).
+ */
+const planWhatsApp = async ({ plan, cfg, focus }) => {
+    const clubId = await resolvePlatformClubId().catch(() => null);
+    const out = [];
+    for (const p of plan.filter(x => x.send).slice(0, MAX_BATCH)) {
+        const v = validateForMeta(p._row.phone);
+        const base = { id: p.id, publicRef: p.publicRef, projectName: p.projectName, name: p.name };
+        if (!v.ok) { out.push({ ...base, send: false, reason: p._row.phone ? 'El teléfono del responsable no es válido para WhatsApp.' : 'El proyecto no tiene teléfono del responsable.' }); continue; }
+        if (clubId && await isOptedOut(clubId, v.e164)) { out.push({ ...base, phone: v.e164, send: false, reason: 'Pidió no recibir mensajes de WhatsApp.' }); continue; }
+        const vars = docTemplateVariables({ name: p.name, projectName: p.projectName, pending: pendingPhrase(p.pending, focus), link: portalLinkFor(p._row, cfg) });
+        out.push({ ...base, phone: v.e164, send: true, vars });
+    }
+    return out;
 };
 
 const publicPlan = (plan) => plan.map(({ _row, _t, ...rest }) => rest);
@@ -473,55 +553,102 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     const scope = REMINDER_SCOPE_KEYS.includes(clean(req.body?.scope, 30)) ? clean(req.body.scope, 30) : 'incompletos';
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(x => clean(x, 60)).filter(Boolean).slice(0, 500) : [];
     if (scope === 'seleccion' && !ids.length) return res.status(400).json({ error: 'Selecciona al menos un proyecto.' });
+    // v4.1462 — Canales (correo y/o WhatsApp) y foco (qué se le pide al club).
+    const channels = normalizeChannels(req.body?.channels);
+    const focus = focusOf(req.body?.focus, scope);
+    const subject = reminderSubject(focus);
 
-    const { config, plan, recipients } = await planReminders({ cfg, eventId, scope, ids });
+    const { config, plan, recipients } = await planReminders({ cfg, eventId, scope, ids, focus });
     const htmlFor = (rcp) => buildDocumentReminderHtml({
-        recipient: rcp, cfg, config,
+        recipient: rcp, cfg, config, focus,
         items: rcp.projects.map(p => ({ submission: p._row, tracking: p._t })),
     });
+    const useEmail = channels.includes('email');
+    const emailRecipients = useEmail ? recipients : [];
+    let wa = { requested: channels.includes('whatsapp'), status: null, items: [] };
+    if (wa.requested) {
+        wa.status = await docWhatsAppStatus(config.whatsapp.connectionId).catch(e => ({ status: { key: 'error', label: e.message, ready: false } }));
+        if (wa.status?.status?.ready) wa.items = await planWhatsApp({ plan, cfg, focus });
+    }
+    const waReady = wa.requested && !!wa.status?.status?.ready;
+    const waToSend = waReady ? wa.items.filter(i => i.send) : [];
+    const noEmail = useEmail ? plan.filter(p => p.send && !p.email).map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, reason: 'El proyecto no tiene correo del responsable.' })) : [];
 
     if (req.body?.confirm !== true) {
+        const first = waToSend[0];
         return res.json({
-            preview: true, scope,
+            preview: true, scope, focus, channels,
             plan: publicPlan(plan),
-            recipients: recipients.map(r => ({ email: r.email, name: r.name, projects: r.projects.map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName })) })),
-            willSend: recipients.length,
-            projects: recipients.reduce((a, r) => a + r.projects.length, 0),
+            recipients: emailRecipients.map(r => ({ email: r.email, name: r.name, projects: r.projects.map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName })) })),
+            willSend: emailRecipients.length,
+            projects: emailRecipients.reduce((a, r) => a + r.projects.length, 0),
             skipped: plan.filter(p => !p.send).length,
-            sample: recipients[0] ? { to: recipients[0].email, subject: SUBJECT, html: htmlFor(recipients[0]) } : null,
+            noEmail,
+            sample: emailRecipients[0] ? { to: emailRecipients[0].email, subject, html: htmlFor(emailRecipients[0]) } : null,
+            whatsapp: wa.requested ? {
+                ready: waReady,
+                status: wa.status?.status || null,
+                line: (wa.status?.lines || []).find(l => l.id === wa.status?.connectionId) || null,
+                willSend: waToSend.length,
+                skipped: wa.items.filter(i => !i.send).map(({ vars, ...rest }) => rest),
+                sample: first ? { to: first.phone, text: docTemplatePreview(first.vars) } : null,
+            } : null,
             deadline: config.deadline,
             limits: config.reminders,
         });
+    }
+    if (!emailRecipients.length && !waToSend.length) {
+        return res.status(409).json({ error: wa.requested && !waReady ? `WhatsApp no está listo: ${wa.status?.status?.label || 'sin estado'}.` : 'No hay a quién enviar con los canales elegidos.' });
     }
 
     const actor = actorFrom(req, access);
     const batchId = randomUUID();
     const outcomes = [];
-    for (const rcp of recipients) {
+    for (const rcp of emailRecipients) {
         const subIds = rcp.projects.map(p => p.id);
-        const snapshot = { projects: rcp.projects.map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, overallPct: p.overallPct, pending: p.pending })), deadline: config.deadline };
+        const snapshot = { projects: rcp.projects.map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, overallPct: p.overallPct, pending: p.pending })), deadline: config.deadline, focus };
         const ins = await db.query(`
-            INSERT INTO "ProjectDocumentReminder" ("batchId", "eventId", recipient, "recipientName", "submissionIds", subject, snapshot, status, "dedupeKey", "actorId", "actorName")
-            VALUES ($1, $2, $3, $4, $5::text[], $6, $7::jsonb, 'queued', $8, $9, $10)
+            INSERT INTO "ProjectDocumentReminder" ("batchId", "eventId", recipient, "recipientName", "submissionIds", subject, snapshot, status, "dedupeKey", "actorId", "actorName", channel)
+            VALUES ($1, $2, $3, $4, $5::text[], $6, $7::jsonb, 'queued', $8, $9, $10, 'email')
             ON CONFLICT ("dedupeKey") DO NOTHING RETURNING id
-        `, [batchId, eventId, rcp.email, rcp.name || null, subIds, SUBJECT, JSON.stringify(snapshot), reminderDedupeKey(rcp.email, subIds), actor.id, actor.name]);
-        if (!ins.rows[0]) { outcomes.push({ email: rcp.email, status: 'duplicate', projects: subIds.length }); continue; }
+        `, [batchId, eventId, rcp.email, rcp.name || null, subIds, subject, JSON.stringify(snapshot), reminderDedupeKey(rcp.email, subIds), actor.id, actor.name]);
+        if (!ins.rows[0]) { outcomes.push({ channel: 'email', email: rcp.email, status: 'duplicate', projects: subIds.length }); continue; }
         const id = ins.rows[0].id;
-        const r = await sendFairEmail({ to: rcp.email, subject: SUBJECT, html: htmlFor(rcp), cfg });
+        const r = await sendFairEmail({ to: rcp.email, subject, html: htmlFor(rcp), cfg });
         await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
             [id, r?.success ? 'sent' : 'failed', r?.success ? null : clean(r?.error || 'No se pudo enviar', 500)]);
         if (r?.success) {
             for (const p of rcp.projects) {
-                await logEvent(p.id, { type: 'document_reminder', title: 'Recordatorio de documentación enviado', detail: `Enviado a ${rcp.email} · avance ${p.overallPct} % · pendiente: ${p.pending.join(', ')}`, actor, metadata: { reminderId: id, batchId } });
+                await logEvent(p.id, { type: 'document_reminder', title: 'Recordatorio de documentación enviado', detail: `Correo a ${rcp.email} · avance ${p.overallPct} % · pendiente: ${p.pending.join(', ')}`, actor, metadata: { reminderId: id, batchId, channel: 'email', focus } });
             }
         }
-        outcomes.push({ id, email: rcp.email, status: r?.success ? 'sent' : 'failed', error: r?.success ? null : (r?.error || 'No se pudo enviar'), projects: subIds.length });
+        outcomes.push({ id, channel: 'email', email: rcp.email, status: r?.success ? 'sent' : 'failed', error: r?.success ? null : (r?.error || 'No se pudo enviar'), projects: subIds.length });
     }
+    for (const item of waToSend) {
+        const snapshot = { projects: [{ id: item.id, publicRef: item.publicRef, projectName: item.projectName }], focus, text: docTemplatePreview(item.vars) };
+        const ins = await db.query(`
+            INSERT INTO "ProjectDocumentReminder" ("batchId", "eventId", recipient, "recipientName", "submissionIds", subject, snapshot, status, "dedupeKey", "actorId", "actorName", channel)
+            VALUES ($1, $2, $3, $4, $5::text[], $6, $7::jsonb, 'queued', $8, $9, $10, 'whatsapp')
+            ON CONFLICT ("dedupeKey") DO NOTHING RETURNING id
+        `, [batchId, eventId, item.phone, item.name || null, [item.id], `WhatsApp · ${DOC_WA_TEMPLATE.name}`, JSON.stringify(snapshot), reminderDedupeKey(item.phone, [item.id], Date.now(), 'whatsapp'), actor.id, actor.name]);
+        if (!ins.rows[0]) { outcomes.push({ channel: 'whatsapp', phone: item.phone, status: 'duplicate', projects: 1 }); continue; }
+        const id = ins.rows[0].id;
+        const r = await sendDocTemplate({ connectionId: config.whatsapp.connectionId, phone: item.phone, variables: item.vars });
+        await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
+            [id, r.ok ? 'sent' : 'failed', r.ok ? null : clean(r.error || 'No se pudo enviar', 500)]);
+        if (r.ok) await logEvent(item.id, { type: 'document_reminder', title: 'Recordatorio de documentación enviado por WhatsApp', detail: `WhatsApp a ${item.phone}`, actor, metadata: { reminderId: id, batchId, channel: 'whatsapp', focus } });
+        outcomes.push({ id, channel: 'whatsapp', phone: item.phone, status: r.ok ? 'sent' : 'failed', error: r.ok ? null : r.error, projects: 1 });
+    }
+    const by = (ch, st) => outcomes.filter(o => o.channel === ch && o.status === st).length;
     res.json({
         preview: false, batchId,
         sent: outcomes.filter(o => o.status === 'sent').length,
         failed: outcomes.filter(o => o.status === 'failed').length,
         duplicates: outcomes.filter(o => o.status === 'duplicate').length,
+        byChannel: {
+            email: { sent: by('email', 'sent'), failed: by('email', 'failed'), duplicates: by('email', 'duplicate') },
+            whatsapp: { sent: by('whatsapp', 'sent'), failed: by('whatsapp', 'failed'), duplicates: by('whatsapp', 'duplicate') },
+        },
         skipped: publicPlan(plan.filter(p => !p.send)),
         outcomes,
     });
@@ -532,7 +659,7 @@ export const listReminders = withAccess(async (req, res) => {
     await ensureProjectDocumentSchema();
     const eventId = clean(req.query?.evento, 60);
     const { rows } = await db.query(`
-        SELECT r.id, r."batchId", r.recipient, r."recipientName", r."submissionIds", r.status, r.error, r.attempts, r."sentAt", r."createdAt", r."actorName", r.snapshot
+        SELECT r.id, r."batchId", r.channel, r.recipient, r."recipientName", r."submissionIds", r.status, r.error, r.attempts, r."sentAt", r."createdAt", r."actorName", r.snapshot
         FROM "ProjectDocumentReminder" r WHERE ($1::text IS NULL OR r."eventId" = $1) ORDER BY r."createdAt" DESC LIMIT 300
     `, [eventId || null]);
     res.json({
@@ -557,15 +684,51 @@ export const retryReminder = withAccess(async (req, res, { cfg, access }) => {
         await db.query(`UPDATE "ProjectDocumentReminder" SET status = 'cancelled', error = 'La documentación ya está completa: no se reintenta.', "updatedAt" = NOW() WHERE id = $1`, [rem.id]);
         return res.json({ ok: true, status: 'cancelled' });
     }
-    const r = await sendFairEmail({ to: rem.recipient, subject: SUBJECT, html: buildDocumentReminderHtml({ recipient: { email: rem.recipient }, items, cfg: editionCfg, config }), cfg: editionCfg });
-    await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
-        [rem.id, r?.success ? 'sent' : 'failed', r?.success ? null : clean(r?.error || 'No se pudo enviar', 500)]);
-    if (r?.success) {
-        const actor = actorFrom(req, access);
-        for (const i of items) await logEvent(i.submission.id, { type: 'document_reminder', title: 'Recordatorio de documentación enviado (reintento)', detail: `Enviado a ${rem.recipient}`, actor, metadata: { reminderId: rem.id } });
+    // v4.1462 — Se reintenta por el MISMO canal y con el MISMO foco, con los
+    // datos de hoy.
+    const focus = rem.snapshot?.focus || null;
+    let ok; let error;
+    if ((rem.channel || 'email') === 'whatsapp') {
+        const i = items[0];
+        const pendingShorts = i.tracking.pending.map(p => p.short);
+        const name = [i.submission.firstName, i.submission.lastName].filter(Boolean).join(' ');
+        const vars = docTemplateVariables({ name, projectName: i.submission.projectName, pending: pendingPhrase(pendingShorts, focus), link: portalLinkFor(i.submission, editionCfg) });
+        const st = await docWhatsAppStatus(config.whatsapp.connectionId).catch(() => null);
+        if (!st?.status?.ready) return res.status(409).json({ error: `WhatsApp no está listo: ${st?.status?.label || 'sin estado'}.` });
+        const r = await sendDocTemplate({ connectionId: config.whatsapp.connectionId, phone: rem.recipient, variables: vars });
+        ok = r.ok; error = r.ok ? null : r.error;
+    } else {
+        const r = await sendFairEmail({ to: rem.recipient, subject: reminderSubject(focus), html: buildDocumentReminderHtml({ recipient: { email: rem.recipient, name: rem.recipientName }, items, cfg: editionCfg, config, focus }), cfg: editionCfg });
+        ok = !!r?.success; error = ok ? null : (r?.error || 'No se pudo enviar');
     }
-    res.json({ ok: !!r?.success, status: r?.success ? 'sent' : 'failed', error: r?.success ? null : (r?.error || 'No se pudo enviar') });
+    await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
+        [rem.id, ok ? 'sent' : 'failed', ok ? null : clean(error, 500)]);
+    if (ok) {
+        const actor = actorFrom(req, access);
+        for (const i of items) await logEvent(i.submission.id, { type: 'document_reminder', title: 'Recordatorio de documentación enviado (reintento)', detail: `Enviado a ${rem.recipient}`, actor, metadata: { reminderId: rem.id, channel: rem.channel || 'email' } });
+    }
+    res.json({ ok, status: ok ? 'sent' : 'failed', error });
 }, 'changeStatus');
+
+// ── WhatsApp de los recordatorios (v4.1462) ──────────────────────────
+/** GET /admin/seguimiento-documental/whatsapp — línea elegida, plantilla y estado. */
+export const getWhatsAppChannel = withAccess(async (req, res, { cfg }) => {
+    const config = normalizeTrackingConfig(cfg.documentTracking);
+    res.json(await docWhatsAppStatus(config.whatsapp.connectionId));
+});
+
+/** POST /admin/seguimiento-documental/whatsapp/plantilla { action: 'submit' | 'sync' } */
+export const manageWhatsAppTemplate = withAccess(async (req, res, { cfg }) => {
+    const config = normalizeTrackingConfig(cfg.documentTracking);
+    if (!config.whatsapp.connectionId) return res.status(409).json({ error: 'Primero elige y guarda la línea de WhatsApp de la Feria.' });
+    try {
+        const action = clean(req.body?.action, 10) === 'sync' ? 'sync' : 'submit';
+        const status = action === 'sync' ? await syncDocTemplate(config.whatsapp.connectionId) : await submitDocTemplate(config.whatsapp.connectionId);
+        res.json({ ok: true, status, ...(await docWhatsAppStatus(config.whatsapp.connectionId)) });
+    } catch (err) {
+        res.status(err.status || 500).json({ error: err.message });
+    }
+}, 'config');
 
 // ════════════════════════════════════════════════════════════════════
 // Club («Mi Proyecto»)
@@ -745,7 +908,7 @@ export const portalPresentationUrl = async (req, res) => {
 };
 
 export default {
-    getSummary, getClubs, getConfig, saveConfig, getDetail, adminPresentationUrl, saveReview, saveApplicability, addObservation,
+    getSummary, getClubs, getConfig, saveConfig, getWhatsAppChannel, manageWhatsAppTemplate, getDetail, adminPresentationUrl, saveReview, saveApplicability, addObservation,
     sendReminders, listReminders, retryReminder, buildDocumentReminderHtml,
     portalStatus, portalPresentation, portalPresentationPresign, portalPresentationRegister, portalPresentationUrl,
 };

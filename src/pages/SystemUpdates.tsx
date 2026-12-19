@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1462.0 | 2026-12-19 (Feria: notificaciones masivas de documentación por correo y WhatsApp)
 // UI V4.1461.0 | 2026-12-19 (Programación del evento en español y en versión internacional)
 // UI V4.1460.0 | 2026-12-18 (Eventos: una imagen que no se pudo subir ahora lo dice)
 // UI V4.1459.0 | 2026-12-18 (Programación del evento: imagen de introducción arriba del carrusel)
@@ -67,6 +68,22 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1462.0',
+        title: 'Feria de Proyectos: notificaciones masivas de documentación por correo y WhatsApp',
+        description: 'Desde «Seguimiento de presentaciones y videos», el comité marca los proyectos de un indicador (por ejemplo, «Videos pendientes») y les envía una notificación por correo electrónico y, si quiere, por WhatsApp desde la línea de la Feria. Todo en una sola herramienta, «Notificaciones de documentación»: a quién, qué se les pide, por qué canal, vista previa real de los dos mensajes, confirmación, resultado y registro con reintento.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'seguimiento documental', 'notificaciones', 'correo', 'whatsapp'],
+        type: 'improved',
+        impact: 'Alta: el comité contacta en bloque a los clubes con presentación o video pendientes.',
+        changes: [
+            { type: 'added', text: 'Detalle por club con casillas por proyecto y por club, «Seleccionar todos», el encargado de cada proyecto (con o sin correo y teléfono) y «Enviar notificación».' },
+            { type: 'added', text: '«¿Qué se les pide?»: la presentación, el video, ambos o todo lo pendiente. El asunto, el titular y el mensaje se enfocan en eso, y un proyecto marcado que ya lo entregó no recibe nada.' },
+            { type: 'added', text: 'Correo con un diseño nuevo, con la estructura de la Plantilla Maestra Institucional: cabecera, banda con filete dorado, una tarjeta por proyecto con lo pendiente, botón «Completar en Mi Proyecto», firma y pie.' },
+            { type: 'added', text: 'WhatsApp por la línea de la Feria con la plantilla «feria_documentacion_pendiente» de categoría Utilidad (llega también a números +1). Desde el panel se elige la línea, se crea la plantilla, se envía a Meta y se consulta su aprobación; sólo cuando Meta la aprueba se puede enviar.' },
+            { type: 'changed', text: 'El correo y el WhatsApp de una misma notificación cuentan como un recordatorio para el intervalo y el tope; quien pidió la baja en el CRM no recibe WhatsApp, y cada envío queda en el registro con su canal y se puede reintentar.' },
+        ],
+    },
     {
         version: '4.1461.0',
         title: 'Programación del evento en dos versiones: español e internacional',

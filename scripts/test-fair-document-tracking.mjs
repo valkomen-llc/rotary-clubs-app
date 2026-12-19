@@ -184,6 +184,28 @@ ok(rts.indexOf("'/admin/seguimiento-documental/clubes'") > 0 && rts.indexOf("'/a
 const strip = read('src/components/admin/feria/seguimiento/DeliveryTrackingPanel.tsx');
 ok(!/\/\s*k\.total|\* 100/.test(strip), 'el navegador no calcula los porcentajes de entrega');
 
+console.log('── Notificaciones por correo y WhatsApp (v4.1462)');
+const W = await import(`${REPO}/server/lib/documentNotifyWhatsApp.js`);
+const wv = W.docTemplateValidation();
+ok(wv.ok && W.DOC_WA_TEMPLATE.category === 'UTILITY', 'la plantilla de WhatsApp cumple las reglas de Meta y es de UTILIDAD (llega a +1)');
+ok(!/\{\{\d\}\}\s*$/.test(W.DOC_WA_TEMPLATE.bodyText) && !/^\s*\{\{/.test(W.DOC_WA_TEMPLATE.bodyText), 'no empieza ni termina con variable');
+const vars = W.docTemplateVariables({ name: 'María José Pérez', projectName: 'Agua\nlimpia', pending: W.pendingPhrase(['Video'], 'video'), link: 'https://feria.org/mi-proyecto' });
+ok(vars.length === 4 && vars[0] === 'María' && vars[1] === 'Agua limpia' && vars[2] === 'el video del proyecto', 'variables: primer nombre, proyecto sin saltos de línea y lo pendiente según el foco');
+ok(W.pendingPhrase(['Formulación', 'FDD', 'Video']) === 'la Formulación, la solicitud FDD y el video', 'sin foco: todo lo pendiente en palabras');
+ok(!/token|\?t=/.test(W.docTemplatePreview(vars)), 'en WhatsApp no viaja un enlace con credenciales');
+ok(T.normalizeChannels(['whatsapp', 'x']).join() === 'whatsapp' && T.normalizeChannels([]).join() === 'email', 'canales de lista cerrada; sin canal, correo');
+ok(T.focusOf(null, 'video') === 'video' && T.focusOf('both', 'incompletos') === 'both' && T.focusOf('x', 'incompletos') === null, 'el foco sale de la petición o del alcance');
+ok(/Video pendiente/.test(T.reminderSubject('video')) && /Actualización pendiente/.test(T.reminderSubject(null)), 'el asunto dice qué falta');
+ok(T.reminderDedupeKey('a@b.org', ['1']) === `a@b.org|1|${new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10)}` && T.reminderDedupeKey('+57300', ['1'], Date.now(), 'whatsapp').startsWith('whatsapp|'), 'huella por canal (las del correo conservan su forma)');
+ok(T.normalizeTrackingConfig({ whatsapp: { connectionId: ' c1 ' } }).whatsapp.connectionId === 'c1' && T.normalizeTrackingConfig({}).whatsapp.connectionId === null, 'la línea de WhatsApp vive en la configuración de la edición');
+const ctl2 = read('server/controllers/projectDocumentTrackingController.js');
+ok(/confirm !== true/.test(ctl2) && /channel\)\s*\n\s*VALUES[^]*'whatsapp'\)/.test(ctl2), 'WhatsApp también se registra ANTES de salir, con su canal');
+ok(/'config'\);\s*\n\s*\n\/\/ ═+\n\/\/ Club/.test(ctl2), 'crear o consultar la plantilla en Meta exige el permiso de configuración');
+const store2 = read('server/lib/projectDocumentTrackingStore.js');
+ok(/DISTINCT ON \(s\.sid, r\."batchId"\)/.test(store2), 'correo y WhatsApp de la misma notificación cuentan como UN recordatorio (el tope)');
+const panel2 = read('src/components/admin/feria/seguimiento/DeliveryTrackingPanel.tsx');
+ok(/Seleccionar todos/.test(panel2) && /onNotify\(\[\.\.\.sel\], notifyFocus\)/.test(panel2), 'detalle por club: selección masiva y «Enviar notificación» con el foco de la vista');
+
 console.log('── Invariantes en los archivos');
 const ctl = read('server/controllers/projectDocumentTrackingController.js');
 ok(!/UPDATE\s+"ProjectFair(MasterForm|ProjectForm)"/.test(ctl), 'el seguimiento NO escribe las respuestas de los formularios');

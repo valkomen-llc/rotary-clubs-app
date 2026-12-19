@@ -27,7 +27,8 @@ let _ready = false;
 export const OWNED_COLUMNS = {
     ProjectPresentationFile: [],
     ProjectDocumentReview: [],
-    ProjectDocumentReminder: [],
+    // v4.1462 — canal del envío (email | whatsapp).
+    ProjectDocumentReminder: ['channel'],
 };
 export const OWNED_TABLES = Object.keys(OWNED_COLUMNS);
 
@@ -121,6 +122,7 @@ async function createSchema() {
         )
     `);
     await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS "ProjectDocumentReminder_dedupe_key" ON "ProjectDocumentReminder" ("dedupeKey")`);
+    await db.query(`ALTER TABLE "ProjectDocumentReminder" ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'email'`);
     await db.query(`CREATE INDEX IF NOT EXISTS "ProjectDocumentReminder_event_idx" ON "ProjectDocumentReminder" ("eventId", "createdAt" DESC)`);
     await db.query(`CREATE INDEX IF NOT EXISTS "ProjectDocumentReminder_submissions_idx" ON "ProjectDocumentReminder" USING GIN ("submissionIds")`);
 

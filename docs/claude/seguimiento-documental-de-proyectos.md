@@ -222,3 +222,75 @@ pero a la tabla de proyectos, muy abajo. Ahora `pickCard` (en
 (`/seguimiento-documental/clubes?entrega=…&entregaPor=…`), con los proyectos de
 cada club desplegados (`expandAll`) y desplaza la página hasta él cuando llega
 la respuesta. «Clubes postulantes» = todos. Sin cambios en el servidor.
+
+## Notificaciones de documentación por correo y WhatsApp — v4.1462
+
+Pedido: desde un indicador («Videos pendientes»…) ver los proyectos con su
+encargado, marcarlos en bloque y notificarles por correo y por WhatsApp (con
+una plantilla de la cuenta de Meta de la Feria), todo en UNA herramienta.
+
+**No es un módulo nuevo**: se extendieron los «Recordatorios de documentación»
+(v4.1332), que ya tenían vista previa, confirmación explícita, registro antes
+de salir, huella contra duplicados, intervalo, tope y reintento. El diálogo se
+llama ahora «Notificaciones de documentación».
+
+| Pieza | Dónde |
+|---|---|
+| Selección masiva (casillas por proyecto/club, «Seleccionar todos», encargado con ✉/💬, «Enviar notificación» con el foco de la vista) | `DeliveryTrackingPanel.tsx` (`onNotify`) |
+| La herramienta: a quién · qué se pide (`focus`) · canales · vista previa de ambos · confirmación · resultado · registro | `DocumentRemindersDialog.tsx` |
+| Canal WhatsApp: línea, plantilla, crear/enviar a Meta, consultar aprobación | `WhatsAppChannelCard.tsx` · `GET /seguimiento-documental/whatsapp` · `POST …/whatsapp/plantilla {action: submit|sync}` (`config`) |
+| La plantilla fija y su envío por conexión | `server/lib/documentNotifyWhatsApp.js` |
+| `channels`, `focus`, asunto por foco, huella por canal, `whatsapp.connectionId` en la config | `server/lib/projectDocumentTracking.js` |
+| Columna `channel` en `ProjectDocumentReminder` (en `OWNED_COLUMNS`) | `ensureProjectDocumentSchema.js` |
+
+### Reglas durables
+
+- **La plantilla de WhatsApp es de UTILIDAD y es la verdad**: avisa a quien
+  postuló qué le falta de SU postulación. Por eso además llega a los +1 (Meta
+  no entrega MARKETING a EE. UU., código 131049). Texto fijo
+  (`DOC_WA_TEMPLATE`), validado con `validateTemplate` del CRM: no empieza ni
+  termina con variable, 4 variables con ejemplos.
+- **La línea la decide la EDICIÓN** (`documentTracking.whatsapp.connectionId`),
+  nunca la pantalla del CRM ni «la principal»: es una conexión del CRM de la
+  plataforma (`resolvePlatformClubId`), sin las QR. La plantilla se ata a ESA
+  conexión y a su WABA (`uniq_wa_template_scope`); enviarla dos veces no la
+  vuelve a mandar; si Meta dice que ya existe, se ADOPTA con `sync`.
+- **Sólo se envía con la plantilla APROBADA** (`status.ready`). Crear/enviar a
+  Meta exige `config`; notificar, `changeStatus`.
+- **WhatsApp: uno por PROYECTO** (la plantilla nombra un proyecto); correo: uno
+  por responsable con todos sus proyectos, como siempre.
+- **Sin enlaces con credenciales por WhatsApp** (`portalLinkFor`, sin token):
+  el cuerpo queda en `CrmOutboundLog` (operación `document_reminder`).
+- **La baja del CRM se respeta** (`WhatsAppContact.optedOutAt` o estado
+  bloqueado/dado de baja) y se dice por qué no se envía.
+- **Un recordatorio por LOTE**: correo y WhatsApp de la misma notificación
+  cuentan UNO para el intervalo y el tope (`DISTINCT ON (sid, batchId)`).
+- **Huella por canal**: la del correo conserva su forma de siempre (las ya
+  guardadas siguen valiendo); WhatsApp lleva el prefijo `whatsapp|`.
+- **Foco**: con `focus`, un proyecto marcado que ya entregó eso no recibe nada
+  (`focus_done`, con motivo); el correo y el WhatsApp piden SÓLO eso y el resto
+  se menciona aparte. El reintento usa el mismo canal y foco con los datos de
+  hoy.
+- **Correo**: estructura de la Plantilla Maestra Institucional en HTML con
+  tablas y estilos en línea; la marca es la de la Feria
+  (`headerLogoHtml`/`footerBrandingHtml`). No se renderiza la maestra por
+  bloques de la base (sus variables son de Email Marketing).
+
+### Pruebas
+
+- Puras (+14): plantilla válida y de utilidad, variables saneadas, frase de lo
+  pendiente, sin credenciales, canales, foco, asunto, huella por canal, config.
+- e2e (+26): selección con foco, WhatsApp no listo → 409, «ya lo entregó»,
+  permisos, y **WhatsApp de punta a punta con Meta simulado** (las tablas de
+  Prisma del CRM se crean desde el schema real con `prisma migrate diff`):
+  crear → «En revisión» → aprobar → enviar por la línea de la Feria con su
+  token, 4 variables, sin credenciales, rechazo de Meta registrado con código,
+  baja respetada, registro por canal y en `CrmOutboundLog`, sin duplicar.
+- Navegador (+4): «Seleccionar todos», abre la herramienta con los proyectos y
+  el foco de la vista, vista previa del correo enfocada.
+
+### Pendiente
+
+- Si se quiere WhatsApp en INGLÉS para los internacionales: misma plantilla con
+  `language: 'en'` (mismo nombre, otra fila) y elegirla por el país del
+  teléfono. No se hizo: los responsables de proyectos son clubes colombianos.

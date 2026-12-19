@@ -334,6 +334,8 @@ router.get('/admin/seguimiento-documental/config', authMiddleware, fairRead, doc
 router.put('/admin/seguimiento-documental/config', authMiddleware, fairManage, express.json(), docTracking.saveConfig);
 router.get('/admin/seguimiento-documental/recordatorios', authMiddleware, fairRead, docTracking.listReminders);
 router.get('/admin/seguimiento-documental/clubes', authMiddleware, fairRead, docTracking.getClubs);
+router.get('/admin/seguimiento-documental/whatsapp', authMiddleware, fairRead, docTracking.getWhatsAppChannel);
+router.post('/admin/seguimiento-documental/whatsapp/plantilla', authMiddleware, fairManage, express.json(), docTracking.manageWhatsAppTemplate);
 router.post('/admin/seguimiento-documental/recordatorios', authMiddleware, fairEdit, express.json(), docTracking.sendReminders);
 router.post('/admin/seguimiento-documental/recordatorios/:reminderId/reintentar', authMiddleware, fairEdit, express.json(), docTracking.retryReminder);
 router.get('/admin/seguimiento-documental/:id', authMiddleware, fairRead, docTracking.getDetail);
