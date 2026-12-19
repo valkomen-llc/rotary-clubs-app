@@ -619,6 +619,8 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
     const [docReminderIds, setDocReminderIds] = useState<string[] | null>(null);
     // v4.1455 — Alcance con el que abre el diálogo (desde una tarjeta de entregas).
     const [docReminderScope, setDocReminderScope] = useState<string | null>(null);
+    // v4.1462 — Qué se le pide al club en la notificación (presentación, video o ambos).
+    const [docReminderFocus, setDocReminderFocus] = useState<'presentation' | 'video' | 'both' | null>(null);
     const [docConfigOpen, setDocConfigOpen] = useState(false);
     const [docStripKey, setDocStripKey] = useState(0);
     const [docScopes, setDocScopes] = useState<{ key: string; label: string }[]>([]);
@@ -1640,7 +1642,7 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                                 query={queryString({ doc: '', entrega: '', entregaPor: '', sortBy: '', sortDir: '' })}
                                 activeView={filters.doc}
                                 onPickView={(key) => { setFilters(f => ({ ...f, doc: key })); setSelected([]); setTransferPlan(null); }}
-                                onOpenReminders={() => { setDocReminderScope(null); setDocReminderIds(selectMode ? selected.map(r => r.id) : []); }}
+                                onOpenReminders={() => { setDocReminderScope(null); setDocReminderFocus(null); setDocReminderIds(selectMode ? selected.map(r => r.id) : []); }}
                                 onOpenConfig={() => setDocConfigOpen(true)}
                                 canRemind={!!access?.changeStatus}
                                 canConfig={!!access?.config}
@@ -1652,7 +1654,8 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                                     unit: filters.entregaPor === 'proyectos' ? 'proyectos' : 'clubes',
                                     activeView: filters.entrega,
                                     onPick: (view, unit) => { setFilters(f => ({ ...f, entrega: view, entregaPor: unit })); setSelected([]); setTransferPlan(null); },
-                                    onRemind: (scope) => { setDocReminderScope(scope); setDocReminderIds([]); },
+                                    onRemind: (scope) => { setDocReminderScope(scope); setDocReminderFocus(scope === 'presentacion' ? 'presentation' : scope === 'video' ? 'video' : scope === 'presentacion_video' ? 'both' : null); setDocReminderIds([]); },
+                                    onNotify: (ids, focus) => { setDocReminderScope('seleccion'); setDocReminderFocus(focus); setDocReminderIds(ids); },
                                     onOpenProject: (id) => setDocDrawerId(id),
                                 }}
                             />
@@ -2497,7 +2500,9 @@ const PostulacionesPagos: React.FC<PostulacionesPagosProps> = ({ embedded = fals
                     selectedIds={docReminderIds}
                     scopes={docScopes.length ? docScopes : [{ key: 'seleccion', label: 'Los proyectos seleccionados' }, { key: 'incompletos', label: 'Todos los proyectos incompletos' }]}
                     initialScope={docReminderScope || undefined}
-                    onClose={() => { setDocReminderIds(null); setDocReminderScope(null); }}
+                    initialFocus={docReminderFocus}
+                    canConfig={!!access?.config}
+                    onClose={() => { setDocReminderIds(null); setDocReminderScope(null); setDocReminderFocus(null); }}
                     onSent={() => { loadRows(pagination.page); setDocStripKey(k => k + 1); }}
                 />
             )}

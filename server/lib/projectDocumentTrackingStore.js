@@ -72,8 +72,11 @@ export const loadSources = async (ids) => {
         safe(db.query(`SELECT id, "submissionId", status, number, "commercialStatus", "paymentWaived", "lastEditedAt"
                        FROM "VideoPitchRequest" WHERE "submissionId" = ANY($1::text[])`, [list])),
         safe(db.query(`SELECT * FROM "ProjectDocumentReview" WHERE "submissionId" = ANY($1::text[])`, [list])),
-        safe(db.query(`SELECT s.sid, r."sentAt" FROM "ProjectDocumentReminder" r, unnest(r."submissionIds") AS s(sid)
-                       WHERE r.status = 'sent' AND r."submissionIds" && $1::text[]`, [list])),
+        // v4.1462 — Un ENVÍO por lote: el correo y el WhatsApp de la misma
+        // notificación cuentan como un recordatorio, no como dos (el tope).
+        safe(db.query(`SELECT DISTINCT ON (s.sid, r."batchId") s.sid, r."sentAt" FROM "ProjectDocumentReminder" r, unnest(r."submissionIds") AS s(sid)
+                       WHERE r.status = 'sent' AND r."submissionIds" && $1::text[]
+                       ORDER BY s.sid, r."batchId", r."sentAt" DESC`, [list])),
     ]);
 
     for (const r of master) out.get(r.submissionId) && (out.get(r.submissionId).records.master = r);

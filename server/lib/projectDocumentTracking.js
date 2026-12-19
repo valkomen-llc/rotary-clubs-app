@@ -87,6 +87,9 @@ export const DOCUMENT_TRACKING_DEFAULTS = {
     reminderNote: '',
     // Tope de la presentación que entrega el club (PDF o PPTX).
     presentationMaxMb: 50,
+    // v4.1462 — Segundo canal: la línea de WhatsApp (conexión del CRM de la
+    // plataforma) por la que salen los recordatorios. Sin elegir, no hay canal.
+    whatsapp: { connectionId: null },
 };
 
 /** La configuración de UNA edición, saneada sobre la de fábrica. */
@@ -118,6 +121,7 @@ export const normalizeTrackingConfig = (raw) => {
         },
         reminderNote: String(r.reminderNote ?? '').trim().slice(0, 1200),
         presentationMaxMb: clampInt(r.presentationMaxMb, 1, 200, d.presentationMaxMb),
+        whatsapp: { connectionId: typeof r.whatsapp?.connectionId === 'string' && r.whatsapp.connectionId.trim() ? r.whatsapp.connectionId.trim().slice(0, 80) : null },
     };
 };
 
@@ -608,11 +612,39 @@ export const groupByRecipient = (items = []) => {
     return [...map.values()];
 };
 
-/** Huella de un envío: el mismo destinatario, los mismos proyectos, el mismo día → no se repite. */
-export const reminderDedupeKey = (email, ids = [], now = Date.now()) => {
+/**
+ * Huella de un envío: el mismo destinatario, los mismos proyectos, el mismo día
+ * y el mismo CANAL → no se repite. El correo conserva la forma de siempre (las
+ * huellas ya guardadas siguen valiendo); WhatsApp lleva su prefijo.
+ */
+export const reminderDedupeKey = (email, ids = [], now = Date.now(), channel = 'email') => {
     const day = new Date(now - 5 * 3600_000).toISOString().slice(0, 10);
-    return `${String(email).toLowerCase()}|${[...ids].sort().join(',')}|${day}`;
+    const base = `${String(email).toLowerCase()}|${[...ids].sort().join(',')}|${day}`;
+    return channel === 'email' ? base : `${channel}|${base}`;
 };
+
+// v4.1462 — Canales y foco de un envío (catálogos cerrados).
+export const REMINDER_CHANNELS = ['email', 'whatsapp'];
+export const normalizeChannels = (raw) => {
+    const list = (Array.isArray(raw) ? raw : [raw]).map(x => String(x || '').toLowerCase()).filter(x => REMINDER_CHANNELS.includes(x));
+    return list.length ? [...new Set(list)] : ['email'];
+};
+/** El foco del envío: qué se le pide al club. Sale de la vista o del alcance. */
+export const REMINDER_FOCUS = ['presentation', 'video', 'both'];
+export const focusOf = (raw, scope) => {
+    const f = String(raw || '');
+    if (REMINDER_FOCUS.includes(f)) return f;
+    if (scope === 'presentacion') return 'presentation';
+    if (scope === 'video') return 'video';
+    if (scope === 'presentacion_video') return 'both';
+    return null;
+};
+/** El asunto del correo según el foco. */
+export const reminderSubject = (focus) => ({
+    presentation: 'Presentación pendiente de su proyecto — Feria de Proyectos Rotary Colombia',
+    video: 'Video pendiente de su proyecto — Feria de Proyectos Rotary Colombia',
+    both: 'Presentación y video pendientes de su proyecto — Feria de Proyectos Rotary Colombia',
+}[focus] || 'Actualización pendiente de documentación — Feria de Proyectos Rotary Colombia');
 
 export const fmtDateEs = (date) => (dateOrNull(date)
     ? new Date(`${date}T12:00:00-05:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Bogota' })

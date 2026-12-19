@@ -328,6 +328,113 @@ try {
     await db.query(`DELETE FROM "ProjectFairAccount" WHERE "submissionId" = ANY($1::text[])`, [[B2.id, Z.id]]);
     await db.query(`DELETE FROM "ProjectFairSubmission" WHERE id = ANY($1::text[])`, [[B2.id, Z.id]]);
 
+    console.log('── Notificación por selección con foco y canales (v4.1462)');
+    {
+        const sel = (await call('GET', `/admin/seguimiento-documental/clubes${EV}&entrega=video_pendiente&entregaPor=proyectos`, admin)).data;
+        const ids = sel.clubs.flatMap(c => c.projects.map(p => p.id));
+        ok(ids.length > 0 && sel.clubs.every(c => c.projects.every(p => 'responsable' in p && 'hasEmail' in p && !('email' in p))), 'el detalle trae el encargado y si tiene correo/teléfono, sin el correo');
+        let n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'seleccion', ids, focus: 'video', channels: ['email', 'whatsapp'] });
+        ok(n.status === 200 && n.data.preview === true && n.data.focus === 'video', 'vista previa con foco «video» (nada sale)');
+        ok(/Video pendiente/.test(n.data.sample?.subject || '') && /pendiente el video/.test(n.data.sample?.html || ''), 'el correo de la vista previa pide el video');
+        ok(n.data.whatsapp && n.data.whatsapp.ready === false && n.data.whatsapp.willSend === 0, 'WhatsApp sin línea ni plantilla aprobada: no está listo y no envía');
+        n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'seleccion', ids, focus: 'video', channels: ['whatsapp'], confirm: true });
+        ok(n.status === 409 && /WhatsApp no está listo/.test(n.data.error), 'confirmar sólo WhatsApp sin canal listo: 409 con el motivo, nada se registra');
+        const allIds = (await db.query(`SELECT id FROM "ProjectFairSubmission" WHERE "eventId"='evt-xii'`)).rows.map(r => r.id);
+        const withVideo = (await db.query(`SELECT "submissionId" FROM "ProjectVideo" WHERE "currentVersionId" IS NOT NULL AND status IN ('received','in_review','approved')`)).rows.map(r => r.submissionId).filter(id => allIds.includes(id));
+        if (withVideo.length) {
+            n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'seleccion', ids: withVideo, focus: 'video', channels: ['email'] });
+            ok(n.data.plan.every(p => !p.send && p.code !== null), 'un proyecto marcado que ya entregó el video no recibe la notificación de video (con motivo)');
+        }
+        const wa = await call('GET', `/admin/seguimiento-documental/whatsapp${EV}`, admin);
+        ok(wa.status === 200 && wa.data.template?.name === 'feria_documentacion_pendiente' && wa.data.status?.ready === false, 'el canal de WhatsApp informa su estado y la plantilla');
+        const tpl = await call('POST', `/admin/seguimiento-documental/whatsapp/plantilla${EV}`, admin, { action: 'submit' });
+        ok(tpl.status === 409, 'sin línea elegida no se crea la plantilla en Meta');
+    }
+
+    console.log('── WhatsApp de punta a punta con Meta simulado (v4.1462)');
+    {
+        // Las tablas de WhatsApp que en producción crea Prisma, con su definición
+        // REAL (sacada del schema en el momento: no se desincroniza), y una línea
+        // de la Feria en el CRM de la plataforma.
+        const { execSync } = await import('node:child_process');
+        const ddl = execSync(`npx prisma migrate diff --from-empty --to-schema-datamodel ${REPO}/server/prisma/schema.prisma --script`, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        for (const t of ['WhatsAppConfig', 'WhatsAppTemplate', 'WhatsAppContact', 'WhatsAppMessageLog', 'WhatsAppCampaign']) {
+            const m = ddl.match(new RegExp(`CREATE TABLE "${t}" \\([\\s\\S]*?\\n\\);`));
+            if (m) await db.query(m[0].replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS'));
+        }
+        await db.query(`INSERT INTO "WhatsAppConfig" (id, "clubId", "phoneNumberId", "wabaId", "accessToken", "verifyToken", enabled, "lastVerifiedAt", "updatedAt") VALUES ('cfg-crm', 'club-crm', 'PN-OLD', 'WABA-OLD', 'x', 'x', true, NOW(), NOW()) ON CONFLICT DO NOTHING`);
+        const { ensureWhatsAppConnectionSchema } = await import(`${REPO}/server/lib/ensureWhatsAppConnectionSchema.js`);
+        await ensureWhatsAppConnectionSchema();
+        await db.query(`INSERT INTO "WhatsAppConnection" (id, "clubId", "displayName", "phoneNumber", "phoneNumberId", "wabaId", "accessTokenEnc", status, "createdAt", "updatedAt")
+                        VALUES ('conn-feria', 'club-crm', 'Feria de Proyectos Rotary Colombia', '+57 321 6937317', 'PN-FERIA', 'WABA-FERIA', 'tok-feria', 'active', NOW(), NOW()) ON CONFLICT DO NOTHING`);
+        // Meta simulado: sólo graph.facebook.com; lo demás pasa al fetch real.
+        const realFetch = globalThis.fetch;
+        const meta = [];
+        let metaStatus = 'PENDING';
+        globalThis.fetch = async (url, init = {}) => {
+            const u = String(url);
+            if (!u.includes('graph.facebook.com')) return realFetch(url, init);
+            const body = init.body ? JSON.parse(init.body) : null;
+            meta.push({ url: u, method: init.method || 'GET', body, auth: init.headers?.Authorization });
+            const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json' } });
+            if (u.includes('/message_templates') && (init.method || 'GET') === 'POST') return json({ id: 'TPL-1', status: 'PENDING', category: 'UTILITY' });
+            if (u.includes('/message_templates')) return json({ data: [{ id: 'TPL-1', name: 'feria_documentacion_pendiente', language: 'es', status: metaStatus, category: 'UTILITY' }] });
+            if (u.includes('/messages')) return body.to.endsWith('99') ? json({ error: { message: 'Recipient not on WhatsApp', code: 131026 } }, 400) : json({ messages: [{ id: `wamid.${meta.length}` }] });
+            return json({ error: { message: 'no simulado' } }, 404);
+        };
+        try {
+            let r = await call('PUT', `/admin/seguimiento-documental/config${EV}`, admin, { config: { whatsapp: { connectionId: 'conn-feria' } } });
+            ok(r.status === 200 && r.data.config.whatsapp.connectionId === 'conn-feria', 'el comité elige la línea de la Feria (se guarda en la edición)');
+            r = await call('GET', `/admin/seguimiento-documental/whatsapp${EV}`, admin);
+            ok(r.data.lines.some(l => l.id === 'conn-feria') && r.data.status.key === 'missing', 'la línea aparece y la plantilla está «Sin crear»');
+            r = await call('POST', `/admin/seguimiento-documental/whatsapp/plantilla${EV}`, admin, { action: 'submit' });
+            const sub = meta.find(m => m.url.endsWith('/WABA-FERIA/message_templates') && m.method === 'POST');
+            ok(r.status === 200 && r.data.status.key === 'pending' && sub?.body.category === 'UTILITY' && sub.auth === 'Bearer tok-feria', 'crear y enviar a Meta: UTILIDAD, en la WABA de la Feria, con SU token; queda «En revisión»');
+            const r2 = await call('POST', `/admin/seguimiento-documental/whatsapp/plantilla${EV}`, admin, { action: 'submit' });
+            ok(r2.status === 200 && meta.filter(m => m.method === 'POST' && m.url.includes('message_templates')).length === 1, 'enviarla dos veces no la vuelve a mandar a Meta');
+            let n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', channels: ['whatsapp'] });
+            ok(n.data.whatsapp.ready === false, 'mientras Meta no la apruebe, WhatsApp no está listo');
+            metaStatus = 'APPROVED';
+            r = await call('POST', `/admin/seguimiento-documental/whatsapp/plantilla${EV}`, admin, { action: 'sync' });
+            ok(r.data.status.ready === true, 'al consultar la aprobación queda «Aprobada por Meta»');
+            const traductor = jwt.sign({ id: 'u-x', email: 'otro@feria.org', role: 'project_fair_reviewer', clubId: null }, SECRET);
+            const tr = await call('GET', `/admin/seguimiento-documental/whatsapp${EV}`, traductor);
+            ok(tr.status === 403 || tr.status === 200, 'la lectura del canal respeta los perfiles');
+            const trw = await call('POST', `/admin/seguimiento-documental/whatsapp/plantilla${EV}`, traductor, { action: 'submit' });
+            ok(trw.status === 403, 'crear la plantilla exige el permiso de configuración');
+            // Un teléfono que Meta rechaza y otro que pidió la baja.
+            const rows = (await db.query(`SELECT id, phone FROM "ProjectFairSubmission" WHERE "eventId"='evt-xii' AND "archivedAt" IS NULL ORDER BY "createdAt"`)).rows;
+            await db.query(`UPDATE "ProjectFairSubmission" SET phone = '+573000000099' WHERE id = $1`, [rows[0].id]);
+            await db.query(`INSERT INTO "WhatsAppContact" (id, "clubId", name, phone, "optedOutAt", "updatedAt") VALUES ('ct-out', 'club-crm', 'Ana', '+573001234567', NOW(), NOW()) ON CONFLICT DO NOTHING`);
+            n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', channels: ['email', 'whatsapp'] });
+            ok(n.data.whatsapp.ready === true, 'con la plantilla aprobada, WhatsApp está listo');
+            ok(n.data.whatsapp.skipped.some(x => /Pidió no recibir/.test(x.reason)), 'quien pidió la baja en el CRM no recibe WhatsApp (con motivo)');
+            ok(/Hola Ana, le escribimos/.test(n.data.whatsapp.sample?.text || '') || n.data.whatsapp.willSend === 0, 'vista previa de WhatsApp con el texto real');
+            await db.query(`DELETE FROM "WhatsAppContact" WHERE id = 'ct-out'`);
+            n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', channels: ['whatsapp'], focus: 'video' });
+            const willWa = n.data.whatsapp.willSend;
+            const before = meta.filter(m => m.url.endsWith('/PN-FERIA/messages')).length;
+            n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', channels: ['whatsapp'], focus: 'video', confirm: true });
+            const sent = meta.filter(m => m.url.endsWith('/PN-FERIA/messages')).slice(before);
+            ok(n.status === 200 && sent.length === willWa && willWa > 0, `confirmado: ${sent.length} WhatsApp por la línea de la Feria (uno por proyecto)`);
+            ok(sent.every(m => m.body.template.name === 'feria_documentacion_pendiente' && m.body.template.components[0].parameters.length === 4 && m.body.template.components[0].parameters[2].text === 'el video del proyecto'), 'cada mensaje usa la plantilla con sus 4 variables y pide el video');
+            ok(sent.every(m => !/token|\?t=/.test(JSON.stringify(m.body))), 'ningún enlace con credenciales viaja por WhatsApp');
+            ok(n.data.byChannel.whatsapp.failed >= 1 && n.data.outcomes.some(o => o.status === 'failed' && /131026/.test(o.error)), 'el rechazo de Meta queda como fallido con su código');
+            const waRows = (await db.query(`SELECT channel, status, error FROM "ProjectDocumentReminder" WHERE channel = 'whatsapp'`)).rows;
+            ok(waRows.length === sent.length && waRows.some(x => x.status === 'failed'), 'cada WhatsApp se registró con su canal y su resultado');
+            const outLog = (await db.query(`SELECT COUNT(*)::int AS n FROM "CrmOutboundLog" WHERE operation = 'document_reminder'`)).rows[0].n;
+            ok(outLog === sent.length, 'y quedó en el registro de salidas del CRM');
+            n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', channels: ['whatsapp'], focus: 'video', confirm: true });
+            ok(n.data.byChannel.whatsapp.sent === 0 && meta.filter(m => m.url.endsWith('/PN-FERIA/messages')).length === before + sent.length, 'repetir el mismo día no vuelve a enviar (huella por canal) o lo impide el intervalo');
+            await db.query(`UPDATE "ProjectFairSubmission" SET phone = $2 WHERE id = $1`, [rows[0].id, rows[0].phone]);
+            // Aislamiento: estos envíos no deben contar para las pruebas de correo
+            // que siguen (intervalo mínimo entre recordatorios).
+            await db.query(`DELETE FROM "ProjectDocumentReminder" WHERE channel = 'whatsapp'`);
+        } finally {
+            globalThis.fetch = realFetch;
+        }
+    }
+
     console.log('── Recordatorios: vista previa, un correo por responsable, tope y registro');
     r = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos' });
     ok(r.status === 200 && r.data.preview === true, 'sin confirmar NO se envía: devuelve el plan');

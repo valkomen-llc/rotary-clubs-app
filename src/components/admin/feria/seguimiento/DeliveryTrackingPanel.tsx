@@ -14,7 +14,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
     Users, Presentation, Video, CheckCircle2, MonitorX, VideoOff, BarChart3, ChevronDown, ChevronRight,
-    Loader2, Mail, X, Download, Eye, AlertTriangle, CircleDashed,
+    Loader2, Mail, X, Download, Eye, AlertTriangle, CircleDashed, MessageCircle, Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { docRequest, fmtDayTime, type ClubDelivery, type DeliverySummary, type DeliveryCounts } from '../../../../lib/documentTracking';
@@ -28,6 +28,8 @@ interface Props {
     activeView: string;
     onPick: (view: string, unit: 'clubes' | 'proyectos') => void;
     onRemind?: (scope: string) => void;
+    /** v4.1462 — Notificar a los proyectos marcados (correo y/o WhatsApp), con el foco de la vista. */
+    onNotify?: (ids: string[], focus: 'presentation' | 'video' | 'both' | null) => void;
     onOpenProject: (id: string) => void;
     /** Fecha límite (aaaa-mm-dd) de presentación y de video, si existe: lo pendiente vencido va en rojo. */
     deadlines: { presentation: string | null; video: string | null };
@@ -63,7 +65,7 @@ const Bar: React.FC<{ pct: number; tone: string; label: string }> = ({ pct, tone
     </div>
 );
 
-const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit, activeView, onPick, onRemind, onOpenProject, deadlines, reloadKey }) => {
+const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit, activeView, onPick, onRemind, onNotify, onOpenProject, deadlines, reloadKey }) => {
     const [showDetail, setShowDetail] = useState(false);
     const [clubs, setClubs] = useState<ClubDelivery[] | null>(null);
     const [loading, setLoading] = useState(false);
@@ -75,6 +77,9 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
     const [expandAll, setExpandAll] = useState(false);
     const [scrollPending, setScrollPending] = useState(false);
     const detailRef = useRef<HTMLDivElement>(null);
+    // v4.1462 — Proyectos marcados para notificar (se vacía al cambiar de vista).
+    const [sel, setSel] = useState<Set<string>>(new Set());
+    useEffect(() => { setSel(new Set()); }, [activeView, unit, query]);
 
     const k: DeliveryCounts = unit === 'clubes' ? delivery.clubs : delivery.projects;
     const noun = unit === 'clubes' ? 'clubes' : 'proyectos';
@@ -111,6 +116,15 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
         setScrollPending(true);
     };
     const isOpenClub = (key: string) => (expandAll ? open[key] !== false : !!open[key]);
+    // El foco de la notificación sale de la vista: lo que se está mirando es lo que falta.
+    const notifyFocus: 'presentation' | 'video' | 'both' | null =
+        activeView === 'presentacion_pendiente' ? 'presentation' : activeView === 'video_pendiente' ? 'video' : activeView === 'ambos_pendientes' ? 'both' : null;
+    const allIds = (clubs || []).flatMap(c => c.projects.map(p => p.id));
+    const toggle = (ids: string[], on: boolean) => setSel(prev => {
+        const next = new Set(prev);
+        ids.forEach(id => (on ? next.add(id) : next.delete(id)));
+        return next;
+    });
 
     const cards: { view: string; label: string; value: number; pct?: number; sub?: string; icon: React.ReactNode; tone: string; bar?: string; scope?: string }[] = [
         { view: 'all', label: unit === 'clubes' ? 'Clubes postulantes' : 'Proyectos postulados', value: k.total, icon: <Users size={16} />, tone: 'text-[#17458F]' },
@@ -238,9 +252,28 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
                                 · {clubs.length} club{clubs.length === 1 ? '' : 'es'} · {clubs.reduce((a, c) => a + c.projects.length, 0)} proyecto{clubs.reduce((a, c) => a + c.projects.length, 0) === 1 ? '' : 's'}
                             </span>
                             {loading && <Loader2 size={12} className="animate-spin text-slate-400" />}
+                            {onNotify && allIds.length > 0 && (
+                                <label className="ml-2 inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                                    <input type="checkbox" checked={sel.size > 0 && sel.size === allIds.length}
+                                        ref={el => { if (el) el.indeterminate = sel.size > 0 && sel.size < allIds.length; }}
+                                        onChange={e => setSel(e.target.checked ? new Set(allIds) : new Set())} />
+                                    Seleccionar todos ({allIds.length})
+                                </label>
+                            )}
                             <button type="button" onClick={() => { setExpandAll(v => !v); setOpen({}); }}
                                 className="ml-auto inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-0.5 font-semibold text-slate-600 hover:bg-slate-50">
                                 {expandAll ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {expandAll ? 'Contraer proyectos' : 'Ver los proyectos de cada club'}
+                            </button>
+                        </div>
+                    )}
+                    {onNotify && sel.size > 0 && (
+                        <div className="sticky top-2 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#17458F] bg-sky-50 px-3 py-2 text-xs text-sky-900 shadow-sm">
+                            <strong>{sel.size} proyecto{sel.size === 1 ? '' : 's'} seleccionado{sel.size === 1 ? '' : 's'}</strong>
+                            {notifyFocus && <span>· se les pedirá {notifyFocus === 'presentation' ? 'la presentación' : notifyFocus === 'video' ? 'el video' : 'la presentación y el video'}</span>}
+                            <button type="button" onClick={() => setSel(new Set())} className="ml-auto rounded-md border border-sky-300 bg-white px-2 py-1 font-semibold">Quitar selección</button>
+                            <button type="button" onClick={() => onNotify([...sel], notifyFocus)}
+                                className="inline-flex items-center gap-1.5 rounded-md bg-[#17458F] px-3 py-1 font-semibold text-white">
+                                <Send size={12} /> Enviar notificación
                             </button>
                         </div>
                     )}
@@ -268,6 +301,15 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
                                             <React.Fragment key={c.key}>
                                                 <tr className="border-t border-slate-100 hover:bg-slate-50">
                                                     <td className="px-3 py-2 font-semibold text-slate-800">
+                                                        {onNotify && (() => {
+                                                            const ids = c.projects.map(p => p.id);
+                                                            const n = ids.filter(id => sel.has(id)).length;
+                                                            return (
+                                                                <input type="checkbox" aria-label={`Seleccionar los proyectos de ${c.clubName}`} className="mr-2 align-middle"
+                                                                    checked={n === ids.length} ref={el => { if (el) el.indeterminate = n > 0 && n < ids.length; }}
+                                                                    onChange={e => toggle(ids, e.target.checked)} />
+                                                            );
+                                                        })()}
                                                         <button type="button" onClick={() => setOpen(o => ({ ...o, [c.key]: !isOpen }))} aria-expanded={isOpen} className="inline-flex items-center gap-1 text-left">
                                                             {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {c.clubName}
                                                         </button>
@@ -284,7 +326,18 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
                                                 {isOpen && c.projects.map(p => (
                                                     <tr key={p.id} className="border-t border-slate-50 bg-slate-50/50">
                                                         <td className="py-1.5 pl-8 pr-3 text-slate-700" colSpan={2}>
+                                                            {onNotify && (
+                                                                <input type="checkbox" aria-label={`Seleccionar ${p.projectName}`} className="mr-2 align-middle"
+                                                                    checked={sel.has(p.id)} onChange={e => toggle([p.id], e.target.checked)} />
+                                                            )}
                                                             <span className="font-mono text-[10px] text-slate-400">{p.publicRef}</span> {p.projectName}
+                                                            {p.responsable && (
+                                                                <span className="mt-0.5 block text-[11px] text-slate-500">
+                                                                    Encargado: {p.responsable}
+                                                                    <Mail size={10} className={`ml-1.5 inline ${p.hasEmail ? 'text-sky-600' : 'text-slate-300'}`} aria-label={p.hasEmail ? 'Con correo' : 'Sin correo'} />
+                                                                    <MessageCircle size={10} className={`ml-1 inline ${p.hasPhone ? 'text-emerald-600' : 'text-slate-300'}`} aria-label={p.hasPhone ? 'Con teléfono' : 'Sin teléfono'} />
+                                                                </span>
+                                                            )}
                                                         </td>
                                                         <td className="px-3 py-1.5 text-center">
                                                             <button type="button" onClick={() => onOpenProject(p.id)} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50" title="Abrir el detalle documental del proyecto">
