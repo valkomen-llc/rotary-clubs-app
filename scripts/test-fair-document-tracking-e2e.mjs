@@ -58,6 +58,15 @@ EmailService.sendPlatformEmail = async ({ to, subject, html }) => {
 
 await db.query(`CREATE TABLE IF NOT EXISTS "CalendarEvent" (id TEXT PRIMARY KEY, title TEXT, slug TEXT, "startDate" TIMESTAMPTZ, "endDate" TIMESTAMPTZ, location TEXT, image TEXT, "clubId" TEXT)`);
 await db.query(`CREATE TABLE IF NOT EXISTS "Club" (id TEXT PRIMARY KEY, name TEXT, type TEXT, "organizationType" TEXT, category TEXT, domain TEXT, subdomain TEXT)`);
+// v4.1466: las campañas de Marketing por Correo (tablas de Prisma, del esquema real).
+{
+    const { execSync: ex } = await import('node:child_process');
+    const ddl0 = ex(`npx prisma migrate diff --from-empty --to-schema-datamodel ${REPO}/server/prisma/schema.prisma --script`, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    for (const t of ['EmailCampaign', 'EmailCampaignRecipient']) {
+        const m = ddl0.match(new RegExp(`CREATE TABLE "${t}" \\([\\s\\S]*?\\n\\);`));
+        if (m) await db.query(m[0].replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS'));
+    }
+}
 await db.query(`INSERT INTO "CalendarEvent" (id, title, slug) VALUES ('evt-xii','XII Feria','xii') ON CONFLICT DO NOTHING`);
 const { default: router } = await import(`${REPO}/server/routes/project-fair.js`);
 const { ensureTables } = await import(`${REPO}/server/controllers/projectFairController.js`);
@@ -519,12 +528,38 @@ try {
     ok(mails.slice(sentBefore).filter(m => m.to === 'compartido@club.org').length === 1, 'el responsable compartido recibió UN correo');
     const regs = (await db.query(`SELECT * FROM "ProjectDocumentReminder" ORDER BY "createdAt"`)).rows;
     ok(regs.some(x => x.status === 'sent' && x.submissionIds.length === 2) && regs.some(x => x.status === 'failed' && /rechazado/.test(x.error)), 'el registro guarda destinatario, proyectos, estado y error');
+    // v4.1466: el lote queda como campaña del sitio de la Feria.
+    const FAIRC = '322c2f88-ad33-484d-bb54-272de9262d72';
+    const camp = (await db.query(`SELECT * FROM "EmailCampaign" WHERE id = $1`, [`docrem-${r.data.batchId}`])).rows[0];
+    ok(r.data.campaignId === camp?.id && camp.clubId === FAIRC && camp.audience === 'notification' && camp.status === 'sent', 'el envío queda como campaña en Marketing por Correo del sitio de la Feria');
+    ok(camp.sentCount === r.data.byChannel.email.sent && camp.failedCount === 1 && /Mi Proyecto/.test(camp.content), 'con enviados, fallidos y el correo que salió');
+    const crec = (await db.query(`SELECT email, status FROM "EmailCampaignRecipient" WHERE "campaignId" = $1`, [camp.id])).rows;
+    ok(crec.length === camp.totalRecipients && crec.some(x => x.email === 'fp-x@club.org' && x.status === 'failed'), 'y cada destinatario con su estado');
     r = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos' });
     ok(r.data.plan.filter(p => p.email === 'compartido@club.org').every(p => p.send === false && p.code === 'too_soon'), 'un segundo envío inmediato se bloquea por el intervalo mínimo');
     const failed = regs.find(x => x.status === 'failed');
     failFor = null;
     r = await call('POST', `/admin/seguimiento-documental/recordatorios/${failed.id}/reintentar${EV}`, admin, {});
     ok(r.status === 200 && r.data.status === 'sent', 'el fallido se reintenta y sale');
+    const camp2 = (await db.query(`SELECT * FROM "EmailCampaign" WHERE id = $1`, [camp.id])).rows[0];
+    ok(camp2.failedCount === 0 && camp2.sentCount === camp.sentCount + 1, 'el reintento actualiza la campaña');
+    // Lotes anteriores sin campaña se registran al listar; dos veces no duplica.
+    await db.query(`DELETE FROM "EmailCampaign" WHERE id LIKE 'docrem-%'`);
+    const { backfillReminderCampaigns, mirrorReminderBatch } = await import(`${REPO}/server/lib/documentReminderCampaign.js`);
+    const nb = await backfillReminderCampaigns();
+    ok(nb >= 1 && (await db.query(`SELECT COUNT(*)::int n FROM "EmailCampaign" WHERE id = $1`, [camp.id])).rows[0].n === 1, `los envíos anteriores se registran como campañas (${nb})`);
+    ok(await backfillReminderCampaigns() === 0, 'y no se registran dos veces');
+    await mirrorReminderBatch(failed.batchId);
+    ok((await db.query(`SELECT COUNT(*)::int n FROM "EmailCampaignRecipient" WHERE "campaignId" = $1`, [camp.id])).rows[0].n === camp.totalRecipients, 'registrar de nuevo no duplica destinatarios');
+    // El ritmo: un «Demasiadas solicitudes» se espera y se reintenta.
+    const { sendPacedEmail } = await import(`${REPO}/server/controllers/projectDocumentTrackingController.js`);
+    let calls = 0;
+    const flaky = async () => { calls += 1; return calls < 2 ? { success: false, error: 'Demasiadas solicitudes. Solo puedes hacer 10 solicitudes por segundo.' } : { success: true }; };
+    const pr = await sendPacedEmail({}, { send: flaky });
+    ok(pr.success && calls === 2, 'un límite de frecuencia del proveedor se reintenta tras esperar');
+    calls = 0;
+    const hard = async () => { calls += 1; return { success: false, error: 'buzón rechazado' }; };
+    ok((await sendPacedEmail({}, { send: hard })).success === false && calls === 1, 'otros errores no se reintentan');
     r = await call('POST', `/admin/seguimiento-documental/recordatorios/${failed.id}/reintentar${EV}`, admin, {});
     ok(r.status === 409, 'un envío ya hecho no se reintenta');
     lA = await listRow(A.id);

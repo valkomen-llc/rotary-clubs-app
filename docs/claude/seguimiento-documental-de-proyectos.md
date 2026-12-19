@@ -384,3 +384,27 @@ pendiente»** valen para TODAS las plantillas de correo del sitio de la Feria
 - `notify` ahora se fusiona (`...config.notify`) al anotar `seededAt`, para no
   perder `styleHash`. Pruebas en el e2e del seguimiento.
 
+## Las notificaciones quedan como campañas de Marketing por Correo — v4.1466
+
+Pedido del comité: el histórico de lo enviado debe verse en «Marketing por
+Correo → Campañas» del sitio de la Feria.
+
+- `server/lib/documentReminderCampaign.js`: `mirrorReminderBatch(batchId)`
+  registra un lote (sólo canal correo) como `EmailCampaign` con id
+  `docrem-<batchId>`, `clubId` = sitio de la Feria, `audience = 'notification'`,
+  `status = 'sent'`, contadores y el HTML del primer correo enviado; cada
+  destinatario en `EmailCampaignRecipient` con id `docrem-<reminderId>`.
+  Idempotente (ON CONFLICT). Se llama al terminar `sendReminders` y tras cada
+  `retryReminder` de correo.
+- `backfillReminderCampaigns`: al listar campañas en el sitio de la Feria,
+  registra los lotes sin campaña (los anteriores a v4.1466) con un resumen de
+  destinatarios como contenido (el HTML de entonces no se guardó).
+- Son un REGISTRO: `status = 'sent'` ya impide enviar, editar y programar;
+  `deleteCampaign` y `duplicateCampaign` responden 409 para
+  `audience = 'notification'` y el listado no muestra «Eliminar». Archivar sí.
+- `sendPacedEmail`: ≥ 250 ms entre correos (`DOC_REMINDER_EMAIL_GAP_MS`) y,
+  ante «Demasiadas solicitudes»/429, espera 1,1 s × intento y reintenta hasta 3
+  veces. Causa: el lote del 2026-12-19 dejó 2 de 12 en el límite de 10
+  solicitudes por segundo del proveedor.
+- Pruebas en el e2e (tablas `EmailCampaign*` del esquema real de Prisma).
+

@@ -34,7 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1465.0 | 2026-12-19 (Estilo único en las plantillas de correo de la Feria)
+// UI V4.1466.0 | 2026-12-19 (Las notificaciones de documentación quedan como campañas en Marketing por Correo)
 // UI V4.1462.0 | 2026-12-19 (Feria: notificaciones masivas de documentación por correo y WhatsApp)
 // UI V4.1461.0 | 2026-12-19 (Programación del evento en español y en versión internacional)
 // UI V4.1460.0 | 2026-12-18 (Eventos: una imagen que no se pudo subir ahora lo dice)
@@ -69,6 +69,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1466.0',
+        title: 'Las notificaciones de documentación quedan registradas en Marketing por Correo → Campañas',
+        description: 'Cada envío de «Notificaciones de documentación» aparece como una campaña del sitio de la Feria, con el correo que salió, los destinatarios y el estado de cada uno. Los envíos anteriores también se registran. Los correos ahora salen espaciados para no chocar con el límite de frecuencia del proveedor.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'notificaciones', 'email marketing', 'campañas'],
+        type: 'improved',
+        impact: 'Alta: el comité tiene el histórico de lo enviado en el mismo lugar que sus campañas, y los envíos masivos ya no pierden correos por «Demasiadas solicitudes».',
+        changes: [
+            { type: 'added', text: 'Cada lote de notificaciones por correo crea su campaña «Notificación de documentación · …» con enviados, fallidos, destinatarios y el correo enviado; un reintento la actualiza.' },
+            { type: 'added', text: 'Los envíos hechos antes de esta versión se registran al abrir Campañas en el sitio de la Feria, sin duplicarse.' },
+            { type: 'changed', text: 'Esas campañas son un registro: no se reenvían, editan, duplican ni borran desde Marketing; los envíos y reintentos siguen en la herramienta de notificaciones.' },
+            { type: 'fixed', text: 'Los correos salen espaciados y, si el proveedor responde «Demasiadas solicitudes», se espera y se reintenta.' },
+        ],
+    },
     {
         version: '4.1465.0',
         title: 'Plantillas de correo de la Feria con un mismo estilo: cabecera, firma, pie y botón',

@@ -16,6 +16,7 @@
 // `ProjectDocumentReview` / el historial: ninguna ruta de este archivo hace
 // UPDATE a los formularios, al pago ni al estado del proyecto.
 // ════════════════════════════════════════════════════════════════════
+import { mirrorReminderBatch } from '../lib/documentReminderCampaign.js';
 import { randomUUID } from 'node:crypto';
 import db from '../lib/db.js';
 import { withAccess, actorFrom, buildFilters } from './projectFairAdminController.js';
@@ -54,7 +55,7 @@ import {
     signedResourceDownload, deleteRejectedObject,
 } from '../lib/projectFairResourceStorage.js';
 
-console.log('[projectDocumentTrackingController] v4.1463.0 cargado — Seguimiento documental de proyectos (+ presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp, v4.1462; plantillas elegidas de Marketing por Correo y de Meta, v4.1463): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
+console.log('[projectDocumentTrackingController] v4.1466.0 cargado — Seguimiento documental de proyectos (cada envío de notificaciones queda como campaña en Marketing por Correo y los correos salen espaciados, v4.1466; + presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp, v4.1462; plantillas elegidas de Marketing por Correo y de Meta, v4.1463): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -550,6 +551,28 @@ const publicPlan = (plan) => plan.map(({ _row, _t, ...rest }) => rest);
  * proyectos recibe uno con los dos), cada uno registrado antes de salir con
  * una huella única por día: un doble clic no manda dos correos.
  */
+// ── Ritmo de envío (v4.1466) ─────────────────────────────────────────
+// El proveedor de correo admite unas 10 solicitudes por segundo: un lote
+// enviado de corrido dejaba los últimos en «Demasiadas solicitudes». Se
+// espacian los envíos y, si el proveedor frena por frecuencia, se espera y se
+// reintenta (sólo ese error: los demás se informan tal cual).
+const EMAIL_GAP_MS = Number(process.env.DOC_REMINDER_EMAIL_GAP_MS) >= 0 ? Number(process.env.DOC_REMINDER_EMAIL_GAP_MS) : 250;
+const RATE_LIMIT_RE = /demasiadas solicitudes|too many requests|rate.?limit|429/i;
+let lastEmailAt = 0;
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+export const sendPacedEmail = async (args, { send = sendFairEmail, retries = 3 } = {}) => {
+    let r = null;
+    for (let i = 0; i <= retries; i += 1) {
+        const gap = EMAIL_GAP_MS - (Date.now() - lastEmailAt);
+        if (gap > 0) await wait(gap);
+        lastEmailAt = Date.now();
+        r = await send(args);
+        if (r?.success || !RATE_LIMIT_RE.test(String(r?.error || ''))) return r;
+        if (i < retries) await wait(EMAIL_GAP_MS ? 1100 * (i + 1) : 0);
+    }
+    return r;
+};
+
 export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     await ensureProjectDocumentSchema();
     const eventId = clean(req.query?.evento, 60);
@@ -631,6 +654,7 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     const actor = actorFrom(req, access);
     const batchId = randomUUID();
     const outcomes = [];
+    let campaignSample = null;
     for (const rcp of emailRecipients) {
         const subIds = rcp.projects.map(p => p.id);
         const snapshot = { projects: rcp.projects.map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, overallPct: p.overallPct, pending: p.pending })), deadline: config.deadline, focus, emailTemplateId: emailTpl?.id || null };
@@ -642,7 +666,8 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
         `, [batchId, eventId, rcp.email, rcp.name || null, subIds, mail.subject, JSON.stringify(snapshot), reminderDedupeKey(rcp.email, subIds), actor.id, actor.name]);
         if (!ins.rows[0]) { outcomes.push({ channel: 'email', email: rcp.email, status: 'duplicate', projects: subIds.length }); continue; }
         const id = ins.rows[0].id;
-        const r = await sendFairEmail({ to: rcp.email, subject: mail.subject, html: mail.html, cfg });
+        const r = await sendPacedEmail({ to: rcp.email, subject: mail.subject, html: mail.html, cfg });
+        if (r?.success && !campaignSample) campaignSample = { subject: mail.subject, html: mail.html };
         await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
             [id, r?.success ? 'sent' : 'failed', r?.success ? null : clean(r?.error || 'No se pudo enviar', 500)]);
         if (r?.success) {
@@ -667,9 +692,15 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
         if (r.ok) await logEvent(item.id, { type: 'document_reminder', title: 'Recordatorio de documentación enviado por WhatsApp', detail: `WhatsApp a ${item.phone}`, actor, metadata: { reminderId: id, batchId, channel: 'whatsapp', focus } });
         outcomes.push({ id, channel: 'whatsapp', phone: item.phone, status: r.ok ? 'sent' : 'failed', error: r.ok ? null : r.error, projects: 1 });
     }
+    // El lote queda como campaña en Marketing por Correo → Campañas (v4.1466).
+    let campaignId = null;
+    if (outcomes.some(o => o.channel === 'email' && o.id)) {
+        campaignId = await mirrorReminderBatch(batchId, { sample: campaignSample })
+            .catch((e) => { console.warn('[seguimiento-documental] registrar la campaña del lote:', e?.message); return null; });
+    }
     const by = (ch, st) => outcomes.filter(o => o.channel === ch && o.status === st).length;
     res.json({
-        preview: false, batchId,
+        preview: false, batchId, campaignId,
         sent: outcomes.filter(o => o.status === 'sent').length,
         failed: outcomes.filter(o => o.status === 'failed').length,
         duplicates: outcomes.filter(o => o.status === 'duplicate').length,
@@ -732,11 +763,13 @@ export const retryReminder = withAccess(async (req, res, { cfg, access }) => {
         const mail = tpl && tpl.status === 'activa'
             ? renderDocEmail({ template: tpl, recipient, items, focus, link: portalLinkFor(items[0].submission, editionCfg), deadline: config.deadline ? fmtDateEs(config.deadline) : '' })
             : { subject: reminderSubject(focus), html: buildDocumentReminderHtml({ recipient, items, cfg: editionCfg, config, focus }) };
-        const r = await sendFairEmail({ to: rem.recipient, subject: mail.subject, html: mail.html, cfg: editionCfg });
+        const r = await sendPacedEmail({ to: rem.recipient, subject: mail.subject, html: mail.html, cfg: editionCfg });
         ok = !!r?.success; error = ok ? null : (r?.error || 'No se pudo enviar');
     }
     await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
         [rem.id, ok ? 'sent' : 'failed', ok ? null : clean(error, 500)]);
+    // La campaña del lote refleja el reintento (v4.1466).
+    if ((rem.channel || 'email') === 'email') await mirrorReminderBatch(rem.batchId).catch((e) => console.warn('[seguimiento-documental] actualizar la campaña del lote:', e?.message));
     if (ok) {
         const actor = actorFrom(req, access);
         for (const i of items) await logEvent(i.submission.id, { type: 'document_reminder', title: 'Recordatorio de documentación enviado (reintento)', detail: `Enviado a ${rem.recipient}`, actor, metadata: { reminderId: rem.id, channel: rem.channel || 'email' } });
