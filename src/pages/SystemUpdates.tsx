@@ -34,7 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1464.0 | 2026-12-19 (Las plantillas de documentación de la Feria aparecen al abrir Marketing por Correo → Plantillas)
+// UI V4.1465.0 | 2026-12-19 (Estilo único en las plantillas de correo de la Feria)
 // UI V4.1462.0 | 2026-12-19 (Feria: notificaciones masivas de documentación por correo y WhatsApp)
 // UI V4.1461.0 | 2026-12-19 (Programación del evento en español y en versión internacional)
 // UI V4.1460.0 | 2026-12-18 (Eventos: una imagen que no se pudo subir ahora lo dice)
@@ -69,6 +69,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1465.0',
+        title: 'Plantillas de correo de la Feria con un mismo estilo: cabecera, firma, pie y botón',
+        description: 'La plantilla «Feria · Documentación pendiente» es la referencia de estilo del sitio de la Feria. Su cabecera (con el logo de 60 px), su firma, su pie de página y la configuración del botón «Completar en Mi Proyecto» se aplican a todas las plantillas de correo de la Feria, y las plantillas nuevas nacen con ellos. Los demás sitios no cambian.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'email marketing', 'plantillas'],
+        type: 'improved',
+        impact: 'Media: todas las comunicaciones por correo de la Feria salen con la misma identidad sin ajustar cada plantilla.',
+        changes: [
+            { type: 'added', text: 'Al guardar «Feria · Documentación pendiente», su cabecera, firma, pie y botón pasan a las demás plantillas de la Feria (cada una con una versión nueva; las campañas ya enviadas no cambian).' },
+            { type: 'added', text: 'Las plantillas nuevas del sitio de la Feria nacen con ese estilo.' },
+            { type: 'changed', text: 'Un cambio hecho aparte en otra plantilla se conserva hasta que el estilo de la referencia vuelva a cambiar.' },
+        ],
+    },
     {
         version: '4.1464.0',
         title: 'Las plantillas de documentación de la Feria aparecen en Marketing por Correo → Plantillas',

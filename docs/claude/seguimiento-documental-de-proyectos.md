@@ -358,3 +358,29 @@ así que una borrada a propósito no reaparece). `seedDocEmailTemplates` ADOPTA
 una plantilla que ya existe con el nombre de fábrica en vez de duplicarla
 (p. ej. otra edición sin la marca). Pruebas en el e2e del seguimiento.
 
+## Estilo único de las plantillas de correo de la Feria — v4.1465
+
+Pedido del comité: el pie, la firma, la cabecera (logo de 60 px) y el botón
+«Completar en Mi Proyecto» tal como están en **«Feria · Documentación
+pendiente»** valen para TODAS las plantillas de correo del sitio de la Feria
+(`FAIR_SITE_CLUB_ID`), y para las nuevas. Sólo ese sitio.
+
+- `fairStyleOf(design)`: los globales `rotary_header`, `rotary_signature`,
+  `rotary_footer` (sin el id) y la configuración del botón del proyecto
+  (`{{project.url}}`, o el primero) sin su texto.
+- `applyFairStyle`: reemplaza cada global conservando id y lugar (si falta la
+  cabecera va arriba, el pie abajo, la firma antes del pie); el botón en las
+  plantillas de documentación es el primero, en las demás sólo los que llevan
+  a `{{project.url}}`. El texto del botón no cambia.
+- `syncFairTemplateStyle`: si la huella del estilo de la referencia difiere de
+  `documentTracking.notify.styleHash` (edición más reciente con `eventId`),
+  actualiza las demás plantillas activas/borrador (versión nueva, html
+  re-renderizado; las campañas no se tocan) y anota la huella. Corre al listar
+  Plantillas (`?site=1`) y al guardar cualquier plantilla de la Feria. Un
+  cambio hecho aparte en otra plantilla se respeta hasta que la referencia
+  vuelva a cambiar.
+- `withFairStyle`: `create` del sitio de la Feria aplica el estilo a la
+  plantilla nueva; la siembra de las cuatro de fábrica también.
+- `notify` ahora se fusiona (`...config.notify`) al anotar `seededAt`, para no
+  perder `styleHash`. Pruebas en el e2e del seguimiento.
+
