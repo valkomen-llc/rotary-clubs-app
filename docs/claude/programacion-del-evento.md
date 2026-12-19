@@ -67,3 +67,23 @@ panel:
   motivo (tamaño o error del servidor).
 - Los cambios del evento sólo se publican con «Guardar todos los cambios»: el
   editor de la programación lo avisa.
+
+## v4.1461 — Dos versiones de idioma: español e internacional
+
+`metadata.schedule.intl = { title, description, introImage, introAlt, images }`.
+Lo de la raíz es la versión en ESPAÑOL; `intl` la INTERNACIONAL (rotulada en
+inglés). Presentación (`layout`, `ratio`) y `enabled` son comunes.
+
+- **Criterio**: el de `src/lib/audienceAssets.ts` (`isNationalLang`), binario y
+  por IDIOMA ACTIVO: `es`/`es-CO` → español; cualquier otro (en, fr, pt, de, it,
+  ja, ko) → internacional. `publicScheduleView(raw, lang)`; la ficha lo llama
+  con `useLang().lang`.
+- **Nunca un hueco** (la regla de `pickLocalizedAsset`): sin internacional, los
+  demás idiomas ven la española; a la internacional parcial le falta una pieza
+  → se toma de la española (imágenes e introducción por separado; título por
+  defecto «Event program»). Con las dos versiones cargadas, el sitio en español
+  NUNCA ve las imágenes en inglés. Si sólo existe la internacional, el español
+  la muestra antes que dejar el bloque vacío.
+- Editor: pestañas «🇨🇴 Español (Colombia)» / «🌎 Internacional» con el mismo
+  `ScheduleVersionFields` (declarado FUERA del editor por la regla del foco).
+- La prueba empaqueta `eventSchedule.ts` con esbuild (importa `audienceAssets`).
