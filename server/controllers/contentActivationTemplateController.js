@@ -15,9 +15,9 @@ import { fetchReceiptFromUrl } from '../lib/receiptUrlFetch.js';
 import { trimLogoBuffer, storeTrimmedCopy, ownS3KeyOf, readS3Object, imageMimeOf, LOGO_TRIM_MAX_BYTES } from '../lib/logoTrim.js';
 import { assertEmailDesign, assertWhatsAppFields, DESIGN_BLOCKS_MAX } from '../lib/contentActivationMail.js';
 import { findUnknownVars } from '../lib/contentActivationVariables.js';
-import { ensureDocEmailTemplatesOnSite } from '../lib/documentNotifyTemplates.js';
+import { ensureDocEmailTemplatesOnSite, syncFairTemplateStyle, withFairStyle, FAIR_SITE_CLUB_ID } from '../lib/documentNotifyTemplates.js';
 
-console.log('[Plantillas] Controlador v4.1464.0 — el sitio de la Feria recibe sus cuatro plantillas de documentación al abrir Plantillas.');
+console.log('[Plantillas] Controlador v4.1465.0 — el estilo de «Feria · Documentación pendiente» (cabecera, firma, pie y botón) en todas las plantillas de la Feria.');
 
 const ok = (res, data) => res.json({ ok: true, ...data });
 const fail = (res, e, code = 500) => res.status(code).json({ error: e?.message || 'Error' });
@@ -116,6 +116,9 @@ export const list = async (req, res) => {
         // documentación (v4.1464), aunque nadie haya abierto aún la herramienta.
         await ensureDocEmailTemplatesOnSite(clubId)
           .catch((e) => { console.warn('[templates] plantillas de documentación de la Feria:', e?.message); return false; });
+        // …y el estilo de «Feria · Documentación pendiente» en todas (v4.1464).
+        await syncFairTemplateStyle(clubId)
+          .catch((e) => { console.warn('[templates] estilo de las plantillas de la Feria:', e?.message); return 0; });
       }
       const own = await listTemplates({ channel, statuses: status ? [status] : (all ? null : ['activa']), includeArchived: all, scope: clubId });
       return res.json({ templates: own, siteScope: clubId });
@@ -165,7 +168,15 @@ export const create = async (req, res) => {
       if (!scope) return res.status(403).json({ error: 'Tu rol no puede crear plantillas globales.' });
     }
     validateTemplateBody(channel, req.body);
-    const tpl = await createTemplate({ ...req.body, channel, scope, createdBy: req.user?.id || null });
+    let body = req.body;
+    // Sitio de la Feria (v4.1464): la plantilla nueva nace con su cabecera,
+    // firma, pie y botón de «Mi Proyecto».
+    if (channel === 'email' && scope === String(FAIR_SITE_CLUB_ID)) {
+      const styled = await withFairStyle(scope, { design: body.design, html: body.html, name: body.name })
+        .catch((e) => { console.warn('[templates] estilo de la Feria en una plantilla nueva:', e?.message); return null; });
+      if (styled) body = { ...body, design: styled.design, html: styled.html };
+    }
+    const tpl = await createTemplate({ ...body, channel, scope, createdBy: req.user?.id || null });
     return res.status(201).json({ template: tpl });
   } catch (e) { return fail(res, e, e.status || 500); }
 };
@@ -185,7 +196,13 @@ export const update = async (req, res) => {
     });
     // Nueva versión: las campañas que usan la anterior NO se tocan.
     const tpl = await updateTemplate(tid(req), { ...req.body, createdBy: req.user?.id || null });
-    return ok(res, { template: tpl });
+    // Guardar la referencia de la Feria lleva su estilo a las demás (v4.1464).
+    let styleApplied = 0;
+    if (cur.channel === 'email' && cur.scope === String(FAIR_SITE_CLUB_ID)) {
+      styleApplied = await syncFairTemplateStyle(cur.scope, { by: req.user?.id || 'system' })
+        .catch((e) => { console.warn('[templates] estilo de las plantillas de la Feria:', e?.message); return 0; });
+    }
+    return ok(res, { template: tpl, styleApplied });
   } catch (e) { return fail(res, e, e.status || 500); }
 };
 

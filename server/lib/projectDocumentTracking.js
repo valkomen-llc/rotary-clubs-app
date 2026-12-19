@@ -93,7 +93,9 @@ export const DOCUMENT_TRACKING_DEFAULTS = {
     // v4.1463 — Las plantillas de correo de fábrica que se crearon en la
     // biblioteca del sitio (Marketing por Correo → Plantillas): { foco: id }.
     // Anotarlas evita recrear una que alguien borró a propósito.
-    notify: { emailTemplates: {}, seededAt: null },
+    // v4.1464 — `styleHash`: la huella del estilo de la plantilla de
+    // referencia que ya se aplicó a las demás (ver documentNotifyTemplates.js).
+    notify: { emailTemplates: {}, seededAt: null, styleHash: null },
 };
 
 /** La configuración de UNA edición, saneada sobre la de fábrica. */
@@ -131,6 +133,7 @@ export const normalizeTrackingConfig = (raw) => {
                 .map(k => [k, typeof r.notify?.emailTemplates?.[k] === 'string' ? r.notify.emailTemplates[k].slice(0, 80) : null])
                 .filter(([, v]) => v)),
             seededAt: typeof r.notify?.seededAt === 'string' ? r.notify.seededAt.slice(0, 40) : null,
+            styleHash: typeof r.notify?.styleHash === 'string' ? r.notify.styleHash.slice(0, 80) : null,
         },
     };
 };

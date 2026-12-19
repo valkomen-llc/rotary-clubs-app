@@ -469,6 +469,37 @@ try {
         ok(n.status === 409, 'una plantilla que no es de la Feria (o no existe) se rechaza');
         n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'video', channels: ['email'], emailTemplateId: '' });
         ok(n.status === 200 && /pendiente/i.test(n.data.sample?.subject || ''), 'sin plantilla elegida, el formato integrado sigue disponible');
+
+        // v4.1465: el estilo de «Feria · Documentación pendiente» en todas.
+        const S = await import(`${REPO}/server/lib/documentNotifyTemplates.js`);
+        const { getTemplate, updateTemplate } = await import(`${REPO}/server/lib/contentActivationTemplates.js`);
+        const refId = t.data.email.byFocus.all;
+        const ref = await getTemplate(refId);
+        const refDesign = JSON.parse(JSON.stringify(ref.design));
+        for (const b of refDesign.blocks) {
+            if (b.globalKey === 'rotary_header') b.logoHeight = 60;
+            if (b.globalKey === 'rotary_footer') b.copyright = 'Copyright © 2026 Feria de Proyectos Rotary Colombia.';
+            if (b.type === 'button') { b.bg = '#0A2E6E'; b.href = '{{project.url}}'; b.radius = 4; }
+        }
+        await updateTemplate(refId, { design: refDesign });
+        const changed = await S.syncFairTemplateStyle(FAIR);
+        ok(changed === 2, `la referencia lleva su estilo a las otras plantillas de la Feria (${changed})`);
+        const vid = await getTemplate(t.data.email.byFocus.video);
+        const g = (d, k) => d.blocks.find(b => b.globalKey === k);
+        ok(g(vid.design, 'rotary_header').logoHeight === 60 && g(vid.design, 'rotary_footer').copyright === 'Copyright © 2026 Feria de Proyectos Rotary Colombia.', 'cabecera (logo de 60 px) y pie iguales a la referencia');
+        const vb = vid.design.blocks.find(b => b.type === 'button');
+        ok(vb.bg === '#0A2E6E' && vb.radius === 4 && vb.text === 'Completar en Mi Proyecto' && /logoHeight|60/.test(vid.html) !== null, 'el botón toma la configuración de la referencia y conserva su texto');
+        ok(vid.design.blocks.filter(b => b.globalKey === 'rotary_footer').length === 1, 'sin pies duplicados');
+        ok(await S.syncFairTemplateStyle(FAIR) === 0, 'sin cambios en la referencia, no vuelve a aplicar');
+        const vd = JSON.parse(JSON.stringify(vid.design)); g(vd, 'rotary_footer').copyright = 'Pie propio';
+        await updateTemplate(vid.id, { design: vd });
+        ok(await S.syncFairTemplateStyle(FAIR) === 0 && g((await getTemplate(vid.id)).design, 'rotary_footer').copyright === 'Pie propio', 'un cambio hecho aparte en otra plantilla se respeta');
+        const { createRotaryMasterDesign } = await import(`${REPO}/server/lib/emailBlocks.js`);
+        const nueva = await S.withFairStyle(FAIR, { design: createRotaryMasterDesign(), html: '<p>x</p>', name: 'Convocatoria' });
+        ok(g(nueva.design, 'rotary_header').logoHeight === 60 && /<html|<table/i.test(nueva.html), 'una plantilla NUEVA de la Feria nace con el estilo');
+        const otra = await S.withFairStyle('otro-club', { design: createRotaryMasterDesign(), html: '<p>x</p>', name: 'Convocatoria' });
+        ok(otra.html === '<p>x</p>' && g(otra.design, 'rotary_header').logoHeight !== 60, 'otro sitio no recibe el estilo de la Feria');
+        ok(await S.syncFairTemplateStyle('otro-club') === 0, 'la sincronización no toca otros sitios');
     }
 
     console.log('── Recordatorios: vista previa, un correo por responsable, tope y registro');

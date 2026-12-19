@@ -760,7 +760,7 @@ export const listNotifyTemplates = withAccess(async (req, res, { cfg }) => {
     if (!config.notify.seededAt && eventId) {
         try {
             const ids = await seedDocEmailTemplates(FAIR_SITE_CLUB_ID, config.notify.emailTemplates);
-            const next = { ...config, notify: { emailTemplates: ids, seededAt: new Date().toISOString() } };
+            const next = { ...config, notify: { ...config.notify, emailTemplates: ids, seededAt: new Date().toISOString() } };
             await db.query(`UPDATE "ProjectFairConfig" SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object('documentTracking', $2::jsonb), "updatedAt" = NOW() WHERE "eventId" = $1`, [eventId, JSON.stringify(next)]);
             config = next;
         } catch (err) {
