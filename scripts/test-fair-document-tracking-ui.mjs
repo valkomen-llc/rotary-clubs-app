@@ -179,6 +179,12 @@ try {
         await nd.waitFor({ timeout: 10000 }).catch(() => {});
         check('abre la herramienta de notificaciones con los proyectos marcados', await nd.isVisible() && (await nd.getByText(/proyecto\(s\) marcado\(s\)/).count()) > 0);
         check('… con el foco de la vista («La presentación») y los dos canales', (await nd.getByRole('radio', { name: 'La presentación', exact: true }).isChecked()) && await nd.getByText('Correo electrónico').isVisible() && await nd.getByText(/WhatsApp/).first().isVisible());
+        // v4.1463 — Sólo se ELIGE la plantilla (se administran en sus módulos).
+        await nd.getByLabel('Plantilla de correo').waitFor({ timeout: 10000 }).catch(() => {});
+        await page.waitForTimeout(1500);
+        const opt = await nd.getByLabel('Plantilla de correo').locator('option:checked').textContent();
+        check('elige sola la plantilla de correo del foco («Feria · Presentación pendiente»)', /Presentación pendiente/.test(opt || ''), opt);
+        check('… con «Editar diseño» hacia Marketing por Correo', (await nd.getByRole('link', { name: /Editar diseño/ }).getAttribute('href') || '').includes('/admin/email-marketing?plantilla='));
         await nd.getByRole('button', { name: /Preparar vista previa/ }).click();
         await nd.getByText(/Vista previa del correo/).waitFor({ timeout: 15000 }).catch(() => {});
         check('la vista previa del correo pide la presentación', (await nd.getByText(/Presentación pendiente de su proyecto/).count()) > 0);

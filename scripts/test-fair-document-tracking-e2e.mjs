@@ -377,8 +377,8 @@ try {
             const body = init.body ? JSON.parse(init.body) : null;
             meta.push({ url: u, method: init.method || 'GET', body, auth: init.headers?.Authorization });
             const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json' } });
-            if (u.includes('/message_templates') && (init.method || 'GET') === 'POST') return json({ id: 'TPL-1', status: 'PENDING', category: 'UTILITY' });
-            if (u.includes('/message_templates')) return json({ data: [{ id: 'TPL-1', name: 'feria_documentacion_pendiente', language: 'es', status: metaStatus, category: 'UTILITY' }] });
+            if (u.includes('/message_templates') && (init.method || 'GET') === 'POST') return json({ id: `TPL-${body.name}`, status: 'PENDING', category: 'UTILITY' });
+            if (u.includes('/message_templates')) return json({ data: ['feria_documentacion_pendiente', 'feria_presentacion_pendiente', 'feria_video_pendiente', 'feria_presentacion_video_pendientes'].map(n => ({ id: `TPL-${n}`, name: n, language: 'es', status: metaStatus, category: 'UTILITY' })) });
             if (u.includes('/messages')) return body.to.endsWith('99') ? json({ error: { message: 'Recipient not on WhatsApp', code: 131026 } }, 400) : json({ messages: [{ id: `wamid.${meta.length}` }] });
             return json({ error: { message: 'no simulado' } }, 404);
         };
@@ -386,12 +386,12 @@ try {
             let r = await call('PUT', `/admin/seguimiento-documental/config${EV}`, admin, { config: { whatsapp: { connectionId: 'conn-feria' } } });
             ok(r.status === 200 && r.data.config.whatsapp.connectionId === 'conn-feria', 'el comité elige la línea de la Feria (se guarda en la edición)');
             r = await call('GET', `/admin/seguimiento-documental/whatsapp${EV}`, admin);
-            ok(r.data.lines.some(l => l.id === 'conn-feria') && r.data.status.key === 'missing', 'la línea aparece y la plantilla está «Sin crear»');
+            ok(r.data.lines.some(l => l.id === 'conn-feria') && r.data.status.key === 'missing' && r.data.templates.length === 4, 'la línea aparece y las cuatro plantillas están «Sin crear»');
             r = await call('POST', `/admin/seguimiento-documental/whatsapp/plantilla${EV}`, admin, { action: 'submit' });
             const sub = meta.find(m => m.url.endsWith('/WABA-FERIA/message_templates') && m.method === 'POST');
-            ok(r.status === 200 && r.data.status.key === 'pending' && sub?.body.category === 'UTILITY' && sub.auth === 'Bearer tok-feria', 'crear y enviar a Meta: UTILIDAD, en la WABA de la Feria, con SU token; queda «En revisión»');
+            ok(r.status === 200 && r.data.status.key === 'pending' && sub?.body.category === 'UTILITY' && sub.auth === 'Bearer tok-feria' && meta.filter(m => m.method === 'POST' && m.url.includes('message_templates')).length === 4, 'crear y enviar a Meta las CUATRO: UTILIDAD, en la WABA de la Feria, con SU token; quedan «En revisión»');
             const r2 = await call('POST', `/admin/seguimiento-documental/whatsapp/plantilla${EV}`, admin, { action: 'submit' });
-            ok(r2.status === 200 && meta.filter(m => m.method === 'POST' && m.url.includes('message_templates')).length === 1, 'enviarla dos veces no la vuelve a mandar a Meta');
+            ok(r2.status === 200 && meta.filter(m => m.method === 'POST' && m.url.includes('message_templates')).length === 4, 'enviarlas dos veces no las vuelve a mandar a Meta');
             let n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', channels: ['whatsapp'] });
             ok(n.data.whatsapp.ready === false, 'mientras Meta no la apruebe, WhatsApp no está listo');
             metaStatus = 'APPROVED';
@@ -417,7 +417,9 @@ try {
             n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', channels: ['whatsapp'], focus: 'video', confirm: true });
             const sent = meta.filter(m => m.url.endsWith('/PN-FERIA/messages')).slice(before);
             ok(n.status === 200 && sent.length === willWa && willWa > 0, `confirmado: ${sent.length} WhatsApp por la línea de la Feria (uno por proyecto)`);
-            ok(sent.every(m => m.body.template.name === 'feria_documentacion_pendiente' && m.body.template.components[0].parameters.length === 4 && m.body.template.components[0].parameters[2].text === 'el video del proyecto'), 'cada mensaje usa la plantilla con sus 4 variables y pide el video');
+            ok(sent.every(m => m.body.template.name === 'feria_video_pendiente' && m.body.template.components[0].parameters.length === 3 && /mi-proyecto$/.test(m.body.template.components[0].parameters[2].text)), 'con foco «video», cada mensaje usa la plantilla de VIDEO con sus 3 variables');
+            const tplsR = await call('GET', `/admin/seguimiento-documental/plantillas${EV}`, admin);
+            ok(tplsR.data.whatsapp.templates.length === 4 && tplsR.data.whatsapp.templates.every(t => t.status.ready), 'la herramienta lista las cuatro plantillas de WhatsApp aprobadas para elegir');
             ok(sent.every(m => !/token|\?t=/.test(JSON.stringify(m.body))), 'ningún enlace con credenciales viaja por WhatsApp');
             ok(n.data.byChannel.whatsapp.failed >= 1 && n.data.outcomes.some(o => o.status === 'failed' && /131026/.test(o.error)), 'el rechazo de Meta queda como fallido con su código');
             const waRows = (await db.query(`SELECT channel, status, error FROM "ProjectDocumentReminder" WHERE channel = 'whatsapp'`)).rows;
@@ -433,6 +435,27 @@ try {
         } finally {
             globalThis.fetch = realFetch;
         }
+    }
+
+    console.log('── Plantillas de correo de Marketing por Correo (v4.1463)');
+    {
+        const FAIR = '322c2f88-ad33-484d-bb54-272de9262d72';
+        let t = await call('GET', `/admin/seguimiento-documental/plantillas${EV}`, admin);
+        ok(t.status === 200 && !t.data.seedError && t.data.email.templates.length === 4 && Object.values(t.data.email.byFocus).every(Boolean), 'la primera vez se crean las cuatro plantillas en la biblioteca de la Feria, activas y asignadas a su foco');
+        const rows = (await db.query(`SELECT id, scope, status, design FROM "ContentActivationTemplate" WHERE scope = $1 AND channel = 'email'`, [FAIR])).rows;
+        ok(rows.length === 4 && rows.every(r => r.status === 'activa'), 'quedan en «Marketing por Correo → Plantillas» del sitio de la Feria (scope del sitio), editables');
+        const videoId = t.data.email.byFocus.video;
+        await db.query(`UPDATE "ContentActivationTemplate" SET subject = 'ASUNTO EDITADO {{project.name}}' WHERE id = $1`, [videoId]);
+        let n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'video', focus: 'video', channels: ['email'], emailTemplateId: videoId });
+        ok(n.status === 200 && n.data.emailTemplate?.id === videoId && /^ASUNTO EDITADO /.test(n.data.sample?.subject || ''), 'la vista previa usa la plantilla ELEGIDA con lo editado en Marketing por Correo');
+        ok(/Completar en Mi Proyecto/.test(n.data.sample.html) && /mi-proyecto/.test(n.data.sample.html) && !/\{\{\s*project\./.test(n.data.sample.html), 'el correo rinde el diseño con los datos del proyecto, sin variables sin resolver');
+        await db.query(`DELETE FROM "ContentActivationTemplate" WHERE id = $1`, [t.data.email.byFocus.both]);
+        t = await call('GET', `/admin/seguimiento-documental/plantillas${EV}`, admin);
+        ok(t.data.email.templates.length === 3 && t.data.email.byFocus.both === null, 'una plantilla borrada a propósito no reaparece');
+        n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'video', channels: ['email'], emailTemplateId: 'ct_ajena' });
+        ok(n.status === 409, 'una plantilla que no es de la Feria (o no existe) se rechaza');
+        n = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'video', channels: ['email'], emailTemplateId: '' });
+        ok(n.status === 200 && /pendiente/i.test(n.data.sample?.subject || ''), 'sin plantilla elegida, el formato integrado sigue disponible');
     }
 
     console.log('── Recordatorios: vista previa, un correo por responsable, tope y registro');

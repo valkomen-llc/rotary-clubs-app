@@ -294,3 +294,54 @@ llama ahora «Notificaciones de documentación».
 - Si se quiere WhatsApp en INGLÉS para los internacionales: misma plantilla con
   `language: 'en'` (mismo nombre, otra fila) y elegirla por el país del
   teléfono. No se hizo: los responsables de proyectos son clubes colombianos.
+
+## Plantillas elegibles: correo en Marketing por Correo, WhatsApp en Meta — v4.1463
+
+Pedido: ver cómo queda la plantilla, tener formatos para presentaciones y
+videos, administrarlos **en los módulos de plantillas** y que la herramienta de
+notificaciones sólo los ELIJA (sin entorno visual dentro, para no saturarla).
+
+| Pieza | Dónde |
+|---|---|
+| Plantillas de correo de fábrica (4), su diseño sobre la Maestra, la creación única en la biblioteca de la Feria y el render con datos | `server/lib/documentNotifyTemplates.js` |
+| Ámbito `project.*` del catálogo (`name`, `ref`, `club`, `url`, `deadline`, `pending`, `details`) | `contentActivationVariables.js` (servidor y navegador, iguales) |
+| Plantillas de WhatsApp (4) por foco, envío/sincronización de todas | `server/lib/documentNotifyWhatsApp.js` (`DOC_WA_TEMPLATES`, `waSpecForFocus`) |
+| `GET /seguimiento-documental/plantillas` (lista para elegir; crea las de correo UNA vez) | controlador, `listNotifyTemplates` |
+| `emailTemplateId` y `waTemplate` en el envío y en el reintento (snapshot) | `sendReminders`, `retryReminder` |
+| Selectores en la herramienta + «Editar diseño» (`/admin/email-marketing?plantilla=<id>`) + «Configurar WhatsApp» plegado | `DocumentRemindersDialog.tsx`, `WhatsAppChannelCard.tsx` |
+
+### Reglas durables
+
+- **Las plantillas se administran en SU módulo.** Correo: `ContentActivationTemplate`
+  con `scope` = el sitio de la Feria (`PROJECT_FAIR_CLUB_ID`). WhatsApp:
+  `WhatsAppTemplate` de la línea elegida. La herramienta no edita: elige.
+- **Sólo se ofrece y se acepta lo usable**: correo ACTIVO del sitio de la Feria
+  (409 si no es suyo, no existe o no está activo); WhatsApp APROBADO por Meta.
+  Sin plantilla de correo elegida, queda el **formato integrado**.
+- **Creación única**: la primera lectura crea las 4 de correo y lo anota en la
+  edición (`documentTracking.notify = { emailTemplates: {foco: id}, seededAt }`);
+  una borrada no reaparece. Nunca se pisa una editada.
+- **Diseño**: la Plantilla Maestra (cabecera, firma, pie) sin los bloques
+  promocionales, con el cuerpo de la Feria; firma «Comité Organizador · Feria
+  de Proyectos Rotary Colombia»; todos los bloques desbloqueados.
+- **`{{project.details}}`** (tarjetas por proyecto) y **`{{project.url}}`** los
+  inserta el envío ANTES del render de variables, con datos escapados; el
+  botón del editor guarda `href="{{project.url}}"` y `safeUrl` lo vuelve
+  `https://{{project.url}}`, que también se reemplaza. El asunto se
+  des-escapa (es texto).
+- **Correo agrupado por responsable** (`{{project.name}}` = «A y B»);
+  WhatsApp, uno por proyecto, con la plantilla del foco o la elegida.
+- El reintento usa la MISMA plantilla (`snapshot.emailTemplateId` /
+  `snapshot.waTemplate`); si la de correo ya no está activa, el formato
+  integrado.
+
+### Pruebas
+
+- Puras (+13): 4 plantillas de WhatsApp válidas y únicas, variables por tokens,
+  diseño sobre la Maestra sin promos y editable, variables en el catálogo,
+  render con datos escapados y sin variables sueltas, restricciones del envío.
+- e2e (+8): creación única en la biblioteca de la Feria, vista previa con lo
+  EDITADO en Marketing por Correo, borrada no reaparece, plantilla ajena → 409,
+  formato integrado; WhatsApp con las 4 aprobadas y envío con la de VIDEO.
+- Navegador (+2): la herramienta preselecciona la plantilla del foco y enlaza a
+  Marketing por Correo para editarla.

@@ -9,8 +9,8 @@
 //    proyectos), registrado antes de salir; fallidos con su error y reintento.
 // ════════════════════════════════════════════════════════════════════
 import React, { useEffect, useState } from 'react';
-import { X, Loader2, Mail, Send, RefreshCw, CheckCircle2, AlertTriangle, ListChecks, MessageCircle } from 'lucide-react';
-import WhatsAppChannelCard, { type WaChannel } from './WhatsAppChannelCard';
+import { X, Loader2, Mail, Send, RefreshCw, CheckCircle2, AlertTriangle, ListChecks, MessageCircle, ExternalLink, Settings } from 'lucide-react';
+import WhatsAppChannelCard from './WhatsAppChannelCard';
 import { toast } from 'sonner';
 import { docRequest, fmtDay, fmtDayTime, TONE_CLS } from '../../../../lib/documentTracking';
 
@@ -37,6 +37,14 @@ interface Plan {
     whatsapp?: { ready: boolean; status: { label: string } | null; line: { label: string; phone: string | null } | null; willSend: number;
         skipped: { id: string; publicRef: string; projectName: string; reason: string }[]; sample: { to: string; text: string } | null } | null;
 }
+// v4.1463 — Las plantillas que se ELIGEN (se administran en sus módulos).
+interface NotifyTemplates {
+    email: { templates: { id: string; name: string; subject: string }[]; byFocus: Record<string, string | null>; manageUrl: string };
+    whatsapp: { status: { key: string; label: string; ready: boolean }; line: { label: string; phone: string | null } | null;
+        templates: { name: string; displayName: string; focus: string; status: { key: string; label: string; ready: boolean }; preview: string }[] };
+    seedError: string | null;
+}
+const focusKey = (f: string) => (f === 'presentation' || f === 'video' || f === 'both' ? f : 'all');
 const FOCUS_OPTIONS: { key: '' | 'presentation' | 'video' | 'both'; label: string }[] = [
     { key: '', label: 'Todo lo pendiente' },
     { key: 'presentation', label: 'La presentación' },
@@ -57,10 +65,24 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
     // v4.1462 — Canales y foco.
     const [useEmail, setUseEmail] = useState(true);
     const [useWa, setUseWa] = useState(false);
-    const [wa, setWa] = useState<WaChannel | null>(null);
     const [focus, setFocus] = useState<'' | 'presentation' | 'video' | 'both'>(initialFocus || '');
     const channels = [useEmail && 'email', useWa && 'whatsapp'].filter(Boolean) as string[];
+    const [tpls, setTpls] = useState<NotifyTemplates | null>(null);
+    const [emailTpl, setEmailTpl] = useState<string>('');
+    const [waTpl, setWaTpl] = useState<string>('');
+    const loadTemplates = () => docRequest<NotifyTemplates>('/plantillas', eventId).then(setTpls).catch(() => setTpls(null));
+    useEffect(() => { loadTemplates(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [eventId]);
+    // La plantilla de cada canal sigue al foco elegido (la de fábrica de ese foco).
+    useEffect(() => {
+        if (!tpls) return;
+        const k = focusKey(focus);
+        setEmailTpl(tpls.email.byFocus[k] || tpls.email.byFocus.all || '');
+        const wa = tpls.whatsapp.templates.find(t => t.focus === k);
+        setWaTpl(wa?.name || '');
+    }, [tpls, focus]);
+    const waSelected = tpls?.whatsapp.templates.find(t => t.name === waTpl) || null;
     const reset = () => { setPlan(null); setResult(null); setChecked(false); };
+    useEffect(() => { if (tpls && !tpls.whatsapp.status.ready) setUseWa(false); }, [tpls]);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -74,7 +96,7 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
     const preview = async () => {
         setBusy(true); setError(null); setPlan(null); setChecked(false); setResult(null);
         try {
-            setPlan(await docRequest<Plan>('/recordatorios', eventId, { method: 'POST', body: JSON.stringify({ scope, ids: scope === 'seleccion' ? selectedIds : [], channels, focus: focus || null }) }));
+            setPlan(await docRequest<Plan>('/recordatorios', eventId, { method: 'POST', body: JSON.stringify({ scope, ids: scope === 'seleccion' ? selectedIds : [], channels, focus: focus || null, emailTemplateId: emailTpl || null, waTemplate: waTpl || null }) }));
         } catch (e: any) { setError(e?.message || 'No se pudo preparar la vista previa.'); }
         finally { setBusy(false); }
     };
@@ -82,7 +104,7 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
         if (!plan || !checked) return;
         setBusy(true); setError(null);
         try {
-            const r = await docRequest('/recordatorios', eventId, { method: 'POST', body: JSON.stringify({ scope, ids: scope === 'seleccion' ? selectedIds : [], channels, focus: focus || null, confirm: true }) });
+            const r = await docRequest('/recordatorios', eventId, { method: 'POST', body: JSON.stringify({ scope, ids: scope === 'seleccion' ? selectedIds : [], channels, focus: focus || null, emailTemplateId: emailTpl || null, waTemplate: waTpl || null, confirm: true }) });
             setResult(r); setPlan(null);
             toast.success(`Notificaciones enviadas: ${r.sent}${r.failed ? ` · ${r.failed} fallida(s)` : ''}.`);
             onSent();
@@ -142,17 +164,50 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
                                 <p className="mt-1 text-xs text-slate-500">El asunto y el mensaje se enfocan en eso. Un proyecto marcado que ya lo entregó no recibe nada.</p>
                             </fieldset>
                             <fieldset className="mt-4">
-                                <legend className="text-sm font-semibold text-slate-800">¿Por qué canal?</legend>
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                    <label className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${useEmail ? 'border-[#17458F] bg-sky-50' : 'border-slate-200'}`}>
-                                        <input type="checkbox" checked={useEmail} onChange={e => { setUseEmail(e.target.checked); reset(); }} /> <Mail size={14} /> Correo electrónico
-                                    </label>
-                                    <label className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${useWa ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'} ${wa?.status.ready ? 'cursor-pointer' : 'opacity-60'}`}>
-                                        <input type="checkbox" checked={useWa} disabled={!wa?.status.ready} onChange={e => { setUseWa(e.target.checked); reset(); }} /> <MessageCircle size={14} /> WhatsApp
-                                        {!wa?.status.ready && <span className="text-xs text-slate-500">(no disponible aún)</span>}
-                                    </label>
+                                <legend className="text-sm font-semibold text-slate-800">¿Por qué canal y con qué plantilla?</legend>
+                                <div className="mt-2 grid gap-2 md:grid-cols-2">
+                                    <div className={`rounded-lg border p-3 text-sm ${useEmail ? 'border-[#17458F] bg-sky-50/60' : 'border-slate-200'}`}>
+                                        <label className="flex cursor-pointer items-center gap-2 font-semibold">
+                                            <input type="checkbox" checked={useEmail} onChange={e => { setUseEmail(e.target.checked); reset(); }} /> <Mail size={14} /> Correo electrónico
+                                        </label>
+                                        <select aria-label="Plantilla de correo" value={emailTpl} disabled={!useEmail} onChange={e => { setEmailTpl(e.target.value); reset(); }}
+                                            className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm disabled:opacity-50">
+                                            {(tpls?.email.templates || []).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                                            <option value="">Formato integrado de la Feria</option>
+                                        </select>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            Plantillas activas de <strong>Marketing por Correo → Plantillas</strong>.{' '}
+                                            {emailTpl ? (
+                                                <a href={`/admin/email-marketing?plantilla=${encodeURIComponent(emailTpl)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-semibold text-[#17458F] underline">
+                                                    Editar diseño <ExternalLink size={10} />
+                                                </a>
+                                            ) : (
+                                                <a href="/admin/email-marketing?tab=plantillas" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-semibold text-[#17458F] underline">Ir a Plantillas <ExternalLink size={10} /></a>
+                                            )}
+                                        </p>
+                                        {tpls?.seedError && <p className="mt-1 text-xs text-red-700">{tpls.seedError}</p>}
+                                    </div>
+                                    <div className={`rounded-lg border p-3 text-sm ${useWa ? 'border-emerald-600 bg-emerald-50/60' : 'border-slate-200'}`}>
+                                        <label className={`flex items-center gap-2 font-semibold ${tpls?.whatsapp.status.ready ? 'cursor-pointer' : 'opacity-60'}`}>
+                                            <input type="checkbox" checked={useWa} disabled={!tpls?.whatsapp.status.ready} onChange={e => { setUseWa(e.target.checked); reset(); }} /> <MessageCircle size={14} /> WhatsApp
+                                            {!tpls?.whatsapp.status.ready && <span className="text-xs font-normal text-slate-500">(no disponible aún)</span>}
+                                        </label>
+                                        <select aria-label="Plantilla de WhatsApp" value={waTpl} disabled={!useWa} onChange={e => { setWaTpl(e.target.value); reset(); }}
+                                            className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm disabled:opacity-50">
+                                            {(tpls?.whatsapp.templates || []).map(t => <option key={t.name} value={t.name} disabled={!t.status.ready}>{t.displayName}{t.status.ready ? '' : ` — ${t.status.label}`}</option>)}
+                                        </select>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            {tpls?.whatsapp.line ? <>Desde <strong>{tpls.whatsapp.line.label}</strong>. </> : null}
+                                            {waSelected && !waSelected.status.ready ? <span className="text-amber-700">Esta plantilla aún no está aprobada por Meta.</span> : tpls?.whatsapp.status.label}
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="mt-2"><WhatsAppChannelCard eventId={eventId} canConfig={canConfig} onChange={c => { setWa(c); if (!c?.status.ready) setUseWa(false); }} /></div>
+                                {canConfig && (
+                                    <details className="mt-2 rounded-lg border border-slate-200 px-3 py-2" onToggle={e => { if (!(e.target as HTMLDetailsElement).open) loadTemplates(); }}>
+                                        <summary className="cursor-pointer text-xs font-semibold text-slate-700"><Settings size={12} className="mr-1 inline" />Configurar WhatsApp (línea de la Feria y plantillas en Meta)</summary>
+                                        <div className="mt-2"><WhatsAppChannelCard eventId={eventId} canConfig={canConfig} onChange={c => { if (c) loadTemplates(); }} /></div>
+                                    </details>
+                                )}
                             </fieldset>
                             <p className="mt-3 text-xs text-slate-500">Sólo reciben quienes ya postularon, no están archivados, retirados ni rechazados, tienen algo pendiente y pueden editar sus formularios. Un responsable con varios proyectos recibe UN correo con el detalle de cada uno. El intervalo mínimo y el tope por proyecto los fija la configuración.</p>
                             <div className="mt-3 flex justify-end">
@@ -197,13 +252,13 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
                                     )}
                                     {plan.sample && (
                                         <div className="rounded-xl border border-slate-200">
-                                            <p className="border-b border-slate-200 px-3 py-2 text-xs text-slate-600"><strong>Vista previa del correo</strong> · Para: {plan.sample.to} · Asunto: {plan.sample.subject}</p>
+                                            <p className="border-b border-slate-200 px-3 py-2 text-xs text-slate-600"><strong>Vista previa del correo</strong>{(plan as any).emailTemplate ? ` · Plantilla: ${(plan as any).emailTemplate.name}` : ' · Formato integrado'} · Para: {plan.sample.to} · Asunto: {plan.sample.subject}</p>
                                             <iframe title="Vista previa del correo" sandbox="" srcDoc={plan.sample.html} className="h-96 w-full" />
                                         </div>
                                     )}
                                     {plan.whatsapp?.sample && (
                                         <div className="rounded-xl border border-slate-200 p-3">
-                                            <p className="text-xs text-slate-600"><strong>Vista previa de WhatsApp</strong> · Para: {plan.whatsapp.sample.to}{plan.whatsapp.line ? ` · Desde: ${plan.whatsapp.line.label}` : ''}</p>
+                                            <p className="text-xs text-slate-600"><strong>Vista previa de WhatsApp</strong>{(plan.whatsapp as any).template ? ` · ${(plan.whatsapp as any).template.displayName}` : ''} · Para: {plan.whatsapp.sample.to}{plan.whatsapp.line ? ` · Desde: ${plan.whatsapp.line.label}` : ''}</p>
                                             <div className="mt-2 max-w-md whitespace-pre-wrap rounded-xl rounded-tl-none bg-[#DCF8C6] px-3 py-2 text-[13px] text-slate-800 shadow-sm">{plan.whatsapp.sample.text}</div>
                                         </div>
                                     )}

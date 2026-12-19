@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1463.0 | 2026-12-19 (Notificaciones de documentación: plantillas de correo y WhatsApp administradas en sus módulos)
 // UI V4.1462.0 | 2026-12-19 (Feria: notificaciones masivas de documentación por correo y WhatsApp)
 // UI V4.1461.0 | 2026-12-19 (Programación del evento en español y en versión internacional)
 // UI V4.1460.0 | 2026-12-18 (Eventos: una imagen que no se pudo subir ahora lo dice)
@@ -68,6 +69,22 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1463.0',
+        title: 'Notificaciones de documentación: las plantillas se administran en sus módulos y aquí sólo se eligen',
+        description: 'Las plantillas de correo de las notificaciones de documentación viven ahora en Marketing por Correo → Plantillas del sitio de la Feria, donde se editan con el editor visual. Las de WhatsApp son cuatro plantillas de la cuenta de Meta de la Feria. La herramienta «Notificaciones de documentación» sólo pide elegir la plantilla de cada canal, que cambia sola según lo que se pide.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'notificaciones', 'email marketing', 'whatsapp', 'plantillas'],
+        type: 'improved',
+        impact: 'Alta: el comité da formato a los mensajes donde ya administra sus plantillas, y la herramienta de envío queda simple.',
+        changes: [
+            { type: 'added', text: 'Cuatro plantillas de correo creadas en la biblioteca de la Feria (Presentación pendiente, Video pendiente, Presentación y video pendientes, Documentación pendiente), sobre la Plantilla Maestra Institucional con firma del Comité Organizador y editables en el editor visual.' },
+            { type: 'added', text: 'Variables del proyecto en el catálogo de Email Marketing: {{project.name}}, {{project.club}}, {{project.deadline}}, {{project.url}} y {{project.details}}, el bloque con las tarjetas de cada proyecto.' },
+            { type: 'added', text: 'Cuatro plantillas de WhatsApp de Utilidad (presentación, video, ambos y general) que se crean, se envían a Meta y se consultan desde «Configurar WhatsApp».' },
+            { type: 'changed', text: 'La herramienta sólo elige: «¿Por qué canal y con qué plantilla?», con la plantilla de cada foco preseleccionada, «Editar diseño» hacia Marketing por Correo y la vista previa con el mensaje real antes de enviar.' },
+            { type: 'changed', text: 'Sólo se ofrecen las plantillas de correo ACTIVAS del sitio de la Feria y las de WhatsApp APROBADAS por Meta. Una plantilla borrada a propósito no se vuelve a crear, y el formato integrado sigue disponible.' },
+        ],
+    },
     {
         version: '4.1462.0',
         title: 'Feria de Proyectos: notificaciones masivas de documentación por correo y WhatsApp',

@@ -90,6 +90,10 @@ export const DOCUMENT_TRACKING_DEFAULTS = {
     // v4.1462 — Segundo canal: la línea de WhatsApp (conexión del CRM de la
     // plataforma) por la que salen los recordatorios. Sin elegir, no hay canal.
     whatsapp: { connectionId: null },
+    // v4.1463 — Las plantillas de correo de fábrica que se crearon en la
+    // biblioteca del sitio (Marketing por Correo → Plantillas): { foco: id }.
+    // Anotarlas evita recrear una que alguien borró a propósito.
+    notify: { emailTemplates: {}, seededAt: null },
 };
 
 /** La configuración de UNA edición, saneada sobre la de fábrica. */
@@ -122,6 +126,12 @@ export const normalizeTrackingConfig = (raw) => {
         reminderNote: String(r.reminderNote ?? '').trim().slice(0, 1200),
         presentationMaxMb: clampInt(r.presentationMaxMb, 1, 200, d.presentationMaxMb),
         whatsapp: { connectionId: typeof r.whatsapp?.connectionId === 'string' && r.whatsapp.connectionId.trim() ? r.whatsapp.connectionId.trim().slice(0, 80) : null },
+        notify: {
+            emailTemplates: Object.fromEntries(['presentation', 'video', 'both', 'all']
+                .map(k => [k, typeof r.notify?.emailTemplates?.[k] === 'string' ? r.notify.emailTemplates[k].slice(0, 80) : null])
+                .filter(([, v]) => v)),
+            seededAt: typeof r.notify?.seededAt === 'string' ? r.notify.seededAt.slice(0, 40) : null,
+        },
     };
 };
 
