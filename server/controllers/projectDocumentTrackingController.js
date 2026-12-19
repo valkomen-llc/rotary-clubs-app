@@ -55,7 +55,7 @@ import {
     signedResourceDownload, deleteRejectedObject,
 } from '../lib/projectFairResourceStorage.js';
 
-console.log('[projectDocumentTrackingController] v4.1466.0 cargado — Seguimiento documental de proyectos (cada envío de notificaciones queda como campaña en Marketing por Correo y los correos salen espaciados, v4.1466; + presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp, v4.1462; plantillas elegidas de Marketing por Correo y de Meta, v4.1463): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
+console.log('[projectDocumentTrackingController] v4.1467.0 cargado — Seguimiento documental de proyectos (el intervalo mínimo entre recordatorios se mide por canal, v4.1467; cada envío de notificaciones queda como campaña en Marketing por Correo y los correos salen espaciados, v4.1466; + presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp, v4.1462; plantillas elegidas de Marketing por Correo y de Meta, v4.1463): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -485,7 +485,7 @@ const formsOpenFor = (row, cfg) => {
  * envía nada. v4.1462: con `focus` (presentación / video / ambos), un proyecto
  * seleccionado que ya entregó ESO no recibe nada (se dice por qué).
  */
-const planReminders = async ({ cfg, eventId, scope, ids, focus = null }) => {
+const planReminders = async ({ cfg, eventId, scope, ids, focus = null, channels = ['email'] }) => {
     const config = normalizeTrackingConfig(cfg.documentTracking);
     let rows;
     if (scope === 'seleccion') {
@@ -504,10 +504,19 @@ const planReminders = async ({ cfg, eventId, scope, ids, focus = null }) => {
         if (scope !== 'seleccion' && !inReminderScope(t, scope)) continue;
         // La elegibilidad no depende del canal: se evalúa con un correo presente
         // y el correo se comprueba aparte (WhatsApp no lo necesita).
-        let v = documentReminderVerdict({ submission: { ...row, email: row.email || 'sin-correo@canal' }, tracking: t, config, formsOpen: formsOpenFor(row, cfg) });
-        if (v.ok && focusScope && !inReminderScope(t, focusScope)) {
-            v = { ok: false, code: 'focus_done', reason: focus === 'video' ? 'Ya entregó el video.' : focus === 'presentation' ? 'Ya entregó la presentación.' : 'No tiene pendientes la presentación y el video a la vez.' };
-        }
+        // v4.1467 — Un veredicto POR CANAL (el intervalo mínimo es de cada
+        // canal); el proyecto entra si sale por alguno de los elegidos.
+        const verdictFor = (channel) => {
+            let v = documentReminderVerdict({ submission: { ...row, email: row.email || 'sin-correo@canal' }, tracking: t, config, formsOpen: formsOpenFor(row, cfg), channel });
+            if (v.ok && focusScope && !inReminderScope(t, focusScope)) {
+                v = { ok: false, code: 'focus_done', reason: focus === 'video' ? 'Ya entregó el video.' : focus === 'presentation' ? 'Ya entregó la presentación.' : 'No tiene pendientes la presentación y el video a la vez.' };
+            }
+            return v;
+        };
+        const vEmail = channels.includes('email') ? verdictFor('email') : null;
+        const vWa = channels.includes('whatsapp') ? verdictFor('whatsapp') : null;
+        const okOnes = [vEmail, vWa].filter(x => x?.ok);
+        const v = okOnes[0] || vEmail || vWa || { ok: false, code: 'no_channel', reason: 'Sin canal elegido.' };
         const pendingShorts = t.pending.map(p => p.short);
         plan.push({
             id: row.id, publicRef: row.publicRef, projectName: row.projectName, clubName: row.clubName, email: row.email,
@@ -515,10 +524,12 @@ const planReminders = async ({ cfg, eventId, scope, ids, focus = null }) => {
             hasPhone: !!String(row.phone || '').replace(/\D/g, ''),
             overallPct: t.overallPct, pending: pendingShorts, reminderCount: t.reminderCount, lastReminderAt: t.lastReminderAt,
             send: v.ok, code: v.code, reason: v.reason,
+            sendEmail: !!vEmail?.ok, sendWhatsApp: !!vWa?.ok,
+            emailReason: vEmail && !vEmail.ok ? vEmail.reason : null, whatsappReason: vWa && !vWa.ok ? vWa.reason : null,
             _row: row, _t: t,
         });
     }
-    const recipients = groupByRecipient(plan.filter(p => p.send && p.email)).slice(0, MAX_BATCH);
+    const recipients = groupByRecipient(plan.filter(p => p.sendEmail && p.email)).slice(0, MAX_BATCH);
     return { config, plan, recipients };
 };
 
@@ -529,7 +540,7 @@ const planReminders = async ({ cfg, eventId, scope, ids, focus = null }) => {
 const planWhatsApp = async ({ plan, cfg, focus, spec }) => {
     const clubId = await resolvePlatformClubId().catch(() => null);
     const out = [];
-    for (const p of plan.filter(x => x.send).slice(0, MAX_BATCH)) {
+    for (const p of plan.filter(x => x.sendWhatsApp).slice(0, MAX_BATCH)) {
         const v = validateForMeta(p._row.phone);
         const base = { id: p.id, publicRef: p.publicRef, projectName: p.projectName, name: p.name };
         if (!v.ok) { out.push({ ...base, send: false, reason: p._row.phone ? 'El teléfono del responsable no es válido para WhatsApp.' : 'El proyecto no tiene teléfono del responsable.' }); continue; }
@@ -584,7 +595,7 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     const channels = normalizeChannels(req.body?.channels);
     const focus = focusOf(req.body?.focus, scope);
 
-    const { config, plan, recipients } = await planReminders({ cfg, eventId, scope, ids, focus });
+    const { config, plan, recipients } = await planReminders({ cfg, eventId, scope, ids, focus, channels });
     // v4.1463 — La plantilla de CORREO elegida (de Marketing por Correo →
     // Plantillas, sitio de la Feria). Sin elegir, el formato integrado.
     const emailTemplateId = clean(req.body?.emailTemplateId, 80) || null;
@@ -620,7 +631,7 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     }
     const waReady = wa.requested && waTplReady;
     const waToSend = waReady ? wa.items.filter(i => i.send) : [];
-    const noEmail = useEmail ? plan.filter(p => p.send && !p.email).map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, reason: 'El proyecto no tiene correo del responsable.' })) : [];
+    const noEmail = useEmail ? plan.filter(p => p.sendEmail && !p.email).map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, reason: 'El proyecto no tiene correo del responsable.' })) : [];
 
     if (req.body?.confirm !== true) {
         const first = waToSend[0];

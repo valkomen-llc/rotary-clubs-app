@@ -202,7 +202,21 @@ const ctl2 = read('server/controllers/projectDocumentTrackingController.js');
 ok(/confirm !== true/.test(ctl2) && /channel\)\s*\n\s*VALUES[^]*'whatsapp'\)/.test(ctl2), 'WhatsApp también se registra ANTES de salir, con su canal');
 ok(/'config'\);\s*\n\s*\n\/\/ ═+\n\/\/ Club/.test(ctl2), 'crear o consultar la plantilla en Meta exige el permiso de configuración');
 const store2 = read('server/lib/projectDocumentTrackingStore.js');
-ok(/DISTINCT ON \(s\.sid, r\."batchId"\)/.test(store2), 'correo y WhatsApp de la misma notificación cuentan como UN recordatorio (el tope)');
+ok(/GROUP BY s\.sid, r\."batchId", COALESCE\(r\.channel, 'email'\)/.test(store2), 'los envíos se leen por lote y por canal');
+{
+    // v4.1467 — El tope cuenta lotes; el intervalo mínimo se mide por canal.
+    const at = new Date(Date.now() - 3600_000).toISOString();
+    const tr = T.trackingOf({ submission: { createdAt: '2026-10-01' }, forms, config: cfg, reminders: [{ at, channel: 'email', batchId: 'b1' }, { at, channel: 'whatsapp', batchId: 'b1' }] });
+    ok(tr.reminderCount === 1, 'correo y WhatsApp de la misma notificación cuentan como UN recordatorio (el tope)');
+    const onlyMail = T.trackingOf({ submission: { createdAt: '2026-10-01' }, forms, config: cfg, reminders: [{ at, channel: 'email', batchId: 'b2' }] });
+    const sub = { email: 'a@b.org', workflowStatus: 'received' };
+    ok(T.documentReminderVerdict({ submission: sub, tracking: onlyMail, config: cfg, channel: 'email' }).code === 'too_soon', 'un segundo correo el mismo día se frena');
+    ok(T.documentReminderVerdict({ submission: sub, tracking: onlyMail, config: cfg, channel: 'whatsapp' }).ok, 'el correo de hoy NO impide el primer WhatsApp');
+    ok(T.documentReminderVerdict({ submission: sub, tracking: tr, config: cfg, channel: 'whatsapp' }).code === 'too_soon', 'un segundo WhatsApp el mismo día sí se frena');
+    ok(T.documentReminderVerdict({ submission: sub, tracking: onlyMail, config: cfg }).code === 'too_soon', 'sin canal, el último de cualquiera (como antes)');
+    const legacy = T.trackingOf({ submission: { createdAt: '2026-10-01' }, forms, config: cfg, reminders: [at, at] });
+    ok(legacy.reminderCount === 2 && legacy.lastReminderByChannel.email, 'las fechas sueltas (formato anterior) siguen leyéndose');
+}
 const panel2 = read('src/components/admin/feria/seguimiento/DeliveryTrackingPanel.tsx');
 ok(/Seleccionar todos/.test(panel2) && /onNotify\(\[\.\.\.sel\], notifyFocus\)/.test(panel2), 'detalle por club: selección masiva y «Enviar notificación» con el foco de la vista');
 
