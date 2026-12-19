@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { leerJson } from '../../lib/leerJson';
-import { normalizeSchedule, SCHEDULE_DEFAULT_TITLE, SCHEDULE_MAX_IMAGES, type EventSchedule } from '../../lib/eventSchedule';
+import { normalizeSchedule, hasIntlSchedule, SCHEDULE_DEFAULT_TITLE, SCHEDULE_DEFAULT_TITLE_INTL, SCHEDULE_MAX_IMAGES, type EventSchedule, type ScheduleContent } from '../../lib/eventSchedule';
 import type { Ref } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -811,6 +811,73 @@ const ImageUploader = ({
 // El segundo carrusel de la ficha: el MISMO gestor de imágenes que la galería
 // (subir, elegir de la Biblioteca, pegar URL, quitar) con título, descripción,
 // proporción y un interruptor. Se guarda en `metadata.schedule`.
+// v4.1461.0 — Los campos de UNA versión de idioma (español o internacional).
+// Declarado fuera del editor: un componente dentro de otro pierde el foco.
+const ScheduleVersionFields = ({
+    content,
+    onChange,
+    version,
+}: {
+    content: ScheduleContent;
+    onChange: (patch: Partial<ScheduleContent>) => void;
+    version: 'es' | 'intl';
+}) => {
+    const intl = version === 'intl';
+    return (
+        <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                    <span className="block text-xs font-semibold text-gray-600 mb-1">Título de la sección {intl ? '(en inglés)' : ''}</span>
+                    <input value={content.title} onChange={e => onChange({ title: e.target.value })} maxLength={140}
+                        placeholder={intl ? 'Projects Fair Program' : 'Programación de la Feria de Proyectos'}
+                        className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+                    <span className="mt-1 block text-[11px] text-gray-400">
+                        Vacío, se publica «{intl ? SCHEDULE_DEFAULT_TITLE_INTL : SCHEDULE_DEFAULT_TITLE}».
+                    </span>
+                </label>
+                <label className="block">
+                    <span className="block text-xs font-semibold text-gray-600 mb-1">Descripción (opcional)</span>
+                    <textarea value={content.description} onChange={e => onChange({ description: e.target.value })} maxLength={600} rows={2}
+                        placeholder={intl ? "See the agenda for each day of the Fair." : 'Conoce la agenda de cada día de la Feria.'}
+                        className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+                </label>
+            </div>
+            {/* v4.1459.0 — Imagen de introducción: independiente, arriba del carrusel. */}
+            <div className="space-y-2 rounded-xl border border-dashed border-gray-300 p-3">
+                <ImageUploader
+                    key={`intro-${version}`}
+                    label={`🖼️ Imagen de introducción ${intl ? 'en inglés ' : ''}(arriba del carrusel, opcional)`}
+                    currentUrl={content.introImage}
+                    onUploaded={url => onChange({ introImage: url })}
+                    onUrlChange={url => onChange({ introImage: url })}
+                    noCrop
+                />
+                <p className="text-[11px] text-gray-400">Se muestra a todo el ancho y completa, con su propia proporción; no forma parte de las diapositivas.</p>
+                {content.introImage && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <input value={content.introAlt} onChange={e => onChange({ introAlt: e.target.value })} maxLength={200}
+                            placeholder={intl ? 'Alt text (what the image shows)' : 'Texto alternativo (qué muestra la imagen)'}
+                            className="min-w-0 flex-1 rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+                        <button type="button" onClick={() => onChange({ introImage: '', introAlt: '' })}
+                            className="rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">
+                            Quitar imagen de introducción
+                        </button>
+                    </div>
+                )}
+            </div>
+            <GalleryManager
+                key={`images-${version}`}
+                label={`Imágenes de la programación ${intl ? 'en inglés ' : ''}(diapositivas del carrusel)`}
+                images={content.images}
+                onChange={images => onChange({ images })}
+            />
+            {content.images.length > SCHEDULE_MAX_IMAGES - 1 && (
+                <p className="text-xs text-amber-700">Se publican hasta {SCHEDULE_MAX_IMAGES} imágenes.</p>
+            )}
+        </div>
+    );
+};
+
 const EventScheduleEditor = ({
     schedule,
     onChange,
@@ -818,8 +885,12 @@ const EventScheduleEditor = ({
     schedule: unknown;
     onChange: (s: EventSchedule) => void;
 }) => {
+    // v4.1461.0 — Qué versión se está editando: español o internacional.
+    const [version, setVersion] = useState<'es' | 'intl'>('es');
     const s = normalizeSchedule(schedule);
     const set = (patch: Partial<EventSchedule>) => onChange({ ...s, ...patch });
+    const esContent: ScheduleContent = { title: s.title, description: s.description, introImage: s.introImage, introAlt: s.introAlt, images: s.images };
+    const intlReady = hasIntlSchedule(s);
     return (
         <div className="space-y-4 rounded-2xl border border-gray-200 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -836,14 +907,7 @@ const EventScheduleEditor = ({
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
-                    <span className="block text-xs font-semibold text-gray-600 mb-1">Título de la sección</span>
-                    <input value={s.title} onChange={e => set({ title: e.target.value })} maxLength={140}
-                        placeholder="Programación de la Feria de Proyectos"
-                        className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
-                    <span className="mt-1 block text-[11px] text-gray-400">Vacío, se publica «{SCHEDULE_DEFAULT_TITLE}».</span>
-                </label>
-                <label className="block">
-                    <span className="block text-xs font-semibold text-gray-600 mb-1">Presentación</span>
+                    <span className="block text-xs font-semibold text-gray-600 mb-1">Presentación (para los dos idiomas)</span>
                     <select value={s.layout} onChange={e => set({ layout: e.target.value as EventSchedule['layout'] })}
                         className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm">
                         <option value="single">Una diapositiva a la vez, 16:9 a todo el ancho (recomendado)</option>
@@ -867,41 +931,35 @@ const EventScheduleEditor = ({
                     </label>
                 )}
             </div>
-            <label className="block">
-                <span className="block text-xs font-semibold text-gray-600 mb-1">Descripción (opcional)</span>
-                <textarea value={s.description} onChange={e => set({ description: e.target.value })} maxLength={600} rows={2}
-                    placeholder="Conoce la agenda de cada día de la Feria."
-                    className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
-            </label>
-            {/* v4.1459.0 — Imagen de introducción: independiente, arriba del carrusel. */}
-            <div className="space-y-2 rounded-xl border border-dashed border-gray-300 p-3">
-                <ImageUploader
-                    label="🖼️ Imagen de introducción (arriba del carrusel, opcional)"
-                    currentUrl={s.introImage}
-                    onUploaded={url => set({ introImage: url })}
-                    onUrlChange={url => set({ introImage: url })}
-                    noCrop
-                />
-                <p className="text-[11px] text-gray-400">Se muestra a todo el ancho y completa, con su propia proporción; no forma parte de las diapositivas.</p>
-                {s.introImage && (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <input value={s.introAlt} onChange={e => set({ introAlt: e.target.value })} maxLength={200}
-                            placeholder="Texto alternativo (qué muestra la imagen)"
-                            className="min-w-0 flex-1 rounded-xl border border-gray-300 px-3 py-2 text-sm" />
-                        <button type="button" onClick={() => set({ introImage: '', introAlt: '' })}
-                            className="rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">
-                            Quitar imagen de introducción
-                        </button>
-                    </div>
-                )}
+
+            {/* v4.1461.0 — Dos versiones independientes por idioma. */}
+            <div role="tablist" aria-label="Versión de idioma" className="flex flex-wrap gap-2 border-b border-gray-200">
+                {([
+                    { key: 'es' as const, label: '🇨🇴 Español (Colombia)', count: s.images.length },
+                    { key: 'intl' as const, label: '🌎 Internacional (inglés y demás idiomas)', count: s.intl.images.length },
+                ]).map(t => (
+                    <button key={t.key} type="button" role="tab" aria-selected={version === t.key} onClick={() => setVersion(t.key)}
+                        className={`-mb-px rounded-t-lg border px-3 py-2 text-xs font-semibold ${version === t.key ? 'border-gray-200 border-b-white bg-white text-rotary-blue' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+                        {t.label} <span className="ml-1 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-600">{t.count}</span>
+                    </button>
+                ))}
             </div>
-            <GalleryManager label="Imágenes de la programación (diapositivas del carrusel)" images={s.images} onChange={images => set({ images })} />
+            <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900 ring-1 ring-blue-100">
+                {version === 'es'
+                    ? 'Esta versión la ve quien navega el sitio en español.'
+                    : 'Esta versión la ve quien navega el sitio en inglés o en cualquier otro idioma que no sea el español (francés, portugués, alemán…).'}
+                {' '}
+                {!intlReady && 'Mientras la versión internacional esté vacía, los demás idiomas ven la versión en español.'}
+                {intlReady && version === 'intl' && 'Lo que dejes vacío aquí (por ejemplo, la imagen de introducción) se toma de la versión en español.'}
+            </p>
+            {version === 'es' ? (
+                <ScheduleVersionFields version="es" content={esContent} onChange={patch => set(patch)} />
+            ) : (
+                <ScheduleVersionFields version="intl" content={s.intl} onChange={patch => set({ intl: { ...s.intl, ...patch } })} />
+            )}
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 ring-1 ring-amber-200">
                 Para que la programación y la imagen de introducción aparezcan en la página pública, pulsa «Guardar todos los cambios» al final de la ficha del evento.
             </p>
-            {s.images.length > SCHEDULE_MAX_IMAGES - 1 && (
-                <p className="text-xs text-amber-700">Se publican hasta {SCHEDULE_MAX_IMAGES} imágenes.</p>
-            )}
         </div>
     );
 };

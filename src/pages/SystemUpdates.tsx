@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1461.0 | 2026-12-19 (Programación del evento en español y en versión internacional)
 // UI V4.1460.0 | 2026-12-18 (Eventos: una imagen que no se pudo subir ahora lo dice)
 // UI V4.1459.0 | 2026-12-18 (Programación del evento: imagen de introducción arriba del carrusel)
 // UI V4.1458.0 | 2026-12-18 (Programación del evento: una diapositiva 16:9 a la vez, con «1 de N»)
@@ -66,6 +67,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1461.0',
+        title: 'Programación del evento en dos versiones: español e internacional',
+        description: 'La programación del evento se carga en dos versiones independientes: Español (Colombia) e Internacional. Quien navega el sitio en español ve la versión en español; quien lo hace en inglés o en cualquier otro idioma (francés, portugués, alemán…) ve la internacional, con su título, su imagen de introducción y sus diapositivas.',
+        date: new Date().toISOString(),
+        tags: ['eventos', 'feria de proyectos', 'programación', 'idiomas'],
+        type: 'improved',
+        impact: 'Alta para los asistentes internacionales: ven la programación en inglés.',
+        changes: [
+            { type: 'added', text: 'Pestañas «🇨🇴 Español (Colombia)» y «🌎 Internacional (inglés y demás idiomas)» en Multimedia → Programación del evento, cada una con su título, descripción, imagen de introducción y diapositivas.' },
+            { type: 'added', text: 'La ficha elige la versión según el idioma activo del sitio, con el mismo criterio del logo de la Feria: español de Colombia = nacional, cualquier otro = internacional.' },
+            { type: 'changed', text: 'Mientras la versión internacional esté vacía, los demás idiomas ven la española; si a la internacional le falta una pieza (por ejemplo, la introducción), se toma de la española. Nunca queda un hueco.' },
+        ],
+    },
     {
         version: '4.1460.0',
         title: 'Eventos: una imagen que no se pudo subir ahora lo dice',

@@ -10,6 +10,7 @@ import { CalendarDays } from 'lucide-react';
 import MediaGallery from './MediaGallery';
 import ScheduleSlider from './ScheduleSlider';
 import { publicScheduleView } from '../lib/eventSchedule';
+import { useLang } from '../contexts/LanguageContext';
 
 interface Props {
     schedule: unknown;
@@ -18,10 +19,13 @@ interface Props {
 }
 
 const EventScheduleSection = ({ schedule, eventTitle = '', className = '' }: Props) => {
-    const view = publicScheduleView(schedule);
+    // v4.1461.0 — Español de Colombia ve la versión en español; cualquier
+    // otro idioma, la internacional (lo que falte se toma del español).
+    const { lang } = useLang();
+    const view = publicScheduleView(schedule, lang);
     if (!view) return null;
     return (
-        <section aria-labelledby="programacion-del-evento" className={className}>
+        <section aria-labelledby="programacion-del-evento" className={className} data-version={view.version}>
             <h2 id="programacion-del-evento" className="flex items-center gap-2 text-xl sm:text-2xl font-bold leading-tight text-rotary-blue">
                 <CalendarDays className="h-6 w-6 shrink-0" aria-hidden="true" /> {view.heading}
             </h2>
