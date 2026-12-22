@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1470.0 | 2026-12-22 (Analítica de las notificaciones: la entrega se comprueba antes de mostrarla)
 // UI V4.1469.0 | 2026-12-22 (Notificaciones de documentación: entrega comprobada y aperturas medidas)
 // UI V4.1468.0 | 2026-12-22 (Ventana de idioma al entrar al sitio)
 // UI V4.1467.0 | 2026-12-19 (El intervalo entre notificaciones de documentación se mide por canal)
@@ -71,6 +72,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1470.0',
+        title: 'Analítica de las notificaciones: ya no dice «0 entregados» sin haberlo comprobado',
+        description: '«Analítica avanzada» mostraba 0 entregados en las notificaciones de documentación porque la consulta al proveedor sólo se hacía en «Ver reporte». Ahora las dos pantallas consultan la entrega y muestran el estado de cada destinatario.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'notificaciones', 'correo'],
+        type: 'fixed',
+        impact: 'Alta: un envío que llegó ya no parece perdido.',
+        changes: [
+            { type: 'fixed', text: 'Entregados dice «Comprobando…» o «Sin confirmar» mientras no haya respuesta del proveedor; aperturas y clics no medidos dicen «Sin medir».' },
+            { type: 'added', text: 'La comprobación muestra el remitente usado y avisa si su dominio no está verificado o no tiene DMARC.' },
+        ],
+    },
     {
         version: '4.1469.0',
         title: 'Notificaciones de documentación: se comprueba la entrega y se miden las aperturas',

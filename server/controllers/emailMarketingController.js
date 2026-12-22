@@ -18,7 +18,7 @@ import { resolveInstitutionalSegment } from '../lib/institutionalCrm.js';
 // v4.438 — Sistema de Email Marketing (campañas tipo Mailchimp).
 // Reutiliza la audiencia del CRM (CrmContact/CrmList) y EmailService (Resend/SMTP)
 // para enviar. Cada campaña queda scopeada a un sitio (clubId) y respeta el opt-out.
-console.log('[emailMarketingController] v4.1469.0 — las notificaciones de documentación miden aperturas y clics, y su entrega se comprueba con el proveedor');
+console.log('[emailMarketingController] v4.1470.0 — la analítica de una notificación comprueba la entrega y el remitente; sin comprobar no es «0 entregados»');
 
 // resolveClubId se comparte con el CRM (crmController) para operar sobre el MISMO sitio
 // que el Directorio CRM: admins sin clubId en el token caen al Platform Club (Origen).
@@ -1405,7 +1405,7 @@ export const getAnalytics = async (req, res) => {
 
         res.json({
             campaign: { id: campaign.id, name: campaign.name, subject: campaign.subject, sentAt: campaign.sentAt, status: campaign.status },
-            notification: notification ? { measured: notification.measured } : null,
+            notification,
             funnel: { sent, delivered: notification ? notification.recipients.filter((r) => ['delivered', 'opened', 'complained'].includes(r.state)).length : sent, uniqueOpens, uniqueClicks, openRate, clickRate, ctor },
             totals: { totalOpens: campaign.openCount, totalClicks: campaign.clickCount, failed },
             hourly,

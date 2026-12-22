@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
+import NotificationDelivery, { type DeliverySummary, type NotificationRecipient } from './NotificationDelivery';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 const authHeaders = () => ({ 'Authorization': `Bearer ${localStorage.getItem('rotary_token')}` });
@@ -16,7 +17,7 @@ interface Funnel { sent: number; delivered: number; uniqueOpens: number; uniqueC
 interface Analytics {
     campaign: { id: string; name: string; subject: string; sentAt?: string | null; status: string };
     funnel: Funnel;
-    notification?: { measured: number } | null;
+    notification?: { measured: number; recipients: NotificationRecipient[] } | null;
     totals: { totalOpens: number; totalClicks: number; failed: number };
     hourly: { hour: number; opens: number; clicks: number }[];
     devices: { device: string; count: number }[];
@@ -40,6 +41,8 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
     const [loading, setLoading] = useState(true);
     const [ai, setAi] = useState<AiSummary | null>(null);
     const [aiLoading, setAiLoading] = useState(false);
+    // undefined = comprobando · null = no se pudo comprobar
+    const [delivery, setDelivery] = useState<DeliverySummary | null | undefined>(undefined);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -91,9 +94,11 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
             doc.setFont('helvetica', 'normal');
             const f = data.funnel;
             line(`Enviados: ${fmt(f.sent)}   ·   Fallidos: ${fmt(data.totals.failed)}`, 11, [55, 65, 81], 6);
-            line(`Aperturas únicas: ${fmt(f.uniqueOpens)} (${f.openRate}%)   ·   Total aperturas: ${fmt(data.totals.totalOpens)}`, 11, [55, 65, 81], 6);
-            line(`Clics únicos: ${fmt(f.uniqueClicks)} (${f.clickRate}%)   ·   Click-to-open: ${f.ctor}%`, 11, [55, 65, 81], 6);
-            line(`Conversiones (${data.conversions.windowDays} días): ${fmt(data.conversions.count)} (${data.conversions.rate}%)   ·   Ingresos: ${fmt(data.conversions.revenue)} ${data.conversions.currency}`, 11, [55, 65, 81], 8);
+            if (isNotification) line(delivery ? `Entregados según el proveedor: ${fmt(delivery.delivered)}   ·   No entregados: ${fmt(delivery.bounced)}` : 'Entrega: sin confirmar con el proveedor', 11, [55, 65, 81], 6);
+            if (unmeasured) line('Aperturas y clics: sin medir (el envío salió sin seguimiento)', 11, [55, 65, 81], 8);
+            else line(`Aperturas únicas: ${fmt(f.uniqueOpens)} (${f.openRate}%)   ·   Total aperturas: ${fmt(data.totals.totalOpens)}`, 11, [55, 65, 81], 6);
+            if (!unmeasured) line(`Clics únicos: ${fmt(f.uniqueClicks)} (${f.clickRate}%)   ·   Click-to-open: ${f.ctor}%`, 11, [55, 65, 81], 6);
+            if (!isNotification) line(`Conversiones (${data.conversions.windowDays} días): ${fmt(data.conversions.count)} (${data.conversions.rate}%)   ·   Ingresos: ${fmt(data.conversions.revenue)} ${data.conversions.currency}`, 11, [55, 65, 81], 8);
             // Enlaces
             if (data.topLinks.length) {
                 doc.setFont('helvetica', 'bold'); line('Enlaces más pulsados', 14, [17, 24, 39], 7);
@@ -121,6 +126,13 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
         }
     };
 
+    // Notificaciones de documentación (v4.1470): «entregado» sólo se sabe tras
+    // preguntarle al proveedor, y lo enviado sin seguimiento no tiene aperturas
+    // que contar. Lo que no se sabe se dice; nunca se pinta como 0.
+    const isNotification = !!data?.notification;
+    const unmeasured = isNotification && data?.notification?.measured === 0;
+    const pctOf = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
+
     const devicePie = (data?.devices || []).map((d) => ({ name: DEVICE_LABEL[d.device] || d.device, value: d.count, key: d.device }));
     const peakHour = data?.hourly.reduce((best, h) => (h.opens + h.clicks > (best.opens + best.clicks) ? h : best), { hour: 0, opens: 0, clicks: 0 });
 
@@ -146,35 +158,45 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
                         <div className="py-16 text-center text-gray-400 flex flex-col items-center gap-3"><RefreshCw className="w-6 h-6 animate-spin" /> Cargando analítica…</div>
                     ) : (
                         <>
-                            {data.notification && data.notification.measured === 0 && (
-                                <p className="text-sm rounded-xl px-3 py-2 bg-amber-50 text-amber-800">Este envío salió sin seguimiento de aperturas ni clics: los ceros de abajo significan «sin medir». La entrega de cada correo está en «Ver reporte».</p>
+                            {data.notification && (
+                                <NotificationDelivery campaignId={campaignId} initial={data.notification} onChecked={setDelivery} className="" />
                             )}
                             {/* Embudo */}
                             <div>
                                 <h3 className="font-bold text-gray-800 text-sm mb-3 flex items-center gap-1.5"><TrendingUp className="w-4 h-4 text-rotary-blue" /> Embudo de conversión</h3>
                                 <div className="space-y-2">
                                     {[
-                                        { label: 'Enviados', value: data.funnel.sent, pct: 100, color: 'bg-sky-500' },
-                                        { label: 'Entregados', value: data.funnel.delivered, pct: data.funnel.sent ? Math.round((data.funnel.delivered / data.funnel.sent) * 100) : 0, color: 'bg-emerald-500' },
-                                        { label: 'Aperturas únicas', value: data.funnel.uniqueOpens, pct: data.funnel.sent ? Math.round((data.funnel.uniqueOpens / data.funnel.sent) * 100) : 0, color: 'bg-indigo-500' },
-                                        { label: 'Clics únicos', value: data.funnel.uniqueClicks, pct: data.funnel.sent ? Math.round((data.funnel.uniqueClicks / data.funnel.sent) * 100) : 0, color: 'bg-amber-500' },
+                                        { label: 'Enviados', value: data.funnel.sent, pct: 100, color: 'bg-sky-500', note: null },
+                                        isNotification && !delivery
+                                            ? { label: 'Entregados', value: 0, pct: 0, color: '', note: delivery === undefined ? 'Comprobando con el proveedor…' : 'Sin confirmar' }
+                                            : { label: 'Entregados', value: delivery?.delivered ?? data.funnel.delivered, pct: pctOf(delivery?.delivered ?? data.funnel.delivered, data.funnel.sent), color: 'bg-emerald-500', note: null },
+                                        { label: 'Aperturas únicas', value: data.funnel.uniqueOpens, pct: pctOf(data.funnel.uniqueOpens, data.funnel.sent), color: 'bg-indigo-500', note: unmeasured ? 'Sin medir' : null },
+                                        { label: 'Clics únicos', value: data.funnel.uniqueClicks, pct: pctOf(data.funnel.uniqueClicks, data.funnel.sent), color: 'bg-amber-500', note: unmeasured ? 'Sin medir' : null },
                                     ].map((s) => (
                                         <div key={s.label} className="flex items-center gap-3">
                                             <span className="w-32 text-xs font-bold text-gray-500 shrink-0">{s.label}</span>
                                             <div className="flex-1 bg-gray-100 rounded-full h-6 overflow-hidden">
-                                                <div className={`h-full ${s.color} rounded-full flex items-center justify-end px-2`} style={{ width: `${Math.max(s.pct, 6)}%` }}>
-                                                    <span className="text-[10px] font-black text-white">{fmt(s.value)}</span>
-                                                </div>
+                                                {s.note ? (
+                                                    <span className="h-full flex items-center px-3 text-xs font-bold text-gray-500">{s.note}</span>
+                                                ) : (
+                                                    <div className={`h-full ${s.color} rounded-full flex items-center justify-end px-2`} style={{ width: `${Math.max(s.pct, 6)}%` }}>
+                                                        <span className="text-[10px] font-black text-white">{fmt(s.value)}</span>
+                                                    </div>
+                                                )}
                                             </div>
-                                            <span className="w-10 text-xs font-bold text-gray-400 text-right">{s.pct}%</span>
+                                            <span className="w-10 text-xs font-bold text-gray-400 text-right">{s.note ? '—' : `${s.pct}%`}</span>
                                         </div>
                                     ))}
                                 </div>
-                                <p className="text-[11px] text-gray-400 mt-2">Click-to-open (CTOR): <strong>{data.funnel.ctor}%</strong> · de quienes abrieron, cuántos hicieron clic.</p>
+                                {unmeasured ? (
+                                    <p className="text-sm text-gray-600 mt-3">Este envío salió sin seguimiento, así que no se sabe cuántas personas lo abrieron. Los envíos hechos desde el 22 de diciembre de 2026 sí se miden.</p>
+                                ) : (
+                                    <p className="text-[11px] text-gray-400 mt-2">Click-to-open (CTOR): <strong>{data.funnel.ctor}%</strong> · de quienes abrieron, cuántos hicieron clic.</p>
+                                )}
                             </div>
 
-                            {/* Conversiones e ingresos */}
-                            <div>
+                            {/* Conversiones e ingresos (un recordatorio no vende nada) */}
+                            {!isNotification && <div>
                                 <h3 className="font-bold text-gray-800 text-sm mb-3 flex items-center gap-1.5"><ShoppingCart className="w-4 h-4 text-emerald-600" /> Conversiones e ingresos <span className="text-[11px] text-gray-400 font-normal">· ventana {data.conversions.windowDays} días</span></h3>
                                 <div className="grid grid-cols-3 gap-3">
                                     <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-100 text-center">
@@ -191,8 +213,9 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
                                     </div>
                                 </div>
                                 <p className="text-[11px] text-gray-400 mt-2 flex items-center gap-1"><DollarSign className="w-3 h-3" /> Pedidos del ecommerce hechos por destinatarios de la campaña dentro de los {data.conversions.windowDays} días posteriores al envío (match por correo).</p>
-                            </div>
+                            </div>}
 
+                            {!unmeasured && <>
                             <div className="grid md:grid-cols-3 gap-4">
                                 {/* Horarios */}
                                 <div className="md:col-span-2 bg-gray-50/60 rounded-xl border border-gray-100 p-4">
@@ -274,6 +297,7 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
                                     <p className="text-xs text-gray-400">Genera un análisis con IA de qué funcionó, qué mejorar y recomendaciones para la próxima campaña.</p>
                                 )}
                             </div>
+                            </>}
                         </>
                     )}
                 </div>
