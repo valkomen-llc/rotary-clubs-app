@@ -13,6 +13,7 @@ import { normalizeAboutMenu, normalizeHeaderCtas } from '../lib/headerMenu.js';
 // Clubes: el selector ahora incluye 'Evento o Convención', así que un registro mal
 // categorizado (ej. un evento guardado como club) puede moverse a su sección correcta
 // vía updateClub (addField('type', ...)) sin tocar la base de datos directamente.
+console.log('[clubController] v4.1468.0 cargado — Ventana de idioma al entrar: Setting `language_prompt` (always | mismatch | off; vacío = según el tipo de sitio).');
 console.log('[clubController] v4.1361.0 cargado — El dominio de un Distrito se reconoce aunque esté guardado con protocolo, «www.», mayúsculas o barra final (normDomainSql), o sólo por su subdominio: un club que lo copió no lo usa.');
 console.log('[clubController] v4.1360.0 cargado — GET /admin/my-site: «Abrir Sitio» con el club del usuario (dominio propio o app.clubplatform.org/?club=<slug>, slug generado si falta, dominio ajeno descartado al leer).');
 console.log('[clubController] v4.1409.0 cargado — Un club no guarda el dominio de otro sitio (club o Distrito; 409 DOMAIN_TAKEN) y recibe un slug del nombre si no lo tiene; el listado marca los dominios ajenos; el sitio público ya no le presta el dominio del Distrito a sus clubes.');
@@ -321,7 +322,7 @@ export const updateClub = async (req, res) => {
         primaryColor, secondaryColor, actionSectionBg, joinSectionBg, areasSectionBg, footerBg, copyrightBg, copyrightTextColor, buttonBg, buttonHoverBg, buttonTextColor, buttonTextHoverColor, eventHeroImages, eventNavMenu, eventNavExtra, eventNavOrder, actionContent, statsContent, statsImage, statsImageAspect, joinContent, foundationContent, spotlightContent, floatingButton, causesContent, eventSections, footerConfig, logo, logoIntl, footerLogo, endPolioLogo, rotaractLogo, interactLogo, youthExchangeLogo, favicon, avatarUrl, status,
         stripePublicKey, stripeSecretKey, useStripe,
         usePaypal, paypalSandbox, paypalClientId, paypalSecretKey,
-        storeActive, logoHeaderSize, autoGenerateCalendar, mapStyle, trfCredibilityVisible, honoraryMembersVisible, governorsVisible, authorsVisible, paymentBlocks, currency, defaultLanguage, headerCtas, aboutMenu,
+        storeActive, logoHeaderSize, autoGenerateCalendar, mapStyle, trfCredibilityVisible, honoraryMembersVisible, governorsVisible, authorsVisible, paymentBlocks, currency, defaultLanguage, languagePrompt, headerCtas, aboutMenu,
         memberCount, moduleProjects, moduleEvents, moduleRotaract, moduleInteract, moduleEcommerce, moduleDian,
         moduleYouthExchange, moduleNgse, moduleRotex,
         expirationBannerActive, expirationBannerMessage,
@@ -591,6 +592,9 @@ export const updateClub = async (req, res) => {
                 'payment_blocks': paymentBlocks !== undefined ? JSON.stringify(paymentBlocks) : undefined,
                 'club_currency': currency !== undefined ? String(currency).toUpperCase() : undefined,
                 'default_language': defaultLanguage !== undefined ? String(defaultLanguage) : undefined,
+                // Ventana de idioma al entrar (v4.1468). Vacío = según el tipo de sitio.
+                'language_prompt': languagePrompt !== undefined
+                    ? (['always', 'mismatch', 'off'].includes(languagePrompt) ? languagePrompt : '') : undefined,
                 // Los botones de la cabecera. Desde v4.1022 pasan por el
                 // saneado para que `hidden` quede como booleano real: guardado
                 // como la cadena 'false', el navegador lo leería como oculto y

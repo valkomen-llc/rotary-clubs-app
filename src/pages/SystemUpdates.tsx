@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1468.0 | 2026-12-22 (Ventana de idioma al entrar al sitio)
 // UI V4.1467.0 | 2026-12-19 (El intervalo entre notificaciones de documentación se mide por canal)
 // UI V4.1462.0 | 2026-12-19 (Feria: notificaciones masivas de documentación por correo y WhatsApp)
 // UI V4.1461.0 | 2026-12-19 (Programación del evento en español y en versión internacional)
@@ -69,6 +70,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1468.0',
+        title: 'Ventana de idioma al entrar al sitio',
+        description: 'El sitio abre en un único idioma por defecto, así que a parte de los visitantes les tocaba el que no era. Ahora, a quien entra por primera vez a la Feria de Proyectos se le pregunta en qué idioma quiere verla, con el de su navegador como sugerencia.',
+        date: new Date().toISOString(),
+        tags: ['idiomas', 'feria de proyectos', 'sitio público'],
+        type: 'feature',
+        impact: 'Alta: los rotarios internacionales y los de Colombia eligen su idioma desde la primera pantalla.',
+        changes: [
+            { type: 'added', text: 'Ventana con el idioma sugerido, una alternativa y los demás idiomas disponibles. Al elegir, la página cambia sin recargar y la elección se recuerda un año.' },
+            { type: 'added', text: 'Configuración → «Ventana de idioma al entrar»: a todo visitante nuevo, sólo si su navegador está en otro idioma, o no mostrar. Encendida en la Feria; apagada en los demás sitios hasta que se active.' },
+        ],
+    },
     {
         version: '4.1467.0',
         title: 'Notificaciones de documentación: un correo ya enviado no impide el WhatsApp',

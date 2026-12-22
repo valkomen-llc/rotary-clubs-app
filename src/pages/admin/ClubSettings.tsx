@@ -31,6 +31,7 @@ import {
 import { hasEditableHome, hasCustomTheme, hasFixedNav } from '../../lib/entityTypes';
 import { CTA_ICON_OPTIONS } from '../../lib/ctaIcons';
 import { SUPPORTED_LANGUAGES } from '../../contexts/LanguageContext';
+import { resolvePromptMode } from '../../lib/languagePrompt';
 import { getAutoCropCanvas, fileToImage, canvasToFile } from '../../utils/cropUtils';
 import { useNavigate } from 'react-router-dom';
 import WhatsAppConfig from '../../components/admin/whatsapp/WhatsAppConfig';
@@ -217,6 +218,7 @@ const ClubSettings: React.FC = () => {
         authorsVisible: true,
         currency: 'USD',
         defaultLanguage: 'es',
+        languagePrompt: '',
         headerCtas: [{ label: '', labelEs: '', url: '', urlEs: '', hidden: false }, { label: '', labelEs: '', url: '', urlEs: '', hidden: false }] as { label: string; labelEs: string; url: string; urlEs: string; hidden: boolean }[],
         // Qué entradas del desplegable «Sobre Nosotros» están APAGADAS.
         // Sólo se guarda lo apagado: la ausencia de una clave es «visible».
@@ -450,6 +452,7 @@ const ClubSettings: React.FC = () => {
                 authorsVisible: (club as any).authorsVisible !== false && settingsMap['authors_visible'] !== 'false',
                 currency: (club as any).currency || settingsMap['club_currency'] || 'USD',
                 defaultLanguage: (club as any).defaultLanguage || settingsMap['default_language'] || 'es',
+                languagePrompt: (club as any).languagePrompt || settingsMap['language_prompt'] || '',
                 headerCtas: (() => {
                     let v: any = (club as any).headerCtas;
                     if (!v && settingsMap['header_ctas']) { try { v = JSON.parse(settingsMap['header_ctas']); } catch { v = null; } }
@@ -1060,6 +1063,20 @@ const ClubSettings: React.FC = () => {
                                         ))}
                                     </select>
                                     <p className="text-[11px] text-gray-400">Idioma con el que carga el sitio para nuevos visitantes. Aparece de primero en el selector de idiomas.</p>
+                                </div>
+                                <div className="space-y-1">
+                                    <label htmlFor="language-prompt" className="text-xs font-bold text-gray-400 uppercase tracking-wider">Ventana de idioma al entrar</label>
+                                    <select
+                                        id="language-prompt"
+                                        className="w-full px-4 py-3 bg-gray-50 border-transparent focus:bg-white focus:border-rotary-blue/20 rounded-xl outline-none transition-all font-medium"
+                                        value={resolvePromptMode(formData.languagePrompt, (club as any)?.type)}
+                                        onChange={e => setFormData({...formData, languagePrompt: e.target.value})}
+                                    >
+                                        <option value="always">Mostrar a todo visitante nuevo</option>
+                                        <option value="mismatch">Mostrar sólo si su navegador está en otro idioma</option>
+                                        <option value="off">No mostrar</option>
+                                    </select>
+                                    <p className="text-[11px] text-gray-400">Pregunta en qué idioma ver el sitio y sugiere el del navegador. Quien elige un idioma no la vuelve a ver.</p>
                                 </div>
                             </div>
                         </div>
