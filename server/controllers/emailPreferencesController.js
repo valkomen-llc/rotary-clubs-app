@@ -1,4 +1,5 @@
 import prisma from '../lib/prisma.js';
+import { isListPublic } from '../lib/emailContactsSpec.js';
 import EmailService from '../services/EmailService.js';
 
 // v4.570 — Centro público de preferencias + doble opt-in (sin auth).
@@ -46,7 +47,8 @@ export const getPreferencesPage = async (req, res) => {
         if (!contact) return res.status(404).send(errorPage('No encontramos tu suscripción.'));
         const club = contact.club;
         const color = primaryColor(club);
-        const lists = await prisma.crmList.findMany({ where: { clubId: club.id }, orderBy: { name: 'asc' } });
+        // v4.1472: los listados internos del sitio no se muestran a la persona.
+        const lists = (await prisma.crmList.findMany({ where: { clubId: club.id }, orderBy: { name: 'asc' } })).filter(isListPublic);
         const memberSet = new Set(contact.listMemberships.map((m) => m.listId));
         const subscribed = !contact.optedOutAt;
 
@@ -129,8 +131,17 @@ export const updatePreferences = async (req, res) => {
             },
         });
 
+        // Volver a suscribirse vale para todas las fichas de ese correo en el sitio:
+        // el envío excluye el CORREO dado de baja, no la ficha (v4.1472).
+        if (!optedOut && contact.optedOutAt && contact.email) {
+            await prisma.crmContact.updateMany({
+                where: { clubId: contact.clubId, email: { equals: contact.email.trim(), mode: 'insensitive' } },
+                data: { optedOutAt: null },
+            });
+        }
+
         if (Array.isArray(listIds)) {
-            const clubLists = await prisma.crmList.findMany({ where: { clubId: contact.clubId }, select: { id: true } });
+            const clubLists = (await prisma.crmList.findMany({ where: { clubId: contact.clubId }, select: { id: true, metadata: true } })).filter(isListPublic);
             const valid = new Set(clubLists.map((l) => l.id));
             const target = listIds.filter((id) => valid.has(id));
             const current = await prisma.contactListMember.findMany({ where: { contactId: contact.id } });

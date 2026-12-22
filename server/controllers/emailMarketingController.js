@@ -14,11 +14,12 @@ import {
 } from '../lib/emailProviderStore.js';
 import { buildCrmScopes, renderWithDefaults, findUnknownVars, fillLinkVars } from '../lib/contentActivationVariables.js';
 import { resolveInstitutionalSegment } from '../lib/institutionalCrm.js';
+import { SENDABLE_STATUSES } from '../lib/emailContactsSpec.js';
 
 // v4.438 — Sistema de Email Marketing (campañas tipo Mailchimp).
 // Reutiliza la audiencia del CRM (CrmContact/CrmList) y EmailService (Resend/SMTP)
 // para enviar. Cada campaña queda scopeada a un sitio (clubId) y respeta el opt-out.
-console.log('[emailMarketingController] v4.1470.0 — la analítica de una notificación comprueba la entrega y el remitente; sin comprobar no es «0 entregados»');
+console.log('[emailMarketingController] v4.1472.0 — campañas por listado: sólo suscritos, y una baja vale para todas las fichas de ese correo en el sitio');
 
 // resolveClubId se comparte con el CRM (crmController) para operar sobre el MISMO sitio
 // que el Directorio CRM: admins sin clubId en el token caen al Platform Club (Origen).
@@ -112,6 +113,10 @@ const resolveRecipients = async (clubId, audience, listId, tag, listIds, institu
                 const seenC = new Set();
                 contacts = members
                     .map((m) => m.contact)
+                    // v4.1472: estar en un listado no suscribe a nadie. Quien está
+                    // pendiente de confirmar o desuscrito no recibe, igual que en
+                    // «Todos los contactos» y «Por etiqueta».
+                    .filter((c) => c && SENDABLE_STATUSES.includes(c.status))
                     .filter((c) => { if (!c || seenC.has(c.id)) return false; seenC.add(c.id); return true; });
             }
         }
@@ -126,6 +131,11 @@ const resolveRecipients = async (clubId, audience, listId, tag, listIds, institu
             where: { clubId, status: { in: ['active', 'subscribed'] }, archivedAt: null },
         });
     }
+    // La baja es de la PERSONA, no de la ficha: si el mismo correo está dos veces
+    // en el sitio y una se dio de baja, no se le escribe por la otra (v4.1472).
+    const optedOut = new Set((await db.query(
+        `SELECT DISTINCT lower(trim(email)) AS e FROM "WhatsAppContact" WHERE "clubId" = $1 AND "optedOutAt" IS NOT NULL AND email IS NOT NULL`, [clubId]
+    )).rows.map((r) => r.e));
     // Email válido, no archivado, no dado de baja. Deduplica por email.
     const seen = new Set();
     return contacts.filter((c) => {
@@ -133,6 +143,7 @@ const resolveRecipients = async (clubId, audience, listId, tag, listIds, institu
         if (c.optedOutAt) return false;
         if (!isValidEmail(c.email)) return false;
         const key = c.email.trim().toLowerCase();
+        if (optedOut.has(key)) return false;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;

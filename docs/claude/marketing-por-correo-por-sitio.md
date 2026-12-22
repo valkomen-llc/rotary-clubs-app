@@ -330,3 +330,50 @@ guardar— al endpoint EXISTENTE `POST /email-marketing/test-send` con
   baja a nadie;
 - tope de 900 KB; sale por `getSiteSender(clubId)` —el proveedor del SITIO,
   nunca el central como respaldo— y no crea destinatarios ni métricas.
+
+
+## v4.1472.0 — Contactos y listados de cada sitio
+
+Pedido del cliente (referencia: FluentCRM): crear listados, crear e importar
+contactos, organizarlos y enviar campañas a cada listado, dentro del módulo y
+de forma independiente por sitio.
+
+**No hay tablas nuevas ni otra base de contactos.** Son las del Directorio CRM
+(`WhatsAppContact`, `WhatsAppContactList`, `WhatsAppListMember`), de donde las
+campañas ya tomaban su audiencia. Un contacto creado aquí es el mismo que ve el
+CRM/WhatsApp del sitio.
+
+- Código: `server/lib/emailContactsSpec.js` (reglas puras),
+  `server/controllers/emailContactsController.js`, rutas `/email-marketing/lists`
+  y `/email-marketing/contacts…` (literales antes que `/:id`),
+  `src/lib/contactImport.ts` (leer archivos) y
+  `src/components/admin/email-marketing/contacts/`.
+- **El sitio sale de la sesión** (`resolveMarketingClubId`) y va en el `WHERE` de
+  toda consulta. La página ya no llama a `/crm/lists`.
+- **Listados compartidos** por otro sitio (`siteIds`): se ven y se les puede
+  enviar, no se editan ni se listan sus contactos.
+- **Suscrito** = `sendableSql`: sin archivar, sin baja, estado `active` o
+  `subscribed` y correo válido. Es la misma cuenta de la campaña:
+  `resolveRecipients` ahora filtra el estado también en la audiencia por listado
+  (antes salían `pending` y `unsubscribed`).
+- **La baja es del correo, no de la ficha**: si un correo está dos veces en el
+  sitio y una ficha se dio de baja, no recibe por la otra. Por eso volver a
+  suscribir (panel o página de preferencias) levanta la baja de todas.
+- **Importar nunca re-suscribe.** Exige declarar la autorización
+  (`consentState = granted` y su origen en los contactos nuevos). Empareja por
+  correo; si el teléfono es de un contacto SIN correo, lo completa; si es de otra
+  persona, el contacto entra sin teléfono (`(phone, clubId)` es único). «fill»
+  sólo llena lo vacío; «update» pisa, pero una celda vacía nunca borra. Lotes de
+  500 desde la pantalla (tope 1.000), en transacción y con candado por sitio:
+  repetir un lote no duplica.
+- **Eliminar un contacto** lo borra sólo si no se dio de baja y no tiene mensajes
+  de WhatsApp; si no, se archiva y sale de los listados (la baja se conserva).
+- **Eliminar un listado** conserva los contactos y se rechaza (409) si lo usa una
+  campaña programada o en envío.
+- **Preferencias públicas**: los listados creados aquí nacen internos
+  (`metadata.prefsHidden`); los anteriores siguen visibles hasta que se editen.
+- El teléfono pasa a opcional si la columna seguía `NOT NULL`
+  (`ensurePhoneOptional`, una comprobación por arranque).
+- Pruebas: `npm run test:email:contacts` (prebuild) y
+  `npm run test:email:contacts:db` (Postgres LOCAL, red simulada).
+- Pendiente: segmentos dinámicos guardados e importar desde «Contactos & Leads».

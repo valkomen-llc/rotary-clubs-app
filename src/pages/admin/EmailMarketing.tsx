@@ -17,6 +17,8 @@ import EmailAiAssistant from '../../components/admin/email-marketing/EmailAiAssi
 import ProviderSettings from '../../components/admin/email-marketing/ProviderSettings';
 import SiteProviderSettings, { type SendingState } from '../../components/admin/email-marketing/SiteProviderSettings';
 import SitesProviderOverview from '../../components/admin/email-marketing/SitesProviderOverview';
+import ContactsTab from '../../components/admin/email-marketing/contacts/ContactsTab';
+import { type EmailList } from '../../components/admin/email-marketing/contacts/api';
 import CampaignAnalytics from '../../components/admin/email-marketing/CampaignAnalytics';
 
 // El super administrador (rol 'administrator') gestiona el proveedor de correo (config de plataforma).
@@ -63,14 +65,6 @@ interface AbReport {
     subjectA: string; subjectB: string;
     variants: { A: AbVariant; B: AbVariant };
     winnerSend: { sent: number; opens: number; clicks: number };
-}
-
-interface CrmList {
-    id: string;
-    name: string;
-    color?: string;
-    isLinked?: boolean;
-    _count?: { members: number };
 }
 
 interface EmailTemplate {
@@ -152,7 +146,8 @@ const EmailMarketing: React.FC = () => {
     // abre directo la pestaña Plantillas con esa plantilla seleccionada.
     const [searchParams] = useSearchParams();
     const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-    const [lists, setLists] = useState<CrmList[]>([]);
+    const [lists, setLists] = useState<EmailList[]>([]);
+    const [listsLoading, setListsLoading] = useState(true);
     const [tags, setTags] = useState<string[]>([]);
     const [institutionalSegments, setInstitutionalSegments] = useState<Array<{ key: string; label: string; description?: string }>>([]);
     const [templates, setTemplates] = useState<EmailTemplate[]>([]);
@@ -167,7 +162,7 @@ const EmailMarketing: React.FC = () => {
     const [preview, setPreview] = useState(false);
     const [report, setReport] = useState<Report | null>(null);
     const [reportLoading, setReportLoading] = useState(false);
-    const [tab, setTab] = useState<'dashboard' | 'campaigns' | 'automations' | 'templates' | 'calendar' | 'provider'>(
+    const [tab, setTab] = useState<'dashboard' | 'campaigns' | 'contacts' | 'automations' | 'templates' | 'calendar' | 'provider'>(
       searchParams.get('plantilla') ? 'templates' : 'dashboard'
     );
     const [contentMode, setContentMode] = useState<'visual' | 'html'>('visual');
@@ -223,9 +218,10 @@ const EmailMarketing: React.FC = () => {
 
     const fetchLists = useCallback(async () => {
         try {
-            const res = await fetch(`${API}/crm/lists`, { headers: authHeaders() });
-            if (res.ok) setLists(await res.json());
+            const res = await fetch(`${API}/email-marketing/lists`, { headers: authHeaders() });
+            if (res.ok) setLists((await res.json()).lists || []);
         } catch { /* las listas son opcionales */ }
+        setListsLoading(false);
     }, []);
 
     const fetchTags = useCallback(async () => {
@@ -363,7 +359,7 @@ const EmailMarketing: React.FC = () => {
         return () => { cancelled = true; };
     }, [isModalOpen, form.audience, form.listIds, form.segmentTag, form.institutionalSegment]);
 
-    const openModal = (c?: Campaign) => {
+    const openModal = (c?: Campaign, listIds: string[] = []) => {
         setPreview(false);
         setTemplateRef(null);
         if (c) {
@@ -398,7 +394,7 @@ const EmailMarketing: React.FC = () => {
             else { setBuilderDesign(null); setContentMode('html'); } // campaña heredada: HTML crudo
         } else {
             setEditing(null);
-            setForm({ ...emptyForm, content: renderDesignToHtml(DEFAULT_DESIGN) });
+            setForm({ ...emptyForm, content: renderDesignToHtml(DEFAULT_DESIGN), ...(listIds.length && { audience: 'list' as const, listIds }) });
             setBuilderDesign(DEFAULT_DESIGN);
             setContentMode('visual');
         }
@@ -595,7 +591,7 @@ const EmailMarketing: React.FC = () => {
             </div>
 
             {/* Pestañas */}
-            <div className="flex gap-2 mb-6 border-b border-gray-100">
+            <div className="flex gap-2 mb-6 border-b border-gray-100 overflow-x-auto overflow-y-hidden">
                 <button
                     onClick={() => setTab('dashboard')}
                     className={`px-4 py-2 text-sm font-bold border-b-2 -mb-px transition-colors flex items-center gap-2 ${tab === 'dashboard' ? 'border-rotary-blue text-rotary-blue' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
@@ -607,6 +603,13 @@ const EmailMarketing: React.FC = () => {
                     className={`px-4 py-2 text-sm font-bold border-b-2 -mb-px transition-colors flex items-center gap-2 ${tab === 'campaigns' ? 'border-rotary-blue text-rotary-blue' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
                 >
                     <Mail className="w-4 h-4" /> Campañas
+                </button>
+                <button
+                    onClick={() => setTab('contacts')}
+                    className={`px-4 py-2 text-sm font-bold border-b-2 -mb-px transition-colors flex items-center gap-2 ${tab === 'contacts' ? 'border-rotary-blue text-rotary-blue' : 'border-transparent text-gray-400 hover:text-gray-600'}`}
+                    title="Contactos y listados de este sitio"
+                >
+                    <Users className="w-4 h-4" /> Contactos
                 </button>
                 <button
                     onClick={() => setTab('automations')}
@@ -667,6 +670,11 @@ const EmailMarketing: React.FC = () => {
             {tab === 'provider' && (sending?.isCentral && isSuperAdmin
                 ? <><ProviderSettings /><SitesProviderOverview /></>
                 : <SiteProviderSettings onChange={setSending} />)}
+
+            {tab === 'contacts' && (
+                <ContactsTab lists={lists} listsLoading={listsLoading} reloadLists={fetchLists} onChanged={() => { fetchStats(); fetchTags(); }}
+                    onSend={(ids) => { setTab('campaigns'); openModal(undefined, ids); }} />
+            )}
 
             {tab === 'automations' && <Automations />}
 
@@ -739,8 +747,8 @@ const EmailMarketing: React.FC = () => {
                             const campaignListIds = (c.listIds && c.listIds.length ? c.listIds : (c.listId ? [c.listId] : []));
                             const listName = c.audience === 'list'
                                 ? (campaignListIds.length > 1
-                                    ? `${campaignListIds.length} listas`
-                                    : (lists.find(l => l.id === campaignListIds[0])?.name || 'Lista'))
+                                    ? `${campaignListIds.length} listados`
+                                    : (lists.find(l => l.id === campaignListIds[0])?.name || 'Listado'))
                                 : c.audience === 'tag'
                                     ? `Etiqueta: ${c.segmentTag || '—'}`
                                     : c.audience === 'institutional'
@@ -918,7 +926,7 @@ const EmailMarketing: React.FC = () => {
                                         onChange={(e) => setForm({ ...form, audience: e.target.value as 'all' | 'list' | 'tag' | 'institutional' })}
                                     >
                                         <option value="all">Todos los contactos</option>
-                                        <option value="list">Una lista específica</option>
+                                        <option value="list">Uno o varios listados</option>
                                         <option value="tag">Por etiqueta</option>
                                         <option value="institutional">Segmento institucional (Directorio)</option>
                                     </select>
@@ -961,10 +969,10 @@ const EmailMarketing: React.FC = () => {
 
                             {form.audience === 'list' && (
                                 <div>
-                                    <label className="block text-sm font-bold text-gray-700 mb-1">Listas del CRM (Directorio)</label>
+                                    <label className="block text-sm font-bold text-gray-700 mb-1">Listados</label>
                                     <div className="border border-gray-200 rounded-lg max-h-52 overflow-y-auto divide-y divide-gray-50">
                                         {lists.length === 0 && (
-                                            <div className="p-3 text-sm text-gray-400">No hay listas en el Directorio CRM. Créalas en <strong>Comunicaciones CRM → Listas</strong>.</div>
+                                            <div className="p-3 text-sm text-gray-400">Aún no hay listados. Créalos en la pestaña <strong>Contactos</strong>.</div>
                                         )}
                                         {lists.map((l) => {
                                             const checked = form.listIds.includes(l.id);
@@ -977,13 +985,13 @@ const EmailMarketing: React.FC = () => {
                                                         onChange={(e) => setForm({ ...form, listIds: e.target.checked ? [...form.listIds, l.id] : form.listIds.filter((x) => x !== l.id) })}
                                                     />
                                                     <span className="flex-1 text-sm text-gray-700">{l.name}</span>
-                                                    {l.isLinked && <span className="text-[10px] font-bold text-violet-600 bg-violet-50 px-1.5 py-0.5 rounded">🔗 vinculada</span>}
-                                                    <span className="text-xs text-gray-400">{l._count?.members ?? 0}</span>
+                                                    {l.isLinked && <span className="text-[10px] font-bold text-violet-600 bg-violet-50 px-1.5 py-0.5 rounded">compartido</span>}
+                                                    <span className="text-xs text-gray-400">{l.subscribed.toLocaleString('es-CO')} de {l.total.toLocaleString('es-CO')}</span>
                                                 </label>
                                             );
                                         })}
                                     </div>
-                                    <p className="text-[11px] text-gray-400 mt-1">Elige una o varias listas del Directorio CRM. Las "vinculada" fueron compartidas por otro sitio.</p>
+                                    <p className="text-[11px] text-gray-400 mt-1">Suscritos de cada listado. Quien esté en varios recibe un solo correo.</p>
                                 </div>
                             )}
 
