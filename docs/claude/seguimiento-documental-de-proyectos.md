@@ -459,3 +459,18 @@ reporte leía 0 de algo que nadie medía.
   añade el remitente real, el estado de su dominio en Resend y el DMARC.
 - El promedio de aperturas del «Resumen» sí incluye los envíos sin medir.
 - Pruebas en el e2e del seguimiento.
+
+
+## Copia del correo a otras personas — v4.1471
+
+El comité pidió recibir copia para comprobar que el envío salió. Campo «Enviar
+copia a otras personas» (`CopyRecipientsField.tsx`), máximo 10, sólo por correo.
+
+- `server/lib/documentReminderCopies.js`. UNA copia por persona y lote, al
+  terminar: el primer correo que de verdad salió, con «[Copia]» en el asunto y
+  una franja con enviados y fallidos. Si no salió ninguno, no hay copia.
+- Se guarda en `ProjectDocumentReminder` con canal `email_copy` y SIN proyectos:
+  no suma al tope ni al intervalo de un club, ni a la campaña del lote.
+- Va sin píxel ni enlaces medidos: abrirla no es una apertura del club.
+- Una copia que falla no afecta lo enviado a los clubes; se reintenta desde el
+  registro con el correo guardado en la campaña.

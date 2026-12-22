@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1471.0 | 2026-12-22 (Notificaciones de documentación: destinatarios adicionales con copia)
 // UI V4.1470.0 | 2026-12-22 (Analítica de las notificaciones: la entrega se comprueba antes de mostrarla)
 // UI V4.1469.0 | 2026-12-22 (Notificaciones de documentación: entrega comprobada y aperturas medidas)
 // UI V4.1468.0 | 2026-12-22 (Ventana de idioma al entrar al sitio)
@@ -72,6 +73,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1471.0',
+        title: 'Notificaciones de documentación: enviar copia a otras personas',
+        description: 'Al preparar un envío por correo se pueden agregar hasta 10 destinatarios adicionales. Cada uno recibe una copia del correo, marcada como copia y con cuántos salieron y cuántos fallaron.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'notificaciones', 'correo'],
+        type: 'feature',
+        impact: 'Media: el comité comprueba en su propio buzón que el envío salió.',
+        changes: [
+            { type: 'added', text: 'Campo «Enviar copia a otras personas» en Notificaciones de documentación.' },
+            { type: 'added', text: 'Las copias quedan en el registro de envíos y se pueden reintentar; no cuentan como recordatorio ni como apertura.' },
+        ],
+    },
     {
         version: '4.1470.0',
         title: 'Analítica de las notificaciones: ya no dice «0 entregados» sin haberlo comprobado',

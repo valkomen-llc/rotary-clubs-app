@@ -17,6 +17,7 @@
 // UPDATE a los formularios, al pago ni al estado del proyecto.
 // ════════════════════════════════════════════════════════════════════
 import { mirrorReminderBatch, registerReminderRecipient, reminderCampaignId, reminderRecipientId } from '../lib/documentReminderCampaign.js';
+import { normalizeCopies, buildCopyEmail, copyDedupeKey, COPY_CHANNEL } from '../lib/documentReminderCopies.js';
 import { instrumentReminderHtml } from '../lib/documentReminderDelivery.js';
 import { ensureEmailProviderSchema, recordSendResult } from '../lib/emailProviderStore.js';
 import { randomUUID } from 'node:crypto';
@@ -57,7 +58,7 @@ import {
     signedResourceDownload, deleteRejectedObject,
 } from '../lib/projectFairResourceStorage.js';
 
-console.log('[projectDocumentTrackingController] v4.1467.0 cargado — Seguimiento documental de proyectos (el intervalo mínimo entre recordatorios se mide por canal, v4.1467; cada envío de notificaciones queda como campaña en Marketing por Correo y los correos salen espaciados, v4.1466; + presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp, v4.1462; plantillas elegidas de Marketing por Correo y de Meta, v4.1463): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
+console.log('[projectDocumentTrackingController] v4.1471.0 cargado — Seguimiento documental de proyectos (destinatarios adicionales que reciben copia, v4.1471; el intervalo mínimo entre recordatorios se mide por canal, v4.1467; cada envío de notificaciones queda como campaña en Marketing por Correo y los correos salen espaciados, v4.1466; + presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp, v4.1462; plantillas elegidas de Marketing por Correo y de Meta, v4.1463): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -601,6 +602,9 @@ const recordReminderResult = async ({ reminderId, batchId, result }) => {
         provider: 'platform', mode: 'central', messageId: result?.messageId || null, ok: !!result?.success, error: result?.success ? null : result?.error,
     });
 };
+const markReminder = (id, ok, error) => db.query(
+    `UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
+    [id, ok ? 'sent' : 'failed', ok ? null : clean(error || 'No se pudo enviar', 500)]);
 const markTracked = (id, tracked) => db.query(
     `UPDATE "ProjectDocumentReminder" SET snapshot = snapshot || jsonb_build_object('tracked', $2::boolean) WHERE id = $1`, [id, !!tracked]);
 
@@ -614,6 +618,9 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     // v4.1462 — Canales (correo y/o WhatsApp) y foco (qué se le pide al club).
     const channels = normalizeChannels(req.body?.channels);
     const focus = focusOf(req.body?.focus, scope);
+    // v4.1471 — Destinatarios adicionales: reciben copia del correo.
+    const copies = channels.includes('email') ? normalizeCopies(req.body?.copies) : { list: [], error: null };
+    if (copies.error) return res.status(400).json({ error: copies.error });
 
     const { config, plan, recipients } = await planReminders({ cfg, eventId, scope, ids, focus, channels });
     // v4.1463 — La plantilla de CORREO elegida (de Marketing por Correo →
@@ -656,7 +663,7 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     if (req.body?.confirm !== true) {
         const first = waToSend[0];
         return res.json({
-            preview: true, scope, focus, channels,
+            preview: true, scope, focus, channels, copies: emailRecipients.length ? copies.list : [],
             plan: publicPlan(plan),
             recipients: emailRecipients.map(r => ({ email: r.email, name: r.name, projects: r.projects.map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName })) })),
             willSend: emailRecipients.length,
@@ -704,7 +711,7 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
         await markTracked(id, !!rid).catch(() => {});
         const r = await sendPacedEmail({ to: rcp.email, subject: mail.subject, html: rid ? instrumentReminderHtml(mail.html, rid, trackingBaseUrl(req)) : mail.html, cfg });
         await recordReminderResult({ reminderId: id, batchId, result: r });
-        if (r?.success && !campaignSample) campaignSample = { subject: mail.subject, html: mail.html };
+        if (r?.success && !campaignSample) campaignSample = { subject: mail.subject, html: mail.html, to: rcp.email };
         await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
             [id, r?.success ? 'sent' : 'failed', r?.success ? null : clean(r?.error || 'No se pudo enviar', 500)]);
         if (r?.success) {
@@ -735,6 +742,29 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
         campaignId = await mirrorReminderBatch(batchId, { sample: campaignSample })
             .catch((e) => { console.warn('[seguimiento-documental] registrar la campaña del lote:', e?.message); return null; });
     }
+    // Las copias salen al final, con el resultado real del lote (v4.1471).
+    const copyOutcomes = [];
+    if (campaignSample) {
+        const mails = outcomes.filter(o => o.channel === 'email');
+        const copy = buildCopyEmail({ ...campaignSample, originalTo: campaignSample.to, sent: mails.filter(o => o.status === 'sent').length, failed: mails.filter(o => o.status === 'failed').length });
+        for (const email of copies.list) {
+            // Lo de los clubes ya salió: una copia que falle se informa, no tumba la respuesta.
+            try {
+                const ins = await db.query(`
+                    INSERT INTO "ProjectDocumentReminder" ("batchId", "eventId", recipient, subject, snapshot, status, "dedupeKey", "actorId", "actorName", channel)
+                    VALUES ($1, $2, $3, $4, $5::jsonb, 'queued', $6, $7, $8, $9) RETURNING id
+                `, [batchId, eventId, email, copy.subject, JSON.stringify({ copyOf: campaignSample.to, focus }), copyDedupeKey(batchId, email), actor.id, actor.name, COPY_CHANNEL]);
+                const r = await sendPacedEmail({ to: email, ...copy, cfg });
+                await markReminder(ins.rows[0].id, !!r?.success, r?.error);
+                copyOutcomes.push({ email, status: r?.success ? 'sent' : 'failed', error: r?.success ? null : (r?.error || 'No se pudo enviar') });
+            } catch (e) {
+                console.error('[seguimiento-documental] copia del correo:', e?.message);
+                copyOutcomes.push({ email, status: 'failed', error: 'No se pudo registrar la copia.' });
+            }
+        }
+    } else {
+        copyOutcomes.push(...copies.list.map(email => ({ email, status: 'skipped', error: 'No salió ningún correo en este envío, así que no hay copia.' })));
+    }
     const by = (ch, st) => outcomes.filter(o => o.channel === ch && o.status === st).length;
     res.json({
         preview: false, batchId, campaignId,
@@ -746,7 +776,7 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
             whatsapp: { sent: by('whatsapp', 'sent'), failed: by('whatsapp', 'failed'), duplicates: by('whatsapp', 'duplicate') },
         },
         skipped: publicPlan(plan.filter(p => !p.send)),
-        outcomes,
+        outcomes, copies: copyOutcomes,
     });
 }, 'changeStatus');
 
@@ -760,7 +790,7 @@ export const listReminders = withAccess(async (req, res) => {
     `, [eventId || null]);
     res.json({
         reminders: rows,
-        totals: { sent: rows.filter(r => r.status === 'sent').length, failed: rows.filter(r => r.status === 'failed').length },
+        totals: { sent: rows.filter(r => r.channel !== COPY_CHANNEL && r.status === 'sent').length, failed: rows.filter(r => r.channel !== COPY_CHANNEL && r.status === 'failed').length },
     });
 });
 
@@ -771,6 +801,16 @@ export const retryReminder = withAccess(async (req, res, { cfg, access }) => {
     const rem = rows[0];
     if (!rem) return res.status(404).json({ error: 'Envío no encontrado.' });
     if (rem.status !== 'failed') return res.status(409).json({ error: 'Sólo se reintenta un envío fallido.' });
+    // v4.1471 — Una copia no tiene proyectos: se rehace con el correo guardado en la campaña del lote.
+    if (rem.channel === COPY_CHANNEL) {
+        const c = (await db.query('SELECT subject, content, "sentCount", "failedCount" FROM "EmailCampaign" WHERE id = $1', [reminderCampaignId(rem.batchId)]).catch(() => ({ rows: [] }))).rows[0];
+        if (!c?.content) return res.status(409).json({ error: 'Ya no está guardado el correo de este envío: no se puede rehacer la copia.' });
+        const copy = buildCopyEmail({ subject: c.subject, html: c.content, originalTo: rem.snapshot?.copyOf || 'el responsable', sent: c.sentCount, failed: c.failedCount });
+        const editionCfg = await readConfigForSubmission(rem.eventId || null);
+        const r = await sendPacedEmail({ to: rem.recipient, ...copy, cfg: editionCfg });
+        await markReminder(rem.id, !!r?.success, r?.error);
+        return res.json({ ok: !!r?.success, status: r?.success ? 'sent' : 'failed', error: r?.success ? null : (r?.error || 'No se pudo enviar') });
+    }
     const subs = (await db.query('SELECT * FROM "ProjectFairSubmission" WHERE id = ANY($1::text[])', [rem.submissionIds])).rows;
     const editionCfg = subs[0] ? await readConfigForSubmission(subs[0].eventId || null) : cfg;
     const config = normalizeTrackingConfig(editionCfg.documentTracking);
