@@ -125,3 +125,32 @@ navegador porque pasan por el DOM, pero los **correos** no: salen del servidor
 sin pasar por esta capa y van siempre en español. Para traducirlos hay que
 llamar a `translateBatch` desde el propio envío, con el idioma que el visitante
 dejó en la cookie `site_language`.
+
+## Ventana de idioma al entrar — v4.1468
+
+El sitio abre en UN idioma por defecto (`default_language`) y nunca miró el del
+navegador: por eso unos rotarios internacionales lo veían en español y unos
+colombianos en inglés. La ventana pregunta una vez y sugiere.
+
+| Archivo | Qué es |
+|---|---|
+| `src/lib/languagePrompt.ts` | El criterio (puro) y los textos en los ocho idiomas |
+| `src/components/LanguagePrompt.tsx` | Decide si se abre; descarga la ventana sólo entonces |
+| `src/components/LanguagePromptDialog.tsx` | La ventana |
+
+Ajuste: `Setting.language_prompt` = `always` · `mismatch` · `off`. Vacío = según
+el tipo de sitio: `always` en la Feria, `off` en el resto. Se edita en
+Configuración, junto al «Idioma por defecto». Prueba: `npm run test:language-prompt`.
+
+- **La señal es `navigator.languages`, no la IP**: dice qué lee la persona, no
+  desde dónde se conecta.
+- **Sugiere, no cambia el idioma sola.** El botón de la alternativa está siempre:
+  hay colombianos con el navegador en inglés.
+- **Elegir ≠ cerrar.** Elegir pasa por `setLang` (cookie de un año, no vuelve a
+  salir). Cerrar sólo la calla 30 días y NO cuenta como elección.
+- **Los textos van escritos a mano y `data-no-translate`**: tiene que entenderse
+  antes de que haya traducción. Un idioma nuevo en `LOCALES` necesita su `PROMPT_COPY`.
+- No sale en el panel, ingreso, restablecimiento, informes, `/p/` (el QR resuelve
+  su propio idioma), dentro de un iframe, en Club Platform ni a los buscadores.
+- Mide `language_prompt` en GA4 (`shown`, `chosen`, `dismissed`, con idioma de
+  origen y destino).

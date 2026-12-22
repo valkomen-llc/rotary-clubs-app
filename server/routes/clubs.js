@@ -466,6 +466,9 @@ async function computeSiteConfig(domain, preview) {
             // Idioma por defecto del sitio (identidad). El selector lo pone de primero y se
             // aplica a los visitantes que aún no eligieron idioma. 'es' es la lengua fuente.
             defaultLanguage: settings['default_language'] || 'es',
+            // Ventana de idioma al entrar (v4.1468). '' = según el tipo de sitio: lo
+            // resuelve src/lib/languagePrompt.ts.
+            languagePrompt: settings['language_prompt'] || '',
             // Botones CTA de la cabecera (navbar), configurables por sitio. null → el navbar
             // usa los textos/enlaces por defecto ('Contribuye', 'Únete a un club').
             headerCtas: (() => {

@@ -536,7 +536,7 @@ es **rotar la credencial en Neon**, no sólo borrar el archivo.
 | La barra de vencimiento de un sitio — v4.878 | `docs/claude/la-barra-de-vencimiento-de-un-sitio.md` |
 | Recursos que cambian con el idioma — v4.699 | `docs/claude/recursos-que-cambian-con-el-idioma.md` |
 | Carpetas de la Librería de Medios — v4.738 | `docs/claude/carpetas-de-la-libreria-de-medios.md` |
-| Traducción del sitio público — v4.662 | `docs/claude/traduccion-del-sitio-publico.md` |
+| Traducción del sitio público — v4.662 (**ventana de idioma al entrar: sugiere el del navegador —nunca la IP—, elegir se recuerda un año y cerrar 30 días, `language_prompt` encendido en la Feria y apagado en el resto: v4.1468**) | `docs/claude/traduccion-del-sitio-publico.md` |
 | La pantalla en blanco del panel — v4.791 | `docs/claude/la-pantalla-en-blanco-del-panel.md` |
 | Disponibilidad: ninguna dependencia lenta deja un sitio en blanco — v4.1180 | `docs/claude/disponibilidad-ninguna-dependencia-lenta-deja-un-sitio-en-bl.md` |
 | Rendimiento de carga — v4.659 | `docs/claude/rendimiento-de-carga.md` |

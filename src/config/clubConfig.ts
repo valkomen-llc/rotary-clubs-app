@@ -81,6 +81,8 @@ export interface ClubConfig {
     developmentBannerMessage?: string;
     /** Idioma por defecto del sitio (código: 'es', 'en', …). Va de primero en el selector. */
     defaultLanguage?: string;
+    /** Ventana de idioma al entrar: 'always' | 'mismatch' | 'off'; '' = según el tipo de sitio (v4.1468). */
+    languagePrompt?: string;
     /** Imagen de cabecera de la sección de estadísticas (banner con el ancho de las 3 cajas). */
     statsImage?: string;
     /** Proporción del banner de estadísticas: '4:1' | '3:1' | '2:1' | '16:9'. Default '2:1'. */

@@ -269,6 +269,7 @@ const DistrictClubsAdmin = lazyWithRetry(() => import('./pages/admin/DistrictClu
 
 import ChatBot from './components/ChatBot';
 import FloatingSiteButton from './components/FloatingSiteButton';
+import LanguagePrompt from './components/LanguagePrompt';
 import RutaNoEncontrada from './pages/RutaNoEncontrada';
 
 
@@ -1626,6 +1627,7 @@ function App() {
                 nada — ni el espacio.
               */}
               <FloatingSiteButton />
+              <LanguagePrompt />
               </ConstructionGate>
               </ChunkErrorBoundary>
             </Router>
