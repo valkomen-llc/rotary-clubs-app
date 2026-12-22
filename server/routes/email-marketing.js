@@ -26,6 +26,10 @@ import {
     getProvider, putProvider, verifyProvider, testProvider, deleteProvider, getProviderAudit,
     listSitesStatus, setSiteDelegation, getSiteAudit,
 } from '../controllers/emailProviderController.js';
+import {
+    getLists, createList, updateList, deleteList,
+    getContacts, exportContacts, createContact, updateContact, deleteContact, setSubscription, bulkContacts, importContacts,
+} from '../controllers/emailContactsController.js';
 import { requireSiteModule } from '../lib/siteModulesFeatures.js';
 import { assist, campaignSummary } from '../controllers/emailAiController.js';
 
@@ -49,6 +53,20 @@ router.get('/provider/audit', getProviderAudit);
 router.get('/provider/sites', listSitesStatus);
 router.post('/provider/sites/:clubId/delegation', setSiteDelegation);
 router.get('/provider/sites/:clubId/audit', getSiteAudit);
+
+// Contactos y listados del sitio (v4.1472) — literales antes que `/:id`.
+router.get('/lists', getLists);
+router.post('/lists', createList);
+router.put('/lists/:id', updateList);
+router.delete('/lists/:id', deleteList);
+router.get('/contacts', getContacts);
+router.get('/contacts/export', exportContacts);
+router.post('/contacts', createContact);
+router.post('/contacts/import', importContacts);
+router.post('/contacts/bulk', bulkContacts);
+router.put('/contacts/:contactId', updateContact);
+router.delete('/contacts/:contactId', deleteContact);
+router.post('/contacts/:contactId/subscription', setSubscription);
 
 router.get('/', listCampaigns);
 router.get('/stats', getStats);

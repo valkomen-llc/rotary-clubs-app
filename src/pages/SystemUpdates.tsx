@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1472.0 | 2026-12-22 (Marketing por Correo: contactos y listados de cada sitio, importación y campañas por listado)
 // UI V4.1471.0 | 2026-12-22 (Notificaciones de documentación: destinatarios adicionales con copia)
 // UI V4.1470.0 | 2026-12-22 (Analítica de las notificaciones: la entrega se comprueba antes de mostrarla)
 // UI V4.1469.0 | 2026-12-22 (Notificaciones de documentación: entrega comprobada y aperturas medidas)
@@ -73,6 +74,22 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1472.0',
+        date: '2026-12-22',
+        title: 'Marketing por Correo: contactos y listados de cada sitio',
+        description: 'Cada sitio crea sus listados, crea o importa contactos, los organiza y envía campañas a uno o varios listados, sin salir del módulo.',
+        type: 'feature',
+        tags: ['Marketing por Correo', 'Contactos', 'Listados'],
+        changes: [
+            { type: 'added', text: 'Pestaña «Contactos» con «Listados» y «Contactos»: crear, buscar, ordenar, editar y eliminar. Eliminar un listado conserva sus contactos.' },
+            { type: 'added', text: 'Importar desde Excel, CSV o texto pegado: reconoce las columnas, muestra cuántos correos sirven antes de importar, une los repetidos y permite descargar las filas que no entraron.' },
+            { type: 'added', text: 'Un contacto puede estar en varios listados, y se pueden agregar, quitar, etiquetar o dar de baja muchos a la vez, incluidos todos los que cumplen un filtro.' },
+            { type: 'added', text: '«Crear campaña» desde un listado, o desde varios seleccionados. Quien está en varios recibe un solo correo.' },
+            { type: 'fixed', text: 'Una campaña por listado ya no incluye contactos desuscritos o pendientes de confirmar, y una baja vale para todas las fichas con el mismo correo en el sitio.' },
+            { type: 'changed', text: 'Los listados creados en el módulo son internos: sólo aparecen en la página pública de preferencias si se marcan como visibles.' },
+        ],
+    },
     {
         version: '4.1471.0',
         title: 'Notificaciones de documentación: enviar copia a otras personas',
