@@ -15,6 +15,7 @@
 //     Resend conserva los correos 30 días. Sólo LEE: no envía nada.
 //   · «No medido» y «0 aperturas» son cosas distintas y se dicen distinto.
 // ════════════════════════════════════════════════════════════════════
+import dns from 'node:dns/promises';
 import db from './db.js';
 import { ensureEmailProviderSchema } from './emailProviderStore.js';
 
@@ -140,11 +141,40 @@ export const reminderDeliveryDetail = async (campaignId) => {
     };
 };
 
+const dmarcOf = async (domain) => {
+    const parts = domain.split('.');
+    const names = [...new Set([domain, parts.slice(-2).join('.')])];
+    for (const n of names) {
+        const txt = await Promise.race([dns.resolveTxt(`_dmarc.${n}`), wait(4000).then(() => null)])
+            .catch((e) => (['ENOTFOUND', 'ENODATA'].includes(e?.code) ? [] : null));
+        if (txt === null) return 'unknown';
+        const rec = txt.map(x => x.join('')).find(x => /^v=DMARC1/i.test(x));
+        if (rec) return /p=\s*(\w+)/i.exec(rec)?.[1]?.toLowerCase() || 'none';
+    }
+    return 'missing';
+};
+
+/**
+ * v4.1470 — Con qué remitente salió el lote y si su dominio está en regla: es
+ * lo que decide si un correo aceptado llega a la bandeja o al spam.
+ */
+export const senderDiagnosis = async (froms, apiKey, { get = resendGet, dmarc = dmarcOf } = {}) => {
+    const senders = [...new Set(froms.map(addressOf).filter(x => x.includes('@')))].slice(0, 3);
+    if (!senders.length) return [];
+    const r = await get(apiKey, '/domains');
+    const domains = r.ok && Array.isArray(r.data?.data) ? r.data.data : null;
+    return Promise.all(senders.map(async (address) => {
+        const domain = address.split('@')[1];
+        const hit = (domains || []).find(d => lower(d.name) === domain) || (domains || []).find(d => domain.endsWith(`.${lower(d.name)}`));
+        return { address, domain, domainStatus: !domains ? 'unknown' : hit ? lower(hit.status) : 'missing', dmarc: await dmarc(domain) };
+    }));
+};
+
 /**
  * Pregunta a Resend por cada correo del lote y guarda lo que contestó.
  * `{ available, reason, checked, complete, summary, recipients }`
  */
-export const checkReminderDelivery = async (campaignId, { get = resendGet, now = Date.now } = {}) => {
+export const checkReminderDelivery = async (campaignId, { get = resendGet, now = Date.now, dmarc } = {}) => {
     await ensureEmailProviderSchema();
     const off = async (reason) => ({ available: false, reason, ...(await reminderDeliveryDetail(campaignId)) });
     const provider = (await db.query(`SELECT value FROM "PlatformConfig" WHERE key = 'email_provider' LIMIT 1`).catch(() => ({ rows: [] }))).rows[0]?.value;
@@ -218,9 +248,10 @@ export const checkReminderDelivery = async (campaignId, { get = resendGet, now =
         // sólo sabe esta consulta completa lo desconocido.
         return x.state === 'unknown' && s ? { ...x, state: s } : (x.state === 'delivered' && s === 'opened' ? { ...x, state: s } : x);
     });
+    const senders = await senderDiagnosis([...matches.values()].map(e => e.from || ''), apiKey, { get, ...(dmarc ? { dmarc } : {}) }).catch(() => []);
     const count = (...ss) => recipients.filter(x => ss.includes(x.state)).length;
     return {
-        available: true, reason: null, complete, checked: rows.length, measured: detail.measured, recipients,
+        available: true, reason: null, senders, complete, checked: rows.length, measured: detail.measured, recipients,
         summary: {
             delivered: count('delivered', 'opened', 'complained'), opened: count('opened'), bounced: count('bounced'),
             complained: count('complained'), inTransit: count('in_transit'), notFound: count('not_found'), unknown: count('unknown'),

@@ -576,6 +576,8 @@ try {
         ok(chk.recipients.find(x => x.email === 'fp-x@club.org').state === 'failed', 'el que no salió sigue como «no salió»');
         const chk2 = await D.checkReminderDelivery(camp.id, { get: async (_k, p) => ({ ok: true, status: 200, data: p.startsWith('/emails?') ? { data: [], has_more: false } : { id: decodeURIComponent(p.split('/').pop()), last_event: 'delivered', created_at: stamp(Date.now()) } }) });
         ok(chk2.recipients.find(x => x.id === good[0].id).state === 'bounced', 'comprobar otra vez no borra un rebote ya conocido');
+        const sd = await D.senderDiagnosis(['"Feria" <noreply@club.org>', 'noreply@club.org'], 'k', { get: async () => ({ ok: true, status: 200, data: { data: [{ name: 'club.org', status: 'verified' }] } }), dmarc: async () => 'missing' });
+        ok(sd.length === 1 && sd[0].domainStatus === 'verified' && sd[0].dmarc === 'missing', 'el diagnóstico del remitente: dominio y DMARC');
         const no = await D.checkReminderDelivery(camp.id, { get: async () => ({ ok: false, status: 401, data: {} }) });
         ok(no.available === false && /sólo envío/.test(no.reason), 'una credencial de sólo envío se explica');
         await db.query(`DELETE FROM "EmailSendDelivery" WHERE "campaignId" = $1`, [camp.id]);

@@ -7,9 +7,11 @@ import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 type State = 'delivered' | 'opened' | 'bounced' | 'complained' | 'in_transit' | 'not_found' | 'failed' | 'unknown';
 export interface NotificationRecipient { id: string; email: string; name: string | null; state: State; projects: string[]; error: string | null }
 export interface NotificationReport { measured: number; recipients: NotificationRecipient[] }
+export interface DeliverySummary { delivered: number; opened: number; bounced: number; complained: number; inTransit: number; notFound: number; unknown: number }
+interface Sender { address: string; domain: string; domainStatus: string; dmarc: string }
 interface Check extends NotificationReport {
     available: boolean; reason: string | null; complete?: boolean; checked?: number;
-    summary?: { delivered: number; opened: number; bounced: number; complained: number; inTransit: number; notFound: number; unknown: number };
+    summary?: DeliverySummary; senders?: Sender[];
 }
 
 const API = import.meta.env.VITE_API_URL || '/api';
@@ -26,11 +28,20 @@ const STATES: Record<State, { label: string; cls: string }> = {
 // Lo que requiere atención va primero.
 const ORDER: State[] = ['failed', 'bounced', 'complained', 'not_found', 'unknown', 'in_transit', 'delivered', 'opened'];
 
-const NotificationDelivery: React.FC<{ campaignId: string; initial: NotificationReport }> = ({ campaignId, initial }) => {
+const senderIssue = (s: Sender): string | null => {
+    if (s.domainStatus === 'missing') return `El dominio ${s.domain} no está en la cuenta del proveedor.`;
+    if (s.domainStatus !== 'verified' && s.domainStatus !== 'unknown') return `El dominio ${s.domain} no está verificado en el proveedor (${s.domainStatus}).`;
+    if (s.dmarc === 'missing') return `El dominio ${s.domain} no tiene registro DMARC: Gmail y Outlook pueden mandar estos correos a spam.`;
+    return null;
+};
+
+const NotificationDelivery: React.FC<{ campaignId: string; initial: NotificationReport; className?: string; onChecked?: (s: DeliverySummary | null) => void }> = ({ campaignId, initial, className = 'mt-5 border-t border-gray-100 pt-4', onChecked }) => {
     const [check, setCheck] = useState<Check | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const alive = useRef(true);
+    const notify = useRef(onChecked);
+    useEffect(() => { notify.current = onChecked; });
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
     const verify = useCallback(async () => {
@@ -41,9 +52,9 @@ const NotificationDelivery: React.FC<{ campaignId: string; initial: Notification
             });
             const d = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(d.error || 'No se pudo comprobar la entrega.');
-            if (alive.current) setCheck(d);
+            if (alive.current) { setCheck(d); notify.current?.(d.available ? d.summary : null); }
         } catch (e) {
-            if (alive.current) setError(e instanceof Error && e.name !== 'TimeoutError' ? e.message : 'El proveedor tardó demasiado en contestar.');
+            if (alive.current) { setError(e instanceof Error && e.name !== 'TimeoutError' ? e.message : 'El proveedor tardó demasiado en contestar.'); notify.current?.(null); }
         } finally {
             if (alive.current) setBusy(false);
         }
@@ -55,7 +66,7 @@ const NotificationDelivery: React.FC<{ campaignId: string; initial: Notification
     const problems = s ? s.bounced + s.complained + s.notFound : 0;
 
     return (
-        <div className="mt-5 border-t border-gray-100 pt-4">
+        <div className={className}>
             <div className="flex items-center justify-between gap-3 mb-2">
                 <p className="font-bold text-gray-800 text-sm">Entrega según el proveedor</p>
                 <button type="button" onClick={verify} disabled={busy} className="flex items-center gap-1.5 text-xs font-bold text-rotary-blue disabled:opacity-50">
@@ -78,6 +89,14 @@ const NotificationDelivery: React.FC<{ campaignId: string; initial: Notification
             {(error || (check && !check.available)) && (
                 <p className="text-sm rounded-xl px-3 py-2 mb-3 bg-amber-50 text-amber-800">No se pudo comprobar la entrega. {error || check?.reason}</p>
             )}
+            {check?.available && (check.senders || []).map((x) => {
+                const issue = senderIssue(x);
+                return (
+                    <p key={x.address} className={`text-xs mb-3 ${issue ? 'text-amber-800' : 'text-gray-500'}`}>
+                        Remitente: <strong className="break-all">{x.address}</strong>.{issue ? ` ${issue}` : ''}
+                    </p>
+                );
+            })}
             <ul className="max-h-56 overflow-y-auto divide-y divide-gray-100 border border-gray-100 rounded-xl">
                 {recipients.map((r) => (
                     <li key={r.id} className="px-3 py-2 flex items-start justify-between gap-3">

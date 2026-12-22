@@ -452,5 +452,10 @@ reporte leía 0 de algo que nadie medía.
   comprueba al abrir el reporte. «Sin registro» sólo se afirma si el listado del
   proveedor se recorrió completo; si no, «Sin confirmar». Una credencial de
   «sólo envío» o el SMTP de la plataforma no permiten consultar: se dice.
+- **v4.1470** — «Analítica avanzada» pintaba «Entregados: 0» sin haber
+  preguntado (la consulta sólo corría en «Ver reporte») y el comité entendió que
+  nada había llegado. Ahora monta `NotificationDelivery` y muestra «Comprobando»,
+  «Sin confirmar» o «Sin medir»; un 0 sólo si se comprobó. `senderDiagnosis`
+  añade el remitente real, el estado de su dominio en Resend y el DMARC.
 - El promedio de aperturas del «Resumen» sí incluye los envíos sin medir.
 - Pruebas en el e2e del seguimiento.
