@@ -15,7 +15,7 @@ import {
     archiveCampaign,
     restoreCampaign,
     previewCampaign,
-    getReport,
+    getReport, verifyDelivery,
     getAnalytics,
     getStats,
     getDashboard,
@@ -56,6 +56,7 @@ router.get('/dashboard', getDashboard);
 router.get('/tags', getTags);
 router.get('/audience', previewAudience);
 router.get('/:id/report', getReport);
+router.post('/:id/verify-delivery', verifyDelivery);
 router.get('/:id/analytics', getAnalytics);
 router.get('/:id/preview', previewCampaign);
 router.post('/:id/ai-summary', campaignSummary);

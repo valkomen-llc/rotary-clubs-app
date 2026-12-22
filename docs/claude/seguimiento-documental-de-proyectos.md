@@ -426,3 +426,31 @@ recibirán — Recibió un recordatorio hace menos de 3 días». El intervalo
   elegidos. Los correos salen sólo con `sendEmail`, los WhatsApp sólo con
   `sendWhatsApp`.
 
+
+## Entrega comprobada y aperturas medidas — v4.1469
+
+Caso real (2026-12-22): dos lotes del 19-dic, 34 correos, «0 aperturas»; el
+comité creyó que no habían salido. Causa: estos correos salen por
+`sendFairEmail`, no por el envío de campañas, que es quien pone el píxel y los
+enlaces de seguimiento; y el identificador del proveedor se descartaba. El
+reporte leía 0 de algo que nadie medía.
+
+- `server/lib/documentReminderDelivery.js`: `instrumentReminderHtml` (mismo
+  píxel y enlaces `/api/public/em/o|c/:rid` de las campañas, `rid` =
+  `docrem-<reminderId>`) y `checkReminderDelivery` (sólo lee `GET /emails` de
+  Resend; empareja por identificador o, en lo anterior a esta versión, por
+  destinatario + asunto + hora; Resend conserva 30 días).
+- `registerReminderRecipient` crea la fila del destinatario ANTES de enviar: sin
+  ella `trackOpen` no tiene dónde anotar. La copia guardada en la campaña va SIN
+  seguimiento. Si el registro falla, el correo sale igual y queda sin medir.
+- `snapshot.tracked` dice si el envío se midió. **«Sin medir» ≠ «0 aperturas»**:
+  el reporte sólo da tasa sobre lo medido.
+- El identificador va a `EmailSendDelivery` (`mode = 'central'`), así que el
+  webhook central también actualiza entregas y rebotes. Esas filas no cuentan
+  para el cupo diario del proveedor propio del sitio (`acceptedToday`).
+- `POST /email-marketing/:id/verify-delivery` y `NotificationDelivery.tsx`: se
+  comprueba al abrir el reporte. «Sin registro» sólo se afirma si el listado del
+  proveedor se recorrió completo; si no, «Sin confirmar». Una credencial de
+  «sólo envío» o el SMTP de la plataforma no permiten consultar: se dice.
+- El promedio de aperturas del «Resumen» sí incluye los envíos sin medir.
+- Pruebas en el e2e del seguimiento.

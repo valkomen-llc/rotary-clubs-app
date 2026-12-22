@@ -16,7 +16,9 @@
 // `ProjectDocumentReview` / el historial: ninguna ruta de este archivo hace
 // UPDATE a los formularios, al pago ni al estado del proyecto.
 // ════════════════════════════════════════════════════════════════════
-import { mirrorReminderBatch } from '../lib/documentReminderCampaign.js';
+import { mirrorReminderBatch, registerReminderRecipient, reminderCampaignId, reminderRecipientId } from '../lib/documentReminderCampaign.js';
+import { instrumentReminderHtml } from '../lib/documentReminderDelivery.js';
+import { ensureEmailProviderSchema, recordSendResult } from '../lib/emailProviderStore.js';
 import { randomUUID } from 'node:crypto';
 import db from '../lib/db.js';
 import { withAccess, actorFrom, buildFilters } from './projectFairAdminController.js';
@@ -584,6 +586,24 @@ export const sendPacedEmail = async (args, { send = sendFairEmail, retries = 3 }
     return r;
 };
 
+// ── Seguimiento del correo (v4.1469) ─────────────────────────────────
+// Aperturas, clics e identificador del proveedor. Nada de esto puede impedir
+// el envío: si el registro falla, el correo sale igual y queda «sin medir».
+const trackingBaseUrl = (req) => {
+    const host = req.get('host') || '';
+    const local = /^(localhost|127\.0\.0\.1)(:|$)/.test(host);
+    return `${local ? req.protocol : 'https'}://${host}`;
+};
+const recordReminderResult = async ({ reminderId, batchId, result }) => {
+    await ensureEmailProviderSchema().catch(() => {});
+    await recordSendResult({
+        rid: reminderRecipientId(reminderId), clubId: FAIR_SITE_CLUB_ID, campaignId: reminderCampaignId(batchId),
+        provider: 'platform', mode: 'central', messageId: result?.messageId || null, ok: !!result?.success, error: result?.success ? null : result?.error,
+    });
+};
+const markTracked = (id, tracked) => db.query(
+    `UPDATE "ProjectDocumentReminder" SET snapshot = snapshot || jsonb_build_object('tracked', $2::boolean) WHERE id = $1`, [id, !!tracked]);
+
 export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     await ensureProjectDocumentSchema();
     const eventId = clean(req.query?.evento, 60);
@@ -666,6 +686,7 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
     const batchId = randomUUID();
     const outcomes = [];
     let campaignSample = null;
+    let campaignReady = false;
     for (const rcp of emailRecipients) {
         const subIds = rcp.projects.map(p => p.id);
         const snapshot = { projects: rcp.projects.map(p => ({ id: p.id, publicRef: p.publicRef, projectName: p.projectName, overallPct: p.overallPct, pending: p.pending })), deadline: config.deadline, focus, emailTemplateId: emailTpl?.id || null };
@@ -677,7 +698,12 @@ export const sendReminders = withAccess(async (req, res, { cfg, access }) => {
         `, [batchId, eventId, rcp.email, rcp.name || null, subIds, mail.subject, JSON.stringify(snapshot), reminderDedupeKey(rcp.email, subIds), actor.id, actor.name]);
         if (!ins.rows[0]) { outcomes.push({ channel: 'email', email: rcp.email, status: 'duplicate', projects: subIds.length }); continue; }
         const id = ins.rows[0].id;
-        const r = await sendPacedEmail({ to: rcp.email, subject: mail.subject, html: mail.html, cfg });
+        const rid = await registerReminderRecipient({ batchId, reminderId: id, email: rcp.email, first: !campaignReady })
+            .catch((e) => { console.warn('[seguimiento-documental] seguimiento del correo:', e?.message); return null; });
+        if (rid) campaignReady = true;
+        await markTracked(id, !!rid).catch(() => {});
+        const r = await sendPacedEmail({ to: rcp.email, subject: mail.subject, html: rid ? instrumentReminderHtml(mail.html, rid, trackingBaseUrl(req)) : mail.html, cfg });
+        await recordReminderResult({ reminderId: id, batchId, result: r });
         if (r?.success && !campaignSample) campaignSample = { subject: mail.subject, html: mail.html };
         await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,
             [id, r?.success ? 'sent' : 'failed', r?.success ? null : clean(r?.error || 'No se pudo enviar', 500)]);
@@ -774,7 +800,10 @@ export const retryReminder = withAccess(async (req, res, { cfg, access }) => {
         const mail = tpl && tpl.status === 'activa'
             ? renderDocEmail({ template: tpl, recipient, items, focus, link: portalLinkFor(items[0].submission, editionCfg), deadline: config.deadline ? fmtDateEs(config.deadline) : '' })
             : { subject: reminderSubject(focus), html: buildDocumentReminderHtml({ recipient, items, cfg: editionCfg, config, focus }) };
-        const r = await sendPacedEmail({ to: rem.recipient, subject: mail.subject, html: mail.html, cfg: editionCfg });
+        const rid = await mirrorReminderBatch(rem.batchId).then(c => (c ? reminderRecipientId(rem.id) : null)).catch(() => null);
+        await markTracked(rem.id, !!rid).catch(() => {});
+        const r = await sendPacedEmail({ to: rem.recipient, subject: mail.subject, html: rid ? instrumentReminderHtml(mail.html, rid, trackingBaseUrl(req)) : mail.html, cfg: editionCfg });
+        await recordReminderResult({ reminderId: rem.id, batchId: rem.batchId, result: r });
         ok = !!r?.success; error = ok ? null : (r?.error || 'No se pudo enviar');
     }
     await db.query(`UPDATE "ProjectDocumentReminder" SET status = $2, error = $3, attempts = attempts + 1, "sentAt" = CASE WHEN $2 = 'sent' THEN NOW() ELSE "sentAt" END, "updatedAt" = NOW() WHERE id = $1`,

@@ -338,7 +338,8 @@ export async function recordSendResult({ rid, clubId, campaignId, provider, mode
 /** Correos aceptados hoy (UTC) por el proveedor del sitio: para el tope diario. */
 export async function acceptedToday(clubId) {
     const r = await db.query(
-        `SELECT COUNT(*)::int AS n FROM "EmailSendDelivery" WHERE "clubId" = $1 AND "acceptedAt" >= date_trunc('day', NOW())`,
+        `SELECT COUNT(*)::int AS n FROM "EmailSendDelivery" WHERE "clubId" = $1 AND "acceptedAt" >= date_trunc('day', NOW())
+           AND COALESCE("campaignId", '') NOT LIKE 'docrem-%'`, // v4.1469: esos salen por la plataforma, no gastan el cupo del sitio
         [clubId]
     ).catch(() => ({ rows: [{ n: 0 }] }));
     return r.rows[0]?.n || 0;

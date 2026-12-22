@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import AdminLayout from '../../components/admin/AdminLayout';
+import NotificationDelivery, { type NotificationReport } from '../../components/admin/email-marketing/NotificationDelivery';
 import {
     Plus, Send, X, Trash2, Edit2, Mail, Users, Eye, EyeOff, Code,
     RefreshCw, CheckCircle2, Clock, AlertTriangle, Megaphone,
@@ -101,6 +102,7 @@ interface Report {
     openRate: number;
     clickRate: number;
     ab?: AbReport | null;
+    notification?: NotificationReport | null;
 }
 
 const API = import.meta.env.VITE_API_URL || '/api';
@@ -327,6 +329,9 @@ const EmailMarketing: React.FC = () => {
             toast.error(err.message);
         }
     };
+
+    // Notificaciones de documentación enviadas sin seguimiento: «0» sería falso.
+    const unmeasured = !!report?.notification && report.notification.measured === 0;
 
     const openReport = async (c: Campaign) => {
         setReport(null);
@@ -1179,7 +1184,7 @@ const EmailMarketing: React.FC = () => {
             {/* Modal de Reporte */}
             {(report || reportLoading) && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
+                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh]">
                         <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
                             <div className="flex items-center gap-2">
                                 <BarChart3 className="w-5 h-5 text-indigo-600" />
@@ -1187,7 +1192,7 @@ const EmailMarketing: React.FC = () => {
                             </div>
                             <button onClick={() => setReport(null)} className="text-gray-400 hover:text-gray-600"><X className="w-6 h-6" /></button>
                         </div>
-                        <div className="p-6">
+                        <div className="p-6 overflow-y-auto">
                             {reportLoading || !report ? (
                                 <div className="py-10 text-center text-gray-400">Cargando reporte…</div>
                             ) : (
@@ -1204,17 +1209,22 @@ const EmailMarketing: React.FC = () => {
                                             <p className="text-[10px] uppercase font-bold text-rose-500 tracking-wider">Fallidos</p>
                                         </div>
                                         <div className="p-4 rounded-xl bg-indigo-50 text-center">
-                                            <p className="text-2xl font-black text-indigo-700">{report.uniqueOpens} <span className="text-sm font-bold text-indigo-400">({report.openRate}%)</span></p>
+                                            <p className="text-2xl font-black text-indigo-700">{unmeasured ? 'Sin medir' : <>{report.uniqueOpens} <span className="text-sm font-bold text-indigo-400">({report.openRate}%)</span></>}</p>
                                             <p className="text-[10px] uppercase font-bold text-indigo-600 tracking-wider">Aperturas únicas</p>
                                         </div>
                                         <div className="p-4 rounded-xl bg-amber-50 text-center">
-                                            <p className="text-2xl font-black text-amber-700">{report.uniqueClicks} <span className="text-sm font-bold text-amber-400">({report.clickRate}%)</span></p>
+                                            <p className="text-2xl font-black text-amber-700">{unmeasured ? 'Sin medir' : <>{report.uniqueClicks} <span className="text-sm font-bold text-amber-400">({report.clickRate}%)</span></>}</p>
                                             <p className="text-[10px] uppercase font-bold text-amber-600 tracking-wider">Clics únicos</p>
                                         </div>
                                     </div>
-                                    <p className="text-[11px] text-gray-400 mt-4 text-center">
-                                        Total de aperturas: {report.totalOpens} · Total de clics: {report.totalClicks}
-                                    </p>
+                                    {unmeasured ? (
+                                        <p className="text-sm text-gray-600 mt-4">Este envío salió sin seguimiento de aperturas ni clics, así que no se sabe cuántas personas lo abrieron. Abajo está lo que el proveedor informó de cada correo.</p>
+                                    ) : (
+                                        <p className="text-[11px] text-gray-400 mt-4 text-center">
+                                            Total de aperturas: {report.totalOpens} · Total de clics: {report.totalClicks}
+                                        </p>
+                                    )}
+                                    {report.notification && <NotificationDelivery key={report.campaign.id} campaignId={report.campaign.id} initial={report.notification} />}
 
                                     {report.ab && (
                                         <div className="mt-5 border-t border-gray-100 pt-4">

@@ -22,7 +22,7 @@ import { PROJECT_FAIR_CLUB_ID } from './siteModulesSpec.js';
 
 export const NOTIFICATION_AUDIENCE = 'notification';
 export const reminderCampaignId = (batchId) => `docrem-${String(batchId).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 80)}`;
-const recipientIdOf = (reminderId) => `docrem-${String(reminderId).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 80)}`;
+export const reminderRecipientId = (reminderId) => `docrem-${String(reminderId).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 80)}`;
 
 const FOCUS_LABEL = { presentation: 'Presentación pendiente', video: 'Video pendiente', both: 'Presentación y video pendientes' };
 export const focusLabelOf = (focus) => FOCUS_LABEL[focus] || 'Documentación pendiente';
@@ -47,6 +47,24 @@ export const summaryHtmlOf = (rows) => {
         return `<li><strong>${esc(r.recipient)}</strong>${r.recipientName ? ` · ${esc(r.recipientName)}` : ''} — ${projects || 'sin detalle'} (${r.status === 'sent' ? 'enviado' : r.status === 'failed' ? 'fallido' : esc(r.status)})</li>`;
     }).join('');
     return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1F2937"><p>Registro de la notificación de documentación enviada desde «Postulación de Proyectos → Notificaciones de documentación». El correo de cada responsable se armó con sus proyectos; aquí queda el detalle de a quién se envió.</p><ul>${items}</ul></div>`;
+};
+
+// `queued` = todavía saliendo: ni enviado ni fallido.
+const recipientStatusOf = (s) => (s === 'sent' ? 'sent' : s === 'queued' ? 'sending' : 'failed');
+
+/**
+ * v4.1469 — Deja la fila del destinatario ANTES de enviar: el píxel y los
+ * enlaces de seguimiento buscan ese registro, y sin él la apertura se pierde.
+ * El primero del lote crea la campaña. Devuelve el id de seguimiento, o null.
+ */
+export const registerReminderRecipient = async ({ batchId, reminderId, email, first = false, clubId = PROJECT_FAIR_CLUB_ID }) => {
+    const rid = reminderRecipientId(reminderId);
+    if (first) return (await mirrorReminderBatch(batchId, { clubId })) ? rid : null;
+    await db.query(
+        `INSERT INTO "EmailCampaignRecipient" (id, "campaignId", "clubId", email, status, "createdAt")
+         VALUES ($1, $2, $3, $4, 'sending', NOW()) ON CONFLICT (id) DO NOTHING`,
+        [rid, reminderCampaignId(batchId), clubId, email]);
+    return rid;
 };
 
 /**
@@ -84,7 +102,7 @@ export const mirrorReminderBatch = async (batchId, { sample = null, clubId = PRO
             `INSERT INTO "EmailCampaignRecipient" (id, "campaignId", "clubId", email, status, "createdAt")
              VALUES ($1, $2, $3, $4, $5, $6)
              ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status`,
-            [recipientIdOf(r.id), id, clubId, r.recipient, r.status === 'sent' ? 'sent' : 'failed', r.sentAt || r.createdAt]);
+            [reminderRecipientId(r.id), id, clubId, r.recipient, recipientStatusOf(r.status), r.sentAt || r.createdAt]);
     }
     return id;
 };

@@ -16,6 +16,7 @@ interface Funnel { sent: number; delivered: number; uniqueOpens: number; uniqueC
 interface Analytics {
     campaign: { id: string; name: string; subject: string; sentAt?: string | null; status: string };
     funnel: Funnel;
+    notification?: { measured: number } | null;
     totals: { totalOpens: number; totalClicks: number; failed: number };
     hourly: { hour: number; opens: number; clicks: number }[];
     devices: { device: string; count: number }[];
@@ -145,6 +146,9 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
                         <div className="py-16 text-center text-gray-400 flex flex-col items-center gap-3"><RefreshCw className="w-6 h-6 animate-spin" /> Cargando analítica…</div>
                     ) : (
                         <>
+                            {data.notification && data.notification.measured === 0 && (
+                                <p className="text-sm rounded-xl px-3 py-2 bg-amber-50 text-amber-800">Este envío salió sin seguimiento de aperturas ni clics: los ceros de abajo significan «sin medir». La entrega de cada correo está en «Ver reporte».</p>
+                            )}
                             {/* Embudo */}
                             <div>
                                 <h3 className="font-bold text-gray-800 text-sm mb-3 flex items-center gap-1.5"><TrendingUp className="w-4 h-4 text-rotary-blue" /> Embudo de conversión</h3>
