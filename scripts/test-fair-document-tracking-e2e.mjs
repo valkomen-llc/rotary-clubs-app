@@ -523,11 +523,27 @@ try {
     ok(r.data.sample.subject === 'Actualización pendiente de documentación — Feria de Proyectos Rotary Colombia', 'asunto del pedido');
     const sentBefore = mails.length;
     failFor = 'fp-x@club.org';
-    r = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', confirm: true });
+    r = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', copies: ['Comite@Rotary.org', 'comite@rotary.org', 'fp-x@club.org'], confirm: true });
     ok(r.status === 200 && r.data.sent >= 1 && r.data.failed === 1, `envío confirmado: ${r.data.sent} enviados, ${r.data.failed} fallido (registrado)`);
     ok(mails.slice(sentBefore).filter(m => m.to === 'compartido@club.org').length === 1, 'el responsable compartido recibió UN correo');
-    const regs = (await db.query(`SELECT * FROM "ProjectDocumentReminder" ORDER BY "createdAt"`)).rows;
+    const regs = (await db.query(`SELECT * FROM "ProjectDocumentReminder" WHERE channel <> 'email_copy' ORDER BY "createdAt"`)).rows;
     ok(regs.some(x => x.status === 'sent' && x.submissionIds.length === 2) && regs.some(x => x.status === 'failed' && /rechazado/.test(x.error)), 'el registro guarda destinatario, proyectos, estado y error');
+    // v4.1471: copias a otras personas.
+    {
+        const all = (await db.query(`SELECT * FROM "ProjectDocumentReminder" WHERE "batchId" = $1`, [r.data.batchId])).rows;
+        const cps = all.filter(x => x.channel === 'email_copy');
+        ok(cps.length === 2 && cps.every(x => x.submissionIds.length === 0) && r.data.copies.length === 2, 'una copia por persona, sin repetir y sin proyectos (no suma a topes)');
+        const cm = mails.slice(sentBefore).filter(m => m.to === 'comite@rotary.org');
+        ok(cm.length === 1 && cm[0].subject.startsWith('[Copia]') && cm[0].html.includes(`${r.data.byChannel.email.sent} correo`) && /1 fallido/.test(cm[0].html), 'la copia dice que lo es y el resultado del envío');
+        ok(!cm[0].html.includes('/api/public/em/'), 'y no lleva seguimiento');
+        const badCopy = cps.find(x => x.status === 'failed');
+        ok(badCopy?.recipient === 'fp-x@club.org' && r.data.failed === 1, 'una copia fallida se registra aparte de los correos a clubes');
+        const total = mails.length;
+        const inv = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos', copies: ['no-es-correo'], confirm: true });
+        ok(inv.status === 400 && mails.length === total, 'un correo inválido detiene el envío completo antes de salir');
+        const again = await call('POST', `/admin/seguimiento-documental/recordatorios/${badCopy.id}/reintentar${EV}`, admin, {});
+        ok(again.status === 200 && again.data.status === 'failed', 'la copia se reintenta sin confundirse con «documentación completa»');
+    }
     // v4.1466: el lote queda como campaña del sitio de la Feria.
     const FAIRC = '322c2f88-ad33-484d-bb54-272de9262d72';
     const camp = (await db.query(`SELECT * FROM "EmailCampaign" WHERE id = $1`, [`docrem-${r.data.batchId}`])).rows[0];

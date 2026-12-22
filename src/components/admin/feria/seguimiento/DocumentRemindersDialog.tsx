@@ -11,6 +11,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Loader2, Mail, Send, RefreshCw, CheckCircle2, AlertTriangle, ListChecks, MessageCircle, ExternalLink, Settings } from 'lucide-react';
 import WhatsAppChannelCard from './WhatsAppChannelCard';
+import CopyRecipientsField, { addCopies } from './CopyRecipientsField';
 import { toast } from 'sonner';
 import { docRequest, fmtDay, fmtDayTime, TONE_CLS } from '../../../../lib/documentTracking';
 
@@ -32,7 +33,7 @@ interface Plan {
     preview: true; plan: PlanItem[]; recipients: { email: string; name: string; projects: { id: string; publicRef: string; projectName: string }[] }[];
     willSend: number; projects: number; skipped: number; sample: { to: string; subject: string; html: string } | null;
     deadline: string | null; limits: { enabled: boolean; minDays: number; max: number };
-    channels?: string[]; focus?: string | null;
+    channels?: string[]; focus?: string | null; copies?: string[];
     noEmail?: { id: string; publicRef: string; projectName: string; reason: string }[];
     whatsapp?: { ready: boolean; status: { label: string } | null; line: { label: string; phone: string | null } | null; willSend: number;
         skipped: { id: string; publicRef: string; projectName: string; reason: string }[]; sample: { to: string; text: string } | null } | null;
@@ -81,6 +82,10 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
         setWaTpl(wa?.name || '');
     }, [tpls, focus]);
     const waSelected = tpls?.whatsapp.templates.find(t => t.name === waTpl) || null;
+    // v4.1471 — Personas adicionales que reciben copia del correo.
+    const [copies, setCopies] = useState<string[]>([]);
+    const [copyDraft, setCopyDraft] = useState('');
+    const [copyError, setCopyError] = useState<string | null>(null);
     const reset = () => { setPlan(null); setResult(null); setChecked(false); };
     useEffect(() => { if (tpls && !tpls.whatsapp.status.ready) setUseWa(false); }, [tpls]);
 
@@ -94,9 +99,13 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
     useEffect(() => { if (view === 'registro') loadLog(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [view]);
 
     const preview = async () => {
+        // Lo escrito sin pulsar «Agregar» también cuenta.
+        const added = addCopies(copies, useEmail ? copyDraft : '');
+        if (added.error) { setCopyError(added.error); return; }
+        setCopies(added.list); if (useEmail) setCopyDraft(''); setCopyError(null);
         setBusy(true); setError(null); setPlan(null); setChecked(false); setResult(null);
         try {
-            setPlan(await docRequest<Plan>('/recordatorios', eventId, { method: 'POST', body: JSON.stringify({ scope, ids: scope === 'seleccion' ? selectedIds : [], channels, focus: focus || null, emailTemplateId: emailTpl || null, waTemplate: waTpl || null }) }));
+            setPlan(await docRequest<Plan>('/recordatorios', eventId, { method: 'POST', body: JSON.stringify({ scope, ids: scope === 'seleccion' ? selectedIds : [], channels, focus: focus || null, emailTemplateId: emailTpl || null, waTemplate: waTpl || null, copies: useEmail ? added.list : [] }) }));
         } catch (e: any) { setError(e?.message || 'No se pudo preparar la vista previa.'); }
         finally { setBusy(false); }
     };
@@ -104,7 +113,7 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
         if (!plan || !checked) return;
         setBusy(true); setError(null);
         try {
-            const r = await docRequest('/recordatorios', eventId, { method: 'POST', body: JSON.stringify({ scope, ids: scope === 'seleccion' ? selectedIds : [], channels, focus: focus || null, emailTemplateId: emailTpl || null, waTemplate: waTpl || null, confirm: true }) });
+            const r = await docRequest('/recordatorios', eventId, { method: 'POST', body: JSON.stringify({ scope, ids: scope === 'seleccion' ? selectedIds : [], channels, focus: focus || null, emailTemplateId: emailTpl || null, waTemplate: waTpl || null, copies: plan.copies || [], confirm: true }) });
             setResult(r); setPlan(null);
             toast.success(`Notificaciones enviadas: ${r.sent}${r.failed ? ` · ${r.failed} fallida(s)` : ''}.`);
             onSent();
@@ -202,6 +211,12 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
                                         </p>
                                     </div>
                                 </div>
+                                {useEmail && (
+                                    <CopyRecipientsField list={copies} draft={copyDraft} error={copyError}
+                                        onDraft={v => { setCopyDraft(v); setCopyError(null); if (plan) reset(); }}
+                                        onError={setCopyError}
+                                        onList={l => { setCopies(l); setCopyError(null); reset(); }} />
+                                )}
                                 {canConfig && (
                                     <details className="mt-2 rounded-lg border border-slate-200 px-3 py-2" onToggle={e => { if (!(e.target as HTMLDetailsElement).open) loadTemplates(); }}>
                                         <summary className="cursor-pointer text-xs font-semibold text-slate-700"><Settings size={12} className="mr-1 inline" />Configurar WhatsApp (línea de la Feria y plantillas en Meta)</summary>
@@ -232,6 +247,9 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
                                                 {plan.recipients.map(r => <li key={r.email}><strong>{r.email}</strong>{r.name ? ` · ${r.name}` : ''} — {r.projects.map(p => `${p.publicRef} ${p.projectName}`).join(' · ')}</li>)}
                                             </ul>
                                         </details>
+                                    )}
+                                    {(plan.copies?.length || 0) > 0 && (
+                                        <p className="rounded-xl border border-slate-200 p-3 text-sm text-slate-700"><strong>Reciben copia ({plan.copies!.length}):</strong> <span className="break-words">{plan.copies!.join(', ')}</span></p>
                                     )}
                                     {skipped.length > 0 && (
                                         <details className="rounded-xl border border-slate-200 p-3 text-sm">
@@ -266,7 +284,7 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
                                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
                                             <label className="flex items-center gap-2 text-sm text-amber-900">
                                                 <input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} />
-                                                Revisé la vista previa y autorizo enviar {[plan.willSend ? `${plan.willSend} correo(s)` : '', plan.whatsapp?.willSend ? `${plan.whatsapp.willSend} WhatsApp` : ''].filter(Boolean).join(' y ')}.
+                                                Revisé la vista previa y autorizo enviar {[plan.willSend ? `${plan.willSend} correo(s)` : '', plan.whatsapp?.willSend ? `${plan.whatsapp.willSend} WhatsApp` : ''].filter(Boolean).join(' y ')}{plan.copies?.length ? `, más ${plan.copies.length} copia(s)` : ''}.
                                             </label>
                                             <button onClick={send} disabled={!checked || busy} className="inline-flex items-center gap-1.5 rounded-lg bg-[#17458F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
                                                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Confirmar y enviar
@@ -288,7 +306,20 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
                                             </li>
                                         ))}
                                     </ul>
-                                    {result.failed > 0 && <button onClick={() => setView('registro')} className="mt-2 text-xs font-semibold text-[#17458F] underline">Ver el registro y reintentar</button>}
+                                    {(result.copies || []).length > 0 && (
+                                        <>
+                                            <p className="mt-3 font-semibold text-slate-800">Copias</p>
+                                            <ul className="mt-1 space-y-1 text-xs">
+                                                {result.copies.map((c: any) => (
+                                                    <li key={c.email} className="flex items-center gap-1.5">
+                                                        {c.status === 'sent' ? <CheckCircle2 size={12} className="text-emerald-600" /> : <AlertTriangle size={12} className="text-amber-600" />}
+                                                        {c.email} · {c.status === 'sent' ? 'Copia enviada' : c.status === 'skipped' ? c.error : `Fallida: ${c.error}`}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </>
+                                    )}
+                                    {(result.failed > 0 || (result.copies || []).some((c: any) => c.status === 'failed')) && <button onClick={() => setView('registro')} className="mt-2 text-xs font-semibold text-[#17458F] underline">Ver el registro y reintentar</button>}
                                 </div>
                             )}
                         </>
@@ -307,9 +338,9 @@ const DocumentRemindersDialog: React.FC<Props> = ({ eventId, selectedIds, scopes
                                                 {log.map(r => (
                                                     <tr key={r.id}>
                                                         <td className="whitespace-nowrap px-2 py-2">{fmtDayTime(r.sentAt || r.createdAt)}</td>
-                                                        <td className="px-2 py-2">{r.channel === 'whatsapp' ? 'WhatsApp' : 'Correo'}</td>
+                                                        <td className="px-2 py-2">{r.channel === 'whatsapp' ? 'WhatsApp' : r.channel === 'email_copy' ? 'Copia del correo' : 'Correo'}</td>
                                                         <td className="px-2 py-2">{r.recipient}</td>
-                                                        <td className="px-2 py-2">{(r.snapshot?.projects || []).map((p: any) => (p.overallPct !== undefined ? `${p.publicRef} (${p.overallPct} %)` : p.publicRef)).join(' · ') || r.submissionIds.length}</td>
+                                                        <td className="px-2 py-2">{(r.snapshot?.projects || []).map((p: any) => (p.overallPct !== undefined ? `${p.publicRef} (${p.overallPct} %)` : p.publicRef)).join(' · ') || (r.channel === 'email_copy' ? '—' : r.submissionIds.length)}</td>
                                                         <td className="px-2 py-2">
                                                             <span className={`inline-block rounded-full px-1.5 py-0.5 font-semibold ring-1 ${r.status === 'sent' ? TONE_CLS.emerald : r.status === 'failed' ? TONE_CLS.red : TONE_CLS.slate}`}>{r.status === 'sent' ? 'Enviado' : r.status === 'failed' ? 'Fallido' : r.status === 'cancelled' ? 'Cancelado' : 'En cola'}</span>
                                                             {r.error && <span className="block text-red-700">{r.error}</span>}
