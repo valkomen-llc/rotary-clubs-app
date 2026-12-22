@@ -53,7 +53,7 @@ let failFor = null;
 EmailService.sendPlatformEmail = async ({ to, subject, html }) => {
     if (failFor && to === failFor) return { success: false, error: 'buzón rechazado (simulado)' };
     mails.push({ to, subject, html });
-    return { success: true, id: `m${mails.length}` };
+    return { success: true, messageId: `m${mails.length}` };
 };
 
 await db.query(`CREATE TABLE IF NOT EXISTS "CalendarEvent" (id TEXT PRIMARY KEY, title TEXT, slug TEXT, "startDate" TIMESTAMPTZ, "endDate" TIMESTAMPTZ, location TEXT, image TEXT, "clubId" TEXT)`);
@@ -62,7 +62,7 @@ await db.query(`CREATE TABLE IF NOT EXISTS "Club" (id TEXT PRIMARY KEY, name TEX
 {
     const { execSync: ex } = await import('node:child_process');
     const ddl0 = ex(`npx prisma migrate diff --from-empty --to-schema-datamodel ${REPO}/server/prisma/schema.prisma --script`, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    for (const t of ['EmailCampaign', 'EmailCampaignRecipient']) {
+    for (const t of ['EmailCampaign', 'EmailCampaignRecipient', 'EmailLinkClick', 'PlatformConfig']) {
         const m = ddl0.match(new RegExp(`CREATE TABLE "${t}" \\([\\s\\S]*?\\n\\);`));
         if (m) await db.query(m[0].replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS'));
     }
@@ -535,6 +535,54 @@ try {
     ok(camp.sentCount === r.data.byChannel.email.sent && camp.failedCount === 1 && /Mi Proyecto/.test(camp.content), 'con enviados, fallidos y el correo que salió');
     const crec = (await db.query(`SELECT email, status FROM "EmailCampaignRecipient" WHERE "campaignId" = $1`, [camp.id])).rows;
     ok(crec.length === camp.totalRecipients && crec.some(x => x.email === 'fp-x@club.org' && x.status === 'failed'), 'y cada destinatario con su estado');
+    // v4.1469: seguimiento de aperturas y clics + entrega según el proveedor.
+    {
+        const D = await import(`${REPO}/server/lib/documentReminderDelivery.js`);
+        const M = await import(`${REPO}/server/controllers/emailMarketingController.js`);
+        const rem = regs.find(x => x.recipient === 'compartido@club.org');
+        const rid = `docrem-${rem.id}`;
+        const sentMail = mails.slice(sentBefore).find(m => m.to === 'compartido@club.org');
+        ok(sentMail.html.includes(`/api/public/em/o/${rid}`) && sentMail.html.includes(`/api/public/em/c/${rid}?u=`), 'el correo lleva el píxel y los enlaces de SU destinatario');
+        ok(!camp.content.includes('/api/public/em/'), 'la copia guardada en la campaña no lleva seguimiento (abrirla no cuenta como apertura)');
+        ok(rem.snapshot.tracked === true && rem.snapshot.focus !== undefined, 'el envío queda marcado como medido sin perder su foto');
+        const del = (await db.query(`SELECT * FROM "EmailSendDelivery" WHERE rid = $1`, [rid])).rows[0];
+        ok(/^m\d+$/.test(del?.providerMessageId || '') && del.mode === 'central', 'y se guarda el identificador del proveedor');
+        const fakeRes = () => { const x = { set() {}, send() {}, status() { return x; }, redirect(u) { x.to = u; }, json(b) { x.body = b; } }; return x; };
+        await M.trackOpen({ params: { rid }, headers: { 'user-agent': 'iPhone' } }, fakeRes());
+        const url = new URL(/href="([^"]+\/api\/public\/em\/c\/[^"]+)"/.exec(sentMail.html)[1]);
+        const cl = fakeRes();
+        await M.trackClick({ params: { rid }, query: { u: url.searchParams.get('u') }, headers: {} }, cl);
+        ok(/^https?:/.test(cl.to) && !/&amp;/.test(cl.to), 'el enlace medido lleva a su destino');
+        const rc = (await db.query(`SELECT "openedAt", "clickedAt" FROM "EmailCampaignRecipient" WHERE id = $1`, [rid])).rows[0];
+        ok(rc.openedAt && rc.clickedAt, 'abrir y pulsar quedan registrados');
+
+        // Como los del 19-dic: sin identificador ni seguimiento guardados.
+        const good = regs.filter(x => x.batchId === rem.batchId && x.status === 'sent');
+        await db.query(`DELETE FROM "EmailSendDelivery" WHERE rid = ANY($1)`, [good.map(x => `docrem-${x.id}`)]);
+        await db.query(`UPDATE "EmailCampaignRecipient" SET "openedAt" = NULL, "clickedAt" = NULL WHERE "campaignId" = $1`, [camp.id]);
+        await db.query(`UPDATE "ProjectDocumentReminder" SET snapshot = snapshot - 'tracked' WHERE "batchId" = $1`, [rem.batchId]);
+        const stamp = (t) => new Date(t).toISOString().replace('T', ' ').replace('Z', '123+00');
+        const evs = ['bounced', 'delivered'];
+        const listed = good.map((x, i) => ({ id: `re_${i}`, to: [x.recipient], subject: x.subject, created_at: stamp(new Date(x.sentAt).getTime() - 300), last_event: evs[i] || 'delivered' }));
+        const noise = { id: 're_otro', to: [good[0].recipient], subject: 'Otro correo', created_at: stamp(Date.now()), last_event: 'opened' };
+        process.env.RESEND_API_KEY = 'prueba';
+        const pages = [[noise], listed];
+        let asked = 0;
+        const get = async () => ({ ok: true, status: 200, data: { data: pages[asked], has_more: ++asked < pages.length } });
+        const chk = await D.checkReminderDelivery(camp.id, { get });
+        const st = (id) => chk.recipients.find(x => x.id === id).state;
+        ok(chk.available && chk.complete && asked === 2 && st(good[0].id) === 'bounced', 'un envío ANTERIOR se comprueba por destinatario, asunto y hora');
+        ok(chk.measured === 0 && good.slice(1).every(x => st(x.id) === 'delivered') && chk.summary.delivered === good.length - 1, 'cada uno con su estado real, y «sin medir» no es «0 aperturas»');
+        ok(chk.recipients.find(x => x.email === 'fp-x@club.org').state === 'failed', 'el que no salió sigue como «no salió»');
+        const chk2 = await D.checkReminderDelivery(camp.id, { get: async (_k, p) => ({ ok: true, status: 200, data: p.startsWith('/emails?') ? { data: [], has_more: false } : { id: decodeURIComponent(p.split('/').pop()), last_event: 'delivered', created_at: stamp(Date.now()) } }) });
+        ok(chk2.recipients.find(x => x.id === good[0].id).state === 'bounced', 'comprobar otra vez no borra un rebote ya conocido');
+        const no = await D.checkReminderDelivery(camp.id, { get: async () => ({ ok: false, status: 401, data: {} }) });
+        ok(no.available === false && /sólo envío/.test(no.reason), 'una credencial de sólo envío se explica');
+        await db.query(`DELETE FROM "EmailSendDelivery" WHERE "campaignId" = $1`, [camp.id]);
+        const gone = await D.checkReminderDelivery(camp.id, { get: async () => ({ ok: true, status: 200, data: { data: [], has_more: false } }) });
+        ok(gone.summary.notFound === good.length, 'lo que el proveedor no tiene se dice «sin registro»');
+        delete process.env.RESEND_API_KEY;
+    }
     r = await call('POST', `/admin/seguimiento-documental/recordatorios${EV}`, admin, { scope: 'incompletos' });
     ok(r.data.plan.filter(p => p.email === 'compartido@club.org').every(p => p.send === false && p.code === 'too_soon'), 'un segundo envío inmediato se bloquea por el intervalo mínimo');
     // v4.1467: el correo de hoy no impide el primer WhatsApp (intervalo por canal).

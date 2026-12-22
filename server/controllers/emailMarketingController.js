@@ -1,4 +1,5 @@
 import { backfillReminderCampaigns, isNotificationCampaign } from '../lib/documentReminderCampaign.js';
+import { checkReminderDelivery, reminderDeliveryDetail } from '../lib/documentReminderDelivery.js';
 import { PROJECT_FAIR_CLUB_ID } from '../lib/siteModulesSpec.js';
 import { randomUUID } from 'crypto';
 import prisma from '../lib/prisma.js';
@@ -17,7 +18,7 @@ import { resolveInstitutionalSegment } from '../lib/institutionalCrm.js';
 // v4.438 — Sistema de Email Marketing (campañas tipo Mailchimp).
 // Reutiliza la audiencia del CRM (CrmContact/CrmList) y EmailService (Resend/SMTP)
 // para enviar. Cada campaña queda scopeada a un sitio (clubId) y respeta el opt-out.
-console.log('[emailMarketingController] v4.1442.0 — proveedor de correo independiente por sitio, cola por destinatario y webhook por organización');
+console.log('[emailMarketingController] v4.1469.0 — las notificaciones de documentación miden aperturas y clics, y su entrega se comprueba con el proveedor');
 
 // resolveClubId se comparte con el CRM (crmController) para operar sobre el MISMO sitio
 // que el Directorio CRM: admins sin clubId en el token caen al Platform Club (Origen).
@@ -1252,8 +1253,12 @@ export const getReport = async (req, res) => {
             prisma.emailCampaignRecipient.count({ where: { campaignId: campaign.id, openedAt: { not: null } } }),
             prisma.emailCampaignRecipient.count({ where: { campaignId: campaign.id, clickedAt: { not: null } } }),
         ]);
-        const openRate = sent ? Math.round((uniqueOpens / sent) * 1000) / 10 : 0;
-        const clickRate = sent ? Math.round((uniqueClicks / sent) * 1000) / 10 : 0;
+        // v4.1469 — Una notificación de documentación sólo mide lo que salió con
+        // seguimiento; la tasa va sobre lo medido y sin medición no hay tasa.
+        const notification = isNotificationCampaign(campaign) ? await reminderDeliveryDetail(campaign.id).catch(() => null) : null;
+        const base = notification ? notification.measured : sent;
+        const openRate = base ? Math.round((uniqueOpens / base) * 1000) / 10 : 0;
+        const clickRate = base ? Math.round((uniqueClicks / base) * 1000) / 10 : 0;
 
         // Desglose A/B (si aplica): métricas únicas por variante.
         let ab = null;
@@ -1303,6 +1308,7 @@ export const getReport = async (req, res) => {
             uniqueOpens, uniqueClicks,
             openRate, clickRate,
             ab,
+            notification,
         });
     } catch (error) {
         console.error('[emailMarketing] getReport:', error);
@@ -1346,6 +1352,21 @@ export const getCampaignConversions = async (campaign) => {
     return result;
 };
 
+// POST /:id/verify-delivery — v4.1469. Pregunta al proveedor qué pasó con cada
+// correo de una notificación de documentación. Sólo consulta: no envía nada.
+export const verifyDelivery = async (req, res) => {
+    try {
+        const clubId = await resolveClubId(req);
+        const campaign = await prisma.emailCampaign.findUnique({ where: { id: req.params.id } });
+        if (!campaign || campaign.clubId !== clubId) return res.status(404).json({ error: 'Campaña no encontrada' });
+        if (!isNotificationCampaign(campaign)) return res.status(409).json({ error: 'La comprobación con el proveedor es para las notificaciones de documentación.' });
+        res.json(await checkReminderDelivery(campaign.id));
+    } catch (error) {
+        console.error('[emailMarketing] verifyDelivery:', error);
+        res.status(500).json({ error: 'No se pudo comprobar la entrega con el proveedor' });
+    }
+};
+
 // GET /:id/analytics — analítica avanzada de una campaña enviada.
 // Embudo, horarios de mayor interacción, dispositivos, enlaces más pulsados y conversiones.
 export const getAnalytics = async (req, res) => {
@@ -1371,8 +1392,12 @@ export const getAnalytics = async (req, res) => {
         for (const row of hourOpensQ.rows) { const h = Number(row.h); if (h >= 0 && h < 24) hourly[h].opens = row.c; }
         for (const row of hourClicksQ.rows) { const h = Number(row.h); if (h >= 0 && h < 24) hourly[h].clicks = row.c; }
 
-        const openRate = sent ? Math.round((uniqueOpens / sent) * 1000) / 10 : 0;
-        const clickRate = sent ? Math.round((uniqueClicks / sent) * 1000) / 10 : 0;
+        // v4.1469 — Una notificación de documentación sólo mide lo que salió con
+        // seguimiento; la tasa va sobre lo medido y sin medición no hay tasa.
+        const notification = isNotificationCampaign(campaign) ? await reminderDeliveryDetail(campaign.id).catch(() => null) : null;
+        const base = notification ? notification.measured : sent;
+        const openRate = base ? Math.round((uniqueOpens / base) * 1000) / 10 : 0;
+        const clickRate = base ? Math.round((uniqueClicks / base) * 1000) / 10 : 0;
         const ctor = uniqueOpens ? Math.round((uniqueClicks / uniqueOpens) * 1000) / 10 : 0; // click-to-open
 
         const conversions = await getCampaignConversions(campaign);
@@ -1380,7 +1405,8 @@ export const getAnalytics = async (req, res) => {
 
         res.json({
             campaign: { id: campaign.id, name: campaign.name, subject: campaign.subject, sentAt: campaign.sentAt, status: campaign.status },
-            funnel: { sent, delivered: sent, uniqueOpens, uniqueClicks, openRate, clickRate, ctor },
+            notification: notification ? { measured: notification.measured } : null,
+            funnel: { sent, delivered: notification ? notification.recipients.filter((r) => ['delivered', 'opened', 'complained'].includes(r.state)).length : sent, uniqueOpens, uniqueClicks, openRate, clickRate, ctor },
             totals: { totalOpens: campaign.openCount, totalClicks: campaign.clickCount, failed },
             hourly,
             devices: devicesQ.rows.map((r) => ({ device: r.d, count: r.c })),

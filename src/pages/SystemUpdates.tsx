@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1469.0 | 2026-12-22 (Notificaciones de documentación: entrega comprobada y aperturas medidas)
 // UI V4.1468.0 | 2026-12-22 (Ventana de idioma al entrar al sitio)
 // UI V4.1467.0 | 2026-12-19 (El intervalo entre notificaciones de documentación se mide por canal)
 // UI V4.1462.0 | 2026-12-19 (Feria: notificaciones masivas de documentación por correo y WhatsApp)
@@ -70,6 +71,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1469.0',
+        title: 'Notificaciones de documentación: se comprueba la entrega y se miden las aperturas',
+        description: 'Los correos de «Notificaciones de documentación» salían sin seguimiento, así que su reporte mostraba siempre 0 aperturas aunque se hubieran leído, y no había forma de saber si llegaron. Ahora el reporte consulta al proveedor de correo qué pasó con cada destinatario, también en los envíos de los últimos 30 días.',
+        date: new Date().toISOString(),
+        tags: ['feria de proyectos', 'notificaciones', 'correo'],
+        type: 'fixed',
+        impact: 'Alta: el comité sabe a quién le llegó el recordatorio y a quién hay que buscar por otra vía.',
+        changes: [
+            { type: 'added', text: 'Reporte de campaña → «Entrega según el proveedor»: cada destinatario con su estado (entregado, no entregado, en camino, spam). Primero los que requieren atención.' },
+            { type: 'fixed', text: 'Los nuevos envíos y reintentos registran aperturas y clics como cualquier campaña.' },
+            { type: 'changed', text: 'Un envío sin seguimiento dice «Sin medir» en lugar de «0 aperturas».' },
+        ],
+    },
     {
         version: '4.1468.0',
         title: 'Ventana de idioma al entrar al sitio',
