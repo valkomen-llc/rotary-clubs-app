@@ -7,6 +7,7 @@
 //
 // Ninguna respuesta lleva una credencial: sólo «hay / no hay».
 // ════════════════════════════════════════════════════════════════════
+import { publicOriginOf } from '../lib/publicOrigin.js';
 import db from '../lib/db.js';
 import { resolveMarketingClubId, isPlatformAdmin } from '../lib/emailMarketingTenant.js';
 import {
@@ -20,7 +21,7 @@ import { verifySiteProvider, sendProviderTest } from '../lib/siteEmailSender.js'
 
 console.log('[emailProviderController] v4.1442.0 — proveedor de correo independiente por sitio');
 
-const baseUrlOf = (req) => `${req.protocol}://${req.get('host')}`;
+const baseUrlOf = (req) => publicOriginOf(req);
 const presetsView = Object.fromEntries(Object.entries(SMTP_PRESETS).map(([k, v]) => [k, { label: v.label, host: v.host, port: v.port, hint: v.hint }]));
 
 // GET /provider — cómo envía este sitio y el estado de su proveedor.

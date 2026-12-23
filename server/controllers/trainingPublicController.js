@@ -2,6 +2,7 @@
 // Se monta bajo /api/public/training/* (router público, sin authMiddleware),
 // igual que el Generador de Pendones. El usuario busca su sitio, valida
 // suscripción, reserva y gestiona su cita con un enlace mágico (publicToken).
+import { publicOriginOf, safeOrigin } from '../lib/publicOrigin.js';
 import crypto from 'crypto';
 import Stripe from 'stripe';
 import prisma from '../lib/prisma.js';
@@ -22,7 +23,7 @@ console.log('[trainingPublicController] Agenda pública de Capacitaciones v4.644
 const ACTIVATION_PRICE = { club: 29900, district: 89900 };
 
 function originOf(req) {
-  return req.headers.origin || (req.headers.host ? `https://${req.headers.host}` : 'https://clubplatform.org');
+  return req.headers.origin ? safeOrigin(req.headers.origin) : publicOriginOf(req);
 }
 function manageUrlFor(req, token) {
   return `${originOf(req)}/mi-capacitacion/${token}`;

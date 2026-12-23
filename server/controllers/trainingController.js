@@ -1,5 +1,6 @@
 // Controller del módulo "Calendario de Capacitaciones y Soporte".
 // Dos áreas: (1) config + gestión del superadmin, (2) flujo de reserva del sitio.
+import { publicOriginOf, safeOrigin } from '../lib/publicOrigin.js';
 import Stripe from 'stripe';
 import prisma from '../lib/prisma.js';
 import { getSiteStatus, resolveSiteEntity } from '../lib/siteStatus.js';
@@ -25,7 +26,7 @@ const isSuper = (req) => req.user?.role === 'administrator';
 const ACTIVATION_PRICE = { club: 29900, district: 89900 };
 
 function originOf(req) {
-  return req.headers.origin || (req.headers.host ? `https://${req.headers.host}` : 'https://clubplatform.org');
+  return req.headers.origin ? safeOrigin(req.headers.origin) : publicOriginOf(req);
 }
 
 // Incluye relaciones usadas por notificaciones / vistas.

@@ -11,6 +11,7 @@
 // pública va la referencia y el tipo, nunca el nombre ni el contacto de la
 // persona. WhatsApp y las campañas quedan como integración futura.
 // ════════════════════════════════════════════════════════════════════
+import { safeOrigin } from './publicOrigin.js';
 import { audit } from './programStore.js';
 import { PUBLIC_REQUEST_TYPES, editorialLabel } from './programSpec.js';
 
@@ -19,7 +20,7 @@ const uniq = (xs) => Array.from(new Set(xs.filter(Boolean)));
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const panelUrl = (host, path) => {
-    const base = process.env.PLATFORM_PUBLIC_URL || (host ? `https://${host}` : '');
+    const base = process.env.PLATFORM_PUBLIC_URL || safeOrigin(host);
     return `${base}${path}`;
 };
 

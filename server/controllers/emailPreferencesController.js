@@ -1,3 +1,4 @@
+import { publicOriginOf } from '../lib/publicOrigin.js';
 import prisma from '../lib/prisma.js';
 import { isListPublic } from '../lib/emailContactsSpec.js';
 import EmailService from '../services/EmailService.js';
@@ -204,7 +205,7 @@ export const subscribe = async (req, res) => {
         // Si ya está confirmado/activo, no reenviamos doble opt-in.
         if (contact.status === 'active') return res.json({ ok: true, alreadySubscribed: true });
 
-        const baseUrl = `${req.protocol}://${req.get('host')}`;
+        const baseUrl = publicOriginOf(req);
         const confirmUrl = `${baseUrl}/api/public/confirm?cid=${contact.id}`;
         await EmailService.sendEmail({
             clubId: club.id, to: cleanEmail,

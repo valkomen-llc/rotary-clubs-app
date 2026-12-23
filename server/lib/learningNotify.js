@@ -10,6 +10,7 @@
 // reintento o un doble clic no manda dos correos. Enlaza al panel o a la
 // ficha pública y no incluye datos personales de terceros.
 // ════════════════════════════════════════════════════════════════════
+import { safeOrigin } from './publicOrigin.js';
 import db from './db.js';
 import { claimNotification, finishNotification } from './learningStore.js';
 import { COURSE_STATES } from './learningSpec.js';
@@ -18,7 +19,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const uniq = (xs) => Array.from(new Set(xs.filter(Boolean).map(e => String(e).trim().toLowerCase()))).filter(e => EMAIL_RE.test(e));
 
-const baseUrl = (host) => process.env.PLATFORM_PUBLIC_URL || (host ? `https://${host}` : '');
+const baseUrl = (host) => process.env.PLATFORM_PUBLIC_URL || safeOrigin(host);
 
 const shell = ({ title, lines = [], cta }) => `
 <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1f2937">

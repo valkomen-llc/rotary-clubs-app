@@ -1,3 +1,4 @@
+import { publicOriginOf, safeOrigin } from '../lib/publicOrigin.js';
 import { backfillReminderCampaigns, isNotificationCampaign } from '../lib/documentReminderCampaign.js';
 import { checkReminderDelivery, reminderDeliveryDetail } from '../lib/documentReminderDelivery.js';
 import { PROJECT_FAIR_CLUB_ID } from '../lib/siteModulesSpec.js';
@@ -20,7 +21,7 @@ import { SENDABLE_STATUSES } from '../lib/emailContactsSpec.js';
 // v4.438 — Sistema de Email Marketing (campañas tipo Mailchimp).
 // Reutiliza la audiencia del CRM (CrmContact/CrmList) y EmailService (Resend/SMTP)
 // para enviar. Cada campaña queda scopeada a un sitio (clubId) y respeta el opt-out.
-console.log('[emailMarketingController] v4.1474.0 — cada apertura y cada clic con su destinatario; «entregado» sólo si el proveedor lo confirmó');
+console.log('[emailMarketingController] v4.1475.0 — los enlaces de cada correo salen siempre con un dominio público, también desde la cola');
 
 // resolveClubId se comparte con el CRM (crmController) para operar sobre el MISMO sitio
 // que el Directorio CRM: admins sin clubId en el token caen al Platform Club (Origen).
@@ -356,7 +357,9 @@ const wrapLinks = (html, rid, baseUrl) =>
     html.replace(/href="(https?:\/\/[^"]+)"/gi, (_m, url) =>
         `href="${baseUrl}/api/public/em/c/${rid}?u=${encodeURIComponent(url)}"`);
 
-const buildEmailHtml = (contentHtml, preheaderText, rid, contact, baseUrl) => {
+const buildEmailHtml = (contentHtml, preheaderText, rid, contact, origin) => {
+    // Última puerta: ningún correo sale con la dirección interna del despliegue.
+    const baseUrl = safeOrigin(origin);
     const unsubscribeUrl = `${baseUrl}/api/public/unsubscribe?cid=${contact.id}`;
     const preferencesUrl = `${baseUrl}/api/public/preferences?cid=${contact.id}`;
     // El pie de la plantilla trae {{unsubscribe_url}}: aquí recibe el enlace
@@ -912,7 +915,7 @@ export const sendCampaign = async (req, res) => {
             return res.status(400).json({ error: 'Esta campaña ya fue enviada' });
         }
 
-        const baseUrl = `${req.protocol}://${req.get('host')}`;
+        const baseUrl = publicOriginOf(req);
         // Campaña con prueba A/B: dispara la fase de prueba (muestra dividida). El cron
         // decidirá el ganador y enviará al resto cuando venza la ventana.
         if (campaign.abEnabled && campaign.abPhase !== 'completed') {
@@ -1202,7 +1205,7 @@ export const previewCampaign = async (req, res) => {
             scopesForContact(demo, scopesCtx, campaign)
         );
         const rid = `preview-${Date.now().toString(36)}`;
-        const html = buildEmailHtml(personal.content ?? campaign.content, personal.preheader ?? campaign.preheader, rid, { id: demo.id || 'preview' }, `${req.protocol}://${req.get('host')}`);
+        const html = buildEmailHtml(personal.content ?? campaign.content, personal.preheader ?? campaign.preheader, rid, { id: demo.id || 'preview' }, publicOriginOf(req));
         res.json({
             subject: personal.subject ?? campaign.subject,
             html, missing: personal.missing,

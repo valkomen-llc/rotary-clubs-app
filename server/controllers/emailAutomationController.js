@@ -1,3 +1,4 @@
+import { publicOriginOf, safeOrigin } from '../lib/publicOrigin.js';
 import prisma from '../lib/prisma.js';
 import EmailService from '../services/EmailService.js';
 // v4.1442 — el sitio de la petición y el emisor son los del Marketing por Correo:
@@ -19,7 +20,8 @@ const MAX_STEPS_PER_RUN = 300;
 
 const addDays = (date, days) => new Date(date.getTime() + (days || 0) * 24 * 60 * 60 * 1000);
 
-const buildStepHtml = (step, contact, baseUrl) => {
+const buildStepHtml = (step, contact, origin) => {
+    const baseUrl = safeOrigin(origin);
     const scopes = buildCrmScopes({ contact, club: {}, campaign: {} });
     const subj = renderWithDefaults(String(step.subject || ''), scopes).text;
     const unsubscribeUrl = `${baseUrl}/api/public/unsubscribe?cid=${contact.id}`;
@@ -464,7 +466,7 @@ export const previewStep = async (req, res) => {
             if (!contact) return res.status(404).json({ error: 'Contacto no encontrado en este sitio' });
         }
         const demo = contact || { id: 'preview', name: String(req.query.testName || 'Carolina'), email: 'prueba@ejemplo.org' };
-        const personal = buildStepHtml(step, demo, `${req.protocol}://${req.get('host')}`);
+        const personal = buildStepHtml(step, demo, publicOriginOf(req));
         const scopes = buildCrmScopes({ contact: demo, club: {}, campaign: {} });
         const missing = [...new Set([
             ...renderWithDefaults(String(step.subject || ''), scopes).missing,
@@ -502,7 +504,7 @@ export const testStep = async (req, res) => {
             return res.status(400).json({ error: 'El paso elegido no es un correo' });
         }
         const demo = { id: 'test', name: 'Contacto de prueba', email: String(to).trim() };
-        const personal = buildStepHtml(step, demo, `${req.protocol}://${req.get('host')}`);
+        const personal = buildStepHtml(step, demo, publicOriginOf(req));
         const sender = await getSiteSender(clubId);
         if (!sender.ok) return res.status(409).json({ error: sender.reason, code: sender.code });
         const result = await sender.send({

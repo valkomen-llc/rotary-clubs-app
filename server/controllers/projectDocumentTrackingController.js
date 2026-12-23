@@ -16,6 +16,7 @@
 // `ProjectDocumentReview` / el historial: ninguna ruta de este archivo hace
 // UPDATE a los formularios, al pago ni al estado del proyecto.
 // ════════════════════════════════════════════════════════════════════
+import { publicOriginOf } from '../lib/publicOrigin.js';
 import { mirrorReminderBatch, registerReminderRecipient, reminderCampaignId, reminderRecipientId } from '../lib/documentReminderCampaign.js';
 import { normalizeCopies, buildCopyEmail, copyDedupeKey, COPY_CHANNEL } from '../lib/documentReminderCopies.js';
 import { instrumentReminderHtml } from '../lib/documentReminderDelivery.js';
@@ -590,11 +591,7 @@ export const sendPacedEmail = async (args, { send = sendFairEmail, retries = 3 }
 // ── Seguimiento del correo (v4.1469) ─────────────────────────────────
 // Aperturas, clics e identificador del proveedor. Nada de esto puede impedir
 // el envío: si el registro falla, el correo sale igual y queda «sin medir».
-const trackingBaseUrl = (req) => {
-    const host = req.get('host') || '';
-    const local = /^(localhost|127\.0\.0\.1)(:|$)/.test(host);
-    return `${local ? req.protocol : 'https'}://${host}`;
-};
+const trackingBaseUrl = (req) => publicOriginOf(req);
 const recordReminderResult = async ({ reminderId, batchId, result }) => {
     await ensureEmailProviderSchema().catch(() => {});
     await recordSendResult({

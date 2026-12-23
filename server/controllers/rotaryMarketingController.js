@@ -1,3 +1,4 @@
+import { publicOriginOf } from '../lib/publicOrigin.js';
 import { fillLinkVars } from '../lib/contentActivationVariables.js';
 // Controlador del módulo Marketing Inteligente para Rotary en Acción.
 // Orquesta la segmentación inteligente de clubes, la planificación editorial por horizontes,
@@ -1235,7 +1236,7 @@ export const generateSmartLink = async (req, res) => {
     } else if (publicUrl) {
       baseUrl = publicUrl.replace(/\/+$/, '');
     } else if (req.headers.host && !req.headers.host.includes('localhost')) {
-      baseUrl = `https://${req.headers.host}`;
+      baseUrl = publicOriginOf(req);
     }
 
     let path = '/rotary-en-accion';
@@ -2799,9 +2800,7 @@ export const sendCampaignNow = async (req, res) => {
       );
     }
 
-    const host = req.get('host') || 'rotary4281.org';
-    const protocol = req.protocol || 'https';
-    const baseUrl = `${protocol}://${host}`;
+    const baseUrl = publicOriginOf(req);
 
     // Limpiar destinatarios previos de reintentos
     await prisma.emailCampaignRecipient.deleteMany({ where: { campaignId: emailCamp.id } }).catch(() => {});

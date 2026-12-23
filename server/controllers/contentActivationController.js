@@ -1,4 +1,5 @@
 // Controlador de Campañas de Activación de Contenido (Fases 1-5 + ámbito/audiencia v4.1130).
+import { publicOriginOf } from '../lib/publicOrigin.js';
 import db from '../lib/db.js';
 import { ensureContentActivationSchema } from '../lib/ensureContentActivationSchema.js';
 import { shapeActivation, validateActivation, canTransitionActivation, draftFromPrompt, kpiRates, SCOPE_TYPES, AUDIENCE_SOURCES, normalizeContentDef, readinessCheck, EDITABLE_FULL_STATES, EDITABLE_PARTIAL_FIELDS, EDITABLE_PAUSADA_FIELDS, duplicateName, deletionPolicy, transitionEventType } from '../lib/contentActivationSpec.js';
@@ -1119,7 +1120,7 @@ export const linkForEnrollment = async (req, res) => {
       const { rows: cc } = await db.query(`SELECT slug FROM "ContributionCampaign" WHERE id=$1`, [camp.contributionCampaignId]).catch(() => ({ rows: [] }));
       if (cc[0]?.slug) formSlug = cc[0].slug;
     }
-    const base = `${req.protocol}://${req.get('host')}`;
+    const base = publicOriginOf(req);
     const qs = new URLSearchParams({ ca_token: t.token });
     if (formSlug !== 'rotary-en-accion') qs.set('campaign', formSlug);
     if (utm_source) qs.set('utm_source', utm_source);
@@ -1132,7 +1133,7 @@ export const linkForEnrollment = async (req, res) => {
 
 export const tickNow = async (req, res) => {
   try {
-    const s = await tickActivation({ now: new Date(), limit: 100, baseUrl: `${req.protocol}://${req.get('host')}` });
+    const s = await tickActivation({ now: new Date(), limit: 100, baseUrl: publicOriginOf(req) });
     return ok(res, { summary: s });
   } catch (e) { return fail(res, e); }
 };

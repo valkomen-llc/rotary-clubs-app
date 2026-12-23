@@ -7,6 +7,7 @@
 // Es SÓLO LECTURA excepto la prueba controlada, que sí manda un mensaje y lo
 // avisa. Un panel de diagnóstico que cambia cosas al mirarlas no sirve para
 // diagnosticar.
+import { publicOriginOf } from '../../lib/publicOrigin.js';
 import db from '../../lib/db.js';
 import { resolvePlatformClubId } from '../../lib/crmTenant.js';
 import { diagnoseClub, auditTemplates } from '../../lib/crmDiagnostics.js';
@@ -68,7 +69,7 @@ export async function getDiagnostics(req, res) {
       counts: { error: errors.length, warn: warns.length, unknown: unknown.length, ok: diagnosis.checks.length - errors.length - warns.length - unknown.length },
       // La URL que Meta tiene que tener configurada. Se arma con la petición en
       // curso porque es el único dato fiable del dominio en el que corre esto.
-      webhookUrl: `${req.protocol}://${req.get('host')}/api/crm/webhook`,
+      webhookUrl: `${publicOriginOf(req)}/api/crm/webhook`,
     });
   } catch (err) { fail(res, err); }
 }
