@@ -34,7 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1473.0 | 2026-12-23 (Marketing por Correo: la plantilla cargada queda seleccionada y la audiencia muestra los contactos del sitio)
+// UI V4.1474.0 | 2026-12-23 (Marketing por Correo: actividad por destinatario de cada campaña)
 // UI V4.1472.0 | 2026-12-22 (Marketing por Correo: contactos y listados de cada sitio, importación y campañas por listado)
 // UI V4.1471.0 | 2026-12-22 (Notificaciones de documentación: destinatarios adicionales con copia)
 // UI V4.1470.0 | 2026-12-22 (Analítica de las notificaciones: la entrega se comprueba antes de mostrarla)
@@ -75,6 +75,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1474.0',
+        date: '2026-12-23',
+        title: 'Campañas de correo: quién la recibió, quién la abrió y dónde hizo clic',
+        description: 'Cada campaña enviada tiene su lista de destinatarios con lo que hizo cada persona: aperturas, clics, enlaces pulsados y, si no le llegó, el motivo.',
+        type: 'feature',
+        tags: ['Marketing por Correo', 'Campañas', 'Reportes'],
+        changes: [
+            { type: 'added', text: '«Ver destinatarios» en el listado de campañas, en el reporte y en la analítica: nombre, correo, aperturas, clics, enlaces y estado, con búsqueda, filtros y exportación a Excel (CSV).' },
+            { type: 'added', text: 'Al abrir una persona se ve su actividad en orden: cuándo abrió, en qué enlace hizo clic y desde qué dispositivo. Los clics anteriores a esta versión se cuentan, pero sin el enlace.' },
+            { type: 'added', text: '«Comprobar entrega» le pregunta al proveedor de correo (Resend) qué pasó con cada mensaje. No envía nada.' },
+            { type: 'fixed', text: '«Entregados» repetía los enviados. Ahora sólo cuenta lo que el proveedor confirmó y, si no lo ha hecho, dice «Sin confirmar».' },
+            { type: 'fixed', text: '«Interacción por hora» usa la hora local de quien mira, y los enlaces con varios parámetros llegan completos a su destino.' },
+        ],
+    },
     {
         version: '4.1473.0',
         date: '2026-12-23',

@@ -91,7 +91,7 @@ export const matchProviderEmails = (rows, emails) => {
 };
 
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
-const resendGet = async (apiKey, path) => {
+export const resendGet = async (apiKey, path) => {
     try {
         const resp = await fetch(`https://api.resend.com${path}`, {
             headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -101,6 +101,35 @@ const resendGet = async (apiKey, path) => {
     } catch (e) {
         return { ok: false, status: 0, data: {}, error: e?.name === 'TimeoutError' ? 'El proveedor no contestó a tiempo.' : 'No se pudo hablar con el proveedor.' };
     }
+};
+
+/**
+ * Los correos que Resend tiene enviados desde `oldest`, del más nuevo al más
+ * viejo. `done(e)` permite parar antes. `{ emails, complete, error }`.
+ */
+export const listProviderEmails = async (apiKey, oldest, { get = resendGet, now = Date.now, done = null } = {}) => {
+    const started = now();
+    const emails = [];
+    let after = null; let complete = false;
+    for (let page = 0; page < MAX_PAGES && now() - started < BUDGET_MS; page += 1) {
+        if (page) await wait(GAP_MS);
+        const path = `/emails?limit=${PAGE_LIMIT}${after ? `&after=${encodeURIComponent(after)}` : ''}`;
+        let r = await get(apiKey, path);
+        if (r.status === 429) { await wait(1100); r = await get(apiKey, path); }
+        if (!r.ok) {
+            if (page) break; // lo leído hasta aquí sirve; no se afirma que falte nada
+            if (r.status === 401 || r.status === 403) return { emails, complete, error: 'La credencial de Resend es de «sólo envío»: no permite consultar los correos enviados. En Resend → API Keys, usa una con «Full access».' };
+            return { emails, complete, error: r.error || `Resend contestó ${r.status}${r.data?.message ? `: ${r.data.message}` : ''}.` };
+        }
+        const list = Array.isArray(r.data?.data) ? r.data.data : [];
+        emails.push(...list);
+        const last = list[list.length - 1];
+        const lastAt = last ? parseProviderDate(last.created_at) : null;
+        if (!last || !r.data?.has_more || (lastAt !== null && lastAt < oldest)) { complete = true; break; }
+        if (done && list.filter(done).length) { complete = true; break; }
+        after = last.id;
+    }
+    return { emails, complete, error: null };
 };
 
 const batchIdOf = (campaignId) => String(campaignId || '').replace(/^docrem-/, '');
@@ -186,27 +215,9 @@ export const checkReminderDelivery = async (campaignId, { get = resendGet, now =
     if (!rows.length) return off('Este lote no tiene correos enviados.');
     const oldest = Math.min(...rows.map(r => new Date(r.sentAt || r.createdAt).getTime())) - FROM_MS;
 
-    // El listado viene del más nuevo al más viejo: se recorre hasta pasar la
-    // hora del lote.
     const started = now();
-    const emails = [];
-    let after = null; let complete = false;
-    for (let page = 0; page < MAX_PAGES && now() - started < BUDGET_MS; page += 1) {
-        if (page) await wait(GAP_MS);
-        let r = await get(apiKey, `/emails?limit=${PAGE_LIMIT}${after ? `&after=${encodeURIComponent(after)}` : ''}`);
-        if (r.status === 429) { await wait(1100); r = await get(apiKey, `/emails?limit=${PAGE_LIMIT}${after ? `&after=${encodeURIComponent(after)}` : ''}`); }
-        if (!r.ok) {
-            if (page) break; // lo leído hasta aquí sirve; no se afirma que falte nada
-            if (r.status === 401 || r.status === 403) return off('La credencial de Resend es de «sólo envío»: no permite consultar los correos enviados. En Resend → API Keys, usa una con «Full access».');
-            return off(r.error || `Resend contestó ${r.status}${r.data?.message ? `: ${r.data.message}` : ''}.`);
-        }
-        const list = Array.isArray(r.data?.data) ? r.data.data : [];
-        emails.push(...list);
-        const last = list[list.length - 1];
-        const lastAt = last ? parseProviderDate(last.created_at) : null;
-        if (!last || !r.data?.has_more || (lastAt !== null && lastAt < oldest)) { complete = true; break; }
-        after = last.id;
-    }
+    const { emails, complete, error } = await listProviderEmails(apiKey, oldest, { get, now });
+    if (error) return off(error);
     const matches = matchProviderEmails(rows, emails);
     let direct = 0;
     for (const r of rows) {

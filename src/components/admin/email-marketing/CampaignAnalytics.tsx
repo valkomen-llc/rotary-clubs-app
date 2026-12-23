@@ -4,16 +4,18 @@ import {
 } from 'recharts';
 import {
     X, RefreshCw, Sparkles, Download, Activity, Clock, Smartphone, Link2,
-    CheckCircle2, AlertTriangle, Lightbulb, TrendingUp, ShoppingCart, DollarSign,
+    CheckCircle2, AlertTriangle, Lightbulb, TrendingUp, ShoppingCart, DollarSign, Users,
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
+import { linkLabel } from '../../../lib/emailLinkLabel';
+import type { RecipientFilter } from './CampaignRecipients';
 import NotificationDelivery, { type DeliverySummary, type NotificationRecipient } from './NotificationDelivery';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 const authHeaders = () => ({ 'Authorization': `Bearer ${localStorage.getItem('rotary_token')}` });
 
-interface Funnel { sent: number; delivered: number; uniqueOpens: number; uniqueClicks: number; openRate: number; clickRate: number; ctor: number; }
+interface Funnel { sent: number; delivered: number | null; uniqueOpens: number; uniqueClicks: number; openRate: number; clickRate: number; ctor: number; }
 interface Analytics {
     campaign: { id: string; name: string; subject: string; sentAt?: string | null; status: string };
     funnel: Funnel;
@@ -36,7 +38,7 @@ const DEVICE_LABEL: Record<string, string> = { mobile: 'Móvil', desktop: 'Escri
 const tooltipStyle = { borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 10px 40px rgba(0,0,0,0.08)', padding: '8px 12px', fontSize: 12, fontWeight: 600 };
 const fmt = (n?: number) => (n ?? 0).toLocaleString('es-CO');
 
-const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> = ({ campaignId, onClose }) => {
+const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void; onPeople: (name: string, filter: RecipientFilter) => void }> = ({ campaignId, onClose, onPeople }) => {
     const [data, setData] = useState<Analytics | null>(null);
     const [loading, setLoading] = useState(true);
     const [ai, setAi] = useState<AiSummary | null>(null);
@@ -47,7 +49,7 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await fetch(`${API}/email-marketing/${campaignId}/analytics`, { headers: authHeaders() });
+            const res = await fetch(`${API}/email-marketing/${campaignId}/analytics?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}`, { headers: authHeaders() });
             if (!res.ok) throw new Error();
             setData(await res.json());
         } catch {
@@ -169,7 +171,9 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
                                         { label: 'Enviados', value: data.funnel.sent, pct: 100, color: 'bg-sky-500', note: null },
                                         isNotification && !delivery
                                             ? { label: 'Entregados', value: 0, pct: 0, color: '', note: delivery === undefined ? 'Comprobando con el proveedor…' : 'Sin confirmar' }
-                                            : { label: 'Entregados', value: delivery?.delivered ?? data.funnel.delivered, pct: pctOf(delivery?.delivered ?? data.funnel.delivered, data.funnel.sent), color: 'bg-emerald-500', note: null },
+                                            : !delivery && data.funnel.delivered === null
+                                            ? { label: 'Entregados', value: 0, pct: 0, color: '', note: 'Sin confirmar por el proveedor' }
+                                            : { label: 'Entregados', value: delivery?.delivered ?? data.funnel.delivered ?? 0, pct: pctOf(delivery?.delivered ?? data.funnel.delivered ?? 0, data.funnel.sent), color: 'bg-emerald-500', note: null },
                                         { label: 'Aperturas únicas', value: data.funnel.uniqueOpens, pct: pctOf(data.funnel.uniqueOpens, data.funnel.sent), color: 'bg-indigo-500', note: unmeasured ? 'Sin medir' : null },
                                         { label: 'Clics únicos', value: data.funnel.uniqueClicks, pct: pctOf(data.funnel.uniqueClicks, data.funnel.sent), color: 'bg-amber-500', note: unmeasured ? 'Sin medir' : null },
                                     ].map((s) => (
@@ -194,6 +198,10 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
                                     <p className="text-[11px] text-gray-400 mt-2">Click-to-open (CTOR): <strong>{data.funnel.ctor}%</strong> · de quienes abrieron, cuántos hicieron clic.</p>
                                 )}
                             </div>
+
+                            <button type="button" onClick={() => onPeople(data.campaign.name, 'all')} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rotary-blue text-white text-sm font-bold hover:bg-sky-800">
+                                <Users className="w-4 h-4" /> Ver destinatarios y su actividad
+                            </button>
 
                             {/* Conversiones e ingresos (un recordatorio no vende nada) */}
                             {!isNotification && <div>
@@ -268,7 +276,7 @@ const CampaignAnalytics: React.FC<{ campaignId: string; onClose: () => void }> =
                                         {data.topLinks.map((l, i) => (
                                             <div key={i} className="flex items-center gap-3 p-2 rounded-lg bg-gray-50 border border-gray-100">
                                                 <span className="text-xs font-black text-gray-400 w-5 shrink-0">{i + 1}</span>
-                                                <a href={l.url} target="_blank" rel="noreferrer" className="text-xs text-rotary-blue truncate flex-1 hover:underline">{l.url}</a>
+                                                <a href={l.url} target="_blank" rel="noreferrer" className="text-xs text-rotary-blue truncate flex-1 hover:underline">{linkLabel(l.url)}</a>
                                                 <span className="text-xs font-bold text-gray-700 shrink-0">{fmt(l.clicks)} clic(s)</span>
                                             </div>
                                         ))}

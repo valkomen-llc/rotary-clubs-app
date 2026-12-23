@@ -6,6 +6,7 @@ import prisma from '../lib/prisma.js';
 import db from '../lib/db.js';
 // v4.1442 — el sitio de la petición ya no cae al central para quien no es
 // administrador de la plataforma (`emailMarketingTenant.js`).
+import { recordRecipientActivity, checkCampaignDelivery, linkKey } from '../lib/emailRecipientActivity.js';
 import { resolveMarketingClubId as resolveClubId } from '../lib/emailMarketingTenant.js';
 import { getSiteSender } from '../lib/siteEmailSender.js';
 import {
@@ -19,7 +20,7 @@ import { SENDABLE_STATUSES } from '../lib/emailContactsSpec.js';
 // v4.438 — Sistema de Email Marketing (campañas tipo Mailchimp).
 // Reutiliza la audiencia del CRM (CrmContact/CrmList) y EmailService (Resend/SMTP)
 // para enviar. Cada campaña queda scopeada a un sitio (clubId) y respeta el opt-out.
-console.log('[emailMarketingController] v4.1473.0 — la audiencia dice de qué sitio es y quiénes la reciben');
+console.log('[emailMarketingController] v4.1474.0 — cada apertura y cada clic con su destinatario; «entregado» sólo si el proveedor lo confirmó');
 
 // resolveClubId se comparte con el CRM (crmController) para operar sobre el MISMO sitio
 // que el Directorio CRM: admins sin clubId en el token caen al Platform Club (Origen).
@@ -1381,7 +1382,7 @@ export const verifyDelivery = async (req, res) => {
         const clubId = await resolveClubId(req);
         const campaign = await prisma.emailCampaign.findUnique({ where: { id: req.params.id } });
         if (!campaign || campaign.clubId !== clubId) return res.status(404).json({ error: 'Campaña no encontrada' });
-        if (!isNotificationCampaign(campaign)) return res.status(409).json({ error: 'La comprobación con el proveedor es para las notificaciones de documentación.' });
+        if (!isNotificationCampaign(campaign)) return res.json(await checkCampaignDelivery(campaign)); // v4.1474
         res.json(await checkReminderDelivery(campaign.id));
     } catch (error) {
         console.error('[emailMarketing] verifyDelivery:', error);
@@ -1399,15 +1400,18 @@ export const getAnalytics = async (req, res) => {
             return res.status(404).json({ error: 'Campaña no encontrada' });
         }
         const id = campaign.id;
+        // La hora se cuenta en la zona de quien mira (las fechas se guardan en UTC).
+        let tz = 'UTC';
+        try { tz = new Intl.DateTimeFormat('en', { timeZone: String(req.query.tz || 'UTC') }).resolvedOptions().timeZone; } catch { /* zona desconocida */ }
         const [sent, failed, uniqueOpens, uniqueClicks, hourOpensQ, hourClicksQ, devicesQ, topLinksQ] = await Promise.all([
             prisma.emailCampaignRecipient.count({ where: { campaignId: id, status: 'sent' } }),
             prisma.emailCampaignRecipient.count({ where: { campaignId: id, status: 'failed' } }),
             prisma.emailCampaignRecipient.count({ where: { campaignId: id, openedAt: { not: null } } }),
             prisma.emailCampaignRecipient.count({ where: { campaignId: id, clickedAt: { not: null } } }),
-            db.query(`SELECT EXTRACT(HOUR FROM "openedAt")::int AS h, COUNT(*)::int AS c FROM "EmailCampaignRecipient" WHERE "campaignId"=$1 AND "openedAt" IS NOT NULL GROUP BY 1`, [id]).catch(() => ({ rows: [] })),
-            db.query(`SELECT EXTRACT(HOUR FROM "clickedAt")::int AS h, COUNT(*)::int AS c FROM "EmailCampaignRecipient" WHERE "campaignId"=$1 AND "clickedAt" IS NOT NULL GROUP BY 1`, [id]).catch(() => ({ rows: [] })),
+            db.query(`SELECT EXTRACT(HOUR FROM "openedAt" AT TIME ZONE 'UTC' AT TIME ZONE $2)::int AS h, COUNT(*)::int AS c FROM "EmailCampaignRecipient" WHERE "campaignId"=$1 AND "openedAt" IS NOT NULL GROUP BY 1`, [id, tz]).catch(() => ({ rows: [] })),
+            db.query(`SELECT EXTRACT(HOUR FROM "clickedAt" AT TIME ZONE 'UTC' AT TIME ZONE $2)::int AS h, COUNT(*)::int AS c FROM "EmailCampaignRecipient" WHERE "campaignId"=$1 AND "clickedAt" IS NOT NULL GROUP BY 1`, [id, tz]).catch(() => ({ rows: [] })),
             db.query(`SELECT COALESCE(device,'desconocido') AS d, COUNT(*)::int AS c FROM "EmailCampaignRecipient" WHERE "campaignId"=$1 AND "openedAt" IS NOT NULL GROUP BY 1`, [id]).catch(() => ({ rows: [] })),
-            db.query(`SELECT url, COUNT(*)::int AS c FROM "EmailLinkClick" WHERE "campaignId"=$1 GROUP BY url ORDER BY c DESC LIMIT 10`, [id]).catch(() => ({ rows: [] })),
+            db.query(`SELECT CASE WHEN url ~ '/api/public/(unsubscribe|preferences)' THEN split_part(url, '?', 1) ELSE url END AS url, COUNT(*)::int AS c FROM "EmailLinkClick" WHERE "campaignId"=$1 GROUP BY 1 ORDER BY c DESC LIMIT 10`, [id]).catch(() => ({ rows: [] })),
         ]);
 
         const hourly = Array.from({ length: 24 }, (_, h) => ({ hour: h, opens: 0, clicks: 0 }));
@@ -1422,13 +1426,16 @@ export const getAnalytics = async (req, res) => {
         const clickRate = base ? Math.round((uniqueClicks / base) * 1000) / 10 : 0;
         const ctor = uniqueOpens ? Math.round((uniqueClicks / uniqueOpens) * 1000) / 10 : 0; // click-to-open
 
+        // v4.1474 — «entregado» = confirmado por el proveedor. Sin confirmación es
+        // null (se dice «Sin confirmar»); antes repetía los enviados.
+        const provider = notification ? null : await deliveryTotals(clubId, { campaignId: id }).catch(() => null);
         const conversions = await getCampaignConversions(campaign);
         const convRate = sent ? Math.round((conversions.count / sent) * 1000) / 10 : 0;
 
         res.json({
             campaign: { id: campaign.id, name: campaign.name, subject: campaign.subject, sentAt: campaign.sentAt, status: campaign.status },
             notification,
-            funnel: { sent, delivered: notification ? notification.recipients.filter((r) => ['delivered', 'opened', 'complained'].includes(r.state)).length : sent, uniqueOpens, uniqueClicks, openRate, clickRate, ctor },
+            funnel: { sent, delivered: notification ? notification.recipients.filter((r) => ['delivered', 'opened', 'complained'].includes(r.state)).length : (provider?.deliveryTracked ? provider.delivered : null), uniqueOpens, uniqueClicks, openRate, clickRate, ctor },
             totals: { totalOpens: campaign.openCount, totalClicks: campaign.clickCount, failed },
             hourly,
             devices: devicesQ.rows.map((r) => ({ device: r.d, count: r.c })),
@@ -1851,6 +1858,7 @@ export const trackOpen = async (req, res) => {
                 data: { openedAt: recipient.openedAt || new Date(), openCount: { increment: 1 }, device },
             });
             await prisma.emailCampaign.update({ where: { id: recipient.campaignId }, data: { openCount: { increment: 1 } } });
+            await recordRecipientActivity({ recipient, kind: 'open', device: deviceFromUA(req.headers['user-agent']) });
         }
     } catch (error) {
         console.error('[emailMarketing] trackOpen:', error);
@@ -1863,7 +1871,8 @@ export const trackOpen = async (req, res) => {
 // GET /api/public/em/c/:rid?u=URL — clic (registra y redirige)
 export const trackClick = async (req, res) => {
     const { rid } = req.params;
-    const target = typeof req.query.u === 'string' ? req.query.u : '';
+    // El HTML escribe «&» como «&amp;»: así salía en los enlaces con parámetros.
+    const target = typeof req.query.u === 'string' ? req.query.u.replace(/&amp;/g, '&') : '';
     const safeTarget = /^https?:\/\//i.test(target) ? target : null;
     try {
         const recipient = await prisma.emailCampaignRecipient.findUnique({ where: { id: rid } });
@@ -1875,13 +1884,15 @@ export const trackClick = async (req, res) => {
                     clickCount: { increment: 1 },
                     // un clic implica apertura
                     openedAt: recipient.openedAt || new Date(),
+                    device: recipient.device || deviceFromUA(req.headers['user-agent']),
                 },
             });
             await prisma.emailCampaign.update({ where: { id: recipient.campaignId }, data: { clickCount: { increment: 1 } } });
+            await recordRecipientActivity({ recipient, kind: 'click', url: safeTarget, device: deviceFromUA(req.headers['user-agent']) });
             // Registra el enlace pulsado (para "enlaces más pulsados").
             if (safeTarget) {
                 try {
-                    await prisma.emailLinkClick.create({ data: { campaignId: recipient.campaignId, clubId: recipient.clubId, url: safeTarget.slice(0, 500) } });
+                    await prisma.emailLinkClick.create({ data: { campaignId: recipient.campaignId, clubId: recipient.clubId, url: linkKey(safeTarget) } });
                 } catch { /* noop */ }
             }
         }
