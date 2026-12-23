@@ -332,6 +332,22 @@ guardar— al endpoint EXISTENTE `POST /email-marketing/test-send` con
   nunca el central como respaldo— y no crea destinatarios ni métricas.
 
 
+## v4.1473.0 — La plantilla cargada y la audiencia del sitio, a la vista
+
+- El selector de plantillas tenía `value=""` fijo: nunca mostraba la elegida.
+  Ahora su valor es `templateRef` (`design._template` = `{ id, version, name }`),
+  también al reabrir la campaña y en modo HTML.
+- **Cargar una plantilla cambia `content` Y `builderDesign`.** Antes sólo
+  cambiaba `content`: el editor seguía con `DEFAULT_DESIGN` y tocar un bloque
+  re-renderizaba ese diseño encima de la plantilla. Con bloques se abre el
+  editor visual en vista previa; sin ellos (guardada con `design: {}`), HTML.
+- Borradores anteriores: `isStaleDefaultDesign` los reconoce (diseño de fábrica
+  con otro contenido) y se recuperan los bloques de ESA versión sólo si su HTML
+  es idéntico al guardado. Abrir nunca cambia lo que se va a enviar.
+- Audiencia: siempre fue del sitio de la sesión (`resolveRecipients`), pero la
+  pantalla no lo decía. `/audience` responde `siteName` y los primeros 200
+  `recipients`, calculados con la MISMA función del envío.
+
 ## v4.1472.0 — Contactos y listados de cada sitio
 
 Pedido del cliente (referencia: FluentCRM): crear listados, crear e importar

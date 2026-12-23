@@ -23,7 +23,7 @@ import CampaignAnalytics from '../../components/admin/email-marketing/CampaignAn
 
 // El super administrador (rol 'administrator') gestiona el proveedor de correo (config de plataforma).
 const isSuperAdmin = (() => { try { return JSON.parse(localStorage.getItem('rotary_user') || '{}').role === 'administrator'; } catch { return false; } })();
-import { type EmailDesign, DEFAULT_DESIGN, DEFAULT_SETTINGS, parseDesign, renderDesignToHtml, newId } from '../../lib/emailBlocks';
+import { type EmailDesign, DEFAULT_DESIGN, DEFAULT_SETTINGS, isStaleDefaultDesign, parseDesign, renderDesignToHtml, newId } from '../../lib/emailBlocks';
 
 interface Campaign {
     id: string;
@@ -73,7 +73,11 @@ interface EmailTemplate {
     type?: string;
     subject?: string | null;
     content: string;
+    version?: number;
 }
+
+/** La plantilla cargada en la campaña: se guarda en `design._template`. */
+interface TemplateRef { id: string; version: number; name?: string }
 
 interface Stats {
     campaigns: number;
@@ -141,6 +145,13 @@ const toLocalInput = (iso?: string | null) => {
     return new Date(d.getTime() - off * 60000).toISOString().slice(0, 16);
 };
 
+const templateRefOf = (design: unknown): TemplateRef | null => {
+    try {
+        const ref = (typeof design === 'string' ? JSON.parse(design) : design as any)?._template;
+        return ref?.id ? { id: ref.id, version: ref.version || 1, name: ref.name } : null;
+    } catch { return null; }
+};
+
 const EmailMarketing: React.FC = () => {
     // Deep link desde Campañas ("Ver / Editar plantilla"): ?plantilla=<id>
     // abre directo la pestaña Plantillas con esa plantilla seleccionada.
@@ -157,6 +168,11 @@ const EmailMarketing: React.FC = () => {
     const [editing, setEditing] = useState<Campaign | null>(null);
     const [form, setForm] = useState(emptyForm);
     const [audienceCount, setAudienceCount] = useState<number | null>(null);
+    // Quiénes recibirán la campaña (los primeros), y de qué sitio son.
+    const [recipients, setRecipients] = useState<Array<{ name: string; email: string }>>([]);
+    const [showRecipients, setShowRecipients] = useState(false);
+    const [siteName, setSiteName] = useState('');
+    const [allCount, setAllCount] = useState<number | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [sendingId, setSendingId] = useState<string | null>(null);
     const [preview, setPreview] = useState(false);
@@ -172,7 +188,11 @@ const EmailMarketing: React.FC = () => {
     const [analyticsId, setAnalyticsId] = useState<string | null>(null);
     // Referencia a la plantilla central adoptada (snapshot): se guarda en
     // `design._template` para que Uso/Métricas la rastreen sin acoplar vivo.
-    const [templateRef, setTemplateRef] = useState<{ id: string; version: number } | null>(null);
+    const [templateRef, setTemplateRef] = useState<TemplateRef | null>(null);
+    const [templateLoading, setTemplateLoading] = useState(false);
+    // Contenido tal como quedó al abrir o al cargar una plantilla: si cambió,
+    // cargar otra pide confirmación.
+    const [baseContent, setBaseContent] = useState('');
     // v4.1442 — cómo envía ESTE sitio (proveedor propio, central o sin proveedor).
     const [sending, setSending] = useState<SendingState | null>(null);
 
@@ -253,7 +273,8 @@ const EmailMarketing: React.FC = () => {
                 const rows: any[] = d.templates || [];
                 setTemplates(rows.map((t) => ({
                     id: t.id,
-                    name: `${t.name} (v${t.version ?? 1})`,
+                    name: t.name,
+                    version: t.version ?? 1,
                     subject: t.subject,
                     content: t.html || '',
                 })));
@@ -278,27 +299,52 @@ const EmailMarketing: React.FC = () => {
         fetchTemplates();
     }, [fetchCampaigns, fetchStats, fetchLists, fetchTags, fetchInstitutionalSegments, fetchTemplates]);
 
+    /** Pone una plantilla en el editor. Con bloques, se abren esos mismos
+     *  bloques; sin ellos (sólo HTML), el modo HTML. Hasta v4.1472 el editor
+     *  visual seguía con el diseño de fábrica y editar un bloque reemplazaba
+     *  la plantilla cargada. */
+    const showTemplateContent = (design: unknown) => {
+        const parsed = parseDesign(design as string);
+        if (parsed && parsed.blocks.length) {
+            setBuilderDesign(parsed);
+            setContentMode('visual');
+        } else {
+            setBuilderDesign(null);
+            setContentMode('html');
+            setPreview(true);
+        }
+    };
+
     const loadTemplate = async (id: string) => {
+        if (form.content.trim() && form.content !== baseContent
+            && !window.confirm('Cargar esta plantilla reemplaza los cambios que hiciste en el contenido. ¿Continuar?')) return;
         // Lee el snapshot versionado central (no la lista resumida): lo que se
         // carga es lo que se envía, con su versión fijada en `design._template`.
+        setTemplateLoading(true);
         try {
             const res = await fetch(`${API}/content-activation/templates/${id}`, { headers: authHeaders() });
             if (res.ok) {
                 const d = await res.json();
                 const t = d.template;
                 if (t) {
-                    setForm(f => ({ ...f, subject: t.subject || f.subject, content: t.html || f.content, preheader: t.preheader ?? f.preheader }));
-                    setTemplateRef({ id: t.id, version: t.version });
-                    toast.success(`Plantilla "${t.name}" v${t.version} cargada`);
+                    const parsed = parseDesign(t.design);
+                    const content = t.html || (parsed?.blocks.length ? renderDesignToHtml(parsed) : '');
+                    setForm(f => ({ ...f, subject: t.subject || f.subject, content, preheader: t.preheader || f.preheader }));
+                    setBaseContent(content);
+                    showTemplateContent(t.design);
+                    setTemplateRef({ id: t.id, version: t.version, name: t.name });
+                    toast.success(`Plantilla «${t.name}» cargada`);
                     return;
                 }
             }
-        } catch { /* cae al respaldo en memoria */ }
+        } catch { /* cae al respaldo en memoria */ } finally { setTemplateLoading(false); }
         const t = templates.find(x => x.id === id);
-        if (!t) return;
+        if (!t) { toast.error('No se pudo cargar la plantilla'); return; }
         setForm(f => ({ ...f, subject: t.subject || f.subject, content: t.content }));
-        setTemplateRef(null);
-        toast.success(`Plantilla "${t.name}" cargada`);
+        setBaseContent(t.content);
+        showTemplateContent(null);
+        setTemplateRef({ id: t.id, version: t.version || 1, name: t.name });
+        toast.success(`Plantilla «${t.name}» cargada`);
     };
 
     const saveAsTemplate = async () => {
@@ -317,7 +363,7 @@ const EmailMarketing: React.FC = () => {
                 throw new Error(d.error || 'No se pudo guardar la plantilla');
             }
             const d = await res.json();
-            if (d.template) setTemplateRef({ id: d.template.id, version: d.template.version });
+            if (d.template) setTemplateRef({ id: d.template.id, version: d.template.version, name: d.template.name || name });
             toast.success('Plantilla guardada en la biblioteca central (borrador)');
             fetchTemplates();
             fetchStats();
@@ -325,6 +371,9 @@ const EmailMarketing: React.FC = () => {
             toast.error(err.message);
         }
     };
+
+    const listedVersion = templates.find((t) => t.id === templateRef?.id)?.version || 0;
+    const newerVersion = templateRef && listedVersion > templateRef.version ? listedVersion : null;
 
     // Notificaciones de documentación enviadas sin seguimiento: «0» sería falso.
     const unmeasured = !!report?.notification && report.notification.measured === 0;
@@ -348,22 +397,42 @@ const EmailMarketing: React.FC = () => {
         if (!isModalOpen) return;
         let cancelled = false;
         setAudienceCount(null);
+        setRecipients([]);
         const params = new URLSearchParams({ audience: form.audience });
         if (form.audience === 'list' && form.listIds.length) params.set('listIds', form.listIds.join(','));
         if (form.audience === 'tag' && form.segmentTag) params.set('segmentTag', form.segmentTag);
         if (form.audience === 'institutional' && form.institutionalSegment) params.set('institutionalSegment', form.institutionalSegment);
         fetch(`${API}/email-marketing/audience?${params.toString()}`, { headers: authHeaders() })
             .then(r => r.ok ? r.json() : { count: 0 })
-            .then(d => { if (!cancelled) setAudienceCount(d.count ?? 0); })
-            .catch(() => { if (!cancelled) setAudienceCount(0); });
+            .then(d => {
+                if (cancelled) return;
+                setAudienceCount(d.count ?? 0);
+                setRecipients(d.recipients || []);
+                if (d.siteName) setSiteName(d.siteName);
+                if (form.audience === 'all') setAllCount(d.count ?? 0);
+            })
+            .catch(() => { if (!cancelled) { setAudienceCount(0); setRecipients([]); } });
         return () => { cancelled = true; };
     }, [isModalOpen, form.audience, form.listIds, form.segmentTag, form.institutionalSegment]);
+
+    // Recupera los bloques de la versión cargada, sólo si producen exactamente
+    // el contenido guardado: nunca cambia lo que la campaña va a enviar.
+    const recoverTemplateDesign = async (ref: TemplateRef, content: string) => {
+        try {
+            const res = await fetch(`${API}/content-activation/templates/${ref.id}?version=${ref.version}`, { headers: authHeaders() });
+            if (!res.ok) return;
+            const t = (await res.json()).template;
+            if (t && t.html === content && parseDesign(t.design)?.blocks.length) showTemplateContent(t.design);
+        } catch { /* queda en modo HTML, con el contenido correcto */ }
+    };
 
     const openModal = (c?: Campaign, listIds: string[] = []) => {
         setPreview(false);
         setTemplateRef(null);
+        setShowRecipients(false);
         if (c) {
             setEditing(c);
+            setBaseContent(c.content);
             setForm({
                 name: c.name,
                 subject: c.subject,
@@ -385,16 +454,23 @@ const EmailMarketing: React.FC = () => {
                 abWindowHours: c.abWindowHours || 4,
                 abMetric: (c.abMetric === 'clicks' ? 'clicks' : 'opens'),
             });
+            const ref = templateRefOf(c.design);
+            setTemplateRef(ref);
             const parsed = parseDesign(c.design);
-            if (parsed) {
+            // Borradores de antes de v4.1473: el contenido es la plantilla, pero
+            // el diseño guardado es el de fábrica. Se abre el de la plantilla.
+            if (parsed && !(ref && isStaleDefaultDesign(parsed, c.content))) {
                 setBuilderDesign(parsed); setContentMode('visual');
-                const ref = (parsed as any)?._template;
-                if (ref?.id) setTemplateRef({ id: ref.id, version: ref.version || 1 });
+            } else {
+                setBuilderDesign(null); setContentMode('html'); // sólo HTML
+                setPreview(!!ref);
+                if (parsed && ref) recoverTemplateDesign(ref, c.content);
             }
-            else { setBuilderDesign(null); setContentMode('html'); } // campaña heredada: HTML crudo
         } else {
             setEditing(null);
-            setForm({ ...emptyForm, content: renderDesignToHtml(DEFAULT_DESIGN), ...(listIds.length && { audience: 'list' as const, listIds }) });
+            const initial = renderDesignToHtml(DEFAULT_DESIGN);
+            setBaseContent(initial);
+            setForm({ ...emptyForm, content: initial, ...(listIds.length && { audience: 'list' as const, listIds }) });
             setBuilderDesign(DEFAULT_DESIGN);
             setContentMode('visual');
         }
@@ -445,7 +521,7 @@ const EmailMarketing: React.FC = () => {
             const res = await fetch(`${API}/email-marketing/test-send`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...authHeaders() },
-                body: JSON.stringify({ to, subject: form.subject, content: form.content }),
+                body: JSON.stringify({ to, subject: form.subject, content: form.content, preheader: form.preheader, fromName: form.fromName }),
             });
             const d = await res.json();
             if (!res.ok) throw new Error(d.error || 'No se pudo enviar la prueba');
@@ -463,6 +539,8 @@ const EmailMarketing: React.FC = () => {
             if (!form.scheduledAt) { toast.error('Indica la fecha y hora de programación'); return; }
             if (new Date(form.scheduledAt).getTime() <= Date.now()) { toast.error('La fecha de programación debe ser futura'); return; }
         }
+        if (form.audience === 'list' && !form.listIds.length) { toast.error('Marca al menos un listado en la audiencia'); return; }
+        if (form.audience === 'tag' && !form.segmentTag) { toast.error('Elige la etiqueta de la audiencia'); return; }
         if (form.abEnabled && !form.variantSubject.trim()) { toast.error('Escribe el asunto de la variante B para la prueba A/B'); return; }
         setIsSubmitting(true);
         try {
@@ -925,8 +1003,8 @@ const EmailMarketing: React.FC = () => {
                                         value={form.audience}
                                         onChange={(e) => setForm({ ...form, audience: e.target.value as 'all' | 'list' | 'tag' | 'institutional' })}
                                     >
-                                        <option value="all">Todos los contactos</option>
-                                        <option value="list">Uno o varios listados</option>
+                                        <option value="all">{`Todos los contactos ${siteName ? `de ${siteName}` : 'de este sitio'}${allCount != null ? ` (${allCount.toLocaleString('es-CO')})` : ''}`}</option>
+                                        <option value="list">{`Uno o varios listados${lists.length ? ` (${lists.length})` : ''}`}</option>
                                         <option value="tag">Por etiqueta</option>
                                         <option value="institutional">Segmento institucional (Directorio)</option>
                                     </select>
@@ -995,11 +1073,35 @@ const EmailMarketing: React.FC = () => {
                                 </div>
                             )}
 
-                            <div className="bg-sky-50 border border-sky-100 rounded-lg px-4 py-2 text-sm text-sky-800 flex items-center gap-2">
-                                <Users className="w-4 h-4" />
-                                {audienceCount == null
-                                    ? 'Calculando audiencia…'
-                                    : <>Se enviará a <strong>{audienceCount}</strong> contacto(s) con email válido (se excluyen bajas).</>}
+                            <div className="bg-sky-50 border border-sky-100 rounded-lg px-4 py-2 text-sm text-sky-800">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <Users className="w-4 h-4 shrink-0" />
+                                    <span className="flex-1 min-w-[200px]">
+                                        {audienceCount == null
+                                            ? 'Calculando audiencia…'
+                                            : <>Se enviará a <strong>{audienceCount.toLocaleString('es-CO')}</strong> contacto(s){siteName && <> de <strong>{siteName}</strong></>} con correo válido (se excluyen bajas).</>}
+                                    </span>
+                                    {recipients.length > 0 && (
+                                        <button type="button" aria-expanded={showRecipients} onClick={() => setShowRecipients(!showRecipients)} className="font-bold text-rotary-blue hover:underline">
+                                            {showRecipients ? 'Ocultar' : 'Ver quiénes'}
+                                        </button>
+                                    )}
+                                </div>
+                                {showRecipients && recipients.length > 0 && (
+                                    <>
+                                        <ul className="mt-2 bg-white border border-sky-100 rounded-lg max-h-52 overflow-y-auto divide-y divide-gray-50">
+                                            {recipients.map((p) => (
+                                                <li key={p.email} className="px-3 py-1.5 flex flex-wrap gap-x-3 text-gray-700">
+                                                    <span className="flex-1 min-w-[140px]">{p.name || 'Sin nombre'}</span>
+                                                    <span className="text-gray-500 break-all">{p.email}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        {audienceCount != null && audienceCount > recipients.length && (
+                                            <p className="text-xs mt-1">Se muestran los primeros {recipients.length}. La lista completa está en la pestaña Contactos.</p>
+                                        )}
+                                    </>
+                                )}
                             </div>
 
                             <div className="bg-violet-50/50 border border-violet-100 rounded-lg p-3">
@@ -1099,12 +1201,17 @@ const EmailMarketing: React.FC = () => {
                                     </label>
                                     <select
                                         className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-rotary-blue outline-none bg-white text-sm"
-                                        value=""
-                                        onChange={(e) => { if (e.target.value) loadTemplate(e.target.value); }}
+                                        aria-label="Plantilla de la campaña"
+                                        value={templateRef?.id || ''}
+                                        disabled={templateLoading}
+                                        onChange={(e) => { if (e.target.value) loadTemplate(e.target.value); else setTemplateRef(null); }}
                                     >
-                                        <option value="">— Cargar plantilla —</option>
+                                        <option value="">{templateRef ? '— Sin plantilla (conserva el contenido) —' : '— Cargar plantilla —'}</option>
+                                        {templateRef && !templates.some(t => t.id === templateRef.id) && (
+                                            <option value={templateRef.id}>{templateRef.name || 'Plantilla cargada'}</option>
+                                        )}
                                         {templates.map(t => (
-                                            <option key={t.id} value={t.id}>{t.name}</option>
+                                            <option key={t.id} value={t.id}>{t.name}{t.version ? ` (v${t.version})` : ''}</option>
                                         ))}
                                     </select>
                                 </div>
@@ -1118,8 +1225,13 @@ const EmailMarketing: React.FC = () => {
                                 </button>
                                 {templateRef && (
                                     <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-1">
-                                        Plantilla central v{templateRef.version} · se envía esta copia
+                                        Cargada la v{templateRef.version} · se envía esta copia
                                     </span>
+                                )}
+                                {newerVersion && templateRef && (
+                                    <button type="button" onClick={() => loadTemplate(templateRef.id)} disabled={templateLoading} className="text-xs font-bold text-rotary-blue hover:underline py-1">
+                                        Cargar la v{newerVersion}, más reciente
+                                    </button>
                                 )}
                             </div>
 
@@ -1141,7 +1253,7 @@ const EmailMarketing: React.FC = () => {
                                     </div>
                                 </div>
                                 {contentMode === 'visual' && builderDesign ? (
-                                    <EmailBuilder design={builderDesign} onChange={handleDesignChange} />
+                                    <EmailBuilder key={templateRef ? `${templateRef.id}:${templateRef.version}` : 'propio'} startInPreview={!!templateRef} design={builderDesign} onChange={handleDesignChange} />
                                 ) : (
                                     <>
                                         <div className="flex items-center justify-end mb-1">

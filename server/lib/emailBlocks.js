@@ -885,6 +885,11 @@ var parseDesign = (raw) => {
     return null;
   }
 };
+var isStaleDefaultDesign = (design, content) => {
+  const texts = (d) => d.blocks.map((b) => `${b.type}:${b.text || ""}`).join("|");
+  if (texts(design) !== texts(DEFAULT_DESIGN)) return false;
+  return !String(content || "").includes(DEFAULT_DESIGN.blocks[1].text);
+};
 var normalizeInstitutionalDesign = (rawDesign) => {
   const base = rawDesign || createRotaryMasterDesign();
   if (!base || !Array.isArray(base.blocks)) return createRotaryMasterDesign();
@@ -1878,6 +1883,7 @@ export {
   getRotaryGlobalBlocksCatalog,
   injectCampaignIntoDesign,
   isRichTextHtml,
+  isStaleDefaultDesign,
   logoHeightOf,
   makeBlock,
   newId,

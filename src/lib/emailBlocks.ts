@@ -1263,6 +1263,14 @@ export const parseDesign = (raw?: string | null): EmailDesign | null => {
     }
 };
 
+/** El diseño guardado es el de fábrica sin tocar, pero el contenido es otro
+ *  (campañas creadas al cargar una plantilla antes de v4.1473). */
+export const isStaleDefaultDesign = (design: EmailDesign, content: string): boolean => {
+    const texts = (d: EmailDesign) => d.blocks.map((b) => `${b.type}:${(b as { text?: string }).text || ''}`).join('|');
+    if (texts(design) !== texts(DEFAULT_DESIGN)) return false;
+    return !String(content || '').includes((DEFAULT_DESIGN.blocks[1] as TextBlock).text);
+};
+
 /**
  * Normaliza y desacopla cualquier diseño recibido:
  * 1. Garantiza que la cabecera contenga EXCLUSIVAMENTE la identidad institucional del sitio.

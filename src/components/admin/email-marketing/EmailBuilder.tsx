@@ -13,6 +13,8 @@ import {
 interface Props {
     design: EmailDesign;
     onChange: (design: EmailDesign) => void;
+    /** Abre mostrando el correo terminado (al cargar una plantilla). */
+    startInPreview?: boolean;
 }
 
 const PALETTE: { type: BlockType; icon: React.ElementType }[] = [
@@ -63,10 +65,10 @@ const AlignField: React.FC<{ value: string; onChange: (v: 'left' | 'center' | 'r
     </Field>
 );
 
-const EmailBuilder: React.FC<Props> = ({ design, onChange }) => {
+const EmailBuilder: React.FC<Props> = ({ design, onChange, startInPreview = false }) => {
     const [selectedId, setSelectedId] = useState<string | null>(design.blocks[0]?.id ?? null);
     const [showGlobal, setShowGlobal] = useState(false);
-    const [previewMode, setPreviewMode] = useState(false);
+    const [previewMode, setPreviewMode] = useState(startInPreview);
     const [device, setDevice] = useState<Device>('desktop');
     const [dragIndex, setDragIndex] = useState<number | null>(null);
     const [picker, setPicker] = useState<{ open: boolean; apply: (url: string) => void }>({ open: false, apply: () => {} });
@@ -218,6 +220,9 @@ const blockSummary = (b: Block): string => {
         case 'video': return b.title;
         case 'html': return 'Bloque HTML';
         case 'columns': return `${b.left.kind} · ${b.right.kind}`;
+        case 'global': return b.label || 'Bloque institucional';
+        case 'menu': return `${(b.items || []).length} enlace(s)`;
+        case 'table': return 'Tabla';
         default: return '';
     }
 };
@@ -336,7 +341,9 @@ const BlockSettings: React.FC<{ block: Block; update: (patch: Partial<Block>) =>
                 <ColumnEditor label="Columna derecha" cell={b.right} onChange={(right) => update({ right })} onPickImage={onPickImage} />
             </div>;
         default:
-            return <div>{title}</div>;
+            return <div className="space-y-2">{title}
+                <p className="text-sm text-gray-500">Este bloque se edita en la pestaña <strong>Plantillas</strong>. Aquí puedes moverlo, duplicarlo o quitarlo de esta campaña.</p>
+            </div>;
     }
 };
 
