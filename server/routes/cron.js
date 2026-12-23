@@ -1,3 +1,4 @@
+import { publicOriginOf } from '../lib/publicOrigin.js';
 import express from 'express';
 import { invalidateSiteConfig } from '../lib/siteConfigCache.js';
 import { PrismaClient } from '@prisma/client';
@@ -287,7 +288,7 @@ router.get('/send-scheduled-emails', async (req, res) => {
     }
     try {
         const startedAt = Date.now();
-        const baseUrl = `${req.protocol}://${req.get('host')}`;
+        const baseUrl = publicOriginOf(req);
         const summary = await processScheduledCampaigns({ baseUrl });
         // v4.1442 — las programadas sólo se ENCOLAN; la cola drena aquí y,
         // cada minuto, en /email-queue-tick (por turnos entre sitios).
@@ -334,7 +335,7 @@ router.get('/email-queue-tick', async (req, res) => {
     }
     try {
         const startedAt = Date.now();
-        const baseUrl = `${req.protocol}://${req.get('host')}`;
+        const baseUrl = publicOriginOf(req);
         const queue = await processEmailQueue({ baseUrl, budgetMs: 45000 });
         if (queue.campaigns || queue.recovered) {
             console.log(`[CRON email-queue-tick] campañas=${queue.campaigns} enviados=${queue.sent} fallidos=${queue.failed} detenidas=${queue.paused} recuperados=${queue.recovered}`);
@@ -857,9 +858,7 @@ router.get('/content-activation-tick', async (req, res) => {
     }
     try {
         const { tickActivation } = await import('../lib/contentActivationEngine.js');
-        const proto = req.headers['x-forwarded-proto'] || 'https';
-        const host = req.headers['x-forwarded-host'] || req.headers.host || '';
-        const s = await tickActivation({ now: new Date(), limit: 100, baseUrl: host ? `${proto}://${host}` : '' });
+        const s = await tickActivation({ now: new Date(), limit: 100, baseUrl: publicOriginOf(req) });
         if (s.advanced || s.errors) console.log(`[CRON content-activation] advanced=${s.advanced} errors=${s.errors}`);
         res.json({ ok: true, ...s });
     } catch (e) {

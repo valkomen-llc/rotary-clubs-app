@@ -72,6 +72,10 @@ detalle y la historia de cada una está en el archivo indicado.
   render y el formulario pierde el foco tras cada letra.
 - **Ningún `fetch` a un tercero sin tope de tiempo, y ningún `.json()` a
   ciegas** (`src/lib/leerJson.ts`).
+- **Un enlace que recibe otra persona se arma con `publicOriginOf(req)`**
+  (`server/lib/publicOrigin.js`), nunca con `req.get('host')`: los crons entran
+  por `*.vercel.app`, que pide iniciar sesión en Vercel. Así salió la primera
+  campaña de un club (v4.1475). Barrera: `scripts/test-public-origin.mjs`.
 - **`npm run check:fonts`** — **la tipografía del proyecto es Open Sans** (la de
   Rotary), en TODO lo que sea texto: sitios, sitio de Club Platform y panel. Se
   carga en `index.html`, va en `body` y `h1–h6` (`src/index.css`) y es la

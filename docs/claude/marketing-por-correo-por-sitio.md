@@ -421,3 +421,24 @@ con la tabla de destinatarios de FluentCRM como referencia.
 - Las aperturas son aproximadas por naturaleza: un cliente que bloquea imágenes
   no se cuenta y uno que las precarga (Apple Mail) cuenta sin que nadie lea.
 - Pruebas: `npm run test:email:recipients:db` (Postgres local).
+
+## v4.1475.0 — Los enlaces llevaban a «Log in to Vercel»
+
+- **Causa raíz**: la cola la mueve `email-queue-tick` y Vercel llama a los crons
+  por la dirección del despliegue (`rotary-clubs-website-….vercel.app`). El
+  enlace de seguimiento, el píxel y la baja se armaban con el `Host` de esa
+  petición. Esa dirección tiene Vercel Authentication: nadie de fuera entra.
+  Los primeros correos, enviados dentro de la petición del panel, sí salían
+  bien; todos los de la cola, no. Por eso además casi no había aperturas: el
+  píxel tampoco cargaba.
+- **Regla**: `publicOriginOf(req)` / `safeOrigin(origen)`; un host interno, vacío
+  o malformado cae en `PUBLIC_BASE_URL` o `https://app.clubplatform.org`.
+  `buildEmailHtml`, `buildStepHtml` e `instrumentReminderHtml` lo vuelven a
+  aplicar: es la última puerta antes de que el correo salga.
+- **Lo ya enviado no se corrige desde el código**: el enlace viaja dentro del
+  correo. Vuelve a funcionar si en Vercel → proyecto → Settings → Deployment
+  Protection se elige «(Legacy) Pre-Production Deployments» (las direcciones de
+  producción, también las pasadas, quedan abiertas y las vistas previas siguen
+  protegidas), mientras ese despliegue no se borre.
+- Pruebas: `scripts/test-public-origin.mjs` (en `prebuild`) y
+  `npm run test:email:contacts:db`.

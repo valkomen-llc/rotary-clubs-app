@@ -11,6 +11,7 @@
 // Lo público (catálogo, subida, envío, corrección con enlace) no lleva auth;
 // la administración sí. Nada se publica sin pasar por «Aprobada».
 // ════════════════════════════════════════════════════════════════════
+import { publicOriginOf, safeOrigin } from '../lib/publicOrigin.js';
 import { randomBytes } from 'node:crypto';
 import db from '../lib/db.js';
 import ensureGovernorVisitSchema from '../lib/ensureGovernorVisitSchema.js';
@@ -592,7 +593,7 @@ export const adminUpdateVisit = async (req, res) => {
 };
 
 const correctionUrl = (req, token) => {
-    const origin = String(req.headers.origin || '').replace(/\/$/, '') || `https://${hostOf(req) || 'rotary4281.org'}`;
+    const origin = req.headers.origin ? safeOrigin(req.headers.origin) : publicOriginOf(req);
     return `${origin}/visitas-del-gobernador?corregir=${encodeURIComponent(token)}`;
 };
 

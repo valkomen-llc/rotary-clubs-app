@@ -15,6 +15,7 @@
 //     Resend conserva los correos 30 días. Sólo LEE: no envía nada.
 //   · «No medido» y «0 aperturas» son cosas distintas y se dicen distinto.
 // ════════════════════════════════════════════════════════════════════
+import { safeOrigin } from './publicOrigin.js';
 import dns from 'node:dns/promises';
 import db from './db.js';
 import { ensureEmailProviderSchema } from './emailProviderStore.js';
@@ -32,7 +33,7 @@ const attrDecode = (s) => String(s).replace(/&amp;/g, '&');
 /** El correo con seguimiento de aperturas y clics para ESE destinatario. */
 export const instrumentReminderHtml = (html, rid, baseUrl) => {
     if (!html || !rid || !baseUrl) return html;
-    const base = String(baseUrl).replace(/\/+$/, '');
+    const base = safeOrigin(baseUrl);
     const linked = String(html).replace(/href="(https?:\/\/[^"]+)"/gi, (_m, url) =>
         `href="${base}/api/public/em/c/${encodeURIComponent(rid)}?u=${encodeURIComponent(attrDecode(url))}"`);
     const pixel = `<img src="${base}/api/public/em/o/${encodeURIComponent(rid)}" width="1" height="1" alt="" style="display:none">`;

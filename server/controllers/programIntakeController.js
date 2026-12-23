@@ -15,6 +15,7 @@
 // Elegir un programa o un club en el formulario NO da permisos: nada de esto
 // crea `ProgramMember`. Ver `docs/claude/formulario-institucional-de-programas.md`.
 // ════════════════════════════════════════════════════════════════════
+import { safeOrigin } from '../lib/publicOrigin.js';
 import jwt from 'jsonwebtoken';
 import db from '../lib/db.js';
 import ensureProgramSchema from '../lib/ensureProgramSchema.js';
@@ -47,7 +48,7 @@ const fail = (res, e, code = 500) => {
 const hostOf = (req) => String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().slice(0, 200);
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || 'Administración', clubId: req.user?.clubId || null });
 const intq = (v, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) && n > 0 ? n : d; };
-const linkFor = (host, token) => `${process.env.PLATFORM_FORM_URL || (host ? `https://${host}` : '')}/formulario-programas?continuar=${encodeURIComponent(token)}`;
+const linkFor = (host, token) => `${process.env.PLATFORM_FORM_URL || safeOrigin(host)}/formulario-programas?continuar=${encodeURIComponent(token)}`;
 
 /** Sesión OPCIONAL: si el navegador manda un token válido, el envío se liga a la cuenta. Nunca da permisos. */
 const optionalUser = async (req) => {

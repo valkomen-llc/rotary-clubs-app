@@ -215,8 +215,12 @@ try {
     ok('las programadas se encolan sin enviar dentro del cron de programación', sched.processed === 2 && sched.waiting === 1 && emailsOf('re_A_KEY').length === 0, JSON.stringify(sched));
     const queuedA = (await db.query(`SELECT COUNT(*)::int n FROM "EmailCampaignRecipient" WHERE "campaignId" = $1 AND status = 'queued' AND "clubId" = $2`, [campA3.id, A])).rows[0].n;
     ok('cada fila de la cola lleva su sitio', queuedA === 5);
-    const q = await em.processEmailQueue({ baseUrl: 'https://app.test.local', budgetMs: 30000 });
+    const q = await em.processEmailQueue({ baseUrl: 'https://rotary-clubs-website-abc-valkomen.vercel.app', budgetMs: 30000 });
     ok('la cola envía la de Tuluá con la clave de Tuluá', emailsOf('re_A_KEY').length === 5 && (await prisma.emailCampaign.findUnique({ where: { id: campA3.id } })).status === 'sent', JSON.stringify(q));
+    // v4.1475 — el cron entra por la dirección interna del despliegue: ningún
+    // enlace, píxel ni baja puede salir con ella (pide iniciar sesión en Vercel).
+    const htmlA = calls.filter((c) => c.key === 're_A_KEY' && c.body?.html).map((c) => c.body.html);
+    ok('los correos de la cola salen con enlaces públicos', htmlA.length === 5 && htmlA.every((h) => !h.includes('vercel.app') && h.includes('https://app.clubplatform.org/api/public/em/o/') && h.includes('https://app.clubplatform.org/api/public/unsubscribe?cid=')), htmlA[0]?.slice(0, 300));
     const cB2 = await prisma.emailCampaign.findUnique({ where: { id: campB2.id } });
     const provBrow = await store.getProviderRow(B);
     ok('el fallo del proveedor de B detiene SÓLO la campaña de B', cB2.status === 'failed' && provBrow.status === 'error' && q.paused === 1);

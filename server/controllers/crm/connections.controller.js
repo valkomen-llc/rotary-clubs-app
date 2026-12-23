@@ -16,6 +16,7 @@
 //    petición, acotar las conexiones a un sitio no serviría de nada: bastaría
 //    con mandar otro. Sólo el operador de la plataforma puede pedir otro sitio,
 //    y por query, que es lo que su rol ya le permite en el resto del módulo.
+import { publicOriginOf } from '../../lib/publicOrigin.js';
 import crypto from 'crypto';
 import db from '../../lib/db.js';
 import { resolveClubId } from '../crmController.js';
@@ -100,8 +101,7 @@ const platformAppId = () => process.env.META_APP_ID || process.env.WA_APP_ID || 
  */
 function platformWebhookUrl(req) {
   if (process.env.WA_WEBHOOK_URL) return process.env.WA_WEBHOOK_URL;
-  const host = req.get?.('x-forwarded-host') || req.get?.('host') || req.headers?.host;
-  return host ? `https://${String(host).split(',')[0].trim()}/api/crm/webhook` : null;
+  return `${publicOriginOf(req)}/api/crm/webhook`;
 }
 
 // ── Listar ─────────────────────────────────────────────────────────────────

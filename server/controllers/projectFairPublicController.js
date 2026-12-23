@@ -24,6 +24,7 @@
 //   - El inglés es SÓLO la traducción VERIFICADA, campo por campo.
 //   - Nada de esto escribe `status`, `workflowStatus`, pagos ni formularios.
 // ════════════════════════════════════════════════════════════════════════════
+import { publicOriginOf } from '../lib/publicOrigin.js';
 import crypto from 'crypto';
 import db from '../lib/db.js';
 import { withAccess, actorFrom } from './projectFairAdminController.js';
@@ -78,9 +79,7 @@ const siteOf = async (eventId) => {
 };
 
 const requestOrigin = (req) => {
-    const proto = clean(req.headers['x-forwarded-proto'], 10).split(',')[0] || (req.secure ? 'https' : 'http');
-    const host = clean(req.headers['x-forwarded-host'] || req.headers.host, 200).split(',')[0];
-    return host ? `${proto}://${host}` : '';
+    return publicOriginOf(req);
 };
 
 const baseUrlFor = async (req, eventId) => {

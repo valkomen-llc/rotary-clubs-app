@@ -1,3 +1,4 @@
+import { publicOriginOf, safeOrigin } from '../lib/publicOrigin.js';
 import { PrismaClient } from '@prisma/client';
 import Stripe from 'stripe';
 
@@ -45,9 +46,7 @@ export const createCheckoutSession = async (req, res) => {
         }
 
         // Construct base URL from club domain or origin
-        const protocol = req.headers['x-forwarded-proto'] || 'https';
-        const host = request.club?.domain || req.headers.host;
-        const baseUrl = `${protocol}://${host}`;
+        const baseUrl = request.club?.domain ? safeOrigin(request.club.domain) : publicOriginOf(req);
 
         console.log(`[Stripe Checkout] Creating session for request ${requestId}. Base URL: ${baseUrl}`);
 
