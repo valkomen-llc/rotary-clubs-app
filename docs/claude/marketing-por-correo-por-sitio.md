@@ -393,3 +393,31 @@ CRM/WhatsApp del sitio.
 - Pruebas: `npm run test:email:contacts` (prebuild) y
   `npm run test:email:contacts:db` (Postgres LOCAL, red simulada).
 - Pendiente: segmentos dinámicos guardados e importar desde «Contactos & Leads».
+
+## v4.1474.0 — Quién la recibió, quién la abrió y dónde hizo clic
+
+Pedido del cliente tras la primera campaña real: ver la actividad por persona,
+con la tabla de destinatarios de FluentCRM como referencia.
+
+- **El hueco**: `EmailLinkClick` guardaba el enlace pulsado sin decir quién lo
+  pulsó. `EmailRecipientActivity` (tabla lateral, `server/lib/emailRecipientActivity.js`)
+  guarda cada apertura y cada clic con su `rid`, sin IP y con tope de 200 por
+  destinatario. Los TOTALES siguen saliendo de `EmailCampaignRecipient`: lo
+  anterior cuenta y se presenta como «sin detalle» / «Enlace no registrado».
+- **Una sola definición de cada estado** (`FILTER_SQL`): conteos, filtros y
+  filas salen de ahí. «No lo recibieron» = fallido o rebotado.
+- **«Entregado» sólo si lo confirmó el proveedor.** `getAnalytics` devolvía los
+  enviados como entregados; ahora `funnel.delivered` es `null` sin confirmación
+  y la interfaz dice «Sin confirmar». `checkCampaignDelivery` pregunta a Resend
+  con la credencial DEL SITIO si envió por la suya, o la central si es delegado;
+  recorre `/emails` (`listProviderEmails`, compartida con las notificaciones de
+  la Feria) y sólo lee. Con SMTP o una credencial de «sólo envío» se explica.
+- Los enlaces de baja y preferencias se guardan sin sus parámetros (llevan el
+  contacto). `trackClick` convierte `&amp;` en `&`: los enlaces con varios
+  parámetros llegaban rotos.
+- «Interacción por hora» se cuenta en la zona de quien mira (`?tz=`).
+- Interfaz: `CampaignRecipients.tsx`, desde el listado, el reporte (cada cifra
+  abre su filtro) y la analítica.
+- Las aperturas son aproximadas por naturaleza: un cliente que bloquea imágenes
+  no se cuenta y uno que las precarga (Apple Mail) cuenta sin que nadie lea.
+- Pruebas: `npm run test:email:recipients:db` (Postgres local).

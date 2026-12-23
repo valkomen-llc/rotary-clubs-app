@@ -20,6 +20,7 @@ import SitesProviderOverview from '../../components/admin/email-marketing/SitesP
 import ContactsTab from '../../components/admin/email-marketing/contacts/ContactsTab';
 import { type EmailList } from '../../components/admin/email-marketing/contacts/api';
 import CampaignAnalytics from '../../components/admin/email-marketing/CampaignAnalytics';
+import CampaignRecipients, { type RecipientFilter } from '../../components/admin/email-marketing/CampaignRecipients';
 
 // El super administrador (rol 'administrator') gestiona el proveedor de correo (config de plataforma).
 const isSuperAdmin = (() => { try { return JSON.parse(localStorage.getItem('rotary_user') || '{}').role === 'administrator'; } catch { return false; } })();
@@ -186,6 +187,7 @@ const EmailMarketing: React.FC = () => {
     const [sendingTest, setSendingTest] = useState(false);
     const [aiOpen, setAiOpen] = useState(false);
     const [analyticsId, setAnalyticsId] = useState<string | null>(null);
+    const [people, setPeople] = useState<{ id: string; name: string; filter: RecipientFilter; unmeasured?: boolean } | null>(null);
     // Referencia a la plantilla central adoptada (snapshot): se guarda en
     // `design._template` para que Uso/Métricas la rastreen sin acoplar vivo.
     const [templateRef, setTemplateRef] = useState<TemplateRef | null>(null);
@@ -377,6 +379,10 @@ const EmailMarketing: React.FC = () => {
 
     // Notificaciones de documentación enviadas sin seguimiento: «0» sería falso.
     const unmeasured = !!report?.notification && report.notification.measured === 0;
+
+    const showPeople = (filter: RecipientFilter) => {
+        if (report) setPeople({ id: report.campaign.id, name: report.campaign.name, filter, unmeasured });
+    };
 
     const openReport = async (c: Campaign) => {
         setReport(null);
@@ -880,6 +886,15 @@ const EmailMarketing: React.FC = () => {
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="flex justify-end gap-2">
+                                            {['sent', 'failed', 'sending'].includes(c.status) && (
+                                                <button
+                                                    onClick={() => setPeople({ id: c.id, name: c.name, filter: 'all' })}
+                                                    className="p-2 text-gray-400 hover:text-rotary-blue transition-colors"
+                                                    title="Ver destinatarios: quién lo recibió, lo abrió e hizo clic"
+                                                >
+                                                    <Users className="w-4 h-4" />
+                                                </button>
+                                            )}
                                             {(c.status === 'sent' || c.status === 'failed') && (
                                                 <button
                                                     onClick={() => openReport(c)}
@@ -1320,22 +1335,22 @@ const EmailMarketing: React.FC = () => {
                                     <p className="font-bold text-gray-800">{report.campaign.name}</p>
                                     <p className="text-sm text-gray-400 mb-5">{report.campaign.subject}</p>
                                     <div className="grid grid-cols-2 gap-3">
-                                        <div className="p-4 rounded-xl bg-emerald-50 text-center">
-                                            <p className="text-2xl font-black text-emerald-700">{report.sent}</p>
-                                            <p className="text-[10px] uppercase font-bold text-emerald-600 tracking-wider">Enviados</p>
-                                        </div>
-                                        <div className="p-4 rounded-xl bg-rose-50 text-center">
-                                            <p className="text-2xl font-black text-rose-600">{report.failed}</p>
-                                            <p className="text-[10px] uppercase font-bold text-rose-500 tracking-wider">Fallidos</p>
-                                        </div>
-                                        <div className="p-4 rounded-xl bg-indigo-50 text-center">
-                                            <p className="text-2xl font-black text-indigo-700">{unmeasured ? 'Sin medir' : <>{report.uniqueOpens} <span className="text-sm font-bold text-indigo-400">({report.openRate}%)</span></>}</p>
-                                            <p className="text-[10px] uppercase font-bold text-indigo-600 tracking-wider">Aperturas únicas</p>
-                                        </div>
-                                        <div className="p-4 rounded-xl bg-amber-50 text-center">
-                                            <p className="text-2xl font-black text-amber-700">{unmeasured ? 'Sin medir' : <>{report.uniqueClicks} <span className="text-sm font-bold text-amber-400">({report.clickRate}%)</span></>}</p>
-                                            <p className="text-[10px] uppercase font-bold text-amber-600 tracking-wider">Clics únicos</p>
-                                        </div>
+                                        <button type="button" onClick={() => showPeople('all')} className="p-4 rounded-xl bg-emerald-50 text-center hover:ring-2 hover:ring-emerald-200">
+                                            <span className="block text-2xl font-black text-emerald-700">{report.sent}</span>
+                                            <span className="block text-[10px] uppercase font-bold text-emerald-600 tracking-wider">Enviados</span>
+                                        </button>
+                                        <button type="button" onClick={() => showPeople('failed')} className="p-4 rounded-xl bg-rose-50 text-center hover:ring-2 hover:ring-rose-200">
+                                            <span className="block text-2xl font-black text-rose-600">{report.failed}</span>
+                                            <span className="block text-[10px] uppercase font-bold text-rose-500 tracking-wider">Fallidos</span>
+                                        </button>
+                                        <button type="button" onClick={() => showPeople('opened')} className="p-4 rounded-xl bg-indigo-50 text-center hover:ring-2 hover:ring-indigo-200">
+                                            <span className="block text-2xl font-black text-indigo-700">{unmeasured ? 'Sin medir' : <>{report.uniqueOpens} <span className="text-sm font-bold text-indigo-400">({report.openRate}%)</span></>}</span>
+                                            <span className="block text-[10px] uppercase font-bold text-indigo-600 tracking-wider">Aperturas únicas</span>
+                                        </button>
+                                        <button type="button" onClick={() => showPeople('clicked')} className="p-4 rounded-xl bg-amber-50 text-center hover:ring-2 hover:ring-amber-200">
+                                            <span className="block text-2xl font-black text-amber-700">{unmeasured ? 'Sin medir' : <>{report.uniqueClicks} <span className="text-sm font-bold text-amber-400">({report.clickRate}%)</span></>}</span>
+                                            <span className="block text-[10px] uppercase font-bold text-amber-600 tracking-wider">Clics únicos</span>
+                                        </button>
                                     </div>
                                     {unmeasured ? (
                                         <p className="text-sm text-gray-600 mt-4">Este envío salió sin seguimiento de aperturas ni clics, así que no se sabe cuántas personas lo abrieron. Abajo está lo que el proveedor informó de cada correo.</p>
@@ -1344,6 +1359,9 @@ const EmailMarketing: React.FC = () => {
                                             Total de aperturas: {report.totalOpens} · Total de clics: {report.totalClicks}
                                         </p>
                                     )}
+                                    <button type="button" onClick={() => showPeople('all')} className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-rotary-blue text-white text-sm font-bold hover:bg-sky-800">
+                                        <Users className="w-4 h-4" /> Ver destinatarios y su actividad
+                                    </button>
                                     {report.notification && <NotificationDelivery key={report.campaign.id} campaignId={report.campaign.id} initial={report.notification} />}
 
                                     {report.ab && (
@@ -1395,7 +1413,8 @@ const EmailMarketing: React.FC = () => {
                 onApplyHtml={applyAiHtml}
             />
 
-            {analyticsId && <CampaignAnalytics campaignId={analyticsId} onClose={() => setAnalyticsId(null)} />}
+            {analyticsId && <CampaignAnalytics campaignId={analyticsId} onClose={() => setAnalyticsId(null)} onPeople={(name, filter) => setPeople({ id: analyticsId, name, filter })} />}
+            {people && <CampaignRecipients campaignId={people.id} campaignName={people.name} initialFilter={people.filter} unmeasured={people.unmeasured} onClose={() => setPeople(null)} />}
         </AdminLayout>
     );
 };

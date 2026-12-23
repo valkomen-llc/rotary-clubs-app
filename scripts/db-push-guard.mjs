@@ -110,6 +110,7 @@
 // delegación), EmailSiteProviderAudit (quién cambió qué), EmailSendDelivery (el
 // id del mensaje del proveedor y la entrega por destinatario: no se reconstruye)
 // y EmailProviderWebhookEvent (eventos ya procesados: idempotencia).
+// Y EmailRecipientActivity (v4.1474): cada apertura y clic con su destinatario.
 //
 // ⚠️ SocialDailyMetric es el HISTÓRICO PROPIO de Facebook e Instagram, y es lo
 // que un `db push` no puede borrar sin consecuencia: Meta guarda 30 días de
