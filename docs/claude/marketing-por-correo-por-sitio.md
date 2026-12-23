@@ -442,3 +442,20 @@ con la tabla de destinatarios de FluentCRM como referencia.
   protegidas), mientras ese despliegue no se borre.
 - Pruebas: `scripts/test-public-origin.mjs` (en `prebuild`) y
   `npm run test:email:contacts:db`.
+
+## v4.1476.0 — «Reenviar a los afectados» por el enlace dañado
+
+- `server/lib/emailLinkRepair.js` + `LinkRepair.tsx` (dentro de «Ver
+  destinatarios»). Sólo para lo enviado antes de `LINKS_FIXED_AT`.
+- **Quién es afectado**: quien abrió o hizo clic NO lo es (se midió con el
+  enlace bueno). Del resto se lee el correo que guarda Resend (`GET
+  /emails/:id`) y se mira su enlace; queda en `EmailSendDelivery.linkState`
+  (columna de runtime). Si no se puede leer (SMTP, credencial de sólo envío,
+  404) se estima por la hora (`claimedAt` > 41 s después del primero) y la
+  pantalla lo dice. La hora sola NO basta: el cron puede drenar a la vez que el
+  panel.
+- La revisión va por tramos de 25 s; la pantalla llama hasta `unread = 0`.
+- **La corrección es una campaña normal** con id `linkfix-<campaña>` (una por
+  campaña) y un listado interno con el mismo id. El envío, la cola, las bajas y
+  el proveedor son los de siempre: no hay un segundo camino de envío.
+- Pruebas: `npm run test:email:link-repair:db`.

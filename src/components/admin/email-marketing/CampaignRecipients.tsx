@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Download, Link2, Loader2, MailOpe
 import { toast } from 'sonner';
 import { downloadCsv, toCsv } from '../../../lib/contactImport';
 import { linkLabel } from '../../../lib/emailLinkLabel';
+import LinkRepair from './LinkRepair';
 import { ago, call, messageOf, n } from './contacts/api';
 
 // v4.1474 — Quién recibió la campaña, quién la abrió, quién hizo clic y en qué
@@ -42,7 +43,7 @@ const DEVICES: Record<string, string> = { mobile: 'móvil', desktop: 'computador
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
 
-const CampaignRecipients: React.FC<{ campaignId: string; campaignName: string; initialFilter?: RecipientFilter; unmeasured?: boolean; onClose: () => void }> = ({ campaignId, campaignName, initialFilter = 'all', unmeasured, onClose }) => {
+const CampaignRecipients: React.FC<{ campaignId: string; campaignName: string; initialFilter?: RecipientFilter; unmeasured?: boolean; onClose: () => void; onRepaired?: () => void }> = ({ campaignId, campaignName, initialFilter = 'all', unmeasured, onClose, onRepaired }) => {
     const [filter, setFilter] = useState<RecipientFilter>(initialFilter);
     const [link, setLink] = useState('');
     const [search, setSearch] = useState('');
@@ -211,6 +212,7 @@ const CampaignRecipients: React.FC<{ campaignId: string; campaignName: string; i
                                 </p>
                             )}
                             {unmeasured && <p className="text-sm text-gray-600">Este envío salió sin seguimiento: no se sabe quién lo abrió.</p>}
+                            <LinkRepair campaignId={campaignId} onDone={() => { onRepaired?.(); onClose(); }} />
                             {notice && <p role="status" className="text-sm text-gray-700">{notice}</p>}
                         </div>
 

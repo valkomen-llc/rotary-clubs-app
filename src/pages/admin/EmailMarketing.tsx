@@ -1414,7 +1414,7 @@ const EmailMarketing: React.FC = () => {
             />
 
             {analyticsId && <CampaignAnalytics campaignId={analyticsId} onClose={() => setAnalyticsId(null)} onPeople={(name, filter) => setPeople({ id: analyticsId, name, filter })} />}
-            {people && <CampaignRecipients campaignId={people.id} campaignName={people.name} initialFilter={people.filter} unmeasured={people.unmeasured} onClose={() => setPeople(null)} />}
+            {people && <CampaignRecipients campaignId={people.id} campaignName={people.name} initialFilter={people.filter} unmeasured={people.unmeasured} onClose={() => setPeople(null)} onRepaired={() => { setTab('campaigns'); fetchCampaigns(); fetchStats(); }} />}
         </AdminLayout>
     );
 };
