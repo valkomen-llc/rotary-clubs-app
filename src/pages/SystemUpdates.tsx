@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1473.0 | 2026-12-23 (Marketing por Correo: la plantilla cargada queda seleccionada y la audiencia muestra los contactos del sitio)
 // UI V4.1472.0 | 2026-12-22 (Marketing por Correo: contactos y listados de cada sitio, importación y campañas por listado)
 // UI V4.1471.0 | 2026-12-22 (Notificaciones de documentación: destinatarios adicionales con copia)
 // UI V4.1470.0 | 2026-12-22 (Analítica de las notificaciones: la entrega se comprueba antes de mostrarla)
@@ -74,6 +75,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1473.0',
+        date: '2026-12-23',
+        title: 'Campañas de correo: plantilla seleccionada y audiencia del sitio',
+        description: 'La plantilla que se carga en una campaña queda seleccionada y se ve en el editor. La audiencia dice de qué sitio son los contactos y permite ver quiénes recibirán el correo.',
+        type: 'fix',
+        tags: ['Marketing por Correo', 'Campañas', 'Plantillas'],
+        changes: [
+            { type: 'fixed', text: 'El selector de plantillas conserva la plantilla cargada, también al volver a abrir la campaña.' },
+            { type: 'fixed', text: 'El editor visual muestra los bloques de la plantilla cargada. Antes seguía con el contenido de fábrica, y editar un bloque reemplazaba la plantilla.' },
+            { type: 'added', text: 'La audiencia indica el sitio y su cantidad de contactos, y «Ver quiénes» muestra nombres y correos antes de enviar.' },
+            { type: 'added', text: 'Si la plantilla tiene una versión más reciente que la cargada, se puede actualizar con un clic. Cargar otra pide confirmación si hay cambios sin guardar en el contenido.' },
+            { type: 'changed', text: '«Enviar prueba» de una campaña usa también el nombre del remitente y el texto de vista previa.' },
+        ],
+    },
     {
         version: '4.1472.0',
         date: '2026-12-22',

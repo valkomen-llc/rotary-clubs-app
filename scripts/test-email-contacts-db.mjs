@@ -110,6 +110,13 @@ try {
     const cuenta = (await run(em.previewAudience, { query: { audience: 'list', listIds: `${socios.id},${amigos.id}` }, method: 'GET' })).data.count;
     ok('la vista previa cuenta una vez a quien está en dos listados', cuenta === esperado.length, String(cuenta));
     const camp = (await run(em.createCampaign, { body: { name: 'Sólo socios', subject: 'Hola', content: '<p>Hola</p>', audience: 'list', listIds: [socios.id, amigos.id] } })).data;
+    const todosA = (await run(em.previewAudience, { query: { audience: 'all' }, method: 'GET' })).data;
+    const todosB = (await run(em.previewAudience, { user: uB, query: { audience: 'all', clubId: A }, method: 'GET' })).data;
+    ok('la audiencia dice de qué sitio es', todosA.siteName === 'Sitio A' && todosB.siteName === 'Sitio B', [todosA.siteName, todosB.siteName]);
+    const correosA = new Set((await prisma.crmContact.findMany({ where: { clubId: A } })).map((x) => x.email));
+    ok('«Todos los contactos» son sólo los del sitio', todosA.recipients.length > 0 && todosA.recipients.length === Math.min(200, todosA.count) && todosA.recipients.every((x) => correosA.has(x.email)), todosA.count);
+    const correosB = new Set((await prisma.crmContact.findMany({ where: { clubId: B } })).map((x) => x.email));
+    ok('otro sitio no ve los de A aunque lo pida', todosB.count <= correosB.size && todosB.recipients.every((x) => correosB.has(x.email)), todosB);
     ok('el sitio B no puede apuntar al listado de A', (await run(em.previewAudience, { user: uB, query: { audience: 'list', listIds: socios.id }, method: 'GET' })).data.count === 0);
     const envio = await run(em.sendCampaign, { params: { id: camp.id } });
     const to = sent.map((s) => String([].concat(s.to)[0]).toLowerCase()).sort();

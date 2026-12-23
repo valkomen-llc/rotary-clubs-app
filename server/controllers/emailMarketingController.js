@@ -19,7 +19,7 @@ import { SENDABLE_STATUSES } from '../lib/emailContactsSpec.js';
 // v4.438 — Sistema de Email Marketing (campañas tipo Mailchimp).
 // Reutiliza la audiencia del CRM (CrmContact/CrmList) y EmailService (Resend/SMTP)
 // para enviar. Cada campaña queda scopeada a un sitio (clubId) y respeta el opt-out.
-console.log('[emailMarketingController] v4.1472.0 — campañas por listado: sólo suscritos, y una baja vale para todas las fichas de ese correo en el sitio');
+console.log('[emailMarketingController] v4.1473.0 — la audiencia dice de qué sitio es y quiénes la reciben');
 
 // resolveClubId se comparte con el CRM (crmController) para operar sobre el MISMO sitio
 // que el Directorio CRM: admins sin clubId en el token caen al Platform Club (Origen).
@@ -175,6 +175,8 @@ export const listCampaigns = async (req, res) => {
     }
 };
 
+const AUDIENCE_PREVIEW_MAX = 200;
+
 // GET /audience — conteo de destinatarios para una selección (preview)
 export const previewAudience = async (req, res) => {
     try {
@@ -183,7 +185,16 @@ export const previewAudience = async (req, res) => {
         const { audience = 'all', listId, segmentTag, listIds, institutionalSegment } = req.query;
         const listIdsArr = typeof listIds === 'string' ? listIds.split(',').filter(Boolean) : (Array.isArray(listIds) ? listIds : []);
         const recipients = await resolveRecipients(clubId, audience, listId || null, segmentTag || null, listIdsArr, institutionalSegment || null);
-        res.json({ count: recipients.length });
+        // De qué sitio son y quiénes (v4.1473): el envío usa esta misma función.
+        const site = (await db.query('SELECT name FROM "Club" WHERE id = $1 LIMIT 1', [clubId])).rows[0];
+        res.json({
+            count: recipients.length,
+            siteName: site?.name || '',
+            recipients: recipients.slice(0, AUDIENCE_PREVIEW_MAX).map((c) => ({
+                name: [c.name, c.lastName].filter(Boolean).join(' ').trim(),
+                email: String(c.email).trim(),
+            })),
+        });
     } catch (error) {
         console.error('[emailMarketing] previewAudience:', error);
         res.status(500).json({ error: 'Error al calcular la audiencia' });
