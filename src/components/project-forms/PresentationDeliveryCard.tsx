@@ -36,7 +36,7 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
     const [loadError, setLoadError] = useState(false);
     const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
     const inputRef = useRef<HTMLInputElement>(null);
-    // La misma descarga auditada de la tarjeta de la plantilla.
+    // La descarga auditada de la plantilla oficial.
     const template = usePresentationTemplate(token, onSessionExpired);
 
     const call = useCallback(async (path: string, init: RequestInit = {}) => {
@@ -80,15 +80,53 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
         catch (e: any) { setPhase({ kind: 'error', text: e?.message || 'No pudimos preparar la descarga.' }); }
     };
 
+    // La plantilla oficial vive acá y sólo acá (v4.1480): se ofrece también si la
+    // entrega no se pudo consultar o no aplica a este proyecto.
+    const tpl = template.state;
+    const templateButton = tpl?.available && (
+        <button type="button" onClick={template.download} disabled={template.busy} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold hover:bg-slate-50 disabled:opacity-60" style={{ color: BLUE }}>
+            {template.busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} {template.busy ? 'Preparando descarga…' : 'Descargar plantilla'}
+        </button>
+    );
+    const templateNote = (
+        <>
+            {tpl && (
+                <p className="mt-3 text-[12px] text-slate-500">
+                    {tpl.available
+                        ? <>Plantilla oficial{tpl.version ? ` · ${tpl.version.formatLabel} · ${tpl.version.sizeLabel}` : ''}{tpl.downloaded ? ' · Ya la descargaste' : ''}{tpl.newerSinceDownload && <strong className="text-amber-700"> · Hay una versión más reciente que la que descargaste</strong>}</>
+                        : tpl.message || 'La plantilla oficial estará disponible próximamente.'}
+                </p>
+            )}
+            {template.loadError && (
+                <p className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-red-700"><AlertCircle size={13} aria-hidden /> No pudimos consultar la plantilla.
+                    <button type="button" onClick={template.load} className="inline-flex items-center gap-1 font-bold underline"><RefreshCw size={12} /> Reintentar</button></p>
+            )}
+            {template.result && (
+                <p role="status" className={`mt-2 text-[12px] font-semibold ${template.result.kind === 'ok' ? 'text-emerald-700' : 'text-red-700'}`}>{template.result.text}{template.result.ref ? <span className="block font-normal">Referencia: {template.result.ref}</span> : null}</p>
+            )}
+        </>
+    );
+
     if (loadError) {
         return (
             <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <p className="flex items-center gap-2 text-sm text-slate-600"><AlertCircle size={16} className="text-amber-600" /> No pudimos cargar la entrega de la presentación.
                     <button onClick={load} className="inline-flex items-center gap-1 font-semibold" style={{ color: BLUE }}><RefreshCw size={13} /> Reintentar</button></p>
+                {templateButton && <div className="mt-3">{templateButton}</div>}
+                {templateNote}
             </div>
         );
     }
-    if (!data || !data.requirement.applies) return null;
+    if (!data) return null;
+    if (!data.requirement.applies) {
+        return tpl?.available ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h3 className="text-[17px] font-bold text-slate-900">Plantilla de presentación del proyecto</h3>
+                <div className="mt-3">{templateButton}</div>
+                {templateNote}
+            </div>
+        ) : null;
+    }
     const busy = phase.kind === 'uploading' || phase.kind === 'confirming';
     const st = data.requirement.status;
     return (
@@ -130,11 +168,7 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
                         </label>
                     </>
                 ) : data.reason ? <p className="text-[13px] text-slate-500">{data.reason}</p> : null}
-                {template.state?.available && (
-                    <button type="button" onClick={template.download} disabled={template.busy} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold hover:bg-slate-50 disabled:opacity-60" style={{ color: BLUE }}>
-                        {template.busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Descargar plantilla
-                    </button>
-                )}
+                {templateButton}
                 {phase.kind === 'uploading' && (
                     <span className="flex min-w-[180px] flex-1 items-center gap-2 text-[13px] text-slate-600" aria-live="polite">
                         Subiendo… {phase.pct} %
@@ -148,9 +182,7 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
                 {phase.kind === 'error' && <span className="text-[13px] font-semibold text-red-700" role="alert">{phase.text}</span>}
             </div>
 
-            {template.result && (
-                <p role="status" className={`mt-3 text-[12px] font-semibold ${template.result.kind === 'ok' ? 'text-emerald-700' : 'text-red-700'}`}>{template.result.text}</p>
-            )}
+            {templateNote}
 
             {data.versions.length > 1 && (
                 <details className="mt-3 text-[12px] text-slate-500">

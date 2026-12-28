@@ -7,7 +7,7 @@
 //
 //   · No solicitado → «Generar mi Video Pitch»
 //   · Borrador / Información requerida → «Continuar configuración»
-//   · Con el pago pendiente → «Continuar el pago»
+//   · Con el pago pendiente → «Solicitar Video Pitch»
 //   · Enviada y en proceso → «Ver seguimiento»
 //   · Entregado → «Ver video»
 //
@@ -15,11 +15,11 @@
 // en cada render (v4.971).
 // ════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ChevronRight, Clapperboard, Clock, CreditCard, Loader2, PenLine, RefreshCw, Sparkles, Video } from 'lucide-react';
+import { AlertCircle, ChevronRight, Clapperboard, Clock, Loader2, PenLine, RefreshCw, Sparkles, Video } from 'lucide-react';
 import { BLUE } from './FormFields';
 import VideoOptionCard, { VideoBullets } from './VideoOptionCard';
 import type { CardToggle } from './CollapsibleCard';
-import VideoPitchPrice, { PRICE_CONTEXT, PRICE_EXPLANATION } from './VideoPitchPrice';
+import VideoPitchPrice, { CreditsMeter, PRICE_CONTEXT, PRICE_EXPLANATION } from './VideoPitchPrice';
 import { vpDurationWords, vpFetch, vpFmtDateTime, vpTone, type VpCardCopy, type VpPortalView, type VpStatus } from '../../lib/videoPitch';
 
 const GOLD = '#F7A81B';
@@ -42,7 +42,7 @@ const fallbackCard = (status: VpStatus, available: boolean): VpCardCopy => {
     if (status === 'delivered') return { headline: null, actions: [{ key: 'open', label: 'Ver video' }] };
     return { headline: null, actions: [{ key: 'open', label: 'Ver seguimiento' }] };
 };
-const ICONS = { start: Clapperboard, open: ChevronRight, pay: CreditCard, plan: PenLine } as const;
+const ICONS = { start: Clapperboard, open: ChevronRight, pay: Clapperboard, plan: PenLine } as const;
 
 export type VpCardAction = 'start' | 'open' | 'pay' | 'plan';
 
@@ -95,7 +95,7 @@ export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0
                 <>
                     {commercial && commercial.status !== 'no_plan' && (
                         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${vpTone(commercial.tone).badge}`}>
-                            <CreditCard size={11} /> {commercial.label}
+                            <Clock size={11} aria-hidden /> {commercial.clubLabel || commercial.label}
                         </span>
                     )}
                     <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${tone.badge}`}>
@@ -111,9 +111,10 @@ export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0
         <div className="space-y-5">
             <VideoPitchPrice plan={plan} from={plans.length > 1} />
             <div>
-                <h4 className="text-[14px] font-bold text-slate-900">¿En qué se invierte este valor?</h4>
+                <h4 className="text-[14px] font-bold text-slate-900">¿En qué se invierte tu aporte?</h4>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600">{PRICE_EXPLANATION}</p>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600">{PRICE_CONTEXT}</p>
+                <CreditsMeter plan={plan} stages={state?.catalog?.creditStages || []} />
             </div>
             <div>
                 <h4 className="mb-2 text-[14px] font-bold text-slate-900">{highlights ? 'También incluye' : '¿Qué incluye?'}</h4>

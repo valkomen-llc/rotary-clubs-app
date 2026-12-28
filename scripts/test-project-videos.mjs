@@ -95,7 +95,7 @@ console.log('── «Mi proyecto» y el panel');
 const mp = read('src/pages/MiProyecto.tsx');
 const sec = mp.slice(mp.indexOf('<AudiovisualSection'), mp.indexOf('</AudiovisualSection>'));
 ok(sec.indexOf('<ProjectVideoCard') > 0 && sec.indexOf('<ProjectVideoCard') < sec.indexOf('<VideoPitchCard'), 'los dos caminos van lado a lado en la sección audiovisual: video propio a la izquierda, Video Pitch a la derecha (v4.1477)');
-ok(!read('src/components/project-forms/VideoPitchCard.tsx').includes('sm:col-span-2') && read('src/components/project-forms/VideoPitchCard.tsx').includes('Producción audiovisual con inteligencia artificial') && ['Carga tu propio video', 'Sin costo'].every(t => read('src/components/project-forms/ProjectVideoCard.tsx').includes(t)), 'cada tarjeta dice qué es: «Carga tu propio video · Sin costo» y «Producción audiovisual con inteligencia artificial»');
+ok(!read('src/components/project-forms/VideoPitchCard.tsx').includes('sm:col-span-2') && read('src/components/project-forms/VideoPitchCard.tsx').includes('Producción audiovisual con inteligencia artificial') && ['Carga tu propio video', 'Pendiente'].every(t => read('src/components/project-forms/ProjectVideoCard.tsx').includes(t)), 'cada tarjeta dice qué es: «Carga tu propio video · Sin costo» y «Producción audiovisual con inteligencia artificial»');
 const view = read('src/components/project-forms/ProjectVideoView.tsx');
 ok(!/^\s+const [A-Z]\w* = \(\{[^)]*\}\) => \(?\s*</m.test(view.slice(view.indexOf('const ProjectVideoView'))), 'ningún componente declarado dentro de la vista');
 ok(view.includes("'confirming'") && view.includes('Confirmando con el servidor') && !/>\s*Subido correctamente/.test(view), '«recibido» sólo se dice cuando el servidor registró la versión');

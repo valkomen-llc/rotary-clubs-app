@@ -521,7 +521,21 @@ Pedido del cliente sobre `/mi-proyecto`. Qué quedó y por qué:
 - **El valor del Video Pitch no va de entrada** (pedido del cliente): sólo en el
   detalle, también con el pago pendiente. El resumen lo muestra SIEMPRE antes de
   pagar; no quitarlo de ahí.
-- «¿En qué se invierte este valor?» usa el texto aprobado. **No hay un reparto
-  en porcentajes porque nadie lo ha definido: no inventarlo.**
+- El reparto por etapas sale de `creditsBreakdown` del plan (`CreditsMeter`, el
+  mismo del resumen): lo edita el comité, nunca se escribe en la pantalla.
 - Ancho: `max-w-7xl` con `sm:px-6`, como `EventoDetalle`; las cajas de la
   cabecera usan `77rem` porque su relleno va por fuera.
+
+### Vocabulario de aportes y tres columnas — v4.1480
+
+- **Lo que lee el club sobre el Video Pitch dice «aporte», nunca pago, precio ni
+  compra** (pedido del cliente: es una fundación). `CLUB_COMMERCIAL_LABELS` y
+  `clubWording` en `videoPitchCommerce.js`; el comité conserva «Pagado»,
+  «Pendiente de pago»… porque concilia. No cambia el cobro ni su naturaleza: el
+  tratamiento tributario lo define el contador, no el texto.
+- «Solicitar Video Pitch» abre SIEMPRE el resumen con el valor antes de la
+  pasarela: el rótulo no dice que hay un aporte.
+- La inscripción a la Feria conserva «pago»: no se pidió cambiarla.
+- La plantilla de presentación vive sólo en `PresentationDeliveryCard`; sigue
+  disponible si la entrega no aplica o no se pudo consultar.
+- Formularios: tres columnas desde `lg` cuando son tres tarjetas.

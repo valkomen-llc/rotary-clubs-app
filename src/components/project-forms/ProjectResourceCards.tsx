@@ -1,26 +1,18 @@
 // ════════════════════════════════════════════════════════════════════
-// Tarjetas de recursos del panel «Mi proyecto» — v4.1264.0
+// Recursos del panel «Mi proyecto»
 //
-// Dos tarjetas que van en la MISMA cuadrícula que los formularios del
-// proyecto (dos columnas en escritorio, una en el móvil):
-//
-//   · `PresentationTemplateCard` — la plantilla oficial de presentación. Lo
-//     que muestra (disponible, próximamente, actualizada, ya descargada) llega
-//     RESUELTO del servidor (`/portal/resources`); el botón no lleva una URL
-//     escrita en el código: pide la descarga con la sesión del club y el
+//   · `usePresentationTemplate` — la plantilla oficial de presentación. Su
+//     estado llega RESUELTO del servidor (`/portal/resources`); el botón no
+//     lleva una URL escrita: pide la descarga con la sesión del club y el
 //     servidor decide, registra y devuelve un enlace firmado que caduca.
-//   · `NextStepCard` — «Subvenciones de Rotary 31A». Antes era una banda de
-//     ancho completo debajo de los formularios; ahora es una tarjeta más, con
-//     el mismo contenido y el mismo enlace.
-//
-// Las dos en el ámbito del MÓDULO: declaradas dentro de la página serían un
-// tipo nuevo en cada render (v4.971).
+//     v4.1480 — Ya no tiene tarjeta propia: se repetía con «Presentación del
+//     proyecto», que es donde se descarga y donde se entrega.
+//   · `NextStepCard` — «Subvenciones de Rotary 31A».
 // ════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Download, ExternalLink, FileDown, Loader2, RefreshCw } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { BLUE } from './FormFields';
 import CollapsibleCard, { type CardToggle } from './CollapsibleCard';
-import { fmtDateTime } from '../../lib/projectForms';
 import { leerJson } from '../../lib/leerJson';
 
 const API = (import.meta as any).env?.VITE_API_URL || '/api';
@@ -44,13 +36,9 @@ export interface ResourceCardState {
     newerSinceDownload: boolean;
 }
 
-const fmtDay = (iso?: string | null) =>
-    (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
-
 /**
- * El estado de la plantilla oficial y su descarga auditada. Lo comparten la
- * tarjeta de la plantilla y el acceso directo de la entrega de la presentación
- * (v4.1477): un solo camino de descarga, un solo registro.
+ * El estado de la plantilla oficial y su descarga auditada. Un solo
+ * camino de descarga, un solo registro.
  */
 export const usePresentationTemplate = (token: string, onSessionExpired: () => void) => {
     const [state, setState] = useState<ResourceCardState | null>(null);
@@ -110,84 +98,6 @@ export const usePresentationTemplate = (token: string, onSessionExpired: () => v
     return { state, loadError, busy, result, load, download };
 };
 
-export const PresentationTemplateCard = ({ token, onSessionExpired, open, onToggle }: { token: string; onSessionExpired: () => void } & CardToggle) => {
-    const { state, loadError, busy, result, load, download } = usePresentationTemplate(token, onSessionExpired);
-
-    const disponible = Boolean(state?.available);
-    const badge = !state ? null
-        : !disponible ? { text: 'Próximamente', cls: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400' }
-        : state.downloaded ? { text: 'Descargada', cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' }
-        : { text: 'Disponible', cls: 'bg-blue-50 text-blue-800', dot: 'bg-blue-600' };
-
-    return (
-        <CollapsibleCard
-            open={open} onToggle={onToggle} icon={<FileDown size={19} />}
-            title={state?.title || 'Plantilla de presentación del proyecto'}
-            badge={badge && (
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${badge.cls}`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} /> {badge.text}
-                </span>
-            )}
-            action={(
-                <button
-                    type="button"
-                    onClick={download}
-                    disabled={!disponible || busy}
-                    aria-disabled={!disponible || busy}
-                    className={`inline-flex items-center gap-1.5 py-1 text-sm font-bold ${disponible && !busy ? 'hover:underline' : 'cursor-not-allowed text-slate-400'}`}
-                    style={disponible && !busy ? { color: BLUE } : undefined}>
-                    {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-                    {busy ? 'Preparando descarga…' : 'Descargar plantilla'}
-                </button>
-            )}
-            notice={(
-                <>
-                    {loadError && (
-                        <p className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-red-700">
-                            <AlertCircle size={13} /> No pudimos consultar la plantilla.
-                            <button type="button" onClick={load} className="inline-flex items-center gap-1 font-bold underline"><RefreshCw size={12} /> Reintentar</button>
-                        </p>
-                    )}
-                    {state?.newerSinceDownload && disponible && (
-                        <p className="mt-2 text-[12px] font-semibold text-amber-700">Hay una versión más reciente que la que descargaste.</p>
-                    )}
-                    {result && (
-                        <p role="status" className={`mt-3 flex items-start gap-1.5 rounded-lg px-3 py-2 text-[12px] ${result.kind === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>
-                            {result.kind === 'ok' ? <CheckCircle2 size={13} className="mt-0.5 shrink-0" /> : <AlertCircle size={13} className="mt-0.5 shrink-0" />}
-                            <span>{result.text}{result.ref ? <span className="block opacity-70">Referencia: {result.ref}</span> : null}</span>
-                        </p>
-                    )}
-                </>
-            )}>
-            {state?.version && (
-                <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-400">
-                    {state.version.formatLabel} · {state.version.sizeLabel} · Versión {state.version.number}
-                </p>
-            )}
-            <p className="mt-1.5 break-words text-[13px] leading-relaxed text-slate-500">
-                {state?.description || 'Descarga la plantilla oficial y prepara la presentación de tu proyecto siguiendo el formato establecido por el comité organizador.'}
-            </p>
-            {!state && !loadError && (
-                <p className="mt-3 flex items-center gap-1.5 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Consultando la plantilla…</p>
-            )}
-            {state && !disponible && (
-                <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[12px] text-slate-600">{state.message || 'La plantilla oficial estará disponible próximamente.'}</p>
-            )}
-            {state && disponible && state.version?.publishedAt && (
-                <p className="mt-2 text-[12px] text-slate-400">
-                    {state.updated ? 'Plantilla actualizada' : 'Publicada'} el {fmtDay(state.version.publishedAt)}
-                </p>
-            )}
-            {state?.downloaded && (
-                <p className="mt-1 flex items-start gap-1.5 text-[12px] text-emerald-700">
-                    <CheckCircle2 size={13} className="mt-0.5 shrink-0" />
-                    <span>Ya descargaste esta plantilla{state.lastDownloadedAt ? ` (${fmtDateTime(state.lastDownloadedAt)})` : ''}.</span>
-                </p>
-            )}
-        </CollapsibleCard>
-    );
-};
-
 export const NextStepCard = ({ nextStep, open, onToggle }: { nextStep: { url: string; name: string; label: string } } & CardToggle) => (
     <CollapsibleCard
         open={open} onToggle={onToggle} icon={<ExternalLink size={19} />} title={nextStep.name || 'Rotary Grants 31A'}
@@ -206,5 +116,3 @@ export const NextStepCard = ({ nextStep, open, onToggle }: { nextStep: { url: st
         </p>
     </CollapsibleCard>
 );
-
-export default PresentationTemplateCard;

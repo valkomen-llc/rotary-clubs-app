@@ -111,7 +111,7 @@ export interface VpOrder {
     createdAt: string; updatedAt: string;
 }
 export interface VpCommercial {
-    status: VpCommercialStatus; label: string; tone: string; planId: string | null; order: VpOrder | null;
+    status: VpCommercialStatus; label: string; /** El rótulo para el club, en términos de aporte (v4.1480). */ clubLabel?: string; tone: string; planId: string | null; order: VpOrder | null;
     paymentWaived: boolean; paymentWaivedNote?: string | null; canChoosePlan: boolean; canPay: boolean;
 }
 export interface VpCardCopy { headline: string | null; actions: { key: 'start' | 'open' | 'pay' | 'plan'; label: string }[] }
