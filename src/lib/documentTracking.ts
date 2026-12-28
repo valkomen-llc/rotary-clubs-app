@@ -75,6 +75,15 @@ export interface ClubDeliveryProject {
     presentation: ReqDelivery; video: ReqDelivery; both: boolean; bothPending: boolean; partial: boolean; lastUploadAt: string | null;
     /** v4.1462 — El encargado y si se le puede escribir (sin los datos). */
     responsable?: string | null; hasEmail?: boolean; hasPhone?: boolean;
+    /** v4.1484 — Datos para escribirle a mano; `null` si el perfil no ve datos personales. */
+    contact?: ProjectContact | null;
+}
+export interface ProjectContact {
+    email: string | null;
+    /** Sólo dígitos con indicativo; `null` si el teléfono registrado no es válido. */
+    whatsapp: string | null;
+    /** El teléfono tal como lo escribió el club, para mostrarlo cuando no es válido. */
+    phoneRaw: string | null;
 }
 export interface ClubDelivery {
     key: string; clubName: string; district: string | null; projectCount: number;

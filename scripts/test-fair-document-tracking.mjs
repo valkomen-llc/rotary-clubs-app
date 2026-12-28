@@ -220,6 +220,18 @@ ok(/GROUP BY s\.sid, r\."batchId", COALESCE\(r\.channel, 'email'\)/.test(store2)
 const panel2 = read('src/components/admin/feria/seguimiento/DeliveryTrackingPanel.tsx');
 ok(/Seleccionar todos/.test(panel2) && /onNotify\(\[\.\.\.sel\], notifyFocus\)/.test(panel2), 'detalle por club: selección masiva y «Enviar notificación» con el foco de la vista');
 
+console.log('── Escribirle al encargado (v4.1484)');
+{
+    const { projectContactOf } = await import(`${REPO}/server/lib/projectContact.js`);
+    ok(projectContactOf({ phone: '300 123 4567' }).whatsapp === '573001234567' && projectContactOf({ phone: '+52 55 1234 5678' }).whatsapp === '525512345678', 'el teléfono sale en dígitos con su indicativo');
+    const bad = projectContactOf({ email: 'sin-correo', phone: '12345' });
+    ok(bad.whatsapp === null && bad.phoneRaw === '12345' && bad.email === null, 'un teléfono o correo no válido no da enlace, y se muestra lo escrito');
+    ok(projectContactOf({}).whatsapp === null && projectContactOf({}).phoneRaw === null, 'sin datos, sin enlaces');
+    ok(/canContact \? projectContactOf\(\{ email, phone \}\) : null/.test(ctl2) && /canContact = access\.viewPersonalData !== false/.test(ctl2), 'el contacto sólo viaja a quien ve datos personales');
+    const ci = read('src/components/admin/feria/seguimiento/ContactIcons.tsx');
+    ok(/web\.whatsapp\.com\/send\?phone=/.test(ci) && !/[?&]text=/.test(ci) && /noopener noreferrer/.test(ci), 'abre WhatsApp Web en una pestaña nueva, sin mensaje escrito');
+}
+
 console.log('── Plantillas elegibles: correo en Marketing por Correo, WhatsApp por foco (v4.1463)');
 ok(W.DOC_WA_TEMPLATES.length === 4 && W.DOC_WA_TEMPLATES.every(t => W.docTemplateValidation(t).ok && t.category === 'UTILITY'), 'cuatro plantillas de WhatsApp (presentación, video, ambos, general), todas válidas y de utilidad');
 ok(new Set(W.DOC_WA_TEMPLATES.map(t => t.name)).size === 4 && W.waSpecForFocus('video').name === 'feria_video_pendiente' && W.waSpecForFocus(null).name === 'feria_documentacion_pendiente', 'nombres únicos y una por foco');

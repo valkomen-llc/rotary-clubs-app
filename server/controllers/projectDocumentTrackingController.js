@@ -51,6 +51,7 @@ import {
 import { getTemplate as getEmailTemplate } from '../lib/contentActivationTemplates.js';
 import { resolvePlatformClubId } from '../lib/crmTenant.js';
 import { validateForMeta } from '../lib/phone.js';
+import { projectContactOf } from '../lib/projectContact.js';
 import {
     checkUploadMeta, judgeUploadedFile, fmtBytes, RESOURCE_FORMATS, ACCEPTED_EXTENSIONS,
 } from '../lib/projectFairResourceSpec.js';
@@ -59,7 +60,7 @@ import {
     signedResourceDownload, deleteRejectedObject,
 } from '../lib/projectFairResourceStorage.js';
 
-console.log('[projectDocumentTrackingController] v4.1471.0 cargado — Seguimiento documental de proyectos (destinatarios adicionales que reciben copia, v4.1471; el intervalo mínimo entre recordatorios se mide por canal, v4.1467; cada envío de notificaciones queda como campaña en Marketing por Correo y los correos salen espaciados, v4.1466; + presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp, v4.1462; plantillas elegidas de Marketing por Correo y de Meta, v4.1463): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
+console.log('[projectDocumentTrackingController] v4.1484.0 cargado — Seguimiento documental de proyectos (contacto directo con el encargado por WhatsApp Web y correo, v4.1484; destinatarios adicionales que reciben copia, v4.1471; el intervalo mínimo entre recordatorios se mide por canal, v4.1467; cada envío de notificaciones queda como campaña en Marketing por Correo y los correos salen espaciados, v4.1466; + presentaciones y videos por clubes y por proyectos, v4.1455; cada indicador despliega sus clubes, v4.1456; notificaciones masivas por correo y WhatsApp, v4.1462; plantillas elegidas de Marketing por Correo y de Meta, v4.1463): avance real de Formulación y FDD con el motor de «Mi Proyecto», entrega y validación de la presentación, video, Video Pitch aparte, semáforo con fecha límite configurable y recordatorios con vista previa, tope y registro.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -151,8 +152,10 @@ export const getSummary = withAccess(async (req, res, { cfg }) => {
  * carga y su validación. Mismos filtros y misma cuenta que las tarjetas; con
  * `entrega`, sólo los clubes (o proyectos) de esa vista.
  */
-export const getClubs = withAccess(async (req, res, { cfg }) => {
+export const getClubs = withAccess(async (req, res, { cfg, access }) => {
     await ensureProjectDocumentSchema();
+    // v4.1484 — Teléfono y correo del encargado: sólo para quien ve datos personales.
+    const canContact = access.viewPersonalData !== false;
     if (!clean(req.query?.evento, 60)) return res.status(400).json({ error: 'Abre una edición: sin ella se mezclarían ferias.' });
     const { clause, params } = buildFilters(req.query);
     const { rows } = await db.query(`SELECT * FROM "ProjectFairSubmission" ${clause} ORDER BY "createdAt" DESC LIMIT 5000`, params);
@@ -166,7 +169,7 @@ export const getClubs = withAccess(async (req, res, { cfg }) => {
             key: c.key, clubName: c.clubName, district: c.district, projectCount: c.projectCount,
             presentation: c.presentation, video: c.video, both: c.both, bothPending: c.bothPending, partial: c.partial,
             lastUploadAt: c.lastUploadAt,
-            projects: c.projects.map(({ email, ...p }) => p),
+            projects: c.projects.map(({ email, phone, ...p }) => ({ ...p, contact: canContact ? projectContactOf({ email, phone }) : null })),
         })),
         generatedAt: new Date().toISOString(),
     });

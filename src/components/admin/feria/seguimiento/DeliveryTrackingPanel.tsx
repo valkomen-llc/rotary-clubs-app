@@ -14,9 +14,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
     Users, Presentation, Video, CheckCircle2, MonitorX, VideoOff, BarChart3, ChevronDown, ChevronRight,
-    Loader2, Mail, X, Download, Eye, AlertTriangle, CircleDashed, MessageCircle, Send,
+    Loader2, Mail, X, Download, Eye, AlertTriangle, CircleDashed, Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ContactIcons } from './ContactIcons';
 import { docRequest, fmtDayTime, type ClubDelivery, type DeliverySummary, type DeliveryCounts } from '../../../../lib/documentTracking';
 
 interface Props {
@@ -332,10 +333,9 @@ const DeliveryTrackingPanel: React.FC<Props> = ({ eventId, query, delivery, unit
                                                             )}
                                                             <span className="font-mono text-[10px] text-slate-400">{p.publicRef}</span> {p.projectName}
                                                             {p.responsable && (
-                                                                <span className="mt-0.5 block text-[11px] text-slate-500">
+                                                                <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
                                                                     Encargado: {p.responsable}
-                                                                    <Mail size={10} className={`ml-1.5 inline ${p.hasEmail ? 'text-sky-600' : 'text-slate-300'}`} aria-label={p.hasEmail ? 'Con correo' : 'Sin correo'} />
-                                                                    <MessageCircle size={10} className={`ml-1 inline ${p.hasPhone ? 'text-emerald-600' : 'text-slate-300'}`} aria-label={p.hasPhone ? 'Con teléfono' : 'Sin teléfono'} />
+                                                                    <ContactIcons project={p} />
                                                                 </span>
                                                             )}
                                                         </td>

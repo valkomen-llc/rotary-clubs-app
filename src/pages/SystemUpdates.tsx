@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1484.0 | 2026-12-28 (Escribir al encargado de un proyecto por WhatsApp Web o correo)
 // UI V4.1483.0 | 2026-12-28 (La Feria de Proyectos cobra sólo con tarjeta: sin PayPal)
 // UI V4.1482.0 | 2026-12-28 (Mi proyecto: cabecera más limpia y explicaciones detrás de un ícono)
 // UI V4.1481.0 | 2026-12-28 (Mi proyecto: el porcentaje de avance aparece una sola vez)
@@ -82,6 +83,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1484.0',
+        date: '2026-12-28',
+        title: 'Escribirle al encargado de un proyecto con un clic',
+        description: 'En «Seguimiento de presentaciones y videos», los íconos junto al nombre del encargado abren su conversación en WhatsApp Web o un correo dirigido a esa persona.',
+        type: 'feature',
+        tags: ['Feria de Proyectos', 'Seguimiento documental'],
+        changes: [
+            { type: 'added', text: 'Ícono de WhatsApp: abre la conversación con el número del encargado en tu sesión de WhatsApp Web. En el teléfono abre la aplicación.' },
+            { type: 'added', text: 'Ícono de correo: abre tu programa de correo con el destinatario y el asunto ya puestos.' },
+            { type: 'changed', text: 'Si falta el dato o el teléfono no es válido, el ícono queda en gris y al pasar el cursor dice por qué.' },
+        ],
+    },
     {
         version: '4.1483.0',
         date: '2026-12-28',

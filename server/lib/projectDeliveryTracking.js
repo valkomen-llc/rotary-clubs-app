@@ -115,8 +115,9 @@ export const groupClubs = (rows = [], trackingMap = new Map()) => {
         const stamps = [d.presentation.uploadedAt, d.video.uploadedAt].filter(Boolean).map(v => new Date(v).getTime()).filter(Number.isFinite);
         map.get(key).projects.push({
             id: row.id, publicRef: row.publicRef || null, projectName: row.projectName || '(sin nombre)',
-            workflowStatus: projectStateOf(row), email: row.email || null,
-            // v4.1462 — El encargado y si se le puede escribir (sin exponer los datos).
+            workflowStatus: projectStateOf(row), email: row.email || null, phone: row.phone || null,
+            // v4.1462 — El encargado y si se le puede escribir. `email` y `phone` NO
+            // salen tal cual: el controlador los retira y arma `contact` por perfil.
             responsable: [row.firstName, row.lastName].filter(Boolean).join(' ') || null,
             hasEmail: !!String(row.email || '').trim(),
             hasPhone: !!String(row.phone || '').replace(/\D/g, ''),

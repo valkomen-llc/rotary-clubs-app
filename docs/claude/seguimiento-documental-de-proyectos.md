@@ -554,3 +554,22 @@ edición tiene fecha límite y falta algo.
 - La cabecera muestra club, distrito y referencia en renglones. Se quitaron
   «Postulación: …» e «Inscripción pagada»: el estado sigue en el detalle de la
   caja de inscripción.
+
+## Escribirle al encargado con un clic — v4.1484
+
+En el detalle por club, los dos íconos junto a «Encargado: …» eran sólo
+indicadores. Ahora son enlaces (`ContactIcons.tsx`):
+
+- **WhatsApp** → `web.whatsapp.com/send?phone=…` en el computador, `wa.me` en el
+  teléfono. Abre la conversación VACÍA: el mensaje lo escribe la persona.
+- **Correo** → `mailto:` con destinatario y asunto (abre el programa de correo
+  predeterminado del equipo).
+- El servidor manda `project.contact = { email, whatsapp, phoneRaw }`
+  (`server/lib/projectContact.js`), y `null` a quien tiene
+  `viewPersonalData: false`. `email` y `phone` sueltos siguen sin salir.
+- El teléfono se valida con `validateForMeta`, como las notificaciones masivas.
+  **Sin indicativo reconocible no hay enlace**: adivinarlo abriría la
+  conversación de otra persona. El ícono queda gris y muestra lo que escribió
+  el club.
+- Contacto manual ≠ recordatorio: no se registra ni suma al tope ni al
+  intervalo de los recordatorios.
