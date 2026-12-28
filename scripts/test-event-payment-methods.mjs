@@ -14,6 +14,8 @@ import {
     paypalCustomIdFor, registrationIdFromCustomId, paypalPaymentKey,
 } from '../server/lib/eventPaymentMethods.js';
 import { resolvePaypalCharge } from '../server/lib/paypalSpec.js';
+import { isFairPayment, FAIR_CARD_ONLY } from '../server/lib/fairPaymentPolicy.js';
+import { PROJECT_FAIR_CLUB_ID, DISTRITO_4281_CLUB_ID } from '../server/lib/siteModulesSpec.js';
 
 let pass = 0, fail = 0;
 const ok = (n, c, d = '') => { if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${d ? ` — ${d}` : ''}`); } };
@@ -83,6 +85,32 @@ section('4. El camino real');
     const pantalla = read('src/pages/RegistroEvento.tsx');
     ok('la pantalla captura al volver de PayPal', pantalla.includes('/paypal/capture'));
     ok('y manda la vía elegida al checkout', /JSON\.stringify\(\{[^}]*method/.test(pantalla));
+}
+
+section('5. La Feria de Proyectos cobra SÓLO con tarjeta (v4.1483)');
+{
+    const plan = resolvePaypalCharge({ currency: 'USD', settlement: 'USD', rates });
+    const o = resolveEventPaymentOptions({ paypalOffered: true, plan, env: 'live', blockedReason: FAIR_CARD_ONLY });
+    eq('con PayPal activado en la plataforma, la Feria va con tarjeta', o.defaultMethod, 'card');
+    ok('y PayPal no se ofrece', !o.methods.find(m => m.id === 'paypal').available);
+    eq('pedirlo igual (una pestaña vieja) se rechaza', pickEventPaymentMethod('paypal', o), null);
+    eq('la tarjeta cobra', pickEventPaymentMethod('card', o), 'card');
+
+    const base = (clubs = {}, editions = []) => ({ query: async (sql, [v]) => ({ rows: sql.includes('"Club"') ? (clubs[v] ? [clubs[v]] : []) : editions.includes(v) ? [{}] : [] }) });
+    const caida = { query: async () => { throw new Error('sin base'); } };
+    const distrito = { [DISTRITO_4281_CLUB_ID]: { id: DISTRITO_4281_CLUB_ID, name: 'Distrito 4281', type: 'district', domain: 'rotary4281.org' } };
+    eq('el sitio de la Feria, aun con la base caída', await isFairPayment({ clubId: PROJECT_FAIR_CLUB_ID }, caida), true);
+    eq('otro sitio de feria, por su dominio', await isFairPayment({ clubId: 'x' }, base({ x: { domain: 'rotaryprojectfaircolombia.org' } })), true);
+    eq('una edición de la Feria publicada en otro sitio', await isFairPayment({ clubId: DISTRITO_4281_CLUB_ID, eventId: 'ev' }, base(distrito, ['ev'])), true);
+    eq('el Distrito 4281 CONSERVA PayPal en sus eventos', await isFairPayment({ clubId: DISTRITO_4281_CLUB_ID, eventId: 'conferencia' }, base(distrito, ['ev'])), false);
+    eq('y en sus aportes', await isFairPayment({ clubId: DISTRITO_4281_CLUB_ID }, base(distrito)), false);
+    eq('un fallo de lectura no le quita PayPal al Distrito', await isFairPayment({ clubId: DISTRITO_4281_CLUB_ID, eventId: 'c' }, caida), false);
+
+    const ctrl = read('server/controllers/eventRegistrationController.js');
+    ok('las tres lecturas de opciones dicen de qué evento son', (ctrl.match(/await paymentOptionsFor\([^;]*eventId/g) || []).length === 3);
+    ok('confirmar un pago ya aprobado NO se bloquea', !ctrl.slice(ctrl.indexOf('export const confirmPaypalCapture'), ctrl.indexOf('export const getRegistration')).includes('isFairPayment'));
+    const pp = read('server/controllers/paypalController.js');
+    ok('los aportes de la Feria tampoco: ni al ofrecer ni al crear', (pp.match(/await isFairPayment\(\{ clubId \}\)/g) || []).length === 2);
 }
 
 console.log(`\n${pass} pasadas, ${fail} fallidas`);

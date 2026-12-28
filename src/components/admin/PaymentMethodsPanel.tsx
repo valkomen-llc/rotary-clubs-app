@@ -155,7 +155,8 @@ export default function PaymentMethodsPanel() {
                         <b>Alcanza a los aportes:</b> el modal de donación, la membresía de un bloque de Aportes
                         y PayPal. <b>PayPal activado</b> es además el medio de pago <b>por defecto de las
                         inscripciones a eventos</b>, con la tarjeta como alternativa (apagar la tarjeta acá no la
-                        quita de los eventos). <b>No</b> alcanza a la Feria de Proyectos, a las capacitaciones ni a
+                        quita de los eventos). <b>No</b> alcanza a la Feria de Proyectos
+                        (cobra sólo con tarjeta: ni sus inscripciones ni sus aportes ofrecen PayPal), a las capacitaciones ni a
                         la tienda: ésos son cobros aparte y se siguen procesando con tarjeta.
                     </p>
                     <p className="text-xs text-gray-500 mt-2">

@@ -1044,6 +1044,19 @@ Pruebas: `npm run test:event-payment` (28 casos, **sin base, credenciales ni red
 - **Pendiente, a sabiendas**: los reembolsos de PayPal no llegan por webhook a
   la inscripción (sí los de Stripe). Se reembolsa en PayPal y se marca a mano.
 
+### La Feria de Proyectos cobra SÓLO con tarjeta — v4.1483
+
+Pedido del cliente: PayPal (COLROTARIOS) es del Distrito 4281, no de la Feria.
+v4.1251 lo dejó por defecto en TODOS los eventos y alcanzó a la Feria.
+
+- `server/lib/fairPaymentPolicy.js` → `isFairPayment({ clubId, eventId })`: es de
+  la Feria por su sitio o por ser una edición de la Convocatoria.
+- Lo consultan las dos puertas de PayPal —inscripciones y aportes—, al ofrecer Y
+  al cobrar. El interruptor de Métodos de pago es de toda la plataforma: apagarlo
+  se lo quitaría al Distrito.
+- **Confirmar no se bloquea**: la captura y el webhook siguen, para quien ya
+  había aprobado el pago antes del cambio.
+
 ### Necesidades y condiciones: detalle alimentario y talla de camiseta — v4.1257
 
 - `dietaryDetail` se pide SÓLO con `dietary = 'otra'` (`showIf.in`), en todas

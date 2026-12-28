@@ -84,7 +84,7 @@ export const PAYMENT_METHODS = [
  * la tarjeta sigue sin alcanzarlas: apagarlo no deja a nadie sin inscribirse,
  * y la tarjeta queda siempre como alternativa en el evento.
  */
-export const METHODS_SCOPE = 'Aportes: el modal de donación, la membresía de un bloque de Aportes y PayPal. Además, PayPal activado se ofrece POR DEFECTO en las inscripciones a eventos, con la tarjeta como alternativa. No alcanza a la Feria de Proyectos, a las capacitaciones ni a la tienda: ésos son cobros aparte y se siguen procesando con tarjeta. Apagar la tarjeta acá no la quita de las inscripciones a eventos.';
+export const METHODS_SCOPE = 'Aportes: el modal de donación, la membresía de un bloque de Aportes y PayPal. Además, PayPal activado se ofrece POR DEFECTO en las inscripciones a eventos, con la tarjeta como alternativa. No alcanza a la Feria de Proyectos —que cobra SÓLO con tarjeta: ni sus inscripciones ni sus aportes ofrecen PayPal—, a las capacitaciones ni a la tienda: ésos son cobros aparte y se siguen procesando con tarjeta. Apagar la tarjeta acá no la quita de las inscripciones a eventos.';
 
 export const METHOD_IDS = PAYMENT_METHODS.map(m => m.id);
 

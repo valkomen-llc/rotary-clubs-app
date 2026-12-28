@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1483.0 | 2026-12-28 (La Feria de Proyectos cobra sólo con tarjeta: sin PayPal)
 // UI V4.1482.0 | 2026-12-28 (Mi proyecto: cabecera más limpia y explicaciones detrás de un ícono)
 // UI V4.1481.0 | 2026-12-28 (Mi proyecto: el porcentaje de avance aparece una sola vez)
 // UI V4.1480.0 | 2026-12-28 (Mi proyecto: vocabulario de aportes, una sola plantilla y tres columnas)
@@ -81,6 +82,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1483.0',
+        date: '2026-12-28',
+        title: 'La Feria de Proyectos recibe pagos sólo con tarjeta',
+        description: 'PayPal se retiró de la Feria de Proyectos. Las inscripciones y los aportes se hacen con tarjeta de débito o crédito, por Stripe. El Distrito 4281 conserva PayPal.',
+        type: 'fix',
+        tags: ['Feria de Proyectos', 'Pagos'],
+        changes: [
+            { type: 'removed', text: 'PayPal en las inscripciones (nacional, internacional y CADRE) y en los aportes del sitio de la Feria.' },
+            { type: 'fixed', text: 'El servidor también rechaza PayPal para la Feria: una página abierta desde antes pasa a tarjeta.' },
+            { type: 'changed', text: 'Quien ya había aprobado un pago por PayPal queda confirmado con normalidad.' },
+        ],
+    },
     {
         version: '4.1482.0',
         date: '2026-12-28',

@@ -56,6 +56,7 @@ import { getSurchargeConfig } from '../lib/checkoutSurchargeStore.js';
 // captura— en vez de escribir un segundo criterio.
 import { normalizeCurrency, roundMoney } from '../lib/money.js';
 import { resolvePaypalCharge, MOTIVOS_MONEDA, parseCapture } from '../lib/paypalSpec.js';
+import { isFairPayment, FAIR_CARD_ONLY } from '../lib/fairPaymentPolicy.js';
 import {
     paypalConfigured, createPaypalOrder, capturePaypalOrder, getPaypalOrder, paypalEnv,
 } from '../lib/paypalService.js';
@@ -79,6 +80,7 @@ import {
     identityFromRequest, prefillForIdentity, linkAttendeeAccountTo,
 } from './eventAttendeeController.js';
 
+console.log('[eventRegistrationController] v4.1483.0 cargado — la Feria de Proyectos cobra SÓLO con tarjeta (Stripe): PayPal no se ofrece ni se acepta en sus inscripciones; el Distrito 4281 lo conserva.');
 console.log('[eventRegistrationController] v4.1310.0 cargado — confirmación MANUAL del pago de una inscripción (transferencia, consignación, COLROTARIOS…) con comprobante adjunto: deja su fila de pago y termina en el mismo final que Stripe y PayPal.');
 console.log('[eventRegistrationController] v4.1251.0 cargado — el pago de la inscripción va POR DEFECTO por el PayPal de la plataforma (COLROTARIOS) cuando está activado en Métodos de pago y puede cobrar la moneda —convertida a la vista con la tasa del día si hace falta—; la tarjeta (Stripe) queda como alternativa.');
 console.log('[eventRegistrationController] v4.709.0 cargado — inscripciones por categoría; el botón principal de la ficha lo decide el IDIOMA activo del sitio (es-CO → nacional, resto → internacional), CADRES siempre visible, formulario bloqueado por categoría, acompañantes, multimoneda y pago por Stripe. El formulario ya no pide el idioma y crea la cuenta de Asistente al Evento con la que se consulta la inscripción. El esquema se comprueba con 2 consultas en vez de ejecutar 62 sentencias en cada arranque en frío. Quien ya tiene cuenta (Gestor de Proyectos) se inscribe al Registro Nacional con esa misma sesión, sin crear otra contraseña; la audiencia de la categoría se deduce del botón que lleva a ella o de su clave cuando la categoría no la declara. El paso 1 pide ubicación y datos rotarios, con listas cuando el país declarado es Colombia y texto libre fuera; el rol EN LA FERIA reemplaza al cargo dentro de Rotary. Cada bloque del paso decide sus columnas: ubicación y club van a tres, como en Postular Proyecto.');
@@ -96,7 +98,9 @@ const paypalSettlement = () => normalizeCurrency(process.env.PAYPAL_CURRENCY || 
  * si PayPal está disponible, se degrada a la tarjeta —no poder ofrecer PayPal
  * es mucho menos grave que dejar a alguien sin poder pagar su inscripción—.
  */
-export const paymentOptionsFor = async (currency) => {
+export const paymentOptionsFor = async (currency, { clubId = null, eventId = null } = {}) => {
+    // v4.1483 — La Feria de Proyectos cobra SÓLO con tarjeta (Stripe).
+    if (await isFairPayment({ clubId, eventId })) return resolveEventPaymentOptions({ blockedReason: FAIR_CARD_ONLY });
     let offered = false;
     let plan = null;
     try {
@@ -268,7 +272,7 @@ export const getPublicRegistrationConfig = async (req, res) => {
         const optionsByCurrency = {};
         for (const c of decorated) {
             const cur = c.charge?.currency || c.currency;
-            if (!optionsByCurrency[cur]) optionsByCurrency[cur] = await paymentOptionsFor(cur);
+            if (!optionsByCurrency[cur]) optionsByCurrency[cur] = await paymentOptionsFor(cur, { clubId: event.clubId, eventId: event.id });
             c.payment = optionsByCurrency[cur];
         }
 
@@ -884,12 +888,14 @@ export const createCheckout = async (req, res) => {
         // defecto cuando se puede; la tarjeta si se pide o si PayPal no está.
         // Pedir PayPal cuando no se puede NO cae en silencio a la tarjeta: se
         // dice, y la pantalla ofrece la otra vía.
-        const options = await paymentOptionsFor(currency);
+        const options = await paymentOptionsFor(currency, { clubId: event.clubId, eventId: event.id });
         const method = pickEventPaymentMethod(req.body?.method, options);
         if (!method) {
             const paypal = options.methods.find(m => m.id === 'paypal');
             return res.status(409).json({
-                error: 'PayPal no está disponible para esta inscripción en este momento. Puedes pagar con tarjeta.',
+                error: paypal?.reason === FAIR_CARD_ONLY
+                    ? 'La Feria de Proyectos recibe los pagos con tarjeta de débito o crédito. Ya la dejamos seleccionada: continúa con ella.'
+                    : 'PayPal no está disponible para esta inscripción en este momento. Puedes pagar con tarjeta.',
                 code: 'PAYMENT_METHOD_UNAVAILABLE',
                 method: 'paypal',
                 reason: paypal?.reason || null,
@@ -1339,7 +1345,7 @@ export const getRegistration = async (req, res) => {
             // queda algo por cobrar: una inscripción pagada no lo necesita.
             payment: SETTLED_STATUSES.includes(registration.status)
                 ? null
-                : await paymentOptionsFor(registration.chargeCurrency || 'USD'),
+                : await paymentOptionsFor(registration.chargeCurrency || 'USD', { clubId: registration.clubId, eventId: registration.eventId }),
         });
     } catch (error) {
         console.error('[event-registrations] getRegistration:', error);

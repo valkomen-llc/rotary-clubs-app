@@ -459,3 +459,9 @@ TEXTO PLANO (`secretRef: stripeSecretKey`) y `paymentController` lo usa directo
 existe y nadie lo consume— pero el camino está abierto. Antes de habilitar
 cuentas por sitio hay que cifrarlo con `tokenCrypto.js`, como los tokens de
 redes sociales.
+
+### La Feria de Proyectos no recibe por PayPal — v4.1483
+
+`isFairPayment` (`server/lib/fairPaymentPolicy.js`) lo cierra en
+`/financial/paypal/available` y `/financial/paypal/create`. Ver
+`inscripciones-a-eventos-feria-de-proyectos.md`.
