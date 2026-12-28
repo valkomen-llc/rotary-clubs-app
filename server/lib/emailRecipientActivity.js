@@ -166,6 +166,23 @@ export const recipientDetail = async (campaignId, rid) => {
     };
 };
 
+/** La credencial con la que salieron estos correos, para CONSULTARLOS; o por
+ *  qué no se puede. */
+export const deliveryKeyOf = async (clubId, rows) => {
+    const own = rows.some((r) => r.mode === 'own');
+    let apiKey;
+    if (own) {
+        if (rows.some((r) => r.provider !== 'resend')) return { reason: 'Este sitio envía por SMTP: ese servidor no permite consultar la entrega de cada correo.' };
+        apiKey = (await loadSecrets(clubId)).secret;
+    } else {
+        const provider = (await db.query(`SELECT value FROM "PlatformConfig" WHERE key = 'email_provider' LIMIT 1`).catch(() => ({ rows: [] }))).rows[0]?.value;
+        if (provider === 'smtp') return { reason: 'La plataforma envía por SMTP: ese servidor no permite consultar la entrega de cada correo.' };
+        apiKey = process.env.RESEND_API_KEY;
+    }
+    if (!apiKey) return { reason: 'No hay una credencial de Resend para consultar la entrega.' };
+    return { apiKey };
+};
+
 /**
  * Le pregunta al proveedor qué pasó con cada correo aceptado y sin confirmar.
  * Sólo LEE del proveedor: no envía nada. Resend conserva los correos 30 días.
@@ -180,17 +197,8 @@ export const checkCampaignDelivery = async (campaign, { get = resendGet, now = D
         [campaign.id, campaign.clubId]);
     if (!rows.length) return { available: true, checked: 0, updated: 0 };
 
-    const own = rows.some((r) => r.mode === 'own');
-    let apiKey;
-    if (own) {
-        if (rows.some((r) => r.provider !== 'resend')) return off('Este sitio envía por SMTP: ese servidor no permite consultar la entrega de cada correo.');
-        apiKey = (await loadSecrets(campaign.clubId)).secret;
-    } else {
-        const provider = (await db.query(`SELECT value FROM "PlatformConfig" WHERE key = 'email_provider' LIMIT 1`).catch(() => ({ rows: [] }))).rows[0]?.value;
-        if (provider === 'smtp') return off('La plataforma envía por SMTP: ese servidor no permite consultar la entrega de cada correo.');
-        apiKey = process.env.RESEND_API_KEY;
-    }
-    if (!apiKey) return off('No hay una credencial de Resend para consultar la entrega.');
+    const { apiKey, reason } = await deliveryKeyOf(campaign.clubId, rows);
+    if (reason) return off(reason);
 
     const pending = new Map(rows.filter((r) => r.messageId).map((r) => [r.messageId, r.rid]));
     if (!pending.size) return off('El proveedor no dejó un identificador de estos correos.');

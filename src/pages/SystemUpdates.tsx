@@ -34,7 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
-// UI V4.1475.0 | 2026-12-23 (Correos: los enlaces siempre salen con un dominio público, nunca hacia el ingreso de Vercel)
+// UI V4.1476.0 | 2026-12-23 (Marketing por Correo: reenviar sólo a quienes recibieron el enlace dañado)
 // UI V4.1472.0 | 2026-12-22 (Marketing por Correo: contactos y listados de cada sitio, importación y campañas por listado)
 // UI V4.1471.0 | 2026-12-22 (Notificaciones de documentación: destinatarios adicionales con copia)
 // UI V4.1470.0 | 2026-12-22 (Analítica de las notificaciones: la entrega se comprueba antes de mostrarla)
@@ -75,6 +75,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1476.0',
+        date: '2026-12-23',
+        title: 'Reenviar una campaña sólo a quienes recibieron el enlace dañado',
+        description: 'En «Ver destinatarios» de las campañas enviadas antes de la corrección, un botón identifica a los afectados, dice cuántos son y les reenvía el correo con los enlaces buenos.',
+        type: 'feature',
+        tags: ['Marketing por Correo', 'Campañas'],
+        changes: [
+            { type: 'added', text: '«Reenviar a los afectados»: revisa el enlace que recibió cada persona y excluye a quienes les funcionó, a quienes cancelaron la suscripción y a los correos rebotados.' },
+            { type: 'added', text: 'Asunto y aviso inicial editables, con opción de reenviar de inmediato o guardar como borrador.' },
+            { type: 'added', text: 'Una sola corrección por campaña: nadie la recibe dos veces.' },
+        ],
+    },
     {
         version: '4.1475.0',
         date: '2026-12-23',

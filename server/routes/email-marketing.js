@@ -33,7 +33,7 @@ import {
 import { requireSiteModule } from '../lib/siteModulesFeatures.js';
 import { assist, campaignSummary } from '../controllers/emailAiController.js';
 
-import { getRecipients, exportRecipients, getRecipient } from '../controllers/emailRecipientsController.js';
+import { getRecipients, exportRecipients, getRecipient, getLinkRepair, checkLinkRepair, createLinkRepair } from '../controllers/emailRecipientsController.js';
 
 const router = express.Router();
 
@@ -79,6 +79,9 @@ router.get('/:id/report', getReport);
 router.get('/:id/recipients', getRecipients);
 router.get('/:id/recipients/export', exportRecipients);
 router.get('/:id/recipients/:rid', getRecipient);
+router.get('/:id/link-repair', getLinkRepair);
+router.post('/:id/link-repair/check', checkLinkRepair);
+router.post('/:id/link-repair', createLinkRepair);
 router.post('/:id/verify-delivery', verifyDelivery);
 router.get('/:id/analytics', getAnalytics);
 router.get('/:id/preview', previewCampaign);
