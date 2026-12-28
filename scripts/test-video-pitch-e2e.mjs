@@ -326,7 +326,7 @@ console.log('── Pagar después, pago fallido, precio histórico y exoneraci�
 r = await call('POST', '/portal/video-pitch/plan', portal(B), { planCode: 'integral', answers });
 ok(r.status === 200 && r.data.commercial.status === 'pending_payment', 'guardar y pagar después: el borrador queda pendiente de pago');
 r = await call('GET', '/portal/video-pitch', portal(B));
-ok(r.data.status === 'draft' && r.data.canEdit && r.data.card.headline === 'Tu solicitud y materiales están guardados. Solo falta completar el pago.' && r.data.card.actions.map(a => a.key).join() === 'pay,open,plan', 'la tarjeta (caso B): pendiente de pago con Pagar, Completar información y Cambiar plan; el formulario sigue editable');
+ok(r.data.status === 'draft' && r.data.canEdit && r.data.card.headline === 'Tu solicitud y materiales están guardados. Solo falta completar tu aporte.' && r.data.card.actions.map(a => a.key).join() === 'pay,open,plan', 'la tarjeta (caso B): pendiente de pago con Pagar, Completar información y Cambiar plan; el formulario sigue editable');
 const reqB0 = r.data.request.id;
 r = await call('GET', `/admin/video-pitch${EV}`, admin);
 ok(r.data.total === 2 && r.data.rows.some(x => x.id === reqB0 && x.status === 'draft' && x.commercialStatus === 'pending_payment') && r.data.kpis.pending_payment === 1, 'el comité ve el borrador con plan como venta por cerrar');
@@ -501,7 +501,7 @@ ok((await db.query(`SELECT COUNT(*)::int AS n FROM "VideoPitchNotification" WHER
 rec = await reconcileStaleOrders();
 ok(rec.replaced === 0 && rec.paid === 0 && rec.kept === 0, 'volver a correrla no hace nada');
 r = await call('GET', '/portal/video-pitch', portal(R.E));
-ok(r.data.commercial.order.amountLabel === 'USD 65' && r.data.commercial.status === 'pending_payment' && r.data.card.actions.map(a => a.label).join() === 'Continuar el pago,Completar información' && r.data.request.answers.preferences.language === answers.preferences.language, 'el club ve USD 65, «Continuar el pago» y «Completar información»; su configuración sigue');
+ok(r.data.commercial.order.amountLabel === 'USD 65' && r.data.commercial.status === 'pending_payment' && r.data.card.actions.map(a => a.label).join() === 'Solicitar Video Pitch,Completar información' && r.data.request.answers.preferences.language === answers.preferences.language, 'el club ve USD 65, «Solicitar Video Pitch» y «Completar información»; su configuración sigue');
 ok(r.data.events.some(e => /USD 99 → USD 65/.test(e.title)), '…y su historial dice qué cambió');
 r = await call('POST', '/portal/video-pitch/checkout', portal(R.E), { amount: 1, price: 1, planCode: 'essential' });
 const sE2 = stripeState.sessions.get(r.data.sessionId);

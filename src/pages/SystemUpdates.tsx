@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1480.0 | 2026-12-28 (Mi proyecto: vocabulario de aportes, una sola plantilla y tres columnas)
 // UI V4.1479.0 | 2026-12-28 (Mi proyecto: tarjetas de video con detalle desplegable y ancho completo)
 // UI V4.1478.0 | 2026-12-28 (Mi proyecto más simple: avance en la cabecera y tarjetas minimizables)
 // UI V4.1477.0 | 2026-12-28 (Mi proyecto: presentación audiovisual al frente y Video Pitch a USD 65)
@@ -78,6 +79,21 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1480.0',
+        date: '2026-12-28',
+        title: 'Mi proyecto: se habla de aportes y la plantilla aparece una sola vez',
+        description: 'Las pantallas y los correos del Video Pitch que ve el club hablan de aportes, no de pagos. La plantilla de presentación queda sólo en «Presentación del proyecto» y los formularios pasan a tres columnas.',
+        type: 'feature',
+        tags: ['Feria de Proyectos', 'Mi proyecto', 'Video Pitch'],
+        changes: [
+            { type: 'changed', text: '«Carga tu propio video» muestra «Pendiente» en lugar de «Sin costo», mientras el proyecto no tenga un video entregado.' },
+            { type: 'changed', text: 'Video Pitch: «En proceso» en lugar de «Pago en proceso», y el botón «Solicitar Video Pitch». Antes de la pasarela se muestra siempre el resumen con el valor.' },
+            { type: 'changed', text: 'El resumen, el seguimiento, los avisos y los correos al club dicen «aporte». El comité conserva sus rótulos para conciliar.' },
+            { type: 'removed', text: 'La tarjeta repetida «Plantilla de presentación del proyecto»: se descarga desde «Presentación del proyecto».' },
+            { type: 'changed', text: 'Formulación, Solicitud del FDD y Rotary 31A quedan en una fila de tres columnas en escritorio.' },
+        ],
+    },
     {
         version: '4.1479.0',
         date: '2026-12-28',

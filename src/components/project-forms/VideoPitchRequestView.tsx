@@ -21,7 +21,7 @@ import {
     Loader2, Lock, MessageSquare, Monitor, PlayCircle, RefreshCw, Send, ShieldCheck, Smartphone, Sparkles, Trash2, Upload, Video, X,
 } from 'lucide-react';
 import { BLUE, inputCls } from './FormFields';
-import VideoPitchPrice, { PRICE_CONTEXT, PRICE_EXPLANATION } from './VideoPitchPrice';
+import VideoPitchPrice, { CreditsMeter, PRICE_CONTEXT, PRICE_EXPLANATION } from './VideoPitchPrice';
 import {
     vpDurationWords, vpFetch, vpFmtDateTime, vpFmtSeconds, vpPutWithProgress, vpReadMediaMeta, vpTone,
     type VpAnswers, type VpCommercial, type VpFile, type VpPlan, type VpPortalView, type VpScript, type VpStatus,
@@ -202,41 +202,10 @@ const EventList = ({ events }: { events: VpPortalView['events'] }) => (
 // ── Planes (v4.1296) ─────────────────────────────────────────────────
 /**
  * El modal de planes. Los precios y las características llegan del servidor
- * (la configuración del comité): acá no hay un número escrito. «Pagar ahora»
- * y «Guardar y pagar después» guardan primero la solicitud y el plan: la
+ * (la configuración del comité): acá no hay un número escrito. «Realizar aporte»
+ * y «Guardar y aportar después» guardan primero la solicitud y el plan: la
  * compra nunca es lo que guarda la información.
  */
-/** Colores de las etapas de producción, en el orden del reparto. */
-const CREDIT_COLORS = ['#17458F', '#0EA5A4', '#F7A81B', '#7C3AED', '#64748B'];
-const fmtCredits = (n: number) => Number(n || 0).toLocaleString('es-CO');
-
-/**
- * El cupo de créditos de producción IA de un plan y su reparto por etapa
- * (v4.1297): es lo que hace legible el precio —se paga la producción asistida
- * por IA—, no una tarifa arbitraria.
- */
-const CreditsMeter = ({ plan, stages }: { plan: VpPlan; stages: { key: string; label: string; hint: string }[] }) => {
-    if (!plan.creditsIncluded || !plan.creditsBreakdown?.length) return null;
-    const hintOf = (key: string) => stages.find(s => s.key === key)?.hint || '';
-    return (
-        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <p className="text-[12px] font-bold text-slate-800">{fmtCredits(plan.creditsIncluded)} créditos de producción IA incluidos</p>
-            <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
-                {plan.creditsBreakdown.map((b, i) => <span key={b.key} title={`${b.label}: ${b.share}%`} style={{ width: `${b.share}%`, background: CREDIT_COLORS[i % CREDIT_COLORS.length] }} />)}
-            </div>
-            <ul className="mt-2 space-y-1">
-                {plan.creditsBreakdown.map((b, i) => (
-                    <li key={b.key} className="flex items-start gap-2 text-[11.5px] text-slate-600" title={hintOf(b.key)}>
-                        <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: CREDIT_COLORS[i % CREDIT_COLORS.length] }} />
-                        <span className="flex-1">{b.label}</span>
-                        <span className="shrink-0 font-semibold text-slate-700">{fmtCredits(Math.round((plan.creditsIncluded * b.share) / 100))} <span className="font-normal text-slate-400">· {b.share}%</span></span>
-                    </li>
-                ))}
-            </ul>
-        </div>
-    );
-};
-
 const PlanPickerModal = ({ plans, selected, onSelect, onPayNow, onPayLater, onClose, busy, currentPlanId, creditStages, summary }: {
     plans: VpPlan[]; selected: string | null; onSelect: (code: string) => void; onPayNow: () => void; onPayLater: () => void; onClose: () => void;
     busy: null | 'pay' | 'later'; currentPlanId: string | null; creditStages: { key: string; label: string; hint: string }[];
@@ -262,7 +231,7 @@ const PlanPickerModal = ({ plans, selected, onSelect, onPayNow, onPayLater, onCl
 
             {/* v4.1297 — Qué se paga: la producción asistida por IA, medida en créditos. */}
             <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
-                <p className="flex items-center gap-2 text-[14px] font-bold text-slate-900"><Sparkles size={15} style={{ color: BLUE }} /> ¿Qué cubre el precio?</p>
+                <p className="flex items-center gap-2 text-[14px] font-bold text-slate-900"><Sparkles size={15} style={{ color: BLUE }} /> ¿En qué se invierte tu aporte?</p>
                 <p className="mt-1 text-[13px] leading-relaxed text-slate-700">{PRICE_EXPLANATION}</p>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-slate-700">{PRICE_CONTEXT}</p>
                 {creditStages.length > 0 && (
@@ -309,18 +278,18 @@ const PlanPickerModal = ({ plans, selected, onSelect, onPayNow, onPayLater, onCl
             <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-[12px] text-slate-600">
                     <p className="flex items-center gap-1.5 font-semibold text-slate-800"><ShieldCheck size={14} className="text-emerald-600" /> Tu solicitud está protegida</p>
-                    <p>Tus datos y archivos permanecen guardados aunque decidas pagar después. La producción comienza tras la confirmación del pago y con los materiales necesarios.</p>
+                    <p>Tus datos y archivos permanecen guardados aunque decidas aportar después. La producción comienza tras la confirmación del aporte y con los materiales necesarios.</p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
                     <button type="button" onClick={onPayLater} disabled={!selected || busy !== null} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-                        {busy === 'later' ? <Loader2 size={15} className="animate-spin" /> : null} Guardar y pagar después
+                        {busy === 'later' ? <Loader2 size={15} className="animate-spin" /> : null} Guardar y aportar después
                     </button>
                     <button type="button" onClick={onPayNow} disabled={!selected || busy !== null} className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50" style={{ background: BLUE }}>
-                        {busy === 'pay' ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />} Pagar ahora
+                        {busy === 'pay' ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />} Realizar aporte
                     </button>
                 </div>
             </div>
-            <p className="mt-3 text-[11px] text-slate-400">Los impuestos o cargos aplicables, si los hubiera, se muestran en la pasarela antes de confirmar el pago. La publicación en redes institucionales depende de la aprobación de sus administradores.</p>
+            <p className="mt-3 text-[11px] text-slate-400">Los impuestos o cargos aplicables, si los hubiera, se muestran en la pasarela antes de confirmar. La publicación en redes institucionales depende de la aprobación de sus administradores.</p>
         </div>
     </div>
 );
@@ -336,19 +305,19 @@ const CommercialBanner = ({ commercial, onPay, onChangePlan, paying, planChoices
                 <div>
                     <p className="flex items-center gap-2 text-[16px] font-bold text-slate-900">
                         <CreditCard size={17} style={{ color: BLUE }} />
-                        {commercial.status === 'paid' ? 'Pago confirmado' : commercial.status === 'processing' ? 'Pago en proceso' : commercial.status === 'failed' ? 'El pago no se completó' : commercial.status === 'refunded' ? 'Pago reembolsado' : commercial.paymentWaived ? 'Producción autorizada por el comité' : 'Video Pitch pendiente de pago'}
-                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${t.badge}`}>{commercial.label}</span>
+                        {commercial.status === 'paid' ? 'Aporte confirmado' : commercial.status === 'processing' ? 'Solicitud en proceso' : commercial.status === 'failed' ? 'El aporte no se completó' : commercial.status === 'refunded' ? 'Aporte devuelto' : commercial.paymentWaived ? 'Producción autorizada por el comité' : 'Falta tu aporte para iniciar'}
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${t.badge}`}>{commercial.clubLabel || commercial.label}</span>
                     </p>
-                    {o && <p className="mt-1 text-[13px] text-slate-700"><strong>{o.planName}</strong> · {o.amountLabel}{o.paidAt ? ` · pagado el ${vpFmtDateTime(o.paidAt)}` : ''}</p>}
-                    {commercial.status === 'pending_payment' && <p className="mt-1 text-[13px] text-slate-600">Tu solicitud y materiales están guardados. Solo falta completar el pago para iniciar la producción.</p>}
-                    {commercial.status === 'processing' && <p className="mt-1 text-[13px] text-slate-600">Tienes una sesión de pago abierta. Si ya pagaste, la confirmación llega en unos segundos; si no, puedes continuar el pago.</p>}
-                    {commercial.status === 'failed' && <p className="mt-1 text-[13px] text-slate-700">{o?.failureMessage || 'La pasarela rechazó el pago.'} Tus datos siguen guardados: puedes intentarlo de nuevo.</p>}
-                    {commercial.paymentWaived && commercial.status !== 'paid' && <p className="mt-1 text-[13px] text-slate-600">El comité autorizó continuar sin pago confirmado.</p>}
+                    {o && <p className="mt-1 text-[13px] text-slate-700"><strong>{o.planName}</strong> · {o.amountLabel}{o.paidAt ? ` · confirmado el ${vpFmtDateTime(o.paidAt)}` : ''}</p>}
+                    {commercial.status === 'pending_payment' && <p className="mt-1 text-[13px] text-slate-600">Tu solicitud y materiales están guardados. Solo falta completar tu aporte para iniciar la producción.</p>}
+                    {commercial.status === 'processing' && <p className="mt-1 text-[13px] text-slate-600">Tu aporte quedó iniciado. Si ya lo completaste, la confirmación llega en unos segundos; si no, puedes continuar.</p>}
+                    {commercial.status === 'failed' && <p className="mt-1 text-[13px] text-slate-700">{o?.failureMessage || 'La pasarela no pudo procesar el aporte.'} Tus datos siguen guardados: puedes intentarlo de nuevo.</p>}
+                    {commercial.paymentWaived && commercial.status !== 'paid' && <p className="mt-1 text-[13px] text-slate-600">El comité autorizó continuar sin aporte confirmado.</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {commercial.canPay && (
                         <button type="button" onClick={onPay} disabled={paying} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" style={{ background: BLUE }}>
-                            {paying ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />} {commercial.status === 'processing' ? 'Continuar el pago' : commercial.status === 'failed' ? 'Reintentar el pago' : 'Pagar ahora'}
+                            {paying ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />} {commercial.status === 'failed' ? 'Intentar de nuevo' : 'Realizar aporte'}
                         </button>
                     )}
                     {commercial.canChoosePlan && planChoices > 1 && (
@@ -489,16 +458,16 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
         const url = new URL(window.location.href);
         url.searchParams.delete('vp_session'); url.searchParams.delete('vp_pago');
         window.history.replaceState(null, '', url.toString());
-        if (cancelled) { setNotice({ kind: 'info', text: 'No se realizó el pago. Tu solicitud y tus materiales siguen guardados: puedes pagar cuando quieras.' }); return; }
+        if (cancelled) { setNotice({ kind: 'info', text: 'No se realizó el aporte. Tu solicitud y tus materiales siguen guardados: puedes continuar cuando quieras.' }); return; }
         (async () => {
-            setNotice({ kind: 'info', text: 'Verificando tu pago con la pasarela…' });
+            setNotice({ kind: 'info', text: 'Verificando tu aporte con la pasarela…' });
             try {
                 const { data } = await vpFetch<{ outcome?: string; error?: string }>('/project-fair/portal/video-pitch/checkout/sync', token, { method: 'POST', body: JSON.stringify({ sessionId }) });
-                if (data?.outcome === 'paid') setNotice({ kind: 'ok', text: 'Pago confirmado. Tu solicitud quedó enviada al comité, que revisará la información de tu proyecto.' });
-                else if (data?.outcome === 'open') setNotice({ kind: 'info', text: 'El pago todavía no se confirmó. Si lo completaste, la confirmación llega en unos segundos; si no, puedes continuar el pago.' });
-                else setNotice({ kind: 'info', text: 'Todavía no vemos el pago confirmado. Si Stripe lo aceptó, la confirmación llega en unos segundos.' });
+                if (data?.outcome === 'paid') setNotice({ kind: 'ok', text: 'Aporte confirmado. Tu solicitud quedó enviada al comité, que revisará la información de tu proyecto.' });
+                else if (data?.outcome === 'open') setNotice({ kind: 'info', text: 'El aporte todavía no se confirmó. Si lo completaste, la confirmación llega en unos segundos; si no, puedes continuar.' });
+                else setNotice({ kind: 'info', text: 'Todavía no vemos el aporte confirmado. Si Stripe lo aceptó, la confirmación llega en unos segundos.' });
             } catch {
-                setNotice({ kind: 'error', text: 'No pudimos verificar el pago en este momento. Vuelve a cargar la página en unos segundos.' });
+                setNotice({ kind: 'error', text: 'No pudimos verificar el aporte en este momento. Vuelve a cargar la página en unos segundos.' });
             }
             await load(true);
             onChanged?.();
@@ -639,12 +608,12 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
                 method: 'POST', body: JSON.stringify({ returnUrl: window.location.href }),
             });
             if (res.status === 401) { onSessionExpired(); return; }
-            if (data?.alreadyPaid) { setNotice({ kind: 'ok', text: 'Este pago ya estaba confirmado.' }); await load(true); return; }
+            if (data?.alreadyPaid) { setNotice({ kind: 'ok', text: 'Este aporte ya estaba confirmado.' }); await load(true); return; }
             if (data?.code === 'no_plan') { setPlanModal(true); return; }
-            if (!res.ok || !data?.url) throw new Error(data?.error || 'No pudimos iniciar el pago.');
+            if (!res.ok || !data?.url) throw new Error(data?.error || 'No pudimos iniciar tu aporte.');
             window.location.assign(data.url);
         } catch (e: any) {
-            setNotice({ kind: 'error', text: e?.message || 'No pudimos iniciar el pago.' });
+            setNotice({ kind: 'error', text: e?.message || 'No pudimos iniciar tu aporte.' });
         } finally {
             setPaying(false);
         }
@@ -665,7 +634,7 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
             dirty.current = false;
             if (mode === 'pay') { await payNow(); return; }
             setPlanModal(false);
-            setNotice({ kind: 'ok', text: 'Tu solicitud y tu plan quedaron guardados. Puedes pagar cuando quieras desde esta pantalla o desde la tarjeta de «Mi proyecto».' });
+            setNotice({ kind: 'ok', text: 'Tu solicitud y tu plan quedaron guardados. Puedes hacer tu aporte cuando quieras desde esta pantalla o desde la tarjeta de «Mi proyecto».' });
             await load(true);
             onChanged?.();
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -681,8 +650,11 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
         if (!view || initialActionDone.current || !initialAction) return;
         initialActionDone.current = true;
         if (initialAction === 'plan') setPlanModal(true);
-        if (initialAction === 'pay') { if (view.commercial?.canPay) payNow(); else setPlanModal(true); }
-    }, [view, initialAction, payNow]);
+        // v4.1480 — «Solicitar Video Pitch» no dice que hay un aporte: antes de la
+        // pasarela se muestra el resumen con su valor. Con la solicitud ya enviada,
+        // la barra de arriba muestra el valor y desde ahí se continúa.
+        if (initialAction === 'pay' && view.status === 'draft') setPlanModal(true);
+    }, [view, initialAction]);
 
     // ── Decisión sobre el guion ──────────────────────────────────────
     const decide = async (decision: 'approve' | 'changes') => {
@@ -1050,11 +1022,11 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
                                 </button>
                             ) : view?.commercial?.canPay ? (
                                 <button type="button" onClick={payNow} disabled={paying || saving} className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60" style={{ background: BLUE }}>
-                                    {paying ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />} Continuar el pago
+                                    {paying ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />} Realizar aporte
                                 </button>
                             ) : (
                                 <button type="button" onClick={requestVideoPitch} disabled={requesting || saving} className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60" style={{ background: BLUE }}>
-                                    {requesting ? <Loader2 size={15} className="animate-spin" /> : <Clapperboard size={15} />} Revisar resumen y pagar
+                                    {requesting ? <Loader2 size={15} className="animate-spin" /> : <Clapperboard size={15} />} Revisar resumen y continuar
                                 </button>
                             )}
                         </div>

@@ -1,32 +1,32 @@
 # Recursos para motion graphics — Rotary Project Fair Colombia · Valledupar 2027
 
-Capturas de la interfaz REAL de «Mi proyecto» (v4.1479). Club, persona, proyecto
+Capturas de la interfaz REAL de «Mi proyecto» (v4.1480). Club, persona, proyecto
 y archivos son **inventados**; no hubo pagos (Stripe simulado).
 
 ## Capturas (`capturas/`, PNG)
 
 | Archivo | Descripción | Estado mostrado | Resolución | Uso sugerido |
 |---|---|---|---|---|
-| `01-mi-proyecto-completo.png` | Panel «Mi proyecto» completo, sin el pie | Postulado, inscripción sin pagar, video y presentación pendientes | 2880 × 4510 | Plano general; recorrido vertical |
-| `02-presentacion-audiovisual.png` | Sección «Video y presentación del proyecto» | Sin video ni solicitud | 3696 × 1806 | Apertura; las dos alternativas |
-| `03-carga-tu-propio-video.png` | Tarjeta «Carga tu propio video» | Sin video | 1818 × 1077 | Alternativa sin costo |
+| `01-mi-proyecto-completo.png` | Panel «Mi proyecto» completo, sin el pie | Postulado, inscripción sin pagar, video y presentación pendientes | 2880 × 4302 | Plano general; recorrido vertical |
+| `02-presentacion-audiovisual.png` | Sección «Video y presentación del proyecto» | Sin video ni solicitud | 3696 × 1896 | Apertura; las dos alternativas |
+| `03-carga-tu-propio-video.png` | Tarjeta «Carga tu propio video» | Sin video | 1818 × 1077 | Alternativa con video propio |
 | `04-video-pitch-profesional.png` | Tarjeta «Video Pitch Profesional» | Sin solicitud | 1818 × 1077 | Alternativa con IA |
 | `05-valor-especial-usd-65.png` | Precio: USD 130 tachado, USD 65, 50 % | Plan a la venta | 1662 × 333 | Primer plano del valor |
 | `06-configuracion-del-video-pitch.png` | Formulario de configuración completo | Borrador guardado, todo diligenciado | 3840 × 8736 | Recorrido vertical del proceso |
 | `07-idioma-voz-y-formato.png` | Idioma, objetivo, voz y formatos | Español con subtítulos en inglés, voz femenina | 3696 × 1569 | Personalización |
 | `08-carga-de-materiales.png` | Carga de fotografías y videos | Tres archivos de demostración cargados | 3696 × 2679 | Carga de materiales |
-| `09-resumen-y-pago.png` | Resumen de la configuración y pago | Antes de pagar (no se pagó nada) | 2688 × 3906 | Cierre del proceso |
-| `10-movil-presentacion-audiovisual.png` | La sección en un teléfono (390 px) | Sin video ni solicitud | 1074 × 3882 | Recorrido vertical en móvil |
+| `09-resumen-y-aporte.png` | Resumen de la configuración y aporte | Antes del aporte (no se cobró nada) | 2688 × 3906 | Cierre del proceso |
+| `10-movil-presentacion-audiovisual.png` | La sección en un teléfono (390 px) | Sin video ni solicitud | 1074 × 3972 | Recorrido vertical en móvil |
 | `10b-movil-pantalla.png` | Una pantalla de teléfono | Tras pulsar «Video del proyecto» en el avance | 1170 × 2532 | Dentro de un marco de teléfono |
-| `11-presentacion-del-proyecto.png` | Entrega de la presentación | Pendiente | 3696 × 447 | Recordatorio de la presentación |
-| `12-video-pitch-pendiente-de-pago.png` | La sección con la solicitud guardada | Pendiente de pago | 3696 × 1875 | «Guardar y pagar después» |
-| `13-tableta-presentacion-audiovisual.png` | La sección en tableta (820 px) | Sin video ni solicitud | 1544 × 1954 | Versión tableta |
-| `14-video-entregado.png` | La sección con el video ya entregado | Video recibido, en espera del comité | 2464 × 1208 | Resultado: video entregado |
-| `15-formularios-minimizados.png` | Formularios y recursos, minimizados | Estado con porcentaje y acción | 3696 × 1005 | Vista compacta |
-| `16-formularios-con-detalle.png` | Las mismas tarjetas con su detalle | Todas abiertas | 3696 × 1743 | Transición minimizar / maximizar |
-| `17-movil-mi-proyecto-completo.png` | Panel completo en un teléfono (390 px) | Inscripción sin pagar | 1170 × 12801 | Recorrido vertical en móvil |
-| `18-mi-proyecto-con-inscripcion-pagada.png` | Panel completo con la inscripción pagada | Video entregado; la inscripción va al final | 2560 × 4284 | Estado avanzado del proyecto |
-| `19-video-pitch-con-detalle.png` | El Video Pitch con el detalle desplegado | Valor, en qué se invierte y qué incluye | 3696 × 3393 | Revelar el valor |
+| `11-presentacion-del-proyecto.png` | Entrega de la presentación | Pendiente | 3696 × 537 | Recordatorio de la presentación |
+| `12-video-pitch-solicitud-guardada.png` | La sección con la solicitud guardada | Aporte pendiente | 3696 × 1965 | «Guardar y aportar después» |
+| `13-tableta-presentacion-audiovisual.png` | La sección en tableta (820 px) | Sin video ni solicitud | 1544 × 2014 | Versión tableta |
+| `14-video-entregado.png` | La sección con el video ya entregado | Video recibido, en espera del comité | 2464 × 1268 | Resultado: video entregado |
+| `15-formularios-minimizados.png` | Formularios y recursos, minimizados | Estado con porcentaje y acción | 3696 × 603 | Vista compacta |
+| `16-formularios-con-detalle.png` | Las mismas tarjetas con su detalle | Todas abiertas | 3696 × 1104 | Transición minimizar / maximizar |
+| `17-movil-mi-proyecto-completo.png` | Panel completo en un teléfono (390 px) | Inscripción sin pagar | 1170 × 12489 | Recorrido vertical en móvil |
+| `18-mi-proyecto-con-inscripcion-pagada.png` | Panel completo con la inscripción pagada | Video entregado; la inscripción va al final | 2560 × 4076 | Estado avanzado del proyecto |
+| `19-video-pitch-con-detalle.png` | El Video Pitch con el detalle desplegado | Valor, en qué se invierte y qué incluye | 3696 × 4047 | Revelar el valor |
 
 La cabecera de `01` muestra el logotipo genérico de la plataforma, no el de la
 Feria: el entorno de demostración no descarga archivos del sitio público.

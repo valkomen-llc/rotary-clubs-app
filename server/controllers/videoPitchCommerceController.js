@@ -32,7 +32,7 @@ import { readConfigForSubmission, portalLinkFor } from './projectFairController.
 import { withAccess, actorFrom } from './projectFairAdminController.js';
 import { ensureVideoPitchSchema } from '../lib/ensureVideoPitchSchema.js';
 import {
-    DEFAULT_PLANS, SPECIAL_PLAN, SUPERSEDED_PLAN_CODES, savingsPercent, staleOrderDecision, normalizePlanInput, planNeedsNewVersion, planSnapshot, OPEN_ORDER_STATUSES, ORDER_LABELS, commercialMeta,
+    DEFAULT_PLANS, SPECIAL_PLAN, SUPERSEDED_PLAN_CODES, savingsPercent, staleOrderDecision, normalizePlanInput, planNeedsNewVersion, planSnapshot, OPEN_ORDER_STATUSES, ORDER_LABELS, CLUB_COMMERCIAL_LABELS, commercialMeta,
     commercialStatusOf, canChoosePlan, toStripeAmount, fromStripeAmount, readSessionOutcome, reusableSession, formatMoney,
     DELIVERABLE_FORMATS, SUPPORTED_CURRENCIES, CREDIT_STAGES, CREDIT_UNIT_LABEL, normalizeCreditsBreakdown,
 } from '../lib/videoPitchCommerce.js';
@@ -43,7 +43,7 @@ import {
     applyStatus, notifyParticipantKind, systemActor,
 } from './videoPitchController.js';
 
-console.log('[videoPitchCommerceController] v4.1477.0 cargado — valor especial Valledupar 2027 (USD 65), reconciliación de órdenes anteriores, planes administrables, órdenes con precio histórico, Stripe Checkout por el webhook único, pagar después, exoneración y limpieza de subidas.');
+console.log('[videoPitchCommerceController] v4.1480.0 cargado — vocabulario de aportes para el club, valor especial Valledupar 2027 (USD 65), reconciliación de órdenes anteriores, planes administrables, órdenes con precio histórico, Stripe Checkout por el webhook único, pagar después, exoneración y limpieza de subidas.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const DEFAULT_FRONTEND_URL = 'https://app.clubplatform.org';
@@ -212,7 +212,7 @@ export const commercialViewOf = async (request) => {
     const status = commercialStatusOf({ request, order });
     const meta = commercialMeta(status);
     return {
-        status, label: meta.label, tone: meta.tone,
+        status, label: meta.label, clubLabel: CLUB_COMMERCIAL_LABELS[status] || meta.label, tone: meta.tone,
         planId: request.planId || null, order: shapeOrder(order),
         paymentWaived: Boolean(request.paymentWaived), paymentWaivedNote: request.paymentWaivedNote || null,
         canChoosePlan: canChoosePlan({ commercialStatus: status, requestStatus: request.status }),
@@ -312,7 +312,7 @@ const selectPlanFor = async ({ request, submission, planCode, actor }) => {
     const plan = await loadPlan(clean(planCode, 60));
     if (!plan || !plan.active) { const e = new Error('Ese plan no está disponible.'); e.code = 404; throw e; }
     const paid = await paidOrderOf(request.id);
-    if (paid) { const e = new Error('Esta solicitud ya tiene un pago confirmado.'); e.code = 409; throw e; }
+    if (paid) { const e = new Error('Esta solicitud ya tiene un aporte confirmado.'); e.code = 409; throw e; }
     const open = await openOrderOf(request.id);
     if (open && open.planId === plan.id && Number(open.amount) === Number(plan.priceAmount) && open.currency === plan.currency && open.status !== 'failed') {
         return { order: open, changed: false, plan };
@@ -561,7 +561,7 @@ export const portalSelectPlan = async (req, res) => {
         const { submission, account } = ctx;
         const request = await ensureDraft({ submission, account });
         const commercial = await commercialViewOf(request);
-        if (!commercial.canChoosePlan) return res.status(409).json({ error: 'Esta solicitud ya tiene un pago confirmado o está cancelada: no se puede cambiar el plan.' });
+        if (!commercial.canChoosePlan) return res.status(409).json({ error: 'Esta solicitud ya tiene un aporte confirmado o está cancelada: no se puede cambiar el plan.' });
         // Si el club manda sus respuestas, se guardan ANTES de todo (la compra nunca pierde lo escrito).
         if (req.body?.answers !== undefined && ['draft', 'info_required'].includes(request.status)) {
             const answers = normalizeAnswers(req.body.answers);
@@ -605,7 +605,7 @@ export const portalCheckout = async (req, res) => {
         res.json({ url: result.url, sessionId: result.sessionId, reused: result.reused });
     } catch (error) {
         console.error('[video-pitch-commerce] portalCheckout:', error);
-        res.status(502).json({ error: 'No pudimos iniciar el pago. Inténtalo de nuevo en unos minutos.' });
+        res.status(502).json({ error: 'No pudimos iniciar tu aporte. Inténtalo de nuevo en unos minutos.' });
     }
 };
 
@@ -622,7 +622,7 @@ export const portalSyncCheckout = async (req, res) => {
         res.json({ outcome, commercial: await commercialViewOf(await loadRequest(request.id)) });
     } catch (error) {
         console.error('[video-pitch-commerce] portalSyncCheckout:', error);
-        res.status(500).json({ error: 'No pudimos verificar el pago.' });
+        res.status(500).json({ error: 'No pudimos verificar tu aporte.' });
     }
 };
 

@@ -52,13 +52,13 @@ import {
     deleteVideoPitchObject,
 } from '../lib/videoPitchStorage.js';
 import { buildDossier, generateVideoPitchScript, auditScript } from '../lib/videoPitchAI.js';
-import { productionGate, commercialMeta, cardCopyOf, CREDIT_STAGES, CREDIT_UNIT_LABEL } from '../lib/videoPitchCommerce.js';
+import { productionGate, commercialMeta, clubWording, cardCopyOf, CREDIT_STAGES, CREDIT_UNIT_LABEL } from '../lib/videoPitchCommerce.js';
 
 // La capa comercial vive en su propio controlador y nos importa a nosotros: se
 // carga perezosamente para que el ciclo de importación no evalúe nada a medias.
 const commerce = async () => import('./videoPitchCommerceController.js');
 
-console.log('[videoPitchController] v4.1477.0 cargado — Voz preferida, duración máxima según el plan contratado y órdenes viejas reconciliadas al abrir. Video Pitch Profesional: solicitud precargada con materiales, planes y pago por Stripe (o pagar después), bandeja administrativa, guiones con IA sobre hechos verificados, aprobación, producción y entrega auditadas.');
+console.log('[videoPitchController] v4.1480.0 cargado — Voz preferida, duración máxima según el plan contratado y órdenes viejas reconciliadas al abrir. Video Pitch Profesional: solicitud precargada con materiales, planes y pago por Stripe (o pagar después), bandeja administrativa, guiones con IA sobre hechos verificados, aprobación, producción y entrega auditadas.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const refOf = (id) => String(id || '').replace(/-/g, '').slice(0, 8).toUpperCase();
@@ -105,7 +105,8 @@ const loadEvents = async (requestId, { participant = false } = {}) => {
     const { rows } = await db.query(
         `SELECT id, type, title, detail, metadata, "actorName", "actorRole", visibility, "createdAt" FROM "VideoPitchEvent"
          WHERE "requestId" = $1 ${participant ? "AND visibility = 'all'" : ''} ORDER BY "createdAt" DESC LIMIT 200`, [requestId]);
-    return rows;
+    // Lo que ve el club se dice en términos de aporte; lo guardado no cambia (v4.1480).
+    return participant ? rows.map(e => ({ ...e, title: clubWording(e.title) })) : rows;
 };
 
 export const logVpEvent = async (requestId, { type, title, detail = null, metadata = {}, actor = null, visibility = 'all' }) => {
@@ -226,9 +227,9 @@ export const systemActor = (name = 'Sistema') => ({ id: null, name, role: 'syste
 
 /** Avisos COMERCIALES al club (pendiente de pago, pago confirmado, pago fallido): misma deduplicación por clave. */
 const COMMERCIAL_MAIL = {
-    pending_payment: { subject: 'Tu solicitud de Video Pitch está guardada: falta el pago', body: ({ request, order }) => `Guardamos tu solicitud de <strong>Video Pitch Profesional</strong>${request.number ? ` (${esc(request.number)})` : ''} con el plan <strong>${esc(order?.planName || '')}</strong>${order ? ` por <strong>${esc(order.amountLabel || '')}</strong>` : ''}. Tus datos y materiales quedan guardados: cuando estés listo, entra a tu perfil y completa el pago. La producción empieza con el pago confirmado y los materiales necesarios.` },
-    payment_confirmed: { subject: 'Pago confirmado: tu Video Pitch entra en revisión', body: ({ order }) => `Recibimos tu pago del plan <strong>${esc(order?.planName || '')}</strong>${order ? ` (${esc(order.amountLabel || '')})` : ''}. Tu solicitud quedó enviada al comité, que revisará la información de tu proyecto y te avisará de cada avance. El comprobante de pago está disponible en tu perfil.` },
-    payment_failed: { subject: 'El pago de tu Video Pitch no se completó', body: () => `El pago no se pudo procesar. Tu solicitud y tus materiales siguen guardados: entra a tu perfil e intenta pagar de nuevo cuando quieras.` },
+    pending_payment: { subject: 'Tu solicitud de Video Pitch está guardada: falta tu aporte', body: ({ request, order }) => `Guardamos tu solicitud de <strong>Video Pitch Profesional</strong>${request.number ? ` (${esc(request.number)})` : ''} con el plan <strong>${esc(order?.planName || '')}</strong>${order ? ` por <strong>${esc(order.amountLabel || '')}</strong>` : ''}. Tus datos y materiales quedan guardados: cuando estés listo, entra a tu perfil y completa tu aporte. La producción empieza con el aporte confirmado y los materiales necesarios.` },
+    payment_confirmed: { subject: 'Aporte confirmado: tu Video Pitch entra en revisión', body: ({ order }) => `Recibimos tu aporte para <strong>${esc(order?.planName || '')}</strong>${order ? ` (${esc(order.amountLabel || '')})` : ''}. Tu solicitud quedó enviada al comité, que revisará la información de tu proyecto y te avisará de cada avance. El comprobante está disponible en tu perfil.` },
+    payment_failed: { subject: 'El aporte de tu Video Pitch no se completó', body: () => `El aporte no se pudo procesar. Tu solicitud y tus materiales siguen guardados: entra a tu perfil e inténtalo de nuevo cuando quieras.` },
 };
 export const notifyParticipantKind = async ({ request, submission, cfg, kind, eventKey }) => {
     const spec = COMMERCIAL_MAIL[kind];

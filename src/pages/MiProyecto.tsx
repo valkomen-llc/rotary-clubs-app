@@ -45,7 +45,7 @@ import { fetchPortalLinkFromAttendee } from '../lib/usePortalLinkFromAttendee';
 import { FORM_STATE_META, fmtDateTime, type FormCard, type FormState, type EditWindow } from '../lib/projectForms';
 import { inputCls, BLUE } from '../components/project-forms/FormFields';
 import ProjectFormView from '../components/project-forms/ProjectFormView';
-import { PresentationTemplateCard, NextStepCard } from '../components/project-forms/ProjectResourceCards';
+import { NextStepCard } from '../components/project-forms/ProjectResourceCards';
 import { VideoPitchCard } from '../components/project-forms/VideoPitchCard';
 import VideoPitchRequestView from '../components/project-forms/VideoPitchRequestView';
 import { ProjectVideoCard } from '../components/project-forms/ProjectVideoCard';
@@ -680,7 +680,7 @@ const MiProyecto = () => {
     // v4.1478 — Tarjetas minimizables. La que ofrece pedir autorización para
     // editar arranca abierta: esa acción está en el detalle.
     const pideAtencion = (f: FormCard) => Boolean(!f.canEdit && f.editWindow?.requestable && !f.editWindow?.requestedAt);
-    const claves: [string, boolean][] = [...forms.map(f => [f.key, pideAtencion(f)] as [string, boolean]), ['plantilla', false], ...(data.nextStep?.url ? [['siguiente', false] as [string, boolean]] : [])];
+    const claves: [string, boolean][] = [...forms.map(f => [f.key, pideAtencion(f)] as [string, boolean]), ...(data.nextStep?.url ? [['siguiente', false] as [string, boolean]] : [])];
     const algunaAbierta = claves.some(([k, d]) => tarjetas.isOpen(k, d));
     const tarjeta = (key: string, fallback = false): CardToggle => {
         const open = tarjetas.isOpen(key, fallback);
@@ -863,17 +863,14 @@ const MiProyecto = () => {
                             evenHeight={tarjetas.isOpen('video') === tarjetas.isOpen('video_pitch')}
                             footer={<PresentationDeliveryCard key={`pres-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onChanged={() => setDocRefresh(k => k + 1)} />}
                         >
-                            <ProjectVideoCard key={`pv-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openProjectVideoView(true, action === 'edit' ? 'edit' : action === 'replace' ? 'replace' : null)} refreshKey={pvRefresh} {...tarjeta('video')} />
+                            <ProjectVideoCard key={`pv-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openProjectVideoView(true, action === 'edit' ? 'edit' : action === 'replace' ? 'replace' : null)} refreshKey={pvRefresh} videoDelivered={Boolean(videoReq?.applies && videoReq.complete)} {...tarjeta('video')} />
                             <VideoPitchCard key={`vp-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openVideoPitchView(true, action === 'pay' ? 'pay' : action === 'plan' ? 'plan' : null)} refreshKey={vpRefresh} videoDelivered={Boolean(videoReq?.applies && videoReq.complete)} {...tarjeta('video_pitch')} />
                         </AudiovisualSection>
 
                         {/* Formularios y recursos del proyecto.
-                            v4.1264 — Una sola cuadrícula de dos columnas: arriba
-                            los formularios (Formulación | Solicitud del FDD), abajo
-                            la plantilla de presentación (debajo de la Formulación)
-                            y Rotary 31A (debajo del FDD), que dejó de ser una banda
-                            de ancho completo. En el móvil, una columna en ese
-                            mismo orden. */}
+                            v4.1480 — Tres columnas en el orden del proceso: Formulación,
+                            Solicitud del FDD y Rotary 31A. La plantilla de presentación
+                            salió de aquí: se repetía con «Presentación del proyecto». */}
                         <section id={FORMS_ANCHOR} tabIndex={-1} aria-labelledby="formularios-titulo" className="mb-8 scroll-mt-28 outline-none">
                             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
                                 <div className="min-w-0">
@@ -892,11 +889,8 @@ const MiProyecto = () => {
                                 </p>
                             )}
 
-                            <div className="mt-5 grid items-start gap-4 sm:grid-cols-2">
+                            <div className={`mt-5 grid gap-4 ${claves.length === 3 ? 'lg:grid-cols-3' : 'sm:grid-cols-2'} ${algunaAbierta ? 'items-start' : ''}`}>
                                 {forms.map(form => <FormCardTile key={form.key} form={form} onOpen={() => openFormView(form.key)} onRequest={() => requestEdit(form)} {...tarjeta(form.key, pideAtencion(form))} />)}
-                                {/* La descarga no depende del pago ni de los
-                                    formularios: es un recurso de apoyo. */}
-                                <PresentationTemplateCard key={`tpl-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} {...tarjeta('plantilla')} />
                                 {data.nextStep?.url && <NextStepCard nextStep={data.nextStep} {...tarjeta('siguiente')} />}
                             </div>
                         </section>

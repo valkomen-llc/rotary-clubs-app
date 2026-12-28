@@ -32,6 +32,17 @@ export const COMMERCIAL_STATUSES = [
 ];
 export const COMMERCIAL_KEYS = COMMERCIAL_STATUSES.map(s => s.key);
 export const commercialMeta = (key) => COMMERCIAL_STATUSES.find(s => s.key === key) || COMMERCIAL_STATUSES[0];
+/**
+ * v4.1480 — Cómo se le dice al CLUB: en términos de aporte, no de compra
+ * (pedido del cliente). El comité conserva sus rótulos contables, porque
+ * concilia contra la pasarela. Cambia la palabra, no el cobro ni el estado.
+ */
+export const CLUB_COMMERCIAL_LABELS = {
+    no_plan: 'Sin plan', plan_selected: 'Plan seleccionado', pending_payment: 'Aporte pendiente', processing: 'En proceso',
+    paid: 'Aporte confirmado', failed: 'Aporte no completado', cancelled: 'Cancelado', refunded: 'Aporte devuelto',
+};
+export const clubWording = (text) => (text ? String(text)
+    .replace(/Pago reembolsado/g, 'Aporte devuelto').replace(/\bPago\b/g, 'Aporte').replace(/\bpago\b/g, 'aporte') : text);
 export const isCommercialStatus = (k) => COMMERCIAL_KEYS.includes(k);
 
 /** Estados de una ORDEN (lo que pasó con un cobro concreto). */
@@ -291,9 +302,9 @@ export const cardCopyOf = ({ exists, requestStatus, commercialStatus, available,
     if (requestStatus === 'draft') {
         if (['pending_payment', 'failed', 'processing', 'plan_selected'].includes(commercialStatus)) {
             return {
-                headline: 'Tu solicitud y materiales están guardados. Solo falta completar el pago.',
+                headline: 'Tu solicitud y materiales están guardados. Solo falta completar tu aporte.',
                 actions: [
-                    { key: 'pay', label: 'Continuar el pago' },
+                    { key: 'pay', label: 'Solicitar Video Pitch' },
                     { key: 'open', label: 'Completar información' },
                     ...(planChoices > 1 ? [{ key: 'plan', label: 'Cambiar plan' }] : []),
                 ],
@@ -308,15 +319,15 @@ export const cardCopyOf = ({ exists, requestStatus, commercialStatus, available,
     if (requestStatus === 'info_required') return { headline: 'El comité necesita información adicional.', actions: [{ key: 'open', label: 'Completar información' }] };
     if (requestStatus === 'script_pending_approval') return { headline: 'El guion está listo para tu aprobación.', actions: [{ key: 'open', label: 'Revisar guion' }] };
     if (requestStatus === 'cancelled') return { headline: 'La solicitud fue cancelada.', actions: [{ key: 'open', label: 'Ver solicitud' }] };
-    if (commercialStatus === 'paid') return { headline: 'Pago confirmado. Estamos revisando la información de tu proyecto.', actions: [{ key: 'open', label: 'Ver seguimiento' }] };
+    if (commercialStatus === 'paid') return { headline: 'Aporte confirmado. Estamos revisando la información de tu proyecto.', actions: [{ key: 'open', label: 'Ver seguimiento' }] };
     if (['pending_payment', 'failed', 'processing'].includes(commercialStatus)) {
-        return { headline: 'Tu solicitud fue recibida. Solo falta completar el pago para iniciar la producción.', actions: [{ key: 'pay', label: 'Continuar el pago' }, { key: 'open', label: 'Ver seguimiento' }] };
+        return { headline: 'Tu solicitud fue recibida. Solo falta completar tu aporte para iniciar la producción.', actions: [{ key: 'pay', label: 'Solicitar Video Pitch' }, { key: 'open', label: 'Ver seguimiento' }] };
     }
     return { headline: 'Tu solicitud fue recibida y está en revisión.', actions: [{ key: 'open', label: 'Ver seguimiento' }] };
 };
 
 export default {
-    COMMERCIAL_STATUSES, COMMERCIAL_KEYS, commercialMeta, isCommercialStatus, ORDER_STATUSES, ORDER_LABELS, OPEN_ORDER_STATUSES,
+    COMMERCIAL_STATUSES, COMMERCIAL_KEYS, commercialMeta, CLUB_COMMERCIAL_LABELS, clubWording, isCommercialStatus, ORDER_STATUSES, ORDER_LABELS, OPEN_ORDER_STATUSES,
     SUPPORTED_CURRENCIES, DELIVERABLE_FORMATS, DEFAULT_PLANS, SPECIAL_PLAN, SUPERSEDED_PLAN_CODES, savingsPercent, staleOrderDecision, normalizePlanInput, VERSIONED_FIELDS, planNeedsNewVersion, planSnapshot,
     CREDIT_UNIT_LABEL, CREDIT_STAGES, creditStageMeta, normalizeCreditsBreakdown,
     ZERO_DECIMAL, toStripeAmount, fromStripeAmount, formatMoney, readSessionOutcome, REUSE_MARGIN_MS, reusableSession,

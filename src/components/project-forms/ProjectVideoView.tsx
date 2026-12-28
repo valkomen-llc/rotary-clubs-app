@@ -188,7 +188,7 @@ const ProjectVideoView = ({ token, onBack, onChanged, onSessionExpired, initialA
                 <div>
                     <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900"><ArrowLeft size={15} /> Volver a mi proyecto</button>
                     <h2 className="mt-2 flex items-center gap-2 text-xl font-bold text-slate-900"><UploadCloud size={20} style={{ color: BLUE }} /> Video del proyecto</h2>
-                    <p className="text-[13px] text-slate-500">{view?.identity.projectName} · {view?.identity.clubName} · {view?.identity.district} · <span className="font-semibold text-emerald-700">Video propio · Sin costo de producción</span></p>
+                    <p className="text-[13px] text-slate-500">{view?.identity.projectName} · {view?.identity.clubName} · {view?.identity.district} · <span className="font-semibold text-emerald-700">Video propio del club</span></p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
                     {view && status !== 'none' && <Badge label={view.statusLabel} tone={view.statusTone} />}

@@ -61,7 +61,7 @@ const CollapsibleCard = ({ icon, title, badge, action, notice, open, onToggle, m
     const bodyId = useId();
     return (
         <div data-tarjeta={open ? 'abierta' : 'minimizada'}
-            className={`min-w-0 rounded-2xl border border-slate-200 p-4 text-left shadow-sm sm:p-5 ${muted ? 'bg-slate-50/70' : 'bg-white'}`}>
+            className={`flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 p-4 text-left shadow-sm sm:p-5 ${muted ? 'bg-slate-50/70' : 'bg-white'}`}>
             <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${BLUE}12`, color: BLUE }}>{icon}</span>
                 <h3 className="min-w-0 flex-1 self-center break-words text-[16px] font-bold leading-snug text-slate-900">{title}</h3>
@@ -70,7 +70,7 @@ const CollapsibleCard = ({ icon, title, badge, action, notice, open, onToggle, m
             <div id={bodyId} hidden={!open} className="pt-2">{children}</div>
             {notice}
             {(badge || action) && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3">
                     {badge}
                     {action && <div className="ml-auto text-right">{action}</div>}
                 </div>

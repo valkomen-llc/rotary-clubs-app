@@ -2,8 +2,7 @@
 // Tarjeta «Video del proyecto» (video PROPIO del club) — v4.1298.0
 //
 // Va en la cuadrícula de «Mi proyecto» al lado de la del Video Pitch
-// Profesional: dos caminos claramente distintos. Ésta es «Video propio · Sin
-// costo de producción». Lo que muestra llega RESUELTO del servidor
+// Profesional: dos caminos claramente distintos. Ésta es el video propio del club. Lo que muestra llega RESUELTO del servidor
 // (`/portal/project-video`): estado, duración, fecha y los botones que tocan.
 // No reutiliza la barra de pago del Video Pitch. Ámbito del MÓDULO (v4.971).
 // ════════════════════════════════════════════════════════════════════
@@ -19,7 +18,7 @@ const FEATURES = ['Producción autónoma del club.', 'Carga directa del archivo.
 const ICONS = { open: ChevronRight, edit: PenLine, replace: Upload } as const;
 export type PvCardAction = 'open' | 'edit' | 'replace';
 
-export const ProjectVideoCard = ({ token, onSessionExpired, onOpen, refreshKey = 0, open, onToggle }: { token: string; onSessionExpired: () => void; onOpen: (action: PvCardAction) => void; refreshKey?: number } & CardToggle) => {
+export const ProjectVideoCard = ({ token, onSessionExpired, onOpen, refreshKey = 0, videoDelivered = false, open, onToggle }: { token: string; onSessionExpired: () => void; onOpen: (action: PvCardAction) => void; refreshKey?: number; videoDelivered?: boolean } & CardToggle) => {
     const [state, setState] = useState<PvPortalView | null>(null);
     const [loadError, setLoadError] = useState(false);
 
@@ -47,7 +46,10 @@ export const ProjectVideoCard = ({ token, onSessionExpired, onOpen, refreshKey =
             title="Carga tu propio video" subtitle="Video del proyecto"
             badges={(
                 <>
-                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">Sin costo</span>
+                    {/* v4.1480 — «Pendiente» mientras el proyecto no tenga video por ninguna de las dos vías. */}
+                    {state?.status === 'none' && !videoDelivered && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> Pendiente</span>
+                    )}
                     {state && state.status !== 'none' && (
                         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${tone.badge}`}><span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} /> {state.statusLabel}</span>
                     )}
