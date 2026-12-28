@@ -539,3 +539,9 @@ Pedido del cliente sobre `/mi-proyecto`. Qué quedó y por qué:
 - La plantilla de presentación vive sólo en `PresentationDeliveryCard`; sigue
   disponible si la entrega no aplica o no se pudo consultar.
 - Formularios: tres columnas desde `lg` cuando son tres tarjetas.
+
+### El avance, una sola vez — v4.1481
+
+El porcentaje va sólo en la cabecera (`ProgressSummary`). `DocumentProgressPanel`
+conserva la barra y los requisitos, y muestra el semáforo únicamente si la
+edición tiene fecha límite y falta algo.

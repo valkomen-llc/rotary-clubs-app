@@ -79,10 +79,11 @@ const DocumentProgressPanel = ({ token, status: data, onGoTo }: {
                         {data.deadline && <> Fecha límite para completarlos: <strong className="text-slate-700">{fmtDay(data.deadline)}</strong>.</>}
                     </p>
                 </div>
-                <div className="text-right">
-                    <p className="text-3xl font-extrabold tabular-nums" style={{ color: data.complete ? '#059669' : BLUE }}>{data.overallPct} %</p>
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${RISK_CLS[data.risk.tone] || RISK_CLS.slate}`}>{data.complete ? 'Documentación completa' : data.risk.label}</span>
-                </div>
+                {/* v4.1481 — El porcentaje ya está en la cabecera de la página: acá no se
+                    repite. El semáforo sólo dice algo cuando hay una fecha que cumplir. */}
+                {data.deadline && !data.complete && (
+                    <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${RISK_CLS[data.risk.tone] || RISK_CLS.slate}`}>{data.risk.label}</span>
+                )}
             </div>
             <div role="progressbar" aria-label={`Avance documental: ${data.overallPct} %`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={data.overallPct}
                 className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200">
