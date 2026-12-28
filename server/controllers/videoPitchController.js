@@ -41,7 +41,7 @@ import { isApplied, projectStateOf, projectStateMeta } from '../lib/projectFairL
 import { ensureVideoPitchSchema } from '../lib/ensureVideoPitchSchema.js';
 import {
     STATUSES, statusMeta, isStatus, canTransition, participantCanEdit, bulkStatusAllowed, transitionRequirements,
-    ADMIN_TRANSITIONS, PARTICIPANT_TRANSITIONS, summarizeRequests, LANGUAGES, OBJECTIVES, TONES, GUIDED_QUESTIONS, CONTEXT_TOPICS,
+    ADMIN_TRANSITIONS, PARTICIPANT_TRANSITIONS, summarizeRequests, LANGUAGES, VOICES, OBJECTIVES, TONES, GUIDED_QUESTIONS, CONTEXT_TOPICS,
     DESCRIPTION_MIN, normalizeAnswers, lockedIdentity, prefillFrom, projectContextOf, completionOf, validateForSubmit,
     FILE_KINDS, FILE_ROLES, MAX_FILES_PER_REQUEST, ACCEPTED_EXTENSIONS, maxMbFor, checkUploadMeta, judgeUploadedFile,
     qualityWarnings, fmtBytes, MATERIAL_TIPS, TARGET_SECONDS_DEFAULT, TARGET_SECONDS_MAX, clampTargetSeconds,
@@ -58,7 +58,7 @@ import { productionGate, commercialMeta, cardCopyOf, CREDIT_STAGES, CREDIT_UNIT_
 // carga perezosamente para que el ciclo de importación no evalúe nada a medias.
 const commerce = async () => import('./videoPitchCommerceController.js');
 
-console.log('[videoPitchController] v4.1296.0 cargado — Video Pitch Profesional: solicitud precargada con materiales, planes y pago por Stripe (o pagar después), bandeja administrativa, guiones con IA sobre hechos verificados, aprobación, producción y entrega auditadas.');
+console.log('[videoPitchController] v4.1477.0 cargado — Voz preferida, duración máxima según el plan contratado y órdenes viejas reconciliadas al abrir. Video Pitch Profesional: solicitud precargada con materiales, planes y pago por Stripe (o pagar después), bandeja administrativa, guiones con IA sobre hechos verificados, aprobación, producción y entrega auditadas.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const refOf = (id) => String(id || '').replace(/-/g, '').slice(0, 8).toUpperCase();
@@ -155,7 +155,7 @@ const shapeRequest = (r, submission) => ({
 });
 
 const CATALOG = {
-    statuses: STATUSES, languages: LANGUAGES, objectives: OBJECTIVES, tones: TONES, guidedQuestions: GUIDED_QUESTIONS, contextTopics: CONTEXT_TOPICS,
+    statuses: STATUSES, languages: LANGUAGES, voices: VOICES, objectives: OBJECTIVES, tones: TONES, guidedQuestions: GUIDED_QUESTIONS, contextTopics: CONTEXT_TOPICS,
     descriptionMin: DESCRIPTION_MIN, accept: ACCEPTED_EXTENSIONS.join(','), maxFiles: MAX_FILES_PER_REQUEST,
     limits: Object.fromEntries(Object.keys(FILE_KINDS).map(k => [k, maxMbFor(k)])), tips: MATERIAL_TIPS,
     scenePlan: SCENE_PLAN, targetSecondsDefault: TARGET_SECONDS_DEFAULT, targetSecondsMax: TARGET_SECONDS_MAX,
@@ -387,15 +387,21 @@ const portalView = async ({ request, submission, account }) => {
     // v4.1295 — Lo que el sistema YA sabe del proyecto, para mostrarlo en
     // sólo lectura: el club agrega sólo lo que falte.
     const context = projectContextOf({ submission, masterAnswers });
-    const { listPlans, commercialViewOf } = await commerce();
+    const { listPlans, commercialViewOf, reconcileStaleOrders } = await commerce();
     const plans = await listPlans({ onlyActive: true });
+    // v4.1477 — Si su orden abierta es de un plan reemplazado, se rehace ANTES de
+    // mostrar el valor: la tarjeta nunca anuncia un precio distinto del que se cobra.
+    if (request?.currentOrderId) {
+        const r = await reconcileStaleOrders({ requestId: request.id }).catch(() => null);
+        if (r && (r.replaced || r.paid)) request = await loadRequest(request.id);
+    }
     if (!request) {
         return {
             exists: false, status: 'not_requested', statusLabel: statusMeta('not_requested').label, ...availability,
             identity: lockedIdentity(submission), prefill, context, catalog: CATALOG, request: null, files: [], scripts: [], events: [],
             canEdit: availability.available, deliverable: null, plans,
             commercial: { status: 'no_plan', label: commercialMeta('no_plan').label, tone: 'slate', planId: null, order: null, paymentWaived: false, canChoosePlan: true, canPay: false },
-            card: cardCopyOf({ exists: false, requestStatus: 'not_requested', commercialStatus: 'no_plan', available: availability.available }),
+            card: cardCopyOf({ exists: false, requestStatus: 'not_requested', commercialStatus: 'no_plan', available: availability.available, planChoices: plans.length }),
         };
     }
     const commercial = await commercialViewOf(request);
@@ -411,7 +417,7 @@ const portalView = async ({ request, submission, account }) => {
         status: request.status, statusLabel: statusMeta(request.status).label,
         request: shapeRequest(request, submission),
         identity: lockedIdentity(submission), prefill, context, catalog: CATALOG, plans, commercial,
-        card: cardCopyOf({ exists: true, requestStatus: request.status, commercialStatus: commercial.status, available: availability.available }),
+        card: cardCopyOf({ exists: true, requestStatus: request.status, commercialStatus: commercial.status, available: availability.available, planChoices: plans.length }),
         revision: request.lastEditedAt ? new Date(request.lastEditedAt).toISOString() : null,
         files: materials.map(shapeFile),
         scripts: visibleScripts.map(s => shapeScript(s, request)),
@@ -479,7 +485,9 @@ export const portalSave = async (req, res) => {
         const { rows: saved } = await db.query('UPDATE "VideoPitchRequest" SET answers = $2::jsonb, "completionPct" = $3, "lastEditedAt" = NOW(), "updatedAt" = NOW() WHERE id = $1 RETURNING "lastEditedAt"',
             [request.id, JSON.stringify(answers), pct]);
         const revision = saved[0]?.lastEditedAt ? new Date(saved[0].lastEditedAt).toISOString() : new Date().toISOString();
-        res.json({ ok: true, savedAt: revision, revision, completionPct: pct, status: request.status, requestId: request.id });
+        res.json({ ok: true, savedAt: revision, revision, completionPct: pct, status: request.status, requestId: request.id,
+            // v4.1477 — Lo que falta, con lo RECIÉN guardado (antes sólo se calculaba al abrir).
+            validation: { ...validateForSubmit(answers), warnings: [] } });
     } catch (error) {
         console.error('[video-pitch] portalSave:', error);
         res.status(500).json({ error: 'No pudimos guardar tu solicitud.' });
@@ -866,6 +874,13 @@ const adminContext = async (req, res) => {
     return { request, submission };
 };
 
+/** El máximo del video es el del plan que el club CONTRATÓ (su fotografía), no el del catálogo de hoy. */
+const maxSecondsFor = async (request) => {
+    const { currentOrderOf } = await commerce();
+    const order = await currentOrderOf(request);
+    return clampTargetSeconds(Number(order?.snapshot?.maxDurationSec) || TARGET_SECONDS_MAX);
+};
+
 const detailOf = async (request, submission, access) => {
     const [files, scripts, events, notifications, masterAnswers] = await Promise.all([
         loadFiles(request.id, { includeDeleted: true }), loadScripts(request.id), loadEvents(request.id),
@@ -875,6 +890,7 @@ const detailOf = async (request, submission, access) => {
     const dossier = buildDossier({ request, submission, masterAnswers, files });
     const { commercialViewOf, loadOrders, shapeOrder } = await commerce();
     const commercial = await commercialViewOf(request);
+    const maxSeconds = await maxSecondsFor(request);
     const orders = (await loadOrders(request.id)).map(shapeOrder);
     return {
         request: shapeRequest(request, submission),
@@ -897,7 +913,7 @@ const detailOf = async (request, submission, access) => {
                 || productionGate(k, { commercialStatus: request.commercialStatus, paymentWaived: request.paymentWaived }),
         })),
         access: { view: !!access.view, comment: !!access.comment, manage: !!access.changeStatus, export: !!access.export, remove: !!access.remove, config: !!access.config },
-        catalog: CATALOG,
+        catalog: { ...CATALOG, targetSecondsMax: maxSeconds, targetSecondsDefault: Math.min(maxSeconds, TARGET_SECONDS_DEFAULT) },
     };
 };
 
@@ -1062,7 +1078,8 @@ export const adminGenerateScript = withSchema(async (req, res, { access }) => {
     const answers = normalizeAnswers(request.answers);
     const language = LANGUAGES.some(l => l.key === req.body?.language) ? req.body.language : (answers.preferences.language || 'es');
     const tone = TONES.some(t => t.key === req.body?.tone) ? req.body.tone : 'inspiring';
-    const targetSeconds = clampTargetSeconds(req.body?.targetSeconds ?? TARGET_SECONDS_DEFAULT);
+    const maxSeconds = await maxSecondsFor(request);
+    const targetSeconds = Math.min(maxSeconds, clampTargetSeconds(req.body?.targetSeconds ?? TARGET_SECONDS_DEFAULT));
     const instructions = clean(req.body?.instructions, 2000);
     const provider = ['openai', 'anthropic', 'gemini'].includes(req.body?.provider) ? req.body.provider : undefined;
     const scene = Number(req.body?.scene) >= 1 && Number(req.body?.scene) <= 5 ? Number(req.body.scene) : null;
@@ -1073,7 +1090,7 @@ export const adminGenerateScript = withSchema(async (req, res, { access }) => {
     const dossier = buildDossier({ request, submission, masterAnswers, files, edition: cfg?.edition });
     let generated;
     try {
-        generated = await generateVideoPitchScript({ dossier, language, tone, targetSeconds, instructions, previousScript: basedOn?.content || null, onlyScene: scene, provider });
+        generated = await generateVideoPitchScript({ dossier, language, tone, targetSeconds, maxSeconds, instructions, previousScript: basedOn?.content || null, onlyScene: scene, provider });
     } catch (e) {
         console.error('[video-pitch] IA:', e?.message);
         return res.status(502).json({ error: `La IA no pudo generar el guion. ${e?.message || ''}`.trim() });
@@ -1101,8 +1118,9 @@ export const adminSaveScript = withSchema(async (req, res, { access }) => {
     const actor = actorFrom(req, access);
     const basedOn = req.body?.basedOnId ? await loadScript(request.id, clean(req.body.basedOnId, 60)) : null;
     const files = await loadFiles(request.id);
-    const targetSeconds = clampTargetSeconds(req.body?.content?.targetSeconds ?? basedOn?.targetSeconds ?? TARGET_SECONDS_DEFAULT);
-    const norm = normalizeScript(req.body?.content, { targetSeconds, fileIds: files.map(f => f.id) });
+    const maxSeconds = await maxSecondsFor(request);
+    const targetSeconds = Math.min(maxSeconds, clampTargetSeconds(req.body?.content?.targetSeconds ?? basedOn?.targetSeconds ?? TARGET_SECONDS_DEFAULT));
+    const norm = normalizeScript(req.body?.content, { targetSeconds, maxSeconds, fileIds: files.map(f => f.id) });
     if (!norm.ok) return res.status(400).json({ error: norm.problems.join(' ') });
     const masterAnswers = await loadMasterAnswers(submission.id);
     const dossier = buildDossier({ request, submission, masterAnswers, files });

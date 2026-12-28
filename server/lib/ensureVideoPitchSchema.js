@@ -47,7 +47,8 @@ export const OWNED_COLUMNS = {
     VideoPitchEvent: [],
     VideoPitchNotification: [],
     // v4.1297 — los créditos de producción IA del plan y su reparto por etapa.
-    VideoPitchPlan: ['creditsIncluded', 'creditsBreakdown'],
+    // v4.1477 — el valor habitual (tachado) y la frase que acompaña al precio.
+    VideoPitchPlan: ['creditsIncluded', 'creditsBreakdown', 'referencePriceAmount', 'priceNote'],
     VideoPitchPlanVersion: [],
     VideoPitchOrder: [],
     VideoPitchStripeEvent: [],
@@ -210,6 +211,8 @@ export async function ensureVideoPitchSchema() {
     await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS "VideoPitchPlan_code_key" ON "VideoPitchPlan" (code)`);
     await addColumn(`ALTER TABLE "VideoPitchPlan" ADD COLUMN IF NOT EXISTS "creditsIncluded" INT NOT NULL DEFAULT 0`);
     await addColumn(`ALTER TABLE "VideoPitchPlan" ADD COLUMN IF NOT EXISTS "creditsBreakdown" JSONB NOT NULL DEFAULT '[]'::jsonb`);
+    await addColumn(`ALTER TABLE "VideoPitchPlan" ADD COLUMN IF NOT EXISTS "referencePriceAmount" NUMERIC(14,2)`);
+    await addColumn(`ALTER TABLE "VideoPitchPlan" ADD COLUMN IF NOT EXISTS "priceNote" TEXT`);
 
     await db.query(`
         CREATE TABLE IF NOT EXISTS "VideoPitchPlanVersion" (

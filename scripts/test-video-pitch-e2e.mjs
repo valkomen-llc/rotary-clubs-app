@@ -73,6 +73,7 @@ const stripeState = {
     },
     expire(id) { const sess = stripeSessions.get(id); if (sess && sess.status === 'open') sess.status = 'expired'; return sess; },
     sessions: stripeSessions,
+    down: false, // Stripe caído: toda petición responde 503
 };
 const stripeSrv = http.createServer((req, res) => {
     const chunks = [];
@@ -82,6 +83,7 @@ const stripeSrv = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://x');
         const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
         let m;
+        if (stripeState.down) return json(503, { error: { message: 'Stripe no responde' } });
         if (req.method === 'POST' && u.pathname === '/v1/checkout/sessions') {
             const id = `cs_test_${++stripeSeq}`;
             const metadata = {}; for (const [k, v] of Object.entries(body)) { const mm = /^metadata\[(.+)\]$/.exec(k); if (mm) metadata[mm[1]] = v; }
@@ -121,7 +123,7 @@ await db.query(`INSERT INTO "CalendarEvent" (id, title, slug) VALUES ('evt-xii',
 const { default: router } = await import(`${REPO}/server/routes/project-fair.js`);
 const { ensureTables } = await import(`${REPO}/server/controllers/projectFairController.js`);
 await ensureTables();
-await db.query(`INSERT INTO "ProjectFairConfig" (key, "eventId", config) VALUES ('evt-xii','evt-xii','{}') ON CONFLICT DO NOTHING`);
+await db.query(`INSERT INTO "ProjectFairConfig" (key, "eventId", config) VALUES ('evt-xii','evt-xii','{"access":{"translators":["viewer@x.org"]}}') ON CONFLICT DO NOTHING`);
 
 const sub = async (ref, wf, extra = {}) => {
     const { rows } = await db.query(`INSERT INTO "ProjectFairSubmission" ("publicRef", "eventId", "firstName", "lastName", email, "clubName", district, "projectName", "projectDescription", "workflowStatus", status, "archivedAt", phone, "focusArea", "budgetUsd")
@@ -146,6 +148,8 @@ const BASE = `http://127.0.0.1:${srv.address().port}/api/project-fair`;
 const SECRET = process.env.JWT_SECRET || 'rotary_secret_key_2026';
 const admin = jwt.sign({ id: 'u-admin', email: 'admin@feria.org', role: 'administrator', clubId: 'c1' }, SECRET);
 const viewer = jwt.sign({ id: 'u-view', email: 'viewer@x.org', role: 'editor' }, SECRET);
+// v4.1326 — Sin perfil en la Feria no se ve nada: `viewer` lee como traductor y `outsider` no tiene perfil.
+const outsider = jwt.sign({ id: 'u-out', email: 'fuera@x.org', role: 'editor' }, SECRET);
 const portal = (s) => jwt.sign({ sub: s.accountId, submissionId: s.id, email: s.email, aud: 'project-fair-portal' }, SECRET);
 
 let n = 0;
@@ -199,6 +203,7 @@ const answers = {
 };
 r = await call('PUT', '/portal/video-pitch', portal(A), { answers });
 ok(r.status === 200 && r.data.status === 'draft' && r.data.completionPct > 40, 'guardar crea el borrador y mide el avance');
+ok(r.data.validation.ok === false && r.data.validation.errors.map(e => e.field).join() === 'consent.mediaAuthorization', '…y dice qué falta con lo recién guardado (v4.1477)');
 r = await call('GET', '/portal/video-pitch', portal(A));
 ok(r.data.exists && r.data.request.status === 'draft' && r.data.request.number === null && r.data.canEdit, 'el borrador existe sin número y se puede editar');
 const reqId = r.data.request.id;
@@ -249,7 +254,20 @@ r = await call('GET', `/admin/video-pitch/${reqId}${EV}`, admin);
 ok(r.status === 200 && r.data.dossier.some(l => /\[Formulación\]/.test(l)) && r.data.files.length === 2 && r.data.files.filter(f => !f.deletedAt).length === 1, 'ficha: expediente con la Formulación y el archivo retirado conservado en el historial');
 
 console.log('── Planes y pago (v4.1296)');
-const { routeVideoPitchStripeEvent } = await import(`${REPO}/server/controllers/videoPitchCommerceController.js`);
+const { routeVideoPitchStripeEvent, reconcileStaleOrders } = await import(`${REPO}/server/controllers/videoPitchCommerceController.js`);
+// v4.1477 — De fábrica se vende UN plan: el valor especial de Valledupar 2027.
+r = await call('GET', '/portal/video-pitch/plans', portal(A));
+const special = r.data.plans[0];
+ok(r.data.plans.length === 1 && special.code === 'valledupar-2027' && special.priceAmount === 65 && special.priceLabel === 'USD 65' && special.referencePriceLabel === 'USD 130' && special.savingsPercent === 50 && special.maxDurationSec === 150, 'a la venta: un solo plan, USD 65 frente a USD 130 (50 %), hasta 150 s, resuelto en el servidor');
+r = await call('GET', `/admin/video-pitch/plans${EV}`, admin);
+const planBy = (code) => r.data.plans.find(p => p.code === code);
+const [essentialId, integralId, specialId] = ['essential', 'integral', 'valledupar-2027'].map(c => planBy(c).id);
+ok(planBy('essential').active === false && planBy('essential').priceAmount === 99 && planBy('integral').active === false && planBy('integral').priceAmount === 135 && planBy('valledupar-2027').versions.length === 1, 'Esencial e Integral quedan fuera de la venta, con su precio intacto; el especial nace con su versión');
+r = await call('GET', '/portal/video-pitch', portal(A));
+ok(!r.data.card.actions.some(a => a.key === 'plan') && r.data.plans.length === 1, 'con un solo plan no se ofrece «Cambiar plan»');
+// El recorrido de dos planes sigue existiendo: el comité los reactiva y retira el especial.
+const setActive = (id, active) => call('PUT', `/admin/video-pitch/plans/${id}${EV}`, admin, { active });
+for (const [id, on] of [[essentialId, true], [integralId, true], [specialId, false]]) ok((await setActive(id, on)).data.plan.active === on, `el comité ${on ? 'reactiva' : 'retira'} un plan desde el panel`);
 r = await call('GET', '/portal/video-pitch/plans', portal(A));
 ok(r.status === 200 && r.data.plans.length === 2 && r.data.plans[0].code === 'essential' && r.data.plans[0].priceAmount === 99 && r.data.plans[1].priceAmount === 135, 'el catálogo se siembra una vez: Esencial USD 99 e Integral USD 135');
 ok(r.data.plans[0].creditsIncluded === 1000 && r.data.plans[1].creditsIncluded === 1400 && r.data.plans[1].creditsBreakdown.length === 5 && r.data.creditStages.length === 5, 'cada plan trae sus créditos de producción IA y su reparto por etapa');
@@ -450,9 +468,63 @@ r = await call('PATCH', `/admin/video-pitch/${reqB}${EV}`, admin, { assigneeName
 ok(r.data.request.assigneeName === null && r.data.request.adminNotes === 'Prioridad alta' && (await call('GET', `/admin/video-pitch${EV}&assignee=__none__`, admin)).data.total === 2, 'retirar responsable y notas internas (A nunca tuvo: dos sin responsable)');
 r = await call('GET', `/admin/video-pitch${EV}&district=4281`, admin);
 ok(r.data.total === 1 && r.data.rows[0].district === '4281', 'filtro por distrito');
-ok((await call('GET', `/admin/video-pitch/export.csv${EV}`, viewer)).status === 403, 'exportar exige el permiso de exportación');
+ok((await call('GET', `/admin/video-pitch/export.csv${EV}`, outsider)).status === 403, 'exportar exige el permiso de exportación');
 r = await call('GET', `/admin/video-pitch/export.csv${EV}`, admin);
 ok(r.status === 200 && /text\/csv/.test(r.headers.get('content-type')) && r.data.includes(number) && r.data.includes('Entregado'), 'CSV con las dos solicitudes');
+
+console.log('── Valor especial: reconciliación de órdenes anteriores (v4.1477)');
+const R = {};
+for (const k of ['E', 'F', 'G', 'H']) R[k] = await sub(`FP-${k}`, 'received', { club: `Club ${k}` });
+const ordersOf = async (s) => (await db.query('SELECT * FROM "VideoPitchOrder" WHERE "submissionId" = $1 ORDER BY "createdAt"', [s.id])).rows;
+for (const k of ['E', 'F', 'G', 'H']) ok((await call('POST', '/portal/video-pitch/plan', portal(R[k]), { planCode: 'essential', answers })).data.order.amount === 99, `${k}: orden pendiente a USD 99`);
+const sess = {};
+for (const k of ['E', 'G', 'H']) sess[k] = (await call('POST', '/portal/video-pitch/checkout', portal(R[k]), {})).data.sessionId;
+stripeState.pay(sess.G); // G pagó, pero su webhook todavía no llegó
+const paidBefore = JSON.stringify((await ordersOf(A)).filter(o => o.status === 'paid'));
+const notifBefore = (await db.query('SELECT COUNT(*)::int AS n FROM "VideoPitchNotification"')).rows[0].n;
+for (const [id, on] of [[essentialId, false], [integralId, false], [specialId, true]]) await setActive(id, on);
+
+stripeState.down = true;
+let rec = await reconcileStaleOrders({ requestId: (await ordersOf(R.H))[0].requestId });
+ok(rec.kept === 1 && rec.replaced === 0 && (await ordersOf(R.H))[0].status === 'processing', 'con Stripe caído no se toca una orden que tiene sesión: podría estar pagada');
+r = await call('POST', '/portal/video-pitch/checkout', portal(R.H), {});
+ok(r.status === 502 && !r.data.url, '…y tampoco se cobra el valor anterior: se pide reintentar');
+stripeState.down = false;
+
+const dos = await Promise.all([reconcileStaleOrders(), reconcileStaleOrders()]);
+let oE = await ordersOf(R.E), oF = await ordersOf(R.F), oG = await ordersOf(R.G), oH = await ordersOf(R.H);
+ok(dos[0].replaced + dos[1].replaced === 4 && [oE, oF, oH].every(o => o.length === 2 && o[0].status === 'cancelled' && Number(o[0].amount) === 99 && o[1].status === 'pending_payment' && Number(o[1].amount) === 65), 'dos procesos a la vez: cada orden pendiente (E, F, H y la de B) se rehace UNA vez, de 99 a 65; la anterior queda cancelada con su valor');
+ok(stripeState.sessions.get(sess.E).status === 'expired' && stripeState.sessions.get(sess.H).status === 'expired', 'las sesiones de pago de USD 99 quedan vencidas: nadie puede pagarlas');
+ok(oG.length === 1 && oG[0].status === 'paid' && Number(oG[0].amount) === 99, 'quien ya había pagado USD 99 queda pagado con su valor histórico, sin orden nueva');
+ok(JSON.stringify((await ordersOf(A)).filter(o => o.status === 'paid')) === paidBefore, 'una orden pagada antes no cambia en nada');
+ok((await db.query(`SELECT COUNT(*)::int AS n FROM "VideoPitchNotification" WHERE kind <> 'payment_confirmed' AND kind <> 'received'`)).rows[0].n <= notifBefore, 'rehacer órdenes no manda correos');
+rec = await reconcileStaleOrders();
+ok(rec.replaced === 0 && rec.paid === 0 && rec.kept === 0, 'volver a correrla no hace nada');
+r = await call('GET', '/portal/video-pitch', portal(R.E));
+ok(r.data.commercial.order.amountLabel === 'USD 65' && r.data.commercial.status === 'pending_payment' && r.data.card.actions.map(a => a.label).join() === 'Continuar el pago,Completar información' && r.data.request.answers.preferences.language === answers.preferences.language, 'el club ve USD 65, «Continuar el pago» y «Completar información»; su configuración sigue');
+ok(r.data.events.some(e => /USD 99 → USD 65/.test(e.title)), '…y su historial dice qué cambió');
+r = await call('POST', '/portal/video-pitch/checkout', portal(R.E), { amount: 1, price: 1, planCode: 'essential' });
+const sE2 = stripeState.sessions.get(r.data.sessionId);
+ok(sE2.id !== sess.E && sE2.amount_total === 6500 && sE2.currency === 'usd', 'la sesión nueva cobra 6500 centavos, aunque el navegador mande otro importe u otro plan');
+ok((await call('POST', '/portal/video-pitch/plan', portal(R.F), { planCode: 'essential' })).status === 404, 'un plan retirado ya no se puede elegir');
+stripeState.pay(sE2.id);
+await routeVideoPitchStripeEvent({ id: 'evt_paid_E', type: 'checkout.session.completed', data: { object: stripeState.sessions.get(sE2.id) } }, 'paid');
+r = await call('GET', `/admin/video-pitch${EV}&commercial=paid`, admin);
+const amounts = r.data.rows.map(x => x.amount).sort((a, b) => a - b).join();
+ok(amounts === '65,99,99' && r.data.kpis.revenue === 65 + 99 + 99, 'panel e ingresos: cada venta con lo que de verdad se cobró');
+
+console.log('── Voz, y duración según el plan contratado (v4.1477)');
+r = await call('PUT', '/portal/video-pitch', portal(R.F), { answers: { ...answers, preferences: { ...answers.preferences, voice: 'female' } } });
+ok(r.status === 200 && (await call('GET', '/portal/video-pitch', portal(R.F))).data.request.answers.preferences.voice === 'female', 'la preferencia de voz se guarda');
+await call('PUT', '/portal/video-pitch', portal(R.F), { answers: { ...answers, preferences: { ...answers.preferences, voice: '<b>' } } });
+ok((await call('GET', '/portal/video-pitch', portal(R.F))).data.request.answers.preferences.voice === '', 'un valor fuera del catálogo no entra');
+const eReq = oE[0].requestId;
+ok((await call('GET', `/admin/video-pitch/${eReq}${EV}`, admin)).data.catalog.targetSecondsMax === 150 && (await call('GET', `/admin/video-pitch/${reqId}${EV}`, admin)).data.catalog.targetSecondsMax === 180, 'el editor de guion usa el máximo CONTRATADO: 150 s en el especial, 180 s en el Esencial ya pagado');
+const largas = [1, 2, 3, 4, 5].map(i => ({ number: i, narration: `Escena ${i}.`, durationSec: 34 }));
+r = await call('POST', `/admin/video-pitch/${eReq}/scripts${EV}`, admin, { content: { title: 'Largo', scenes: largas } });
+ok(r.status === 400 && /máximo es 150/.test(r.data.error), 'un guion de 170 s no entra en un plan de 150 s');
+r = await call('POST', `/admin/video-pitch/${eReq}/scripts${EV}`, admin, { content: { title: 'Justo', scenes: largas.map(s => ({ ...s, durationSec: 30 })) } });
+ok(r.status === 201 && r.data.scripts[0].totalSeconds === 150, 'uno de 150 s, sí');
 
 console.log(`\n✅ ${n} comprobaciones, todas en verde (Postgres real, S3 simulado, router real).`);
 srv.close(); s3.close(); stripeSrv.close();

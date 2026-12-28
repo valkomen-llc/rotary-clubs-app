@@ -56,7 +56,7 @@ export interface VpEvent {
 export interface VpAnswers {
     identification: { responsibleName: string; email: string; whatsapp: string };
     story: Record<string, string> & { description: string };
-    preferences: { language: string; objective: string; objectiveOther: string; notes: string };
+    preferences: { language: string; objective: string; objectiveOther: string; voice?: string; notes: string };
     consent: { mediaAuthorization: boolean };
 }
 export interface VpRequest {
@@ -69,7 +69,7 @@ export interface VpRequest {
     identity: { district: string; clubName: string; projectName: string; publicRef: string; submissionId: string | null };
 }
 export interface VpCatalog {
-    statuses: VpStatusMeta[]; languages: { key: string; label: string }[]; objectives: { key: string; label: string }[];
+    statuses: VpStatusMeta[]; languages: { key: string; label: string }[]; voices?: { key: string; label: string }[]; objectives: { key: string; label: string }[];
     tones: { key: string; label: string }[]; guidedQuestions: { key: string; label: string; source: string | null }[];
     contextTopics?: { key: string; label: string; source: string | null }[];
     descriptionMin: number; accept: string; maxFiles: number; limits: Record<string, number>;
@@ -98,6 +98,8 @@ export interface VpPlan {
     features: string[]; deliverables: string[]; maxDurationSec: number; revisionRounds: number; sortOrder: number; active: boolean;
     /** v4.1297 — créditos de producción IA incluidos y su reparto por etapa (suma 100). */
     creditsIncluded: number; creditsBreakdown: { key: string; share: number; label: string }[];
+    /** v4.1477 — valor habitual (sólo si es mayor que el precio), la reducción y su frase, ya resueltos. */
+    referencePriceAmount?: number | null; referencePriceLabel?: string | null; savingsPercent?: number; priceNote?: string;
     currentVersionId: string | null; updatedAt?: string; updatedBy?: string | null;
     versions?: { id: string; versionNumber: number; snapshot: any; createdAt: string; createdByName: string | null }[]; orders?: number; paidOrders?: number;
 }
@@ -116,6 +118,11 @@ export interface VpCardCopy { headline: string | null; actions: { key: 'start' |
 
 export const vpFmtDateTime = (iso?: string | null) =>
     (iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+/** «2 minutos y 30 segundos», para decir la duración máxima de un plan. */
+export const vpDurationWords = (s: number) => {
+    const m = Math.floor(s / 60); const r = Math.round(s % 60);
+    return [m ? `${m} minuto${m === 1 ? '' : 's'}` : '', r ? `${r} segundos` : ''].filter(Boolean).join(' y ');
+};
 export const vpFmtSeconds = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 /** Sube un archivo a una URL prefirmada informando el avance (fetch no lo da). */

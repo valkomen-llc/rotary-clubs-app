@@ -17,7 +17,7 @@
 // ════════════════════════════════════════════════════════════════════
 import { generateCopy } from '../services/copywritingService.js';
 import {
-    SCENE_PLAN, sceneDurations, clampTargetSeconds, normalizeScript, GUIDED_QUESTIONS, languageLabel, objectiveLabel,
+    SCENE_PLAN, sceneDurations, clampTargetSeconds, normalizeScript, GUIDED_QUESTIONS, languageLabel, objectiveLabel, voiceLabel,
     LEGACY_STORY_KEYS,
     TONES, LANGUAGES,
 } from './videoPitchSpec.js';
@@ -50,6 +50,7 @@ export const buildDossier = ({ request, submission, masterAnswers = null, files 
     // Respuestas guiadas de solicitudes anteriores a v4.1295, si las hay.
     for (const q of GUIDED_QUESTIONS) if (LEGACY_STORY_KEYS.includes(q.key)) push(q.label, st[q.key], 'solicitud');
     push('Objetivo principal del video', objectiveLabel(pr.objective) + (pr.objective === 'other' && pr.objectiveOther ? ` (${pr.objectiveOther})` : ''), 'solicitud');
+    push('Preferencia de voz', voiceLabel(pr.voice), 'solicitud');
     push('Observaciones para producción', pr.notes, 'solicitud');
     push('Contacto', [id.responsibleName, id.email, id.whatsapp].filter(Boolean).join(' · '), 'solicitud');
 
@@ -90,7 +91,7 @@ FORMATO: responde SOLO con JSON válido, sin texto alrededor, con esta forma exa
 
 const narrationLanguage = (language) => (language === 'en' || language === 'en_sub_es' ? 'inglés' : 'español');
 
-export const buildUserPrompt = ({ dossier, language, tone, targetSeconds, instructions, previousScript = null, onlyScene = null }) => {
+export const buildUserPrompt = ({ dossier, language, tone, targetSeconds, maxSeconds = 180, instructions, previousScript = null, onlyScene = null }) => {
     const durations = sceneDurations(targetSeconds);
     const plan = SCENE_PLAN.map((s, i) => `Escena ${s.number} — ${s.title} (${durations[i]} s): ${s.goal}`).join('\n');
     const mats = dossier.materials.length
@@ -101,7 +102,7 @@ export const buildUserPrompt = ({ dossier, language, tone, targetSeconds, instru
     const parts = [
         `EXPEDIENTE DEL PROYECTO\n${dossier.text || '(vacío)'}`,
         `MATERIALES DISPONIBLES\n${mats}`,
-        `PARÁMETROS\n- Idioma del video: ${langLabel} (narración en ${narrationLanguage(language)})\n- Duración objetivo: ${clampTargetSeconds(targetSeconds)} segundos (máximo 180)\n- Tono: ${toneLabel}`,
+        `PARÁMETROS\n- Idioma del video: ${langLabel} (narración en ${narrationLanguage(language)})\n- Duración objetivo: ${clampTargetSeconds(targetSeconds)} segundos (máximo ${maxSeconds}, sumando las cinco escenas)\n- Tono: ${toneLabel}`,
         `ESTRUCTURA\n${plan}`,
     ];
     if (instructions) parts.push(`INSTRUCCIONES DEL COMITÉ\n${clean(instructions, 2000)}`);
@@ -152,10 +153,10 @@ export const auditScript = (script, dossier) => {
  * el proveedor y el modelo que respondieron, y la auditoría de cifras.
  */
 export const generateVideoPitchScript = async ({
-    dossier, language = 'es', tone = 'inspiring', targetSeconds = 150, instructions = '',
+    dossier, language = 'es', tone = 'inspiring', targetSeconds = 150, maxSeconds = 180, instructions = '',
     previousScript = null, onlyScene = null, provider = undefined,
 }) => {
-    const userText = buildUserPrompt({ dossier, language, tone, targetSeconds, instructions, previousScript, onlyScene });
+    const userText = buildUserPrompt({ dossier, language, tone, targetSeconds, maxSeconds, instructions, previousScript, onlyScene });
     const fileIds = dossier.materials.map(f => f.id);
     let lastError = null;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -172,7 +173,7 @@ export const generateVideoPitchScript = async ({
         const merged = previousScript && onlyScene
             ? { ...previousScript, scenes: (previousScript.scenes || []).map(s => (Number(s.number) === Number(onlyScene) ? (parsed.scenes || []).find(x => Number(x.number) === Number(onlyScene)) || s : s)), missingInfo: parsed.missingInfo || previousScript.missingInfo }
             : parsed;
-        const norm = normalizeScript(merged, { targetSeconds, fileIds });
+        const norm = normalizeScript(merged, { targetSeconds, fileIds, maxSeconds, fit: true });
         if (!norm.ok) { lastError = norm.problems.join(' '); continue; }
         return {
             script: norm.script,

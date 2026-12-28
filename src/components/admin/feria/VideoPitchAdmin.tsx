@@ -581,6 +581,8 @@ const PlanEditor = ({ plan, formats, currencies, creditStages, onSaved, onCancel
                 {field('Código interno', <input value={draft.code || ''} disabled={!isNew} onChange={e => setDraft({ ...draft, code: e.target.value })} className={`${input} disabled:bg-slate-100`} placeholder="essential" />)}
                 {field('Descripción', <input value={draft.description || ''} onChange={e => setDraft({ ...draft, description: e.target.value })} className={input} />, true)}
                 {field('Precio', <input type="number" min={0} step="0.01" value={draft.priceAmount ?? 0} onChange={e => setDraft({ ...draft, priceAmount: Number(e.target.value) })} className={input} />)}
+                {field('Valor habitual de referencia (opcional, se muestra tachado)', <input type="number" min={0} step="0.01" value={draft.referencePriceAmount ?? ''} onChange={e => setDraft({ ...draft, referencePriceAmount: e.target.value === '' ? null : Number(e.target.value) })} className={input} placeholder="Vacío: sin reducción" />)}
+                {field('Frase del precio (opcional)', <input value={draft.priceNote || ''} onChange={e => setDraft({ ...draft, priceNote: e.target.value })} className={input} placeholder="Valor especial para clubes participantes" />)}
                 {field('Moneda', <select value={draft.currency || 'USD'} onChange={e => setDraft({ ...draft, currency: e.target.value })} className={input}>{currencies.map(c => <option key={c} value={c}>{c}</option>)}</select>)}
                 {field('Características incluidas (una por línea)', <textarea value={featuresText} onChange={e => setFeaturesText(e.target.value)} rows={6} className={input} />, true)}
                 {field('Formatos de entrega', (
@@ -662,10 +664,10 @@ const PlansConfig = () => {
                                             <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">{p.name} {p.badge && <span className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: '#F7A81B' }}>{p.badge}</span>} {!p.active && <span className="rounded bg-slate-200 px-1.5 text-[10px] font-bold text-slate-600">Inactivo</span>}</p>
                                             <p className="text-[12px] text-slate-500">{p.code} · {p.description}</p>
                                         </div>
-                                        <p className="text-xl font-bold text-slate-900">{p.priceLabel}</p>
+                                        <div className="shrink-0 text-right">{p.referencePriceLabel && <p className="text-[12px] text-slate-500"><s>{p.referencePriceLabel}</s> · −{p.savingsPercent} %</p>}<p className="text-xl font-bold text-slate-900">{p.priceLabel}</p></div>
                                     </div>
                                     <ul className="mt-3 space-y-1">{p.features.map((f, i) => <li key={i} className="flex items-start gap-1.5 text-[12px] text-slate-700"><CheckCircle2 size={12} className="mt-0.5 shrink-0 text-emerald-600" /> {f}</li>)}</ul>
-                                    <p className="mt-3 text-[11px] text-slate-500">{p.deliverables.join(' + ')} · hasta {Math.round(p.maxDurationSec / 60)} min · {p.revisionRounds} rondas de ajustes · {p.creditsIncluded ? `${p.creditsIncluded.toLocaleString('es-CO')} créditos IA (${p.creditsBreakdown.map(b => `${b.share}% ${b.label.toLowerCase()}`).join(', ')})` : 'sin créditos definidos'} · {p.versions?.length || 0} versión(es) · {p.orders || 0} orden(es), {p.paidOrders || 0} pagada(s)</p>
+                                    <p className="mt-3 text-[11px] text-slate-500">{p.deliverables.join(' + ')} · hasta {vpFmtSeconds(p.maxDurationSec)} min · {p.revisionRounds} rondas de ajustes · {p.creditsIncluded ? `${p.creditsIncluded.toLocaleString('es-CO')} créditos IA (${p.creditsBreakdown.map(b => `${b.share}% ${b.label.toLowerCase()}`).join(', ')})` : 'sin créditos definidos'} · {p.versions?.length || 0} versión(es) · {p.orders || 0} orden(es), {p.paidOrders || 0} pagada(s)</p>
                                     {canEdit && <div className="mt-3"><Btn onClick={() => setEditing(p.id)}>Editar</Btn></div>}
                                 </>
                             )}
@@ -815,6 +817,7 @@ const DetailDrawer = ({ id, eventId, assignees, onClose, onChanged }: { id: stri
                                             <div><dt className="font-semibold text-slate-500">Responsable</dt><dd className="text-slate-800">{a.identification.responsibleName}</dd></div>
                                             <div><dt className="font-semibold text-slate-500">Contacto</dt><dd className="text-slate-800">{a.identification.email} · {a.identification.whatsapp}</dd></div>
                                             <div><dt className="font-semibold text-slate-500">Idioma</dt><dd className="text-slate-800">{detail.catalog.languages.find(l => l.key === a.preferences.language)?.label || '—'}</dd></div>
+                                            <div><dt className="font-semibold text-slate-500">Voz</dt><dd className="text-slate-800">{detail.catalog.voices?.find(v => v.key === a.preferences.voice)?.label || 'Sin preferencia'}</dd></div>
                                             <div><dt className="font-semibold text-slate-500">Objetivo</dt><dd className="text-slate-800">{detail.catalog.objectives.find(o => o.key === a.preferences.objective)?.label || '—'}{a.preferences.objectiveOther ? ` (${a.preferences.objectiveOther})` : ''}</dd></div>
                                             <div><dt className="font-semibold text-slate-500">Radicada</dt><dd className="text-slate-800">{vpFmtDateTime(r.submittedAt)}</dd></div>
                                             <div><dt className="font-semibold text-slate-500">Autorización de materiales</dt><dd className="text-slate-800">{a.consent.mediaAuthorization ? 'Confirmada por el club' : 'No confirmada'}</dd></div>

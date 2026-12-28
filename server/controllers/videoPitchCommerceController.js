@@ -32,7 +32,7 @@ import { readConfigForSubmission, portalLinkFor } from './projectFairController.
 import { withAccess, actorFrom } from './projectFairAdminController.js';
 import { ensureVideoPitchSchema } from '../lib/ensureVideoPitchSchema.js';
 import {
-    DEFAULT_PLANS, normalizePlanInput, planNeedsNewVersion, planSnapshot, OPEN_ORDER_STATUSES, ORDER_LABELS, commercialMeta,
+    DEFAULT_PLANS, SPECIAL_PLAN, SUPERSEDED_PLAN_CODES, savingsPercent, staleOrderDecision, normalizePlanInput, planNeedsNewVersion, planSnapshot, OPEN_ORDER_STATUSES, ORDER_LABELS, commercialMeta,
     commercialStatusOf, canChoosePlan, toStripeAmount, fromStripeAmount, readSessionOutcome, reusableSession, formatMoney,
     DELIVERABLE_FORMATS, SUPPORTED_CURRENCIES, CREDIT_STAGES, CREDIT_UNIT_LABEL, normalizeCreditsBreakdown,
 } from '../lib/videoPitchCommerce.js';
@@ -43,7 +43,7 @@ import {
     applyStatus, notifyParticipantKind, systemActor,
 } from './videoPitchController.js';
 
-console.log('[videoPitchCommerceController] v4.1297.0 cargado — planes administrables, órdenes con precio histórico, Stripe Checkout por el webhook único, pagar después, exoneración y limpieza de subidas.');
+console.log('[videoPitchCommerceController] v4.1477.0 cargado — valor especial Valledupar 2027 (USD 65), reconciliación de órdenes anteriores, planes administrables, órdenes con precio histórico, Stripe Checkout por el webhook único, pagar después, exoneración y limpieza de subidas.');
 
 const clean = (v, max = 250) => String(v ?? '').trim().slice(0, max);
 const DEFAULT_FRONTEND_URL = 'https://app.clubplatform.org';
@@ -64,9 +64,16 @@ export const getStripe = () => {
 };
 
 // ── Planes ───────────────────────────────────────────────────────────
+/** El valor habitual, la frase del precio y la reducción: calculados acá para que ninguna pantalla haga la cuenta. */
+const priceExtras = (p) => {
+    const reference = p.referencePriceAmount === null || p.referencePriceAmount === undefined ? null : Number(p.referencePriceAmount);
+    const savings = savingsPercent(p.priceAmount, reference);
+    return { referencePriceAmount: reference, referencePriceLabel: savings ? formatMoney(reference, p.currency) : null, savingsPercent: savings, priceNote: p.priceNote || '' };
+};
 const shapePlan = (p) => ({
     id: p.id, code: p.code, name: p.name, description: p.description || '', badge: p.badge || '',
     priceAmount: Number(p.priceAmount), currency: p.currency, priceLabel: formatMoney(p.priceAmount, p.currency),
+    ...priceExtras(p),
     features: Array.isArray(p.features) ? p.features : [], deliverables: Array.isArray(p.deliverables) ? p.deliverables : [],
     maxDurationSec: Number(p.maxDurationSec) || 180, revisionRounds: Number(p.revisionRounds) || 0,
     creditsIncluded: Number(p.creditsIncluded) || 0, creditsBreakdown: normalizeCreditsBreakdown(p.creditsBreakdown),
@@ -84,9 +91,50 @@ const insertVersion = async (plan, actor) => {
     return rows[0];
 };
 
+/**
+ * v4.1477 — El plan de Valledupar 2027 entra UNA vez y, en la MISMA sentencia,
+ * se retiran de la venta los que reemplaza: no hay instante con dos precios
+ * para lo mismo. Si el plan ya existe no toca nada, así que lo que el comité
+ * cambie después en el panel se respeta.
+ */
+const ensureSpecialPlan = async () => {
+    const d = SPECIAL_PLAN;
+    const { rows } = await db.query(`
+        WITH ins AS (
+            INSERT INTO "VideoPitchPlan" (code, name, description, badge, "priceAmount", "referencePriceAmount", "priceNote", currency, features, deliverables, "maxDurationSec", "revisionRounds", "sortOrder", active, "creditsIncluded", "creditsBreakdown", "updatedBy")
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12,$13,TRUE,$14,$15::jsonb,'sistema') ON CONFLICT (code) DO NOTHING RETURNING *
+        ), off AS (
+            UPDATE "VideoPitchPlan" SET active = FALSE, "updatedAt" = NOW(), "updatedBy" = 'sistema'
+            WHERE code = ANY($16::text[]) AND active = TRUE AND EXISTS (SELECT 1 FROM ins) RETURNING name
+        )
+        SELECT ins.*, (SELECT array_agg(name) FROM off) AS retired FROM ins
+    `, [d.code, d.name, d.description, d.badge, d.priceAmount, d.referencePriceAmount, d.priceNote, d.currency, JSON.stringify(d.features), JSON.stringify(d.deliverables),
+        d.maxDurationSec, d.revisionRounds, d.sortOrder, d.creditsIncluded, JSON.stringify(normalizeCreditsBreakdown(d.creditsBreakdown)), SUPERSEDED_PLAN_CODES]);
+    if (rows[0]) {
+        await db.query(`INSERT INTO "VideoPitchEvent" ("requestId", type, title, detail, metadata, "actorName", "actorRole", visibility) VALUES ('catalog', 'plan_created', $1, $2, $3::jsonb, 'sistema', 'system', 'internal')`,
+            [`Plan creado: ${d.name} (${formatMoney(d.priceAmount, d.currency)}, valor habitual ${formatMoney(d.referencePriceAmount, d.currency)})`,
+                rows[0].retired?.length ? `Se retiraron de la venta: ${rows[0].retired.join(', ')}. Las órdenes pagadas conservan su valor.` : null, JSON.stringify({ planId: rows[0].id, code: d.code, retired: rows[0].retired || [] })]);
+    }
+    // Sin versión todavía (recién creado, o el proceso anterior se cortó antes de escribirla).
+    const { rows: pend } = await db.query('SELECT * FROM "VideoPitchPlan" WHERE code = $1 AND "currentVersionId" IS NULL', [d.code]);
+    if (pend[0]) await insertVersion(pend[0], { name: 'sistema' }).catch(e => { if (e?.code !== '23505') throw e; });
+};
+
 /** Siembra el catálogo inicial UNA vez (tabla vacía). Después manda el panel. */
+let _specialReady = false;
 export const ensurePlansSeeded = async () => {
     await ensureVideoPitchSchema();
+    const seeded = await seedInitialPlans();
+    if (!_specialReady) {
+        await ensureSpecialPlan();
+        _specialReady = true;
+        // Las órdenes abiertas con el precio anterior se rehacen con el nuevo. Una que
+        // Stripe no permita comprobar queda como está y se reintenta al consultarla.
+        await reconcileStaleOrders().catch(e => console.warn('[video-pitch-commerce] reconciliación pendiente:', e?.message));
+    }
+    return seeded;
+};
+const seedInitialPlans = async () => {
     const { rows } = await db.query('SELECT COUNT(*)::int AS n FROM "VideoPitchPlan"');
     if (rows[0].n > 0) {
         // v4.1297 — Los planes sembrados en v4.1296 no traían créditos: se les
@@ -178,6 +226,84 @@ const expireSessionQuietly = async (sessionId) => {
 };
 
 /**
+ * v4.1477 — LAS ÓRDENES ABIERTAS CON EL PRECIO ANTERIOR. Una orden copia el
+ * precio al elegir el plan, y una sesión de Stripe por USD 99 seguiría cobrando
+ * USD 99 aunque el catálogo ya diga 65. Por cada orden abierta de un plan
+ * reemplazado:
+ *   1. se pregunta a Stripe por su sesión; si ya está PAGADA se confirma con su
+ *      valor histórico y no se toca nada más;
+ *   2. si sigue abierta se EXPIRA, y se vuelve a leer: sólo con la sesión
+ *      vencida se sigue (un cobro a mitad de camino no se pisa);
+ *   3. en una transacción se cancela la orden y se crea la nueva. El UPDATE es
+ *      condicional: de dos procesos a la vez, sólo uno la rehace.
+ * Ante cualquier duda, la orden queda como estaba. Las pagadas, reembolsadas o
+ * canceladas nunca entran aquí. No manda correos.
+ */
+export const reconcileStaleOrders = async ({ requestId = null } = {}) => {
+    const out = { replaced: 0, paid: 0, kept: 0 };
+    const { rows: stale } = await db.query(`
+        SELECT o.* FROM "VideoPitchOrder" o JOIN "VideoPitchPlan" p ON p.id = o."planId"
+        WHERE o.status = ANY($1::text[]) AND p.active = FALSE AND p.code = ANY($2::text[]) AND ($3::text IS NULL OR o."requestId" = $3)
+        ORDER BY o."createdAt" ASC LIMIT 200
+    `, [OPEN_ORDER_STATUSES, SUPERSEDED_PLAN_CODES, requestId]);
+    if (!stale.length) return out;
+    const plan = await loadPlan(SPECIAL_PLAN.code);
+    if (!plan?.active) return { ...out, kept: stale.length };
+    for (const order of stale) {
+        let session = null, outcome = 'unknown';
+        if (order.stripeSessionId) {
+            try {
+                session = await getStripe().checkout.sessions.retrieve(order.stripeSessionId);
+                if (readSessionOutcome(session) === 'open') {
+                    await expireSessionQuietly(session.id);
+                    session = await getStripe().checkout.sessions.retrieve(order.stripeSessionId);
+                }
+                outcome = readSessionOutcome(session);
+            } catch (e) { console.warn('[video-pitch-commerce] no pude comprobar la sesión de una orden anterior:', e?.message); }
+        }
+        const decision = staleOrderDecision({ hasSession: Boolean(order.stripeSessionId), outcome });
+        if (decision === 'paid') { await applyStripeOutcome(session, 'paid', null); out.paid++; continue; }
+        if (decision === 'keep') { out.kept++; continue; }
+
+        const client = await db.pool.connect();
+        let created = null;
+        try {
+            await client.query('BEGIN');
+            const { rowCount } = await client.query(`
+                UPDATE "VideoPitchOrder" SET status = 'cancelled', "cancelledAt" = NOW(), "cancelReason" = $2, "updatedAt" = NOW()
+                WHERE id = $1 AND status = ANY($3::text[]) AND "stripeSessionId" IS NOT DISTINCT FROM $4
+            `, [order.id, `Rehecha con el valor especial (${formatMoney(plan.priceAmount, plan.currency)})`, OPEN_ORDER_STATUSES, order.stripeSessionId || null]);
+            if (rowCount) {
+                const { rows } = await client.query(`
+                    INSERT INTO "VideoPitchOrder" ("requestId", "submissionId", "planId", "planVersionId", "planCode", "planName", snapshot, amount, currency, status, metadata)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, 'pending_payment', $10::jsonb) RETURNING *
+                `, [order.requestId, order.submissionId, plan.id, plan.currentVersionId || null, plan.code, plan.name, JSON.stringify(planSnapshot(plan)), Number(plan.priceAmount), plan.currency,
+                    JSON.stringify({ previousOrderId: order.id, reconciledFrom: { planCode: order.planCode, amount: Number(order.amount), currency: order.currency } })]);
+                created = rows[0];
+                await client.query('UPDATE "VideoPitchRequest" SET "planId" = $2, "currentOrderId" = $3, "updatedAt" = NOW() WHERE id = $1', [order.requestId, plan.id, created.id]);
+            }
+            await client.query('COMMIT');
+        } catch (e) {
+            await client.query('ROLLBACK').catch(() => {});
+            console.warn('[video-pitch-commerce] no pude rehacer una orden anterior:', e?.message);
+            out.kept++;
+            continue;
+        } finally { client.release(); }
+        if (!created) continue;
+        out.replaced++;
+        await logVpEvent(order.requestId, {
+            type: 'plan_changed',
+            title: `Tu solicitud pasó al valor especial para clubes participantes: ${formatMoney(order.amount, order.currency)} → ${formatMoney(created.amount, created.currency)}`,
+            metadata: { orderId: created.id, previousOrderId: order.id, previousAmount: Number(order.amount), amount: Number(created.amount), currency: created.currency },
+            actor: systemActor('Club Platform'),
+        });
+        const request = await loadRequest(order.requestId);
+        if (request) await refreshCommercial(request);
+    }
+    return out;
+};
+
+/**
  * Elegir (o cambiar) el plan: deja UNA orden abierta con la fotografía del
  * precio vigente. Si ya había una abierta con otro plan, se cancela y su
  * sesión de Stripe se expira para que no se pueda pagar un importe viejo.
@@ -249,7 +375,7 @@ const startCheckoutFor = async ({ request, submission, order, origin, cfg, actor
         line_items: [{
             price_data: {
                 currency: String(order.currency).toLowerCase(),
-                product_data: { name: `${order.planName} — Video Pitch Profesional`.slice(0, 250), description: `Proyecto «${submission.projectName}» · ${submission.clubName} · Solicitud ${request.number || ''}`.slice(0, 500) },
+                product_data: { name: (/video pitch profesional/i.test(order.planName) ? order.planName : `${order.planName} — Video Pitch Profesional`).slice(0, 250), description: `Proyecto «${submission.projectName}» · ${submission.clubName} · Solicitud ${request.number || ''}`.slice(0, 500) },
                 unit_amount: toStripeAmount(order.amount, order.currency),
             },
             quantity: 1,
@@ -465,6 +591,12 @@ export const portalCheckout = async (req, res) => {
         const request = await loadRequest((await ensureDraft({ submission, account })).id);
         const paid = await paidOrderOf(request.id);
         if (paid) return res.json({ alreadyPaid: true, commercial: await commercialViewOf(request) });
+        // Nunca se cobra un precio anterior: si la orden es de un plan reemplazado se rehace
+        // primero, y si Stripe no deja comprobar la sesión vieja se pide reintentar.
+        const { kept } = await reconcileStaleOrders({ requestId: request.id });
+        if (kept) return res.status(502).json({ error: 'Estamos actualizando el valor de tu solicitud. Inténtalo de nuevo en unos minutos.' });
+        const paidNow = await paidOrderOf(request.id);
+        if (paidNow) return res.json({ alreadyPaid: true, commercial: await commercialViewOf(await loadRequest(request.id)) });
         const order = await openOrderOf(request.id);
         if (!order) return res.status(409).json({ error: 'Elige primero un plan.', code: 'no_plan' });
         const cfg = await readConfigForSubmission(submission.eventId || null);
@@ -525,9 +657,9 @@ export const adminCreatePlan = withSchema(async (req, res, { access }) => {
     const p = juicio.plan;
     try {
         const { rows } = await db.query(`
-            INSERT INTO "VideoPitchPlan" (code, name, description, badge, "priceAmount", currency, features, deliverables, "maxDurationSec", "revisionRounds", "sortOrder", active, "creditsIncluded", "creditsBreakdown", "updatedBy")
-            VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12,$13,$14::jsonb,$15) RETURNING *
-        `, [p.code, p.name, p.description, p.badge, p.priceAmount, p.currency, JSON.stringify(p.features), JSON.stringify(p.deliverables), p.maxDurationSec, p.revisionRounds, p.sortOrder, p.active, p.creditsIncluded, JSON.stringify(p.creditsBreakdown), actor.name]);
+            INSERT INTO "VideoPitchPlan" (code, name, description, badge, "priceAmount", currency, features, deliverables, "maxDurationSec", "revisionRounds", "sortOrder", active, "creditsIncluded", "creditsBreakdown", "updatedBy", "referencePriceAmount", "priceNote")
+            VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17) RETURNING *
+        `, [p.code, p.name, p.description, p.badge, p.priceAmount, p.currency, JSON.stringify(p.features), JSON.stringify(p.deliverables), p.maxDurationSec, p.revisionRounds, p.sortOrder, p.active, p.creditsIncluded, JSON.stringify(p.creditsBreakdown), actor.name, p.referencePriceAmount, p.priceNote]);
         await insertVersion(rows[0], actor);
         await db.query(`INSERT INTO "VideoPitchEvent" ("requestId", type, title, detail, metadata, "actorId", "actorName", "actorRole", visibility) VALUES ('catalog', 'plan_created', $1, NULL, $2::jsonb, $3, $4, $5, 'internal')`,
             [`Plan creado: ${p.name} (${formatMoney(p.priceAmount, p.currency)})`, JSON.stringify({ planId: rows[0].id, code: p.code }), actor.id, actor.name, actor.role]);
@@ -549,9 +681,9 @@ export const adminUpdatePlan = withSchema(async (req, res, { access }) => {
     const p = juicio.plan;
     const { rows } = await db.query(`
         UPDATE "VideoPitchPlan" SET name = $2, description = $3, badge = $4, "priceAmount" = $5, currency = $6, features = $7::jsonb, deliverables = $8::jsonb,
-               "maxDurationSec" = $9, "revisionRounds" = $10, "sortOrder" = $11, active = $12, "creditsIncluded" = $14, "creditsBreakdown" = $15::jsonb, "updatedAt" = NOW(), "updatedBy" = $13
+               "maxDurationSec" = $9, "revisionRounds" = $10, "sortOrder" = $11, active = $12, "creditsIncluded" = $14, "creditsBreakdown" = $15::jsonb, "referencePriceAmount" = $16, "priceNote" = $17, "updatedAt" = NOW(), "updatedBy" = $13
         WHERE id = $1 RETURNING *
-    `, [before.id, p.name, p.description, p.badge, p.priceAmount, p.currency, JSON.stringify(p.features), JSON.stringify(p.deliverables), p.maxDurationSec, p.revisionRounds, p.sortOrder, p.active, actor.name, p.creditsIncluded, JSON.stringify(p.creditsBreakdown)]);
+    `, [before.id, p.name, p.description, p.badge, p.priceAmount, p.currency, JSON.stringify(p.features), JSON.stringify(p.deliverables), p.maxDurationSec, p.revisionRounds, p.sortOrder, p.active, actor.name, p.creditsIncluded, JSON.stringify(p.creditsBreakdown), p.referencePriceAmount, p.priceNote]);
     const after = rows[0];
     const newVersion = planNeedsNewVersion(planSnapshot(before), planSnapshot(after));
     if (newVersion) await insertVersion(after, actor);
@@ -617,7 +749,7 @@ export const adminCleanupUploads = withSchema(async (req, res, { access }) => {
 }, 'config');
 
 export default {
-    getStripe, ensurePlansSeeded, listPlans, shapeOrder, loadOrder, loadOrders, currentOrderOf, refreshCommercial, commercialViewOf,
+    getStripe, ensurePlansSeeded, reconcileStaleOrders, listPlans, shapeOrder, loadOrder, loadOrders, currentOrderOf, refreshCommercial, commercialViewOf,
     applyStripeOutcome, routeVideoPitchStripeEvent, syncOrderFromSession,
     portalSelectPlan, portalCheckout, portalSyncCheckout, portalPlans,
     adminListPlans, adminCreatePlan, adminUpdatePlan, adminPlanHistory, adminWaivePayment, adminSyncPayment, adminCleanupUploads,

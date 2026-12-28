@@ -1,12 +1,13 @@
 // ════════════════════════════════════════════════════════════════════
 // Tarjeta «Video Pitch Profesional» del panel «Mi proyecto» — v4.1293.0
 //
-// Va en la MISMA cuadrícula que los formularios y la plantilla, ocupando las
-// dos columnas en escritorio. Lo que muestra llega RESUELTO del servidor
+// Va en la sección audiovisual (v4.1477), al lado de la del video propio.
+// Precio, duración y características salen del plan ACTIVO del servidor. Lo que muestra llega RESUELTO del servidor
 // (`/portal/video-pitch`): estado, fecha, y qué botón corresponde:
 //
-//   · No solicitado → «Solicitar video pitch»
-//   · Borrador / Información requerida → «Continuar solicitud»
+//   · No solicitado → «Generar mi Video Pitch»
+//   · Borrador / Información requerida → «Continuar configuración»
+//   · Con el pago pendiente → «Continuar el pago»
 //   · Enviada y en proceso → «Ver seguimiento»
 //   · Entregado → «Ver video»
 //
@@ -14,20 +15,29 @@
 // en cada render (v4.971).
 // ════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ChevronRight, Clapperboard, CreditCard, Loader2, PenLine, RefreshCw, Video } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronRight, Clapperboard, Clock, CreditCard, Loader2, PenLine, RefreshCw, Sparkles, Video } from 'lucide-react';
 import { BLUE } from './FormFields';
-import { vpFetch, vpFmtDateTime, vpTone, type VpCardCopy, type VpPortalView, type VpStatus } from '../../lib/videoPitch';
+import VideoPitchPrice, { PRICE_CONTEXT, PRICE_EXPLANATION } from './VideoPitchPrice';
+import { vpDurationWords, vpFetch, vpFmtDateTime, vpTone, type VpCardCopy, type VpPortalView, type VpStatus } from '../../lib/videoPitch';
 
-// v4.1298 — Una columna: comparte fila con la tarjeta del video PROPIO del club (dos caminos, lado a lado).
-const CARD = 'flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm';
+const GOLD = '#F7A81B';
+const CARD = 'flex h-full min-w-0 flex-col rounded-2xl border-2 bg-white p-5 text-left shadow-md sm:p-6';
 
-export const VIDEO_PITCH_DESCRIPTION = '¿Necesitas un video de alto impacto para presentar tu proyecto ante potenciales aliados y donantes? Solicita nuestro servicio de producción profesional: guion, narración, animación y entrega lista para compartir.';
+export const VIDEO_PITCH_DESCRIPTION = 'Transforma los materiales de tu proyecto en un video cinematográfico diseñado para conectar con potenciales aliados internacionales.';
+
+/** Cómo se hace, sin prometer automatismos: el guion lo aprueba el club y el resultado lo revisa el comité. */
+const STEPS = [
+    'Configuras el video: idioma, voz, objetivo y materiales de tu proyecto.',
+    'La inteligencia artificial prepara el guion con la información que ya registraste. El comité lo revisa y tú lo apruebas o pides ajustes.',
+    'Se generan las escenas, la voz, los subtítulos y las animaciones. El equipo organizador revisa el resultado antes de entregarlo.',
+    'Recibes el video en esta misma página, listo para ver y descargar.',
+];
 
 /** Respaldo cuando el servidor (anterior a v4.1296) no manda la tarjeta resuelta. */
 const fallbackCard = (status: VpStatus, available: boolean): VpCardCopy => {
     if (!available) return { headline: null, actions: [] };
-    if (status === 'not_requested') return { headline: null, actions: [{ key: 'start', label: 'Solicitar Video Pitch' }] };
-    if (status === 'draft' || status === 'info_required') return { headline: null, actions: [{ key: 'open', label: 'Continuar solicitud' }] };
+    if (status === 'not_requested') return { headline: null, actions: [{ key: 'start', label: 'Generar mi Video Pitch' }] };
+    if (status === 'draft' || status === 'info_required') return { headline: null, actions: [{ key: 'open', label: 'Continuar configuración' }] };
     if (status === 'delivered') return { headline: null, actions: [{ key: 'open', label: 'Ver video' }] };
     return { headline: null, actions: [{ key: 'open', label: 'Ver seguimiento' }] };
 };
@@ -35,7 +45,11 @@ const ICONS = { start: Clapperboard, open: ChevronRight, pay: CreditCard, plan: 
 
 export type VpCardAction = 'start' | 'open' | 'pay' | 'plan';
 
-export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0 }: { token: string; onSessionExpired: () => void; onOpen: (action: VpCardAction) => void; refreshKey?: number }) => {
+export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0, videoDelivered = false }: {
+    token: string; onSessionExpired: () => void; onOpen: (action: VpCardAction) => void; refreshKey?: number;
+    /** El proyecto ya cumplió con el video: esta opción deja de presentarse como lo que falta. */
+    videoDelivered?: boolean;
+}) => {
     const [state, setState] = useState<VpPortalView | null>(null);
     const [loadError, setLoadError] = useState(false);
 
@@ -66,15 +80,24 @@ export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0
         : req.updatedAt ? `Actualizado el ${vpFmtDateTime(req.updatedAt)}`
         : null;
 
+    // El plan que se vende hoy; con más de uno, el de menor valor y «Desde».
+    const plans = state?.plans || [];
+    const plan = plans.length ? plans.reduce((a, b) => (b.priceAmount < a.priceAmount ? b : a)) : null;
+    // La oferta se muestra mientras se decide: con el pago confirmado o la
+    // solicitud en producción, la tarjeta habla del seguimiento.
+    const offering = Boolean(plan && (status === 'not_requested' || status === 'draft') && !['paid', 'refunded'].includes(commercial?.status || 'no_plan'));
+    const pendingPay = Boolean(commercial && ['pending_payment', 'failed', 'processing'].includes(commercial.status));
+    // Ya hay un video entregado y no se empezó un Pitch: la opción sigue, sin pedirla como pendiente.
+    const quiet = videoDelivered && status === 'not_requested';
+
     return (
-        <div className={CARD} data-testid="video-pitch-card">
+        <div className={CARD} style={{ borderColor: GOLD }} data-testid="video-pitch-card">
             <div className="flex items-start justify-between gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${BLUE}12`, color: BLUE }}>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${GOLD}26`, color: BLUE }}>
                     <Video size={19} />
                 </span>
-                {state && (
+                {state && status !== 'not_requested' && (
                     <span className="flex flex-wrap justify-end gap-1.5">
-                        <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-800">Producción profesional · Servicio de pago</span>
                         {commercial && commercial.status !== 'no_plan' && (
                             <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${vpTone(commercial.tone).badge}`}>
                                 <CreditCard size={11} /> {commercial.label}
@@ -87,9 +110,27 @@ export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0
                 )}
             </div>
 
-            <h3 className="mt-3 break-words text-[17px] font-bold leading-snug text-slate-900">Video Pitch Profesional</h3>
-            {req?.number && <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-400">Solicitud {req.number}</p>}
+            <h3 className="mt-3 break-words text-xl font-bold leading-snug text-slate-900">Video Pitch Profesional</h3>
+            <p className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: BLUE }}><Sparkles size={14} aria-hidden className="shrink-0" style={{ color: GOLD }} /> <span>Producción audiovisual con inteligencia artificial</span></p>
+            {req?.number && <p className="mt-1 text-[12px] font-semibold uppercase tracking-wide text-slate-500">Solicitud {req.number}</p>}
             <p className="mt-1.5 break-words text-[13px] leading-relaxed text-slate-500">{VIDEO_PITCH_DESCRIPTION}</p>
+
+            {offering && plan && (
+                <>
+                    <ul className="mt-4 space-y-2">
+                        {plan.features.map(f => <li key={f} className="flex items-start gap-2 text-[14px] text-slate-700"><CheckCircle2 size={16} aria-hidden className="mt-0.5 shrink-0" style={{ color: BLUE }} /> <span>{f}</span></li>)}
+                    </ul>
+                    <p className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-slate-800"><Clock size={14} aria-hidden style={{ color: BLUE }} /> <span>Hasta {vpDurationWords(plan.maxDurationSec)}</span></p>
+                    <div className="mt-4"><VideoPitchPrice plan={plan} from={plans.length > 1} /></div>
+                    <p className="mt-2.5 text-[12px] leading-relaxed text-slate-600">{PRICE_EXPLANATION}</p>
+                    <details className="group mt-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[12.5px] text-slate-700">
+                        <summary className="cursor-pointer font-bold" style={{ color: BLUE }}>¿Cómo funciona?</summary>
+                        <ol className="mt-2 list-decimal space-y-1.5 pl-4">{STEPS.map(t => <li key={t}>{t}</li>)}</ol>
+                        <p className="mt-2">Duración recomendada: entre 2 minutos y 2 minutos y 30 segundos.{plan.revisionRounds ? ` Incluye ${plan.revisionRounds} rondas de ajustes.` : ''}</p>
+                        <p className="mt-2">{PRICE_CONTEXT}</p>
+                    </details>
+                </>
+            )}
 
             {!state && !loadError && (
                 <p className="mt-3 flex items-center gap-1.5 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Consultando tu solicitud…</p>
@@ -103,36 +144,40 @@ export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0
             {state && !state.available && (
                 <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[12px] text-slate-600">{state.reason}</p>
             )}
+            {quiet && state?.available && (
+                <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800">Tu proyecto ya tiene un video entregado. Esta opción es voluntaria.</p>
+            )}
             {state && state.available && req && req.status === 'draft' && (
-                <div className="mt-3 flex items-center gap-2.5">
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
+                <div className="mt-3">
+                    <p className="mb-1 flex justify-between text-[12px] font-semibold text-slate-600"><span>Configuración</span><span>{req.completionPct} %</span></p>
+                    <div role="progressbar" aria-label="Avance de la configuración del Video Pitch" aria-valuemin={0} aria-valuemax={100} aria-valuenow={req.completionPct} className="h-2 overflow-hidden rounded-full bg-slate-200">
                         <div className="h-full rounded-full transition-all" style={{ width: `${req.completionPct}%`, background: BLUE }} />
                     </div>
-                    <span className="text-xs font-bold text-slate-600">{req.completionPct}%</span>
                 </div>
             )}
             {card?.headline && (
-                <p className={`mt-3 rounded-lg px-3 py-2 text-[12px] ${commercial && ['pending_payment', 'failed', 'processing'].includes(commercial.status) ? 'bg-amber-50 text-amber-900' : commercial?.status === 'paid' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-50 text-slate-700'}`}>
-                    {card.headline}{commercial?.order ? <span className="block text-[11px] opacity-80">{commercial.order.planName} · {commercial.order.amountLabel}</span> : null}
+                <p className={`mt-3 rounded-lg px-3 py-2 text-[12px] ${pendingPay ? 'bg-amber-50 text-amber-900' : commercial?.status === 'paid' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-50 text-slate-700'}`}>
+                    {card.headline}{commercial?.order ? <span className="mt-0.5 block text-[11px] opacity-80">{commercial.order.planName} · <span translate="no">{commercial.order.amountLabel}</span></span> : null}
                 </p>
             )}
             {state?.request?.infoRequest && state.status === 'info_required' && (
                 <p className="mt-3 rounded-lg bg-orange-50 px-3 py-2 text-[12px] text-orange-900"><strong>El comité necesita:</strong> {state.request.infoRequest}</p>
             )}
-            {dateLine && <p className="mt-2 text-[12px] text-slate-400">{dateLine}</p>}
+            {dateLine && <p className="mt-2 text-[12px] text-slate-500">{dateLine}</p>}
 
             <div className="mt-auto flex flex-wrap gap-x-5 gap-y-2 pt-4">
                 {card && card.actions.length > 0 ? card.actions.map((a, i) => {
-                    const Icon = ICONS[a.key] || ChevronRight;
+                    const Icon = a.key === 'start' ? Sparkles : ICONS[a.key] || ChevronRight;
                     return (
                         <button key={a.key} type="button" onClick={() => onOpen(a.key)}
-                            className={`inline-flex items-center gap-1.5 text-sm font-bold hover:underline ${i === 0 ? '' : 'text-slate-600'}`}
-                            style={i === 0 ? { color: BLUE } : undefined}>
-                            <Icon size={15} /> {a.label}
+                            className={i > 0 ? 'inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 hover:underline'
+                                : `inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 px-5 py-3 text-[15px] font-bold transition ${quiet ? 'bg-white hover:bg-amber-50' : 'shadow-sm hover:brightness-95'}`}
+                            style={i > 0 ? undefined : { borderColor: GOLD, color: '#0c3c7c', ...(quiet ? {} : { background: GOLD }) }}>
+                            <Icon size={i === 0 ? 17 : 15} aria-hidden /> {a.label}
                         </button>
                     );
                 }) : (
-                    <span className="inline-flex cursor-not-allowed items-center gap-1.5 text-sm font-bold text-slate-400"><Clapperboard size={15} /> Solicitar Video Pitch</span>
+                    <span className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border-2 border-slate-200 px-5 py-3 text-[15px] font-bold text-slate-400"><Clapperboard size={15} /> Generar mi Video Pitch</span>
                 )}
             </div>
         </div>

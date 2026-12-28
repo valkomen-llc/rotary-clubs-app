@@ -116,6 +116,12 @@ export const LANGUAGES = [
     { key: 'es_sub_en', label: 'Español con subtítulos en inglés' },
     { key: 'en_sub_es', label: 'Inglés con subtítulos en español' },
 ];
+/** v4.1477 — Preferencia de voz. Es opcional: vacía significa que la propone el equipo con el guion. */
+export const VOICES = [
+    { key: 'female', label: 'Voz femenina' },
+    { key: 'male',   label: 'Voz masculina' },
+    { key: 'any',    label: 'La que mejor acompañe la historia' },
+];
 export const OBJECTIVES = [
     { key: 'funding',             label: 'Conseguir financiación' },
     { key: 'international_allies', label: 'Buscar aliados internacionales' },
@@ -130,6 +136,7 @@ export const TONES = [
     { key: 'hopeful',       label: 'Esperanzador, centrado en la solución' },
 ];
 export const languageLabel = (k) => LANGUAGES.find(l => l.key === k)?.label || '';
+export const voiceLabel = (k) => VOICES.find(v => v.key === k)?.label || '';
 export const objectiveLabel = (k) => OBJECTIVES.find(o => o.key === k)?.label || '';
 
 /**
@@ -189,6 +196,7 @@ export const normalizeAnswers = (input = {}) => {
             language: LANGUAGES.some(l => l.key === pr.language) ? pr.language : '',
             objective: OBJECTIVES.some(o => o.key === pr.objective) ? pr.objective : '',
             objectiveOther: str(pr.objectiveOther, 300),
+            voice: VOICES.some(v => v.key === pr.voice) ? pr.voice : '',
             notes: str(pr.notes, 2000),
         },
         consent: { mediaAuthorization: co.mediaAuthorization === true },
@@ -433,8 +441,14 @@ export const sceneDurations = (targetSeconds = TARGET_SECONDS_DEFAULT) => {
     return raw;
 };
 
-/** Normaliza y valida lo que devolvió el modelo (o lo que editó una persona). */
-export const normalizeScript = (input, { targetSeconds = TARGET_SECONDS_DEFAULT, fileIds = [] } = {}) => {
+/**
+ * Normaliza y valida lo que devolvió el modelo (o lo que editó una persona).
+ * `maxSeconds` es el máximo del plan que el club contrató (150 s en el de
+ * Valledupar 2027, 180 en los anteriores). Con `fit`, lo que se pase se
+ * comprime proporcionalmente (el modelo no siempre suma bien); sin él, se
+ * rechaza con el motivo, porque lo escribió una persona.
+ */
+export const normalizeScript = (input, { targetSeconds = TARGET_SECONDS_DEFAULT, fileIds = [], maxSeconds = null, fit = false } = {}) => {
     const src = input && typeof input === 'object' ? input : {};
     const scenesIn = Array.isArray(src.scenes) ? src.scenes : [];
     const durations = sceneDurations(targetSeconds);
@@ -455,10 +469,16 @@ export const normalizeScript = (input, { targetSeconds = TARGET_SECONDS_DEFAULT,
         };
     });
     const missingInfo = (Array.isArray(src.missingInfo) ? src.missingInfo : []).map(v => str(v, 300)).filter(Boolean).slice(0, 12);
-    const totalSeconds = scenes.reduce((a, s) => a + s.durationSec, 0);
+    const limit = maxSeconds || TARGET_SECONDS_MAX + 15;
+    const sum = () => scenes.reduce((a, s) => a + s.durationSec, 0);
+    if (fit && sum() > limit) {
+        const factor = limit / sum();
+        scenes.forEach(s => { s.durationSec = Math.max(1, Math.floor(s.durationSec * factor)); });
+    }
+    const totalSeconds = sum();
     const problems = [];
     scenes.forEach(s => { if (!s.narration) problems.push(`La escena ${s.number} no tiene narración.`); });
-    if (totalSeconds > TARGET_SECONDS_MAX + 15) problems.push(`El guion suma ${totalSeconds} s y el máximo es ${TARGET_SECONDS_MAX} s.`);
+    if (totalSeconds > limit) problems.push(`El guion suma ${totalSeconds} s y el máximo es ${maxSeconds || TARGET_SECONDS_MAX} s.`);
     return {
         ok: problems.length === 0,
         problems,
@@ -518,7 +538,7 @@ export const requestsCsv = (rows) => {
 export default {
     STATUSES, STATUS_KEYS, STORED_STATUS_KEYS, statusMeta, isStatus, ADMIN_TRANSITIONS, PARTICIPANT_TRANSITIONS,
     canTransition, EDITABLE_STATUSES, participantCanEdit, BULK_STATUS_PAIRS, bulkStatusAllowed, transitionRequirements,
-    KPI_GROUPS, summarizeRequests, LANGUAGES, OBJECTIVES, TONES, languageLabel, objectiveLabel, CONTEXT_TOPICS, LEGACY_STORY_KEYS, GUIDED_QUESTIONS,
+    KPI_GROUPS, summarizeRequests, LANGUAGES, VOICES, voiceLabel, OBJECTIVES, TONES, languageLabel, objectiveLabel, CONTEXT_TOPICS, LEGACY_STORY_KEYS, GUIDED_QUESTIONS,
     DESCRIPTION_MIN, normalizeAnswers, lockedIdentity, prefillFrom, projectContextOf, completionOf, validateForSubmit,
     FILE_KINDS, FILE_ROLES, MAX_FILES_PER_REQUEST, ACCEPTED_EXTENSIONS, extensionOf, kindOfExtension, maxMbFor,
     checkUploadMeta, sniffKind, judgeUploadedFile, qualityWarnings, fmtBytes, MATERIAL_TIPS,

@@ -117,6 +117,53 @@ export const DEFAULT_PLANS = [
     },
 ];
 
+/**
+ * v4.1477 — LA CONFIGURACIÓN COMERCIAL DE VALLEDUPAR 2027: un plan PROPIO, no
+ * una edición de los anteriores. Entra una sola vez y, en esa misma sentencia,
+ * retira de la venta los dos planes que reemplaza (Esencial e Integral). No los
+ * borra ni les cambia el precio: las órdenes ya pagadas siguen apuntando a su
+ * versión. Después manda el panel: si el comité reactiva un plan o cambia este
+ * precio, la aplicación no lo vuelve a tocar.
+ */
+export const SPECIAL_PLAN = {
+    code: 'valledupar-2027', name: 'Video Pitch Profesional · Valledupar 2027', badge: '',
+    description: 'Producción audiovisual con inteligencia artificial.',
+    priceAmount: 65, referencePriceAmount: 130, priceNote: 'Valor especial para clubes participantes',
+    currency: 'USD', sortOrder: 0, active: true,
+    maxDurationSec: 150, revisionRounds: 3, deliverables: ['16:9', '9:16'],
+    creditsIncluded: 1400,
+    creditsBreakdown: [{ key: 'script', share: 15 }, { key: 'voice', share: 15 }, { key: 'scenes', share: 40 }, { key: 'vertical', share: 15 }, { key: 'render', share: 15 }],
+    features: [
+        'Storytelling especializado en fundraising y crowdfunding.',
+        'Generación cinematográfica de texto e imagen a video.',
+        'Voces masculinas y femeninas.',
+        'Selección de idioma y subtítulos.',
+        'Infografías animadas y motion graphics.',
+        'Formatos horizontal 16:9 y vertical 9:16.',
+        'Producción según los lineamientos de marca de Rotary International.',
+    ],
+};
+/** Los planes que el especial reemplaza. Cualquier otro plan del catálogo queda como está. */
+export const SUPERSEDED_PLAN_CODES = ['essential', 'integral'];
+
+/** El precio de referencia sólo existe si es MAYOR que el que se cobra; si no, no hay reducción que mostrar. */
+export const savingsPercent = (price, reference) => {
+    const p = Number(price), ref = Number(reference);
+    return ref > 0 && p >= 0 && ref > p ? Math.round((1 - p / ref) * 100) : 0;
+};
+
+/**
+ * ¿Qué se hace con una orden abierta de un plan reemplazado, según lo que diga
+ * Stripe de su sesión? `replace`: rehacerla con el precio nuevo. `paid`: el
+ * club ya pagó, se confirma con su valor histórico. `keep`: no se sabe, no se toca.
+ */
+export const staleOrderDecision = ({ hasSession, outcome }) => {
+    if (!hasSession) return 'replace';
+    if (outcome === 'paid') return 'paid';
+    if (outcome === 'expired') return 'replace';
+    return 'keep';
+};
+
 const str = (v, max = 300) => String(v ?? '').trim().slice(0, max);
 const money = (v) => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) ? n : NaN; };
 
@@ -129,6 +176,9 @@ export const normalizePlanInput = (input = {}, { existingCode = null } = {}) => 
     if (!name) errores.push('El nombre del plan es obligatorio.');
     const priceAmount = money(input.priceAmount);
     if (!Number.isFinite(priceAmount) || priceAmount < 0) errores.push('El precio debe ser un número mayor o igual a cero.');
+    const rawReference = input.referencePriceAmount;
+    const referencePriceAmount = rawReference === undefined || rawReference === null || rawReference === '' || Number(rawReference) === 0 ? null : money(rawReference);
+    if (referencePriceAmount !== null && !(referencePriceAmount > priceAmount)) errores.push('El valor habitual de referencia debe ser mayor que el precio (déjalo vacío si no hay reducción).');
     const currency = str(input.currency || 'USD', 3).toUpperCase();
     if (!SUPPORTED_CURRENCIES.includes(currency)) errores.push(`Moneda no admitida. Usa ${SUPPORTED_CURRENCIES.join(' o ')}.`);
     const features = (Array.isArray(input.features) ? input.features : String(input.features || '').split('\n'))
@@ -144,7 +194,7 @@ export const normalizePlanInput = (input = {}, { existingCode = null } = {}) => 
         ok: errores.length === 0, errores,
         plan: {
             code, name, description: str(input.description, 300), badge: str(input.badge, 40),
-            priceAmount, currency, features, deliverables, maxDurationSec, revisionRounds, sortOrder,
+            priceAmount, referencePriceAmount, priceNote: str(input.priceNote, 120), currency, features, deliverables, maxDurationSec, revisionRounds, sortOrder,
             creditsIncluded, creditsBreakdown,
             active: input.active === undefined ? true : Boolean(input.active),
         },
@@ -152,13 +202,14 @@ export const normalizePlanInput = (input = {}, { existingCode = null } = {}) => 
 };
 
 /** Lo que define una VERSIÓN: si cambia algo de esto, la compra siguiente es otra versión. */
-export const VERSIONED_FIELDS = ['name', 'description', 'priceAmount', 'currency', 'features', 'deliverables', 'maxDurationSec', 'revisionRounds', 'creditsIncluded', 'creditsBreakdown'];
+export const VERSIONED_FIELDS = ['name', 'description', 'priceAmount', 'referencePriceAmount', 'priceNote', 'currency', 'features', 'deliverables', 'maxDurationSec', 'revisionRounds', 'creditsIncluded', 'creditsBreakdown'];
 export const planNeedsNewVersion = (before, after) =>
     !before || VERSIONED_FIELDS.some(f => JSON.stringify(before[f] ?? null) !== JSON.stringify(after[f] ?? null));
 
 /** La fotografía que guarda una orden (y una versión): nunca se recalcula. */
 export const planSnapshot = (plan) => ({
     code: plan.code, name: plan.name, description: plan.description || '', priceAmount: Number(plan.priceAmount), currency: plan.currency,
+    referencePriceAmount: plan.referencePriceAmount === null || plan.referencePriceAmount === undefined ? null : Number(plan.referencePriceAmount), priceNote: plan.priceNote || '',
     features: Array.isArray(plan.features) ? plan.features : [], deliverables: Array.isArray(plan.deliverables) ? plan.deliverables : [],
     maxDurationSec: Number(plan.maxDurationSec) || 180, revisionRounds: Number(plan.revisionRounds) || 0,
     creditsIncluded: Number(plan.creditsIncluded) || 0, creditsBreakdown: normalizeCreditsBreakdown(plan.creditsBreakdown),
@@ -229,22 +280,26 @@ export const canChoosePlan = ({ commercialStatus, requestStatus }) =>
     !['paid', 'refunded'].includes(commercialStatus) && requestStatus !== 'cancelled';
 
 // ── La tarjeta del participante ──────────────────────────────────────
-/** Qué dice la tarjeta y qué botones ofrece, según producción + comercio (casos A–E del pedido). */
-export const cardCopyOf = ({ exists, requestStatus, commercialStatus, available }) => {
+/**
+ * Qué dice la tarjeta y qué botones ofrece, según producción + comercio (casos
+ * A–E del pedido). `planChoices` es cuántos planes se venden HOY: con uno solo
+ * no hay nada que cambiar y el botón no se ofrece (v4.1477).
+ */
+export const cardCopyOf = ({ exists, requestStatus, commercialStatus, available, planChoices = 2 }) => {
     if (!available) return { headline: null, actions: [] };
-    if (!exists || requestStatus === 'not_requested') return { headline: null, actions: [{ key: 'start', label: 'Solicitar Video Pitch' }] };
+    if (!exists || requestStatus === 'not_requested') return { headline: null, actions: [{ key: 'start', label: 'Generar mi Video Pitch' }] };
     if (requestStatus === 'draft') {
         if (['pending_payment', 'failed', 'processing', 'plan_selected'].includes(commercialStatus)) {
             return {
                 headline: 'Tu solicitud y materiales están guardados. Solo falta completar el pago.',
                 actions: [
-                    { key: 'pay', label: commercialStatus === 'processing' ? 'Continuar el pago' : 'Pagar Video Pitch' },
+                    { key: 'pay', label: 'Continuar el pago' },
                     { key: 'open', label: 'Completar información' },
-                    { key: 'plan', label: 'Cambiar plan' },
+                    ...(planChoices > 1 ? [{ key: 'plan', label: 'Cambiar plan' }] : []),
                 ],
             };
         }
-        return { headline: 'Tu solicitud está guardada. Puedes continuar cuando quieras.', actions: [{ key: 'open', label: 'Continuar solicitud' }] };
+        return { headline: 'Tu configuración está guardada. Puedes continuar cuando quieras.', actions: [{ key: 'open', label: 'Continuar configuración' }] };
     }
     if (requestStatus === 'delivered') return { headline: 'Tu Video Pitch está disponible.', actions: [{ key: 'open', label: 'Ver video' }] };
     if (['in_production', 'video_in_review', 'finished', 'script_approved'].includes(requestStatus)) {
@@ -255,14 +310,14 @@ export const cardCopyOf = ({ exists, requestStatus, commercialStatus, available 
     if (requestStatus === 'cancelled') return { headline: 'La solicitud fue cancelada.', actions: [{ key: 'open', label: 'Ver solicitud' }] };
     if (commercialStatus === 'paid') return { headline: 'Pago confirmado. Estamos revisando la información de tu proyecto.', actions: [{ key: 'open', label: 'Ver seguimiento' }] };
     if (['pending_payment', 'failed', 'processing'].includes(commercialStatus)) {
-        return { headline: 'Tu solicitud fue recibida. Solo falta completar el pago para iniciar la producción.', actions: [{ key: 'pay', label: 'Pagar Video Pitch' }, { key: 'open', label: 'Ver seguimiento' }] };
+        return { headline: 'Tu solicitud fue recibida. Solo falta completar el pago para iniciar la producción.', actions: [{ key: 'pay', label: 'Continuar el pago' }, { key: 'open', label: 'Ver seguimiento' }] };
     }
     return { headline: 'Tu solicitud fue recibida y está en revisión.', actions: [{ key: 'open', label: 'Ver seguimiento' }] };
 };
 
 export default {
     COMMERCIAL_STATUSES, COMMERCIAL_KEYS, commercialMeta, isCommercialStatus, ORDER_STATUSES, ORDER_LABELS, OPEN_ORDER_STATUSES,
-    SUPPORTED_CURRENCIES, DELIVERABLE_FORMATS, DEFAULT_PLANS, normalizePlanInput, VERSIONED_FIELDS, planNeedsNewVersion, planSnapshot,
+    SUPPORTED_CURRENCIES, DELIVERABLE_FORMATS, DEFAULT_PLANS, SPECIAL_PLAN, SUPERSEDED_PLAN_CODES, savingsPercent, staleOrderDecision, normalizePlanInput, VERSIONED_FIELDS, planNeedsNewVersion, planSnapshot,
     CREDIT_UNIT_LABEL, CREDIT_STAGES, creditStageMeta, normalizeCreditsBreakdown,
     ZERO_DECIMAL, toStripeAmount, fromStripeAmount, formatMoney, readSessionOutcome, REUSE_MARGIN_MS, reusableSession,
     commercialStatusOf, commerciallyCleared, GATED_PRODUCTION_STATUSES, productionGate, canChoosePlan, cardCopyOf,

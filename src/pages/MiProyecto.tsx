@@ -50,6 +50,7 @@ import { VideoPitchCard } from '../components/project-forms/VideoPitchCard';
 import VideoPitchRequestView from '../components/project-forms/VideoPitchRequestView';
 import { ProjectVideoCard } from '../components/project-forms/ProjectVideoCard';
 // v4.1332 — Avance documental (la MISMA cifra que ve el comité) y entrega de la presentación.
+import AudiovisualSection, { editionBadgeOf, goToSection, PRESENTATION_ANCHOR, VIDEO_ANCHOR } from '../components/project-forms/AudiovisualSection';
 import DocumentProgressPanel, { type ClubDocStatus } from '../components/project-forms/DocumentProgressPanel';
 import PresentationDeliveryCard from '../components/project-forms/PresentationDeliveryCard';
 import ProjectVideoView from '../components/project-forms/ProjectVideoView';
@@ -57,6 +58,8 @@ import Navbar from '../sections/Navbar';
 import Footer from '../sections/Footer';
 
 const API = (import.meta as any).env?.VITE_API_URL || '/api';
+// v4.1477 — Los requisitos del avance documental que se completan en esta misma página.
+const DOC_SECTIONS = { video: () => goToSection(VIDEO_ANCHOR), presentation: () => goToSection(PRESENTATION_ANCHOR) };
 const TOKEN_KEY = PROJECT_FAIR_PORTAL_TOKEN_KEY;
 
 interface PortalData {
@@ -261,6 +264,7 @@ const MiProyecto = () => {
     // volver de un formulario o tras entregar la presentación.
     const [docRefresh, setDocRefresh] = useState(0);
     const [docStatus, setDocStatus] = useState<ClubDocStatus | null>(null);
+    const videoReq = docStatus?.requirements.find(r => r.key === 'video');
     // v4.1301 — El asistente «Postula un segundo proyecto de tu club», a
     // pantalla completa y en la URL (?segundoProyecto=1), como los demás.
     const [openSecondProject, setOpenSecondProject] = useState<boolean>(() => new URLSearchParams(window.location.search).get('segundoProyecto') === '1');
@@ -861,6 +865,25 @@ const MiProyecto = () => {
                             <PostCloseNotice until={data.editWindow.until} />
                         ) : null}
 
+                        {/* v4.1332 — Qué falta, con la fecha límite y las correcciones del comité.
+                            v4.1477 — El video y la presentación llevan a su sección. */}
+                        <DocumentProgressPanel key={`doc-${data.submission.id}`} token={tokenActivo} refreshKey={docRefresh + pvRefresh} onLoaded={setDocStatus} onGoTo={DOC_SECTIONS} />
+
+                        {/* v4.1477 — EL VIDEO VA ANTES QUE LOS FORMULARIOS: es lo que más
+                            proyectos tienen pendiente. Son las mismas tarjetas de v4.1298 y
+                            v4.1332, trasladadas (no duplicadas): subir el video propio o
+                            generar el Video Pitch, y debajo la entrega de la presentación.
+                            Sus procesos siguen siendo independientes. */}
+                        <AudiovisualSection
+                            badge={editionBadgeOf(data.event, data.edition)}
+                            videoDelivered={Boolean(videoReq?.applies && videoReq.complete)}
+                            videoValidated={Boolean(videoReq?.validated)}
+                            footer={<PresentationDeliveryCard key={`pres-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onChanged={() => setDocRefresh(k => k + 1)} />}
+                        >
+                            <ProjectVideoCard key={`pv-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openProjectVideoView(true, action === 'edit' ? 'edit' : action === 'replace' ? 'replace' : null)} refreshKey={pvRefresh} />
+                            <VideoPitchCard key={`vp-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openVideoPitchView(true, action === 'pay' ? 'pay' : action === 'plan' ? 'plan' : null)} refreshKey={vpRefresh} videoDelivered={Boolean(videoReq?.applies && videoReq.complete)} />
+                        </AudiovisualSection>
+
                         {/* Formularios y recursos del proyecto.
                             v4.1264 — Una sola cuadrícula de dos columnas: arriba
                             los formularios (Formulación | Solicitud del FDD), abajo
@@ -868,9 +891,6 @@ const MiProyecto = () => {
                             y Rotary 31A (debajo del FDD), que dejó de ser una banda
                             de ancho completo. En el móvil, una columna en ese
                             mismo orden. */}
-                        {/* v4.1332 — Qué falta, con la fecha límite y las correcciones del comité. */}
-                        <DocumentProgressPanel key={`doc-${data.submission.id}`} token={tokenActivo} refreshKey={docRefresh + pvRefresh} onLoaded={setDocStatus} />
-
                         <section>
                             <h2 className="text-lg font-bold text-slate-900">Formularios y recursos del proyecto</h2>
                             <p className="mt-1 text-[15px] text-slate-600">
@@ -889,15 +909,6 @@ const MiProyecto = () => {
                                     formularios: es un recurso de apoyo. */}
                                 <PresentationTemplateCard key={`tpl-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} />
                                 {data.nextStep?.url && <NextStepCard nextStep={data.nextStep} />}
-                                {/* v4.1298 — El video de presentación del proyecto, DOS caminos
-                                    lado a lado: subir el video propio (sin costo) o solicitar el
-                                    Video Pitch Profesional (servicio de pago). Cada tarjeta trae
-                                    su estado resuelto del servidor y sus procesos son
-                                    independientes: ninguna acción borra información de la otra. */}
-                                <ProjectVideoCard key={`pv-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openProjectVideoView(true, action === 'edit' ? 'edit' : action === 'replace' ? 'replace' : null)} refreshKey={pvRefresh} />
-                                <VideoPitchCard key={`vp-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openVideoPitchView(true, action === 'pay' ? 'pay' : action === 'plan' ? 'plan' : null)} refreshKey={vpRefresh} />
-                                {/* v4.1332 — La ENTREGA de la presentación (ancho completo, al cierre). */}
-                                <PresentationDeliveryCard key={`pres-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onChanged={() => setDocRefresh(k => k + 1)} />
                             </div>
                         </section>
                     </>

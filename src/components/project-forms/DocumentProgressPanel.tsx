@@ -7,7 +7,7 @@
 // correcciones que pidió el comité, con su texto.
 // ════════════════════════════════════════════════════════════════════
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, CircleDashed, ClipboardCheck, Clock } from 'lucide-react';
+import { AlertTriangle, ArrowDown, CheckCircle2, CircleDashed, ClipboardCheck, Clock } from 'lucide-react';
 import { BLUE } from './FormFields';
 import { leerJson } from '../../lib/leerJson';
 import FichaTecnicaButton from './FichaTecnicaButton';
@@ -34,7 +34,11 @@ const RISK_CLS: Record<string, string> = {
     emerald: 'bg-emerald-50 text-emerald-800 ring-emerald-200', slate: 'bg-slate-100 text-slate-700 ring-slate-200',
 };
 
-const DocumentProgressPanel = ({ token, refreshKey = 0, onLoaded }: { token: string; refreshKey?: number; onLoaded?: (s: ClubDocStatus | null) => void }) => {
+const DocumentProgressPanel = ({ token, refreshKey = 0, onLoaded, onGoTo }: {
+    token: string; refreshKey?: number; onLoaded?: (s: ClubDocStatus | null) => void;
+    /** v4.1477 — Qué requisitos llevan a su sección de esta misma página. */
+    onGoTo?: Record<string, () => void>;
+}) => {
     const [data, setData] = useState<ClubDocStatus | null>(null);
     const [failed, setFailed] = useState(false);
 
@@ -88,7 +92,11 @@ const DocumentProgressPanel = ({ token, refreshKey = 0, onLoaded }: { token: str
                                 : r.kind === 'form' && r.pct > 0 ? <CircleDashed size={16} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
                                     : <Clock size={16} className="mt-0.5 shrink-0 text-slate-400" aria-hidden />}
                         <span className="min-w-0 text-[13px]">
-                            <span className="font-semibold text-slate-800">{r.label}</span>
+                            {onGoTo?.[r.key] ? (
+                                <button type="button" onClick={onGoTo[r.key]} className="inline-flex items-center gap-1 rounded text-left font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-current" style={{ color: BLUE }}>
+                                    {r.label} <ArrowDown size={12} aria-hidden />
+                                </button>
+                            ) : <span className="font-semibold text-slate-800">{r.label}</span>}
                             {!r.counts && <span className="ml-1 text-[11px] text-slate-400">(opcional)</span>}
                             <span className="block text-slate-500">
                                 {r.kind === 'form' ? `${r.pct} % · ${r.status.label}` : r.status.label}

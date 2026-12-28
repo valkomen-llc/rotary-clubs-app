@@ -53,7 +53,7 @@ await db.query(`INSERT INTO "CalendarEvent" (id, title, slug) VALUES ('evt-xii',
 const { default: router } = await import(`${REPO}/server/routes/project-fair.js`);
 const { ensureTables } = await import(`${REPO}/server/controllers/projectFairController.js`);
 await ensureTables();
-await db.query(`INSERT INTO "ProjectFairConfig" (key, "eventId", config) VALUES ('evt-xii','evt-xii','{}') ON CONFLICT DO NOTHING`);
+await db.query(`INSERT INTO "ProjectFairConfig" (key, "eventId", config) VALUES ('evt-xii','evt-xii','{"access":{"translators":["viewer@x.org"]}}') ON CONFLICT DO NOTHING`);
 const sub = async (ref, wf, extra = {}) => {
     const { rows } = await db.query(`INSERT INTO "ProjectFairSubmission" ("publicRef", "eventId", "firstName", "lastName", email, "clubName", district, "projectName", "projectDescription", "workflowStatus", status, phone, "focusArea")
         VALUES ($1,'evt-xii',$2,'Pérez',$3,$4,$5,$6,'Desc',$7,'pending_payment','+57 300','agua') RETURNING id`, [ref, `Nombre ${ref}`, `${ref}@club.org`, extra.club || 'Club Valledupar', extra.district || '4271', `Proyecto ${ref}`, wf]);
@@ -67,6 +67,8 @@ const BASE = `http://127.0.0.1:${srv.address().port}/api/project-fair`;
 const SECRET = process.env.JWT_SECRET || 'rotary_secret_key_2026';
 const admin = jwt.sign({ id: 'u-admin', email: 'admin@feria.org', role: 'administrator', clubId: 'c1' }, SECRET);
 const viewer = jwt.sign({ id: 'u-view', email: 'viewer@x.org', role: 'editor' }, SECRET);
+// v4.1326 — Sin perfil en la Feria no se ve nada: `viewer` lee como traductor y `outsider` no tiene perfil.
+const outsider = jwt.sign({ id: 'u-out', email: 'fuera@x.org', role: 'editor' }, SECRET);
 const portal = (s) => jwt.sign({ sub: s.accountId, submissionId: s.id, email: s.email, aud: 'project-fair-portal' }, SECRET);
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; console.log(`  ✓ ${m}`); };
 const call = async (method, path, token, body) => {
@@ -123,7 +125,7 @@ ok((await upload(portal(B), vidA, 'x.mp4', mp4)).status === 404, 'otro club no s
 ok((await call('POST', `/portal/project-video/${vidA}/submit`, portal(B), {})).status === 404, 'otro club no envía el video ajeno');
 
 console.log('── Prueba 4 y 5: sin Stripe; el Video Pitch pendiente de pago intacto');
-r = await call('POST', '/portal/video-pitch/plan', portal(A), { planCode: 'essential', answers: { identification: { responsibleName: 'N', email: 'pv-a@club.org', whatsapp: '3001234567' }, story: { description: 'x' }, preferences: { language: 'es', objective: 'funding' }, consent: { mediaAuthorization: true } } });
+r = await call('POST', '/portal/video-pitch/plan', portal(A), { planCode: 'valledupar-2027', answers: { identification: { responsibleName: 'N', email: 'pv-a@club.org', whatsapp: '3001234567' }, story: { description: 'x' }, preferences: { language: 'es', objective: 'funding' }, consent: { mediaAuthorization: true } } });
 ok(r.status === 200 && r.data.commercial.status === 'pending_payment', 'el club tiene un Video Pitch pendiente de pago');
 const vpBefore = (await db.query('SELECT status, "commercialStatus", "currentOrderId", "planId" FROM "VideoPitchRequest" WHERE "submissionId" = $1', [A.id])).rows[0];
 r = await call('POST', `/portal/project-video/${vidA}/submit`, portal(A), {});
@@ -191,7 +193,7 @@ ok(r.data.total === 0 && (await call('GET', `/admin/project-videos${EV}&q=vereda
 
 console.log('── Prueba 12: el Video Pitch sigue funcionando');
 r = await call('GET', '/portal/video-pitch', portal(A));
-ok(r.status === 200 && r.data.commercial.status === 'pending_payment' && r.data.plans.length === 2 && r.data.card.actions[0].key === 'pay', 'el Video Pitch del mismo club: pendiente de pago, con sus planes y su tarjeta');
+ok(r.status === 200 && r.data.commercial.status === 'pending_payment' && r.data.plans.length === 1 && r.data.card.actions[0].key === 'pay', 'el Video Pitch del mismo club: pendiente de pago, con sus planes y su tarjeta');
 r = await call('GET', `/admin/video-pitch${EV}`, admin);
 ok(r.status === 200 && r.data.total === 1 && r.data.kpis.pending_payment === 1, 'la bandeja del Video Pitch sigue respondiendo');
 

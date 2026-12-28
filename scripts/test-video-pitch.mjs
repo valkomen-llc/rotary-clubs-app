@@ -24,7 +24,7 @@ import { buildDossier, buildUserPrompt, parseModelJson, auditScript } from '../s
 import { OWNED_COLUMNS } from '../server/lib/ensureVideoPitchSchema.js';
 import {
     COMMERCIAL_STATUSES, DEFAULT_PLANS, normalizePlanInput, planNeedsNewVersion, planSnapshot, toStripeAmount, fromStripeAmount, readSessionOutcome,
-    reusableSession, commercialStatusOf, productionGate, canChoosePlan, cardCopyOf, formatMoney, normalizeCreditsBreakdown, CREDIT_STAGES,
+    reusableSession, commercialStatusOf, productionGate, canChoosePlan, cardCopyOf, SPECIAL_PLAN, savingsPercent, staleOrderDecision, formatMoney, normalizeCreditsBreakdown, CREDIT_STAGES,
 } from '../server/lib/videoPitchCommerce.js';
 
 let n = 0;
@@ -133,11 +133,15 @@ ok(commercialStatusOf({ request: {}, order: null }) === 'no_plan' && commercialS
 ok(/pago confirmado/.test(productionGate('script_in_progress', { commercialStatus: 'pending_payment' })) && productionGate('script_in_progress', { commercialStatus: 'paid' }) === null && productionGate('script_in_progress', { commercialStatus: 'pending_payment', paymentWaived: true }) === null && productionGate('in_review', { commercialStatus: 'no_plan' }) === null, 'la compuerta: producir exige pago o exoneración; revisar no');
 ok(canChoosePlan({ commercialStatus: 'pending_payment', requestStatus: 'draft' }) && !canChoosePlan({ commercialStatus: 'paid', requestStatus: 'submitted' }) && !canChoosePlan({ commercialStatus: 'no_plan', requestStatus: 'cancelled' }), 'el plan se cambia hasta pagar; nunca en una solicitud cancelada');
 const cB = cardCopyOf({ exists: true, requestStatus: 'draft', commercialStatus: 'pending_payment', available: true });
-ok(cB.headline === 'Tu solicitud y materiales están guardados. Solo falta completar el pago.' && cB.actions.map(a => a.key).join() === 'pay,open,plan' && cB.actions[0].label === 'Pagar Video Pitch', 'tarjeta caso B: pendiente de pago con Pagar, Completar información y Cambiar plan');
-ok(cardCopyOf({ exists: true, requestStatus: 'draft', commercialStatus: 'no_plan', available: true }).actions[0].label === 'Continuar solicitud', 'tarjeta caso A: borrador');
+ok(cB.headline === 'Tu solicitud y materiales están guardados. Solo falta completar el pago.' && cB.actions.map(a => a.key).join() === 'pay,open,plan' && cB.actions[0].label === 'Continuar el pago', 'tarjeta caso B: pendiente de pago con Continuar el pago, Completar información y Cambiar plan');
+ok(cardCopyOf({ exists: true, requestStatus: 'draft', commercialStatus: 'no_plan', available: true }).actions[0].label === 'Continuar configuración', 'tarjeta caso A: borrador');
 ok(cardCopyOf({ exists: true, requestStatus: 'in_review', commercialStatus: 'paid', available: true }).headline === 'Pago confirmado. Estamos revisando la información de tu proyecto.', 'tarjeta caso C: pagado');
 ok(cardCopyOf({ exists: true, requestStatus: 'in_production', commercialStatus: 'paid', available: true }).headline === 'Tu Video Pitch está en proceso de producción.', 'tarjeta caso D: en producción');
-ok(cardCopyOf({ exists: true, requestStatus: 'delivered', commercialStatus: 'paid', available: true }).actions[0].label === 'Ver video' && cardCopyOf({ exists: false, requestStatus: 'not_requested', commercialStatus: 'no_plan', available: true }).actions[0].label === 'Solicitar Video Pitch', 'tarjeta caso E: entregado; y sin solicitud: «Solicitar Video Pitch»');
+ok(cardCopyOf({ exists: true, requestStatus: 'delivered', commercialStatus: 'paid', available: true }).actions[0].label === 'Ver video' && cardCopyOf({ exists: false, requestStatus: 'not_requested', commercialStatus: 'no_plan', available: true }).actions[0].label === 'Generar mi Video Pitch', 'tarjeta caso E: entregado; y sin solicitud: «Generar mi Video Pitch»');
+ok(cardCopyOf({ exists: true, requestStatus: 'draft', commercialStatus: 'failed', available: true, planChoices: 1 }).actions.map(a => a.key).join() === 'pay,open', 'con un solo plan a la venta no se ofrece «Cambiar plan» (v4.1477)');
+ok(SPECIAL_PLAN.priceAmount === 65 && SPECIAL_PLAN.referencePriceAmount === 130 && SPECIAL_PLAN.maxDurationSec === 150 && SPECIAL_PLAN.features.length === 7 && savingsPercent(65, 130) === 50 && savingsPercent(65, 60) === 0 && savingsPercent(65, null) === 0, 'plan especial: USD 65, habitual USD 130 (50 %), 150 s y siete características; sin valor habitual mayor no hay reducción');
+ok(staleOrderDecision({ hasSession: false }) === 'replace' && staleOrderDecision({ hasSession: true, outcome: 'expired' }) === 'replace' && staleOrderDecision({ hasSession: true, outcome: 'paid' }) === 'paid' && ['open', 'unknown', 'failed'].every(o => staleOrderDecision({ hasSession: true, outcome: o }) === 'keep'), 'una orden anterior sólo se rehace sin sesión o con la sesión vencida; pagada se respeta; ante la duda no se toca');
+ok(normalizePlanInput({ code: 'x', name: 'X', priceAmount: 65, referencePriceAmount: 60, deliverables: ['16:9'] }).ok === false && normalizePlanInput({ code: 'x', name: 'X', priceAmount: 65, referencePriceAmount: '', deliverables: ['16:9'] }).plan.referencePriceAmount === null, 'el valor habitual tiene que ser mayor que el precio, o quedar vacío');
 const commerceCtrl = read('server/controllers/videoPitchCommerceController.js');
 ok((commerceCtrl.match(/SET status = 'paid'/g) || []).length === 1 && commerceCtrl.indexOf("SET status = 'paid'") > commerceCtrl.indexOf('export const applyStripeOutcome'), 'una orden se marca pagada en UN solo sitio: applyStripeOutcome, con lo que Stripe dice');
 ok(/unit_amount: toStripeAmount\(order\.amount, order\.currency\)/.test(commerceCtrl) && !/req\.body\?\.amount|req\.body\.amount|body\.price/.test(commerceCtrl), 'el importe de Checkout sale de la ORDEN, nunca del cuerpo de la petición');
@@ -148,7 +152,7 @@ ok(pay.includes("metadata.type === 'video_pitch_order'") && pay.includes('routeV
 const ensure2 = read('server/lib/ensureVideoPitchSchema.js');
 ok(/WHERE status IN \('pending_payment', 'processing', 'failed'\)/.test(ensure2), 'una sola orden abierta por solicitud: lo garantiza un índice único parcial');
 const viewSrc = read('src/components/project-forms/VideoPitchRequestView.tsx');
-ok(viewSrc.includes('Solicitar Video Pitch') && !viewSrc.includes("'Enviar solicitud'") && viewSrc.includes('Elige tu Video Pitch Profesional') && viewSrc.includes('Guardar y pagar después') && viewSrc.includes('Pagar ahora'), 'el botón dice «Solicitar Video Pitch» y abre el modal de planes con pagar ahora o después');
+ok(viewSrc.includes('Revisar resumen y pagar') && viewSrc.includes('Resumen de tu Video Pitch Profesional') && !viewSrc.includes("'Enviar solicitud'") && viewSrc.includes('Elige tu Video Pitch Profesional') && viewSrc.includes('Guardar y pagar después') && viewSrc.includes('Pagar ahora'), 'el botón lleva al resumen y abre el modal de planes con pagar ahora o después');
 ok(!/USD 99|USD 135|\$99|\$135/.test(viewSrc) && !/USD 99|USD 135|\$99|\$135/.test(read('src/components/admin/feria/VideoPitchAdmin.tsx')), 'ningún precio escrito en el frontend: vienen de la configuración');
 ok(viewSrc.includes("'vp_session'") && viewSrc.includes('/checkout/sync') && viewSrc.includes('clientRevision'), 'al volver de Stripe el servidor verifica la sesión; el autoguardado manda su revisión');
 const adminSrc = read('src/components/admin/feria/VideoPitchAdmin.tsx');
@@ -194,11 +198,14 @@ ok(claude.includes('docs/claude/video-pitch.md') && read('docs/claude/video-pitc
 
 console.log('── «Mi proyecto»');
 const mp = read('src/pages/MiProyecto.tsx');
-const grid = mp.slice(mp.indexOf('Formularios y recursos del proyecto'));
-const iNext = grid.indexOf('<NextStepCard');
-const iVp = grid.indexOf('<VideoPitchCard');
-const iClose = grid.indexOf('</div>', grid.indexOf('forms.map(form => <FormCardTile'));
-ok(iNext > 0 && iNext < iVp && iVp < iClose, 'la tarjeta de Video Pitch cierra la cuadrícula, después de la plantilla y de 31A');
+// v4.1477 — El orden pedido: inscripción → avance → audiovisual → presentación → formularios y recursos.
+const orden = ['<PaymentCallout', '<DocumentProgressPanel', '<AudiovisualSection', '<VideoPitchCard', 'Formularios y recursos del proyecto</h2>', 'forms.map(form => <FormCardTile', '<PresentationTemplateCard', '<NextStepCard'].map(t => mp.indexOf(t));
+ok(orden.every((p, i) => p > 0 && (i === 0 || p > orden[i - 1])), 'inscripción, avance documental, sección audiovisual y, debajo, los formularios y recursos');
+for (const c of ['ProjectVideoCard', 'VideoPitchCard', 'PresentationDeliveryCard', 'PresentationTemplateCard', 'NextStepCard']) ok(mp.split(`<${c}`).length === 2, `${c} aparece una sola vez: trasladada, no duplicada`);
+const cardSrc = read('src/components/project-forms/VideoPitchCard.tsx'); const priceSrc = read('src/components/project-forms/VideoPitchPrice.tsx'); const secSrc = read('src/components/project-forms/AudiovisualSection.tsx');
+ok([cardSrc, priceSrc, secSrc, viewSrc].every(s => !/USD\s*\d|\b(65|99|130|135)\b/.test(s.replace(/v4\.\d+/g, ''))), 'ningún precio escrito en las pantallas: sale del catálogo del servidor');
+ok(viewSrc.includes('<VideoPitchPrice') && cardSrc.includes('<VideoPitchPrice'), 'la tarjeta y el resumen pintan el precio con la misma pieza');
+ok(['Tu proyecto. Tu historia. Tu impacto.', 'Una plataforma. Dos alternativas.', 'Donde comienzan las alianzas globales.'].every(t => secSrc.includes(t)) && priceSrc.includes('consumo de tokens'), 'los textos de la sección y la explicación del valor');
 ok(!read('src/components/project-forms/VideoPitchCard.tsx').includes('sm:col-span-2') && mp.indexOf('<ProjectVideoCard') < mp.indexOf('<VideoPitchCard'), 'una columna, al lado de la tarjeta del video propio (v4.1298)');
 ok(mp.includes("get('videoPitch') === '1'") && mp.includes('<VideoPitchRequestView'), 'la solicitud vive en la URL (?videoPitch=1) y se abre a pantalla completa');
 const view = read('src/components/project-forms/VideoPitchRequestView.tsx');

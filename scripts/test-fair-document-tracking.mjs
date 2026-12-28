@@ -270,8 +270,8 @@ ok(ui.includes('<DocumentTrackingStrip') && ui.includes('<DocumentTrackingDrawer
 ok(!/\.reduce\([^)]*completionPct/.test(read('src/components/admin/feria/seguimiento/DocumentTrackingCells.tsx')), 'el navegador no calcula porcentajes');
 const mp = read('src/pages/MiProyecto.tsx');
 ok(mp.includes('<DocumentProgressPanel') && mp.includes('<PresentationDeliveryCard'), '«Mi Proyecto» muestra el avance documental y la entrega de la presentación');
-const grid = mp.slice(mp.indexOf('Formularios y recursos del proyecto'));
-ok(grid.indexOf('<VideoPitchCard') < grid.indexOf('<PresentationDeliveryCard') && grid.indexOf('<PresentationDeliveryCard') < grid.indexOf('</div>', grid.indexOf('forms.map(form => <FormCardTile')), 'la entrega cierra la cuadrícula sin mover las tarjetas anteriores');
+ok(mp.indexOf('footer={<PresentationDeliveryCard') > mp.indexOf('<AudiovisualSection') && mp.indexOf('<PresentationDeliveryCard') < mp.indexOf('forms.map(form => <FormCardTile'), 'la entrega cierra la sección audiovisual, antes de los formularios (v4.1477)');
+ok(mp.includes('onGoTo={DOC_SECTIONS}') && read('src/components/project-forms/DocumentProgressPanel.tsx').includes('onGoTo?.[r.key]'), 'el video y la presentación del avance llevan a su sección');
 ok(/role="progressbar"/.test(read('src/components/admin/feria/seguimiento/DocumentTrackingCells.tsx')) && /aria-valuenow/.test(read('src/components/project-forms/DocumentProgressPanel.tsx')), 'barras accesibles (progressbar con valor)');
 
 console.log('── Esquema');
