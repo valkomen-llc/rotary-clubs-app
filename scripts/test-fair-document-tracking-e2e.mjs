@@ -320,7 +320,9 @@ try {
     ok(cl.clubs.length === del.clubs.total && cl.clubs.reduce((a, c) => a + c.projectCount, 0) === del.projects.total, 'el detalle por club suma lo mismo que las tarjetas');
     const zClub = cl.clubs.find(c => c.projects.some(p => p.id === Z.id));
     ok(zClub && zClub.projectCount === 1 && zClub.bothPending && !cl.clubs.some(c => c.projects.some(p => p.id === E.id || p.id === C.id)), 'Riohacha aparece con ambos pendientes; borrador y archivado no');
-    ok(!cl.clubs.some(c => c.projects.some(p => 'email' in p)), 'el detalle no expone correos');
+    ok(!cl.clubs.some(c => c.projects.some(p => 'email' in p || 'phone' in p)), 'el correo y el teléfono no salen sueltos');
+    const zContact = zClub.projects.find(p => p.id === Z.id).contact;
+    ok(zContact?.email === Z.email && zContact.whatsapp === '573001234567', 'contacto del encargado: su correo y su WhatsApp en dígitos con indicativo');
     const pendView = (await call('GET', `/admin/seguimiento-documental/clubes${EV}&entrega=ambos_pendientes`, admin)).data;
     ok(pendView.clubs.length === del.clubs.bothPending, 'la vista «ambos pendientes» del detalle = su tarjeta');
     const lst = (await call('GET', `/admin/postulaciones${EV}&entrega=ambos_pendientes&entregaPor=proyectos&pageSize=100`, admin)).data;
