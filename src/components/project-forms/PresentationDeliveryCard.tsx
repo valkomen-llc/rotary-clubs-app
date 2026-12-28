@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, FileUp, Loader2, Presentation, RefreshCw } from 'lucide-react';
 import { BLUE } from './FormFields';
+import { usePresentationTemplate } from './ProjectResourceCards';
+import { PRESENTATION_ANCHOR } from './AudiovisualSection';
 import { leerJson } from '../../lib/leerJson';
 import { vpPutWithProgress } from '../../lib/videoPitch';
 
@@ -34,6 +36,8 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
     const [loadError, setLoadError] = useState(false);
     const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
     const inputRef = useRef<HTMLInputElement>(null);
+    // La misma descarga auditada de la tarjeta de la plantilla.
+    const template = usePresentationTemplate(token, onSessionExpired);
 
     const call = useCallback(async (path: string, init: RequestInit = {}) => {
         const res = await fetch(`${API}/project-fair/portal${path}`, {
@@ -78,7 +82,7 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
 
     if (loadError) {
         return (
-            <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:col-span-2">
+            <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <p className="flex items-center gap-2 text-sm text-slate-600"><AlertCircle size={16} className="text-amber-600" /> No pudimos cargar la entrega de la presentación.
                     <button onClick={load} className="inline-flex items-center gap-1 font-semibold" style={{ color: BLUE }}><RefreshCw size={13} /> Reintentar</button></p>
             </div>
@@ -88,18 +92,18 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
     const busy = phase.kind === 'uploading' || phase.kind === 'confirming';
     const st = data.requirement.status;
     return (
-        <div className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm sm:col-span-2">
+        <div id={PRESENTATION_ANCHOR} tabIndex={-1} data-testid="presentation-delivery-card" className="flex min-w-0 scroll-mt-28 flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm outline-none">
             <div className="flex flex-wrap items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${BLUE}12`, color: BLUE }}><Presentation size={19} /></span>
-                <div className="min-w-0 flex-1">
-                    <h3 className="text-[17px] font-bold leading-snug text-slate-900">Entrega de la presentación del proyecto</h3>
+                <div className="order-3 w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">
+                    <h3 className="text-[17px] font-bold leading-snug text-slate-900">Presentación del proyecto</h3>
                     <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
-                        Sube la presentación de tu proyecto en PDF o PowerPoint (máximo {data.maxMb} MB), preparada con la plantilla oficial.
+                        Completa la entrega de tu presentación oficial en PDF o PowerPoint, utilizando la plantilla establecida por el comité organizador. Tamaño máximo: {data.maxMb} MB.
                         {data.requirement.deadline && <> Fecha límite: <strong className="text-slate-700">{fmtDay(data.requirement.deadline)}</strong>.</>}
                         {data.requirement.mode === 'optional' && ' Es opcional para tu proyecto.'}
                     </p>
                 </div>
-                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${TONE[st.tone || 'slate'] || TONE.slate}`}>{st.label}</span>
+                <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${TONE[st.tone || 'slate'] || TONE.slate}`}>{st.label}</span>
             </div>
 
             {data.requirement.correction && (
@@ -126,6 +130,11 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
                         </label>
                     </>
                 ) : data.reason ? <p className="text-[13px] text-slate-500">{data.reason}</p> : null}
+                {template.state?.available && (
+                    <button type="button" onClick={template.download} disabled={template.busy} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold hover:bg-slate-50 disabled:opacity-60" style={{ color: BLUE }}>
+                        {template.busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Descargar plantilla
+                    </button>
+                )}
                 {phase.kind === 'uploading' && (
                     <span className="flex min-w-[180px] flex-1 items-center gap-2 text-[13px] text-slate-600" aria-live="polite">
                         Subiendo… {phase.pct} %
@@ -138,6 +147,10 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
                 {phase.kind === 'done' && <span className="text-[13px] font-semibold text-emerald-700" aria-live="polite">Presentación recibida. El comité la revisará.</span>}
                 {phase.kind === 'error' && <span className="text-[13px] font-semibold text-red-700" role="alert">{phase.text}</span>}
             </div>
+
+            {template.result && (
+                <p role="status" className={`mt-3 text-[12px] font-semibold ${template.result.kind === 'ok' ? 'text-emerald-700' : 'text-red-700'}`}>{template.result.text}</p>
+            )}
 
             {data.versions.length > 1 && (
                 <details className="mt-3 text-[12px] text-slate-500">

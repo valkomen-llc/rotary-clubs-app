@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1477.0 | 2026-12-28 (Mi proyecto: presentación audiovisual al frente y Video Pitch a USD 65)
 // UI V4.1476.0 | 2026-12-23 (Marketing por Correo: reenviar sólo a quienes recibieron el enlace dañado)
 // UI V4.1472.0 | 2026-12-22 (Marketing por Correo: contactos y listados de cada sitio, importación y campañas por listado)
 // UI V4.1471.0 | 2026-12-22 (Notificaciones de documentación: destinatarios adicionales con copia)
@@ -75,6 +76,22 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1477.0',
+        date: '2026-12-28',
+        title: 'Mi proyecto: la presentación audiovisual, al frente',
+        description: 'Los clubes encuentran juntas las dos formas de entregar su video y la entrega de la presentación, justo después del avance documental. El Video Pitch Profesional tiene un valor especial de USD 65 para los clubes participantes.',
+        type: 'feature',
+        tags: ['Feria de Proyectos', 'Mi proyecto', 'Video Pitch'],
+        changes: [
+            { type: 'added', text: 'Sección «Tu proyecto. Tu historia. Tu impacto.» con dos alternativas: cargar el video propio, sin costo, o generar el Video Pitch Profesional. La entrega de la presentación queda debajo, con la plantilla a un clic.' },
+            { type: 'added', text: '«Video del proyecto» y «Presentación del proyecto» en el avance documental llevan a su sección. Con el video ya entregado, la página lo dice y deja de pedirlo.' },
+            { type: 'changed', text: 'Video Pitch Profesional: USD 65 (habitual USD 130), hasta 2 minutos y 30 segundos. Las solicitudes con pago pendiente pasan solas al nuevo valor; los pagos ya hechos no cambian.' },
+            { type: 'added', text: 'Preferencia de voz (femenina, masculina o la que mejor acompañe la historia) y un resumen de la configuración antes de pagar.' },
+            { type: 'added', text: 'En la configuración de planes, el comité edita el valor habitual de referencia y la frase del precio.' },
+            { type: 'fixed', text: 'El aviso de datos que faltan en la solicitud del Video Pitch se actualiza con cada guardado; antes quedaba con lo que había al abrirla.' },
+        ],
+    },
     {
         version: '4.1476.0',
         date: '2026-12-23',

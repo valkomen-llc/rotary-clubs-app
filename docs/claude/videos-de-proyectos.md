@@ -99,6 +99,12 @@ salidas posibles.
   endpoint (`/admin/project-videos`, `/admin/video-pitch`): no hay segunda
   fuente de datos.
 
+- **v4.1477** — La tarjeta es «Carga tu propio video · Sin costo» y vive en la
+  sección audiovisual de «Mi proyecto», a la izquierda del Video Pitch. En
+  escritorio muestra las recomendaciones del comité (la configuración del
+  módulo, no texto fijo). Ver «El valor especial y la sección audiovisual» en
+  `video-pitch.md`.
+
 ### Cómo se probó
 
 - `npm run test:project-videos` — criterio e invariantes, sin base ni red.

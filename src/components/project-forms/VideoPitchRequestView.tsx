@@ -17,12 +17,13 @@
 // ════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, Clapperboard, CreditCard, Download, ExternalLink, FileText, Image as ImageIcon,
-    Loader2, Lock, MessageSquare, PlayCircle, RefreshCw, Send, ShieldCheck, Sparkles, Trash2, Upload, Video, X,
+    AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, Clapperboard, Clock, CreditCard, Download, ExternalLink, FileText, Image as ImageIcon,
+    Loader2, Lock, MessageSquare, Monitor, PlayCircle, RefreshCw, Send, ShieldCheck, Smartphone, Sparkles, Trash2, Upload, Video, X,
 } from 'lucide-react';
 import { BLUE, inputCls } from './FormFields';
+import VideoPitchPrice, { PRICE_CONTEXT, PRICE_EXPLANATION } from './VideoPitchPrice';
 import {
-    vpFetch, vpFmtDateTime, vpFmtSeconds, vpPutWithProgress, vpReadMediaMeta, vpTone,
+    vpDurationWords, vpFetch, vpFmtDateTime, vpFmtSeconds, vpPutWithProgress, vpReadMediaMeta, vpTone,
     type VpAnswers, type VpCommercial, type VpFile, type VpPlan, type VpPortalView, type VpScript, type VpStatus,
 } from '../../lib/videoPitch';
 
@@ -39,7 +40,7 @@ const emptyAnswers = (prefill: VpPortalView['prefill'] | null): VpAnswers => ({
     identification: { responsibleName: prefill?.identification.responsibleName || '', email: prefill?.identification.email || '', whatsapp: prefill?.identification.whatsapp || '' },
     // v4.1295 — El campo es para lo ADICIONAL: no se siembra con la descripción de la postulación, que ya está en el contexto.
     story: { description: '' },
-    preferences: { language: 'es', objective: '', objectiveOther: '', notes: '' },
+    preferences: { language: 'es', objective: '', objectiveOther: '', voice: '', notes: '' },
     consent: { mediaAuthorization: false },
 });
 
@@ -236,35 +237,46 @@ const CreditsMeter = ({ plan, stages }: { plan: VpPlan; stages: { key: string; l
     );
 };
 
-const PlanPickerModal = ({ plans, selected, onSelect, onPayNow, onPayLater, onClose, busy, currentPlanId, creditStages }: {
+const PlanPickerModal = ({ plans, selected, onSelect, onPayNow, onPayLater, onClose, busy, currentPlanId, creditStages, summary }: {
     plans: VpPlan[]; selected: string | null; onSelect: (code: string) => void; onPayNow: () => void; onPayLater: () => void; onClose: () => void;
     busy: null | 'pay' | 'later'; currentPlanId: string | null; creditStages: { key: string; label: string; hint: string }[];
+    /** Lo que el club configuró, para revisarlo antes de pagar. */
+    summary: { label: string; value: string }[];
 }) => (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" onClick={onClose}>
         <div className="max-h-[94vh] w-full max-w-4xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-8" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
                 <div>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Feria de Proyectos Rotary Colombia</p>
-                    <h3 className="mt-1 text-2xl font-bold text-slate-900">Elige tu Video Pitch Profesional</h3>
+                    <h3 className="mt-1 text-2xl font-bold text-slate-900">{plans.length === 1 ? 'Resumen de tu Video Pitch Profesional' : 'Elige tu Video Pitch Profesional'}</h3>
                     <p className="mt-1 text-[14px] text-slate-600">Transforma tu proyecto en una presentación audiovisual diseñada para comunicar su impacto y facilitar la búsqueda de aliados y apoyo.</p>
                 </div>
                 <button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Cerrar"><X size={18} /></button>
             </div>
 
+            {summary.length > 0 && (
+                <dl className="mt-5 grid gap-x-6 gap-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-3" data-testid="vp-config-summary">
+                    {summary.map(x => <div key={x.label}><dt className="text-[12px] font-semibold text-slate-500">{x.label}</dt><dd className="text-[14px] font-semibold text-slate-900">{x.value}</dd></div>)}
+                </dl>
+            )}
+
             {/* v4.1297 — Qué se paga: la producción asistida por IA, medida en créditos. */}
             <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
                 <p className="flex items-center gap-2 text-[14px] font-bold text-slate-900"><Sparkles size={15} style={{ color: BLUE }} /> ¿Qué cubre el precio?</p>
-                <p className="mt-1 text-[13px] leading-relaxed text-slate-700">
-                    La producción de tu video con la inteligencia artificial integrada en la plataforma: convertir la información de tu proyecto y los materiales que subes en un guion con storytelling, darle voz y subtítulos, animar y componer las escenas con tus fotos y videos, y renderizar el resultado con sus rondas de ajustes. Cada plan incluye un cupo de <strong>créditos de producción IA</strong>, la capacidad de procesamiento que esa producción consume: a más entregables (por ejemplo, la versión vertical para redes), más créditos.
-                </p>
+                <p className="mt-1 text-[13px] leading-relaxed text-slate-700">{PRICE_EXPLANATION}</p>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-slate-700">{PRICE_CONTEXT}</p>
                 {creditStages.length > 0 && (
-                    <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
-                        {creditStages.map(s => <li key={s.key} className="text-[12px] text-slate-600"><strong className="text-slate-800">{s.label}:</strong> {s.hint}</li>)}
-                    </ul>
+                    <details className="mt-2 text-[12px] text-slate-600">
+                        <summary className="cursor-pointer font-bold" style={{ color: BLUE }}>Ver las etapas de producción</summary>
+                        <p className="mt-2">Cada plan incluye un cupo de créditos de producción IA: la capacidad de procesamiento que consumen estas etapas.</p>
+                        <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                            {creditStages.map(s => <li key={s.key}><strong className="text-slate-800">{s.label}:</strong> {s.hint}</li>)}
+                        </ul>
+                    </details>
                 )}
             </div>
 
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <div className={`mt-5 grid gap-4 ${plans.length > 1 ? 'md:grid-cols-2' : ''}`}>
                 {plans.map(plan => {
                     const active = selected === plan.code;
                     return (
@@ -279,14 +291,15 @@ const PlanPickerModal = ({ plans, selected, onSelect, onPayNow, onPayLater, onCl
                                 </div>
                                 <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${active ? 'border-[#17458F] bg-[#17458F] text-white' : 'border-slate-300'}`}>{active && <Check size={14} />}</span>
                             </div>
-                            <p className="mt-4 text-3xl font-bold text-slate-900">{plan.priceLabel}</p>
+                            <div className="mt-4"><VideoPitchPrice plan={plan} /></div>
+                            <p className="mt-3 text-[13px] font-semibold text-slate-700">Hasta {vpDurationWords(plan.maxDurationSec)} · {plan.deliverables.join(' y ')}{plan.revisionRounds ? ` · ${plan.revisionRounds} rondas de ajustes` : ''}</p>
                             <CreditsMeter plan={plan} stages={creditStages} />
                             <ul className="mt-4 space-y-1.5">
                                 {plan.features.map((f, i) => <li key={i} className="flex items-start gap-2 text-[13px] text-slate-700"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600" /> {f}</li>)}
                             </ul>
-                            <span className={`mt-5 inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-bold ${active ? 'text-white' : 'border border-slate-300 text-slate-700'}`} style={active ? { background: BLUE } : undefined}>
+                            {plans.length > 1 && <span className={`mt-5 inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-bold ${active ? 'text-white' : 'border border-slate-300 text-slate-700'}`} style={active ? { background: BLUE } : undefined}>
                                 {active ? 'Plan seleccionado' : 'Seleccionar plan'}
-                            </span>
+                            </span>}
                         </button>
                     );
                 })}
@@ -313,7 +326,7 @@ const PlanPickerModal = ({ plans, selected, onSelect, onPayNow, onPayLater, onCl
 );
 
 /** El estado comercial, con lo que el club puede hacer: pagar, cambiar de plan, ver el comprobante. */
-const CommercialBanner = ({ commercial, onPay, onChangePlan, paying }: { commercial: VpCommercial; onPay: () => void; onChangePlan: () => void; paying: boolean }) => {
+const CommercialBanner = ({ commercial, onPay, onChangePlan, paying, planChoices }: { commercial: VpCommercial; onPay: () => void; onChangePlan: () => void; paying: boolean; planChoices: number }) => {
     const t = vpTone(commercial.tone);
     const o = commercial.order;
     if (commercial.status === 'no_plan' && !commercial.paymentWaived) return null;
@@ -338,7 +351,7 @@ const CommercialBanner = ({ commercial, onPay, onChangePlan, paying }: { commerc
                             {paying ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />} {commercial.status === 'processing' ? 'Continuar el pago' : commercial.status === 'failed' ? 'Reintentar el pago' : 'Pagar ahora'}
                         </button>
                     )}
-                    {commercial.canChoosePlan && (
+                    {commercial.canChoosePlan && planChoices > 1 && (
                         <button type="button" onClick={onChangePlan} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Cambiar plan</button>
                     )}
                     {o?.receiptUrl && commercial.status === 'paid' && (
@@ -390,7 +403,8 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
             setView(data);
             revision.current = data.revision || null;
             if (!dirty.current) setAnswers(data.request ? data.request.answers : emptyAnswers(data.prefill));
-            if (data.commercial?.planId && !selectedPlan) setSelectedPlan(data.plans?.find(p => p.id === data.commercial?.planId)?.code || null);
+            // Con un solo plan no hay nada que elegir: queda seleccionado.
+            if (!selectedPlan) setSelectedPlan(data.plans?.find(p => p.id === data.commercial?.planId)?.code || (data.plans?.length === 1 ? data.plans[0].code : null));
         } catch (e: any) {
             setNotice({ kind: 'error', text: e?.message || 'No pudimos cargar tu solicitud.' });
         } finally {
@@ -411,7 +425,7 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
         setSaving(true); setSaveState('saving');
         if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
         try {
-            const { res, data } = await vpFetch<{ savedAt?: string; revision?: string; completionPct?: number; error?: string; conflict?: boolean; answers?: VpAnswers }>('/project-fair/portal/video-pitch', token, {
+            const { res, data } = await vpFetch<{ savedAt?: string; revision?: string; completionPct?: number; validation?: VpPortalView['validation']; error?: string; conflict?: boolean; answers?: VpAnswers }>('/project-fair/portal/video-pitch', token, {
                 method: 'PUT', body: JSON.stringify({ answers, clientRevision: revision.current }),
             });
             if (res.status === 401) { onSessionExpired(); return false; }
@@ -429,6 +443,7 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
             revision.current = data?.revision || data?.savedAt || revision.current;
             dirty.current = false;
             setSaveState('saved');
+            if (data?.validation) setView(prev => (prev ? { ...prev, validation: data.validation } : prev));
             if (!view?.exists) await load(true);
             onChanged?.();
             if (!silent) setNotice({ kind: 'ok', text: 'Cambios guardados.' });
@@ -723,6 +738,16 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
     const meta = catalog?.statuses.find(s => s.key === status);
     const currentScript = useMemo(() => (view?.scripts || []).find(s => s.id === req?.currentScriptId) || (view?.scripts || [])[0] || null, [view?.scripts, req?.currentScriptId]);
     const approvedScript = useMemo(() => (view?.scripts || []).find(s => s.id === req?.approvedScriptId) || null, [view?.scripts, req?.approvedScriptId]);
+    // El plan que rige esta solicitud: el elegido o, sin elegir, el único a la venta.
+    const plans = view?.plans || [];
+    const activePlan = plans.find(p => p.id === view?.commercial?.planId) || (plans.length === 1 ? plans[0] : null);
+    const summary = catalog ? [
+        { label: 'Idioma', value: catalog.languages.find(l => l.key === answers.preferences.language)?.label || '—' },
+        { label: 'Voz', value: catalog.voices?.find(v => v.key === answers.preferences.voice)?.label || 'La propone el equipo' },
+        { label: 'Objetivo', value: catalog.objectives.find(o => o.key === answers.preferences.objective)?.label || '—' },
+        { label: 'Materiales', value: files.length ? `${files.length} archivo${files.length === 1 ? '' : 's'}` : 'Sin adjuntar' },
+        ...(activePlan ? [{ label: 'Formatos', value: activePlan.deliverables.join(' y ') }, { label: 'Duración máxima', value: vpDurationWords(activePlan.maxDurationSec) }] : []),
+    ] : [];
     const showForm = Boolean(view && view.available && (canEdit || !view.exists));
     const context = view?.context || { items: [], hasFormulation: false, hasProjectContext: false };
 
@@ -767,7 +792,7 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
             )}
 
             {/* ── Plan y pago (v4.1296) ─────────────────────────────── */}
-            {view?.commercial && view.exists && <CommercialBanner commercial={view.commercial} onPay={payNow} onChangePlan={() => setPlanModal(true)} paying={paying} />}
+            {view?.commercial && view.exists && <CommercialBanner commercial={view.commercial} onPay={payNow} onChangePlan={() => setPlanModal(true)} paying={paying} planChoices={view.plans?.length || 0} />}
 
             {/* ── Seguimiento (solicitud enviada) ───────────────────── */}
             {view && view.exists && status !== 'draft' && (
@@ -953,7 +978,7 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
                         </label>
                     </Block>
 
-                    <Block letter="D" title="Preferencias del video" intro="Lo necesario para producirlo. Lo técnico lo resuelve el equipo de producción.">
+                    <Block letter="D" title="Preferencias del video" intro="Idioma, voz y formato. El guion se prepara con estas preferencias y lo apruebas antes de producir el video.">
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div>
                                 <label className={LABEL} htmlFor="vp-lang">Idioma de narración <span className="text-red-500">*</span></label>
@@ -970,6 +995,33 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
                                 </select>
                                 {errorOf('preferences.objective') && <p className="mt-1 text-[12px] text-red-600">{errorOf('preferences.objective')}</p>}
                             </div>
+                            <fieldset className="sm:col-span-2">
+                                <legend className={LABEL}>Voz de la narración <span className="font-normal text-slate-400">(opcional)</span></legend>
+                                <div className="grid gap-2 sm:grid-cols-3">
+                                    {(catalog.voices || []).map(v => {
+                                        const on = answers.preferences.voice === v.key;
+                                        return (
+                                            <label key={v.key} className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-4 py-3 text-[14px] font-semibold focus-within:ring-2 focus-within:ring-[#17458F]/40 ${on ? 'border-[#17458F] bg-blue-50/60 text-slate-900' : 'border-slate-200 text-slate-700 hover:border-slate-300'}`}>
+                                                <input type="radio" name="vp-voice" value={v.key} checked={on} onChange={() => set('preferences', 'voice', v.key)} className="h-4 w-4 accent-[#17458F]" /> {v.label}
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            </fieldset>
+                            {activePlan && (
+                                <div className="sm:col-span-2" data-testid="vp-formats">
+                                    <span className={LABEL}>Formato de entrega</span>
+                                    <div className="flex flex-wrap gap-2">
+                                        {activePlan.deliverables.map(f => (
+                                            <span key={f} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-[14px] font-semibold text-slate-800">
+                                                {f === '9:16' ? <Smartphone size={16} aria-hidden style={{ color: BLUE }} /> : <Monitor size={16} aria-hidden style={{ color: BLUE }} />} {f === '9:16' ? 'Vertical' : f === '16:9' ? 'Horizontal' : 'Formato'} {f}
+                                            </span>
+                                        ))}
+                                        <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-[14px] font-semibold text-slate-800"><Clock size={16} aria-hidden style={{ color: BLUE }} /> Hasta {vpDurationWords(activePlan.maxDurationSec)}</span>
+                                    </div>
+                                    <p className={HINT}>Incluido en tu Video Pitch: no tienes que elegir.</p>
+                                </div>
+                            )}
                             {answers.preferences.objective === 'other' && (
                                 <div className="sm:col-span-2">
                                     <label className={LABEL} htmlFor="vp-obj-other">¿Cuál? <span className="text-red-500">*</span></label>
@@ -985,7 +1037,7 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
 
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <div className="text-[13px] text-slate-600">
-                            {view?.validation && !view.validation.ok && status === 'draft' && <p>Faltan {view.validation.errors.length} dato(s) obligatorio(s) para solicitar el video.</p>}
+                            {view?.validation && !view.validation.ok && status === 'draft' && <p>{view.validation.errors.length === 1 ? 'Falta 1 dato obligatorio' : `Faltan ${view.validation.errors.length} datos obligatorios`} para solicitar el video.</p>}
                             {files.length === 0 && <p className="flex items-center gap-1.5 text-amber-700"><AlertTriangle size={13} /> Sin fotografías ni videos el comité te los pedirá después.</p>}
                             {!context.hasProjectContext && !answers.story.description && <p className="flex items-center gap-1.5 text-amber-700"><AlertTriangle size={13} /> Sin Formulación ni información adicional, el guion no tendrá con qué contar el proyecto.</p>}
                             {saving ? <p className="text-slate-400">Guardando…</p> : savedAt ? <p className="text-slate-400">Borrador guardado {vpFmtDateTime(savedAt)}</p> : null}
@@ -998,11 +1050,11 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
                                 </button>
                             ) : view?.commercial?.canPay ? (
                                 <button type="button" onClick={payNow} disabled={paying || saving} className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60" style={{ background: BLUE }}>
-                                    {paying ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />} Pagar Video Pitch
+                                    {paying ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />} Continuar el pago
                                 </button>
                             ) : (
                                 <button type="button" onClick={requestVideoPitch} disabled={requesting || saving} className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60" style={{ background: BLUE }}>
-                                    {requesting ? <Loader2 size={15} className="animate-spin" /> : <Clapperboard size={15} />} Solicitar Video Pitch
+                                    {requesting ? <Loader2 size={15} className="animate-spin" /> : <Clapperboard size={15} />} Revisar resumen y pagar
                                 </button>
                             )}
                         </div>
@@ -1017,6 +1069,7 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
                     <dl className="mt-3 grid gap-3 text-[13px] sm:grid-cols-2">
                         <div><dt className="font-semibold text-slate-500">Responsable</dt><dd className="text-slate-800">{answers.identification.responsibleName} · {answers.identification.email} · {answers.identification.whatsapp}</dd></div>
                         <div><dt className="font-semibold text-slate-500">Idioma y objetivo</dt><dd className="text-slate-800">{catalog?.languages.find(l => l.key === answers.preferences.language)?.label || '—'} · {catalog?.objectives.find(o => o.key === answers.preferences.objective)?.label || '—'}{answers.preferences.objectiveOther ? ` (${answers.preferences.objectiveOther})` : ''}</dd></div>
+                        {answers.preferences.voice && <div><dt className="font-semibold text-slate-500">Voz</dt><dd className="text-slate-800">{catalog?.voices?.find(v => v.key === answers.preferences.voice)?.label || '—'}</dd></div>}
                         <div className="sm:col-span-2"><dt className="font-semibold text-slate-500">Información adicional para el video</dt><dd className="whitespace-pre-wrap text-slate-800">{answers.story.description || <span className="text-slate-400">Sin información adicional: el guion se basa en tu postulación y tu Formulación.</span>}</dd></div>
                         {catalog?.guidedQuestions.filter(q => answers.story[q.key]).map(q => (
                             <div key={q.key} className="sm:col-span-2"><dt className="font-semibold text-slate-500">{q.label}</dt><dd className="whitespace-pre-wrap text-slate-800">{answers.story[q.key]}</dd></div>
@@ -1053,7 +1106,7 @@ const VideoPitchRequestView = ({ token, onBack, onChanged, onSessionExpired, ini
                     plans={view.plans || []} selected={selectedPlan} onSelect={setSelectedPlan}
                     currentPlanId={view.commercial?.planId || null}
                     onPayNow={() => choosePlan('pay')} onPayLater={() => choosePlan('later')}
-                    creditStages={view.catalog?.creditStages || []}
+                    creditStages={view.catalog?.creditStages || []} summary={summary}
                     onClose={() => { if (!planBusy) setPlanModal(false); }} busy={planBusy} />
             )}
         </div>

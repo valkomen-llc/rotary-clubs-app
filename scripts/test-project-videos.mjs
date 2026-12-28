@@ -93,9 +93,9 @@ ok(claude.includes('docs/claude/videos-de-proyectos.md') && read('docs/claude/vi
 
 console.log('── «Mi proyecto» y el panel');
 const mp = read('src/pages/MiProyecto.tsx');
-const grid = mp.slice(mp.indexOf('Formularios y recursos del proyecto'));
-ok(grid.indexOf('<ProjectVideoCard') > 0 && grid.indexOf('<ProjectVideoCard') < grid.indexOf('<VideoPitchCard') && grid.indexOf('<NextStepCard') < grid.indexOf('<ProjectVideoCard'), 'los dos caminos van lado a lado tras la plantilla y 31A: video propio a la izquierda, Video Pitch a la derecha');
-ok(!read('src/components/project-forms/VideoPitchCard.tsx').includes('sm:col-span-2') && read('src/components/project-forms/VideoPitchCard.tsx').includes('Producción profesional · Servicio de pago') && read('src/components/project-forms/ProjectVideoCard.tsx').includes('Video propio · Sin costo'), 'cada tarjeta dice qué es: «Video propio · Sin costo» y «Producción profesional · Servicio de pago»');
+const sec = mp.slice(mp.indexOf('<AudiovisualSection'), mp.indexOf('</AudiovisualSection>'));
+ok(sec.indexOf('<ProjectVideoCard') > 0 && sec.indexOf('<ProjectVideoCard') < sec.indexOf('<VideoPitchCard'), 'los dos caminos van lado a lado en la sección audiovisual: video propio a la izquierda, Video Pitch a la derecha (v4.1477)');
+ok(!read('src/components/project-forms/VideoPitchCard.tsx').includes('sm:col-span-2') && read('src/components/project-forms/VideoPitchCard.tsx').includes('Producción audiovisual con inteligencia artificial') && ['Carga tu propio video', 'Sin costo'].every(t => read('src/components/project-forms/ProjectVideoCard.tsx').includes(t)), 'cada tarjeta dice qué es: «Carga tu propio video · Sin costo» y «Producción audiovisual con inteligencia artificial»');
 const view = read('src/components/project-forms/ProjectVideoView.tsx');
 ok(!/^\s+const [A-Z]\w* = \(\{[^)]*\}\) => \(?\s*</m.test(view.slice(view.indexOf('const ProjectVideoView'))), 'ningún componente declarado dentro de la vista');
 ok(view.includes("'confirming'") && view.includes('Confirmando con el servidor') && !/>\s*Subido correctamente/.test(view), '«recibido» sólo se dice cuando el servidor registró la versión');

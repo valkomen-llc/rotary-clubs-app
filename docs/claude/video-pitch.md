@@ -196,6 +196,56 @@ Tablas: `VideoPitchPlan`, `VideoPitchPlanVersion`, `VideoPitchOrder`,
   iniciales UNA vez en `ensurePlansSeeded` (sólo si están en cero), sin tocar
   el precio.
 
+### El valor especial y la sección audiovisual (v4.1477)
+
+Pedido del comité (2026-12): con 38 videos pendientes, poner al frente las dos
+formas de entregarlo y ofrecer el Video Pitch a **USD 65** (habitual USD 130)
+a los clubes de Valledupar 2027.
+
+**Arquitectura encontrada y reutilizada** (nada nuevo en paralelo: ni tablas, ni
+endpoints, ni cobros): `ProjectVideoCard` + módulo «Videos de proyectos»;
+`VideoPitchCard` + `VideoPitchRequestView`; `PresentationDeliveryCard` +
+Seguimiento documental; plantilla oficial (`ProjectResourceCards`); plan →
+versión → orden → Stripe. En `MiProyecto.tsx` las tarjetas se MOVIERON:
+inscripción → avance → `<AudiovisualSection>` (dos videos y, debajo, la
+presentación) → «Formularios y recursos».
+
+- **El precio sale del catálogo, nunca de la pantalla.** `SPECIAL_PLAN`
+  (`valledupar-2027`) se siembra una vez (`ensureSpecialPlan`) y en ese momento
+  retira de la venta Esencial (99) e Integral (135) —reactivables desde
+  Configuración—. `referencePriceAmount` (el tachado) y `priceNote` son columnas
+  de `VideoPitchPlan`; el porcentaje lo calcula `savingsPercent`. Una sola pieza
+  lo pinta (`VideoPitchPrice.tsx`), en la tarjeta y en el resumen. La prueba
+  falla si una pantalla escribe un precio.
+- **Reconciliar lo pendiente** (`reconcileStaleOrders`, al cargar el catálogo una
+  vez por proceso, al abrir el portal y antes de cobrar): una orden abierta de
+  un plan retirado se rehace a USD 65. Si tiene sesión de Stripe, PRIMERO se
+  pregunta y se expira; si resultó pagada, se registra como pagada con SU valor;
+  si Stripe no responde, no se toca y el cobro devuelve 502 («reintenta»)
+  antes que cobrar el valor viejo. Es idempotente y con dos procesos a la vez se
+  rehace una sola vez. No envía correos. **Lo pagado no se modifica ni se
+  reembolsa.**
+- **La duración es la CONTRATADA** (`maxSecondsFor`): 150 s en el especial, 180 s
+  en lo vendido antes. Lo que genera la IA se comprime; lo que escribe el comité
+  se rechaza si se pasa.
+- **Un solo plan a la venta = resumen, no selector**: sin «Cambiar plan»
+  (`planChoices`). Con dos o más, vuelve el selector.
+- **`preferences.voice`** es una PREFERENCIA que lee el comité y el guion.
+- **No se dice que la producción es automática**: «¿Cómo funciona?» cuenta que el
+  guion lo aprueba el club y que el comité produce y entrega.
+- **`videoDelivered`** (del seguimiento documental) baja el tono del Video Pitch:
+  «Tu proyecto ya tiene un video entregado. Esta opción es voluntaria.»
+- `portalSave` devuelve `validation`: antes «Faltan N datos» quedaba viejo.
+
+**Límites**: el catálogo es GLOBAL, no por edición; para otra feria hay que
+cambiar el plan a la venta. El guion conserva sus cinco escenas.
+
+**Capturas para motion graphics**: `scripts/capture-mi-proyecto.mjs` (aplicación
+compilada, Postgres local, S3 y Stripe simulados, datos inventados) →
+`docs/motion-graphics/valledupar-2027/`. Sirve además de prueba de pantalla:
+falla con desborde horizontal, error de React o si el avance no lleva a la
+sección.
+
 ### Cómo se probó
 
 - `npm run test:video-pitch` — criterio e invariantes, sin base ni red.

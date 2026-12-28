@@ -55,7 +55,12 @@ const IconBox = ({ children }: { children: React.ReactNode }) => (
     </span>
 );
 
-export const PresentationTemplateCard = ({ token, onSessionExpired }: { token: string; onSessionExpired: () => void }) => {
+/**
+ * El estado de la plantilla oficial y su descarga auditada. Lo comparten la
+ * tarjeta de la plantilla y el acceso directo de la entrega de la presentación
+ * (v4.1477): un solo camino de descarga, un solo registro.
+ */
+export const usePresentationTemplate = (token: string, onSessionExpired: () => void) => {
     const [state, setState] = useState<ResourceCardState | null>(null);
     const [loadError, setLoadError] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -109,6 +114,12 @@ export const PresentationTemplateCard = ({ token, onSessionExpired }: { token: s
             setBusy(false);
         }
     }, [busy, state?.available, token, onSessionExpired, load]);
+
+    return { state, loadError, busy, result, load, download };
+};
+
+export const PresentationTemplateCard = ({ token, onSessionExpired }: { token: string; onSessionExpired: () => void }) => {
+    const { state, loadError, busy, result, load, download } = usePresentationTemplate(token, onSessionExpired);
 
     const disponible = Boolean(state?.available);
     const badge = !state ? null

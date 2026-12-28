@@ -474,3 +474,12 @@ copia a otras personas» (`CopyRecipientsField.tsx`), máximo 10, sólo por corr
 - Va sin píxel ni enlaces medidos: abrirla no es una apertura del club.
 - Una copia que falla no afecta lo enviado a los clubes; se reintenta desde el
   registro con el correo guardado en la campaña.
+
+## El avance lleva a su sección — v4.1477
+
+`DocumentProgressPanel` recibe `onGoTo` (requisito → función): «Video del
+proyecto» y «Presentación del proyecto» son botones que desplazan y pasan el
+foco (`goToSection`, respeta «Reducir movimiento»). `PresentationDeliveryCard`
+va dentro de la sección audiovisual y suma «Descargar plantilla» con el mismo
+hook de la tarjeta de la plantilla (`usePresentationTemplate`). **Las reglas de
+cálculo no cambiaron.**
