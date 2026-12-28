@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowDown, CheckCircle2, CircleDashed, ClipboardCheck, Clock } from 'lucide-react';
 import { BLUE } from './FormFields';
+import InfoTip from './InfoTip';
 import { leerJson } from '../../lib/leerJson';
 import FichaTecnicaButton from './FichaTecnicaButton';
 import { PROGRESS_ANCHOR } from './AudiovisualSection';
@@ -70,14 +71,14 @@ const DocumentProgressPanel = ({ token, status: data, onGoTo }: {
     const corrections = data.requirements.filter(r => r.applies && r.correction);
     return (
         <section id={PROGRESS_ANCHOR} tabIndex={-1} aria-labelledby="avance-documental" className="mb-8 scroll-mt-28 outline-none rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex flex-wrap items-start gap-3">
+            <div className="flex flex-wrap items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${BLUE}12`, color: BLUE }}><ClipboardCheck size={19} /></span>
                 <div className="min-w-0 flex-1">
-                    <h2 id="avance-documental" className="text-lg font-bold text-slate-900">Avance documental del proyecto</h2>
-                    <p className="text-[13px] text-slate-500">
-                        Formularios diligenciados y documentos entregados que tu proyecto necesita.
-                        {data.deadline && <> Fecha límite para completarlos: <strong className="text-slate-700">{fmtDay(data.deadline)}</strong>.</>}
-                    </p>
+                    <div className="flex items-center gap-0.5">
+                        <h2 id="avance-documental" className="text-lg font-bold text-slate-900">Avance documental del proyecto</h2>
+                        <InfoTip title="Avance documental del proyecto">Formularios diligenciados y documentos entregados que tu proyecto necesita.</InfoTip>
+                    </div>
+                    {data.deadline && <p className="text-[13px] text-slate-500">Fecha límite para completarlos: <strong className="text-slate-700">{fmtDay(data.deadline)}</strong>.</p>}
                 </div>
                 {/* v4.1481 — El porcentaje ya está en la cabecera de la página: acá no se
                     repite. El semáforo sólo dice algo cuando hay una fecha que cumplir. */}

@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, FileUp, Loader2, Presentation, RefreshCw } from 'lucide-react';
 import { BLUE } from './FormFields';
+import InfoTip from './InfoTip';
 import { usePresentationTemplate } from './ProjectResourceCards';
 import { PRESENTATION_ANCHOR } from './AudiovisualSection';
 import { leerJson } from '../../lib/leerJson';
@@ -131,15 +132,20 @@ const PresentationDeliveryCard = ({ token, onSessionExpired, onChanged }: { toke
     const st = data.requirement.status;
     return (
         <div id={PRESENTATION_ANCHOR} tabIndex={-1} data-testid="presentation-delivery-card" className="flex min-w-0 scroll-mt-28 flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm outline-none">
-            <div className="flex flex-wrap items-start gap-3">
+            <div className="flex flex-wrap items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${BLUE}12`, color: BLUE }}><Presentation size={19} /></span>
-                <div className="order-3 w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">
-                    <h3 className="text-[17px] font-bold leading-snug text-slate-900">Presentación del proyecto</h3>
-                    <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
-                        Completa la entrega de tu presentación oficial en PDF o PowerPoint, utilizando la plantilla establecida por el comité organizador. Tamaño máximo: {data.maxMb} MB.
-                        {data.requirement.deadline && <> Fecha límite: <strong className="text-slate-700">{fmtDay(data.requirement.deadline)}</strong>.</>}
-                        {data.requirement.mode === 'optional' && ' Es opcional para tu proyecto.'}
-                    </p>
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-0.5">
+                        <h3 className="text-[17px] font-bold leading-snug text-slate-900">Presentación del proyecto</h3>
+                        <InfoTip title="Presentación del proyecto">Completa la entrega de tu presentación oficial en PDF o PowerPoint, utilizando la plantilla establecida por el comité organizador. Tamaño máximo: {data.maxMb} MB.</InfoTip>
+                    </div>
+                    {/* La fecha límite y si es opcional NO van en la «i»: son condiciones, no apoyo. */}
+                    {(data.requirement.deadline || data.requirement.mode === 'optional') && (
+                        <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+                            {data.requirement.deadline && <>Fecha límite: <strong className="text-slate-700">{fmtDay(data.requirement.deadline)}</strong>. </>}
+                            {data.requirement.mode === 'optional' && 'Es opcional para tu proyecto.'}
+                        </p>
+                    )}
                 </div>
                 <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${TONE[st.tone || 'slate'] || TONE.slate}`}>{st.label}</span>
             </div>

@@ -149,7 +149,7 @@ for (const [nombre, viewport] of [['escritorio', { width: 1280, height: 1100 }],
     check('dice que los cambios quedan para revisión del comité', await page.getByText(/estarán disponibles para revisión por el comité organizador/).isVisible());
     check('la Formulación (53 %) ofrece «Continuar formulario»', await page.getByRole('button', { name: /Formulación del proyecto[\s\S]*Continuar formulario/ }).isVisible());
     check('la Solicitud del FDD (21 %) también', await page.getByRole('button', { name: /Solicitud de Aportes del FDD[\s\S]*Continuar formulario/ }).isVisible());
-    check('la cabecera dice en qué va la postulación', await page.getByText(/Postulación: /).isVisible());
+    check('la cabecera no lleva etiquetas de estado (v4.1482)', await page.locator('header').getByText(/Postulación: |Inscripción pagada/).count() === 0);
     check('sin desplazamiento horizontal', await sinScrollHorizontal(page));
     await aviso.scrollIntoViewIfNeeded().catch(() => {});
     await shot(page, `club-mi-proyecto-${viewport.width}`);

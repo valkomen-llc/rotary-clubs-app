@@ -10,6 +10,7 @@
 // ════════════════════════════════════════════════════════════════════
 import type { ReactNode } from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import InfoTip from './InfoTip';
 
 /** Las anclas a las que lleva el avance documental. */
 export const VIDEO_ANCHOR = 'seccion-video-proyecto';
@@ -38,15 +39,17 @@ const AudiovisualSection = ({ videoDelivered = false, videoValidated = false, ev
 }) => (
     <section id={VIDEO_ANCHOR} tabIndex={-1} aria-labelledby="audiovisual-titulo" data-testid="audiovisual-section" className="mb-8 scroll-mt-28 outline-none">
         <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="audiovisual-titulo" className="text-lg font-bold text-slate-900">Video y presentación del proyecto</h2>
+            <div className="flex items-center gap-0.5">
+                <h2 id="audiovisual-titulo" className="text-lg font-bold text-slate-900">Video y presentación del proyecto</h2>
+                <InfoTip title="Video y presentación del proyecto">Una plataforma, dos alternativas: sube el video de tu club o solicita un Video Pitch Profesional.</InfoTip>
+            </div>
             {videoDelivered && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[12px] font-bold text-emerald-700 ring-1 ring-emerald-200">
                     <CheckCircle2 size={13} aria-hidden /> {videoValidated ? 'Video validado por el comité' : 'Video entregado'}
                 </span>
             )}
         </div>
-        <p className="mt-1 text-[15px] text-slate-600">Una plataforma, dos alternativas: sube el video de tu club o solicita un Video Pitch Profesional.</p>
-        <div className={`mt-5 grid gap-5 lg:grid-cols-2 ${evenHeight ? 'items-stretch' : 'items-start'}`}>{children}</div>
+        <div className={`mt-4 grid gap-5 lg:grid-cols-2 ${evenHeight ? 'items-stretch' : 'items-start'}`}>{children}</div>
         {footer && <div className="mt-5">{footer}</div>}
     </section>
 );
