@@ -41,7 +41,9 @@ import {
 // permite dejar todo listo y probarlo en sandbox antes de ofrecerlo.
 import { isMethodOffered } from '../lib/paymentMethods.js';
 import { getPaymentMethods } from '../lib/paymentMethodsStore.js';
+import { isFairPayment, FAIR_CARD_ONLY } from '../lib/fairPaymentPolicy.js';
 
+console.log('[PAYPAL v4.1483] La Feria de Proyectos no recibe por PayPal: sólo tarjeta');
 console.log('[PAYPAL v4.866] Aportes por PayPal a la cuenta de la plataforma');
 
 // El MISMO margen operativo que con Stripe: dos aportes del mismo día no pueden
@@ -78,6 +80,9 @@ export const paypalAvailabilityCheck = async (req, res) => {
         if (!isMethodOffered('paypal', await getPaymentMethods(), process.env)) {
             return res.json({ available: false, reason: 'desactivado' });
         }
+
+        // v4.1483 — La Feria de Proyectos recibe sólo con tarjeta (Stripe).
+        if (await isFairPayment({ clubId })) return res.json({ available: false, reason: FAIR_CARD_ONLY });
 
         const decision = await resolveDonationCurrencyFor(clubId, req, req.query.lang || '');
         // Sin importe todavía —el visitante aún no eligió—: alcanza con saber
@@ -140,6 +145,12 @@ export const createPaypalDonation = async (req, res) => {
             });
         }
         if (!clubId) return res.status(400).json({ error: 'clubId es obligatorio' });
+        if (await isFairPayment({ clubId })) {
+            return res.status(503).json({
+                error: 'La Feria de Proyectos recibe aportes con tarjeta de débito o crédito.',
+                code: 'PAYMENT_METHOD_DISABLED', method: 'paypal', reason: FAIR_CARD_ONLY,
+            });
+        }
         const monto = parseFloat(amount);
         if (!monto || monto <= 0) return res.status(400).json({ error: 'El monto debe ser mayor a 0' });
         if (!donorEmail || !/^\S+@\S+\.\S+$/.test(donorEmail)) {

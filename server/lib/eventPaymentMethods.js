@@ -31,15 +31,18 @@ export const EVENT_PAYMENT_METHODS = ['paypal', 'card'];
  * `plan` es lo que contestó `resolvePaypalCharge` para la moneda del cobro.
  * Las dos tienen que ser ciertas: un botón que lleva a un error del proveedor
  * es peor que ninguno (v4.650).
+ *
+ * `blockedReason` (v4.1483) lo cierra aunque las dos sean ciertas: es una
+ * decisión del organizador —la Feria cobra sólo con tarjeta—, no un fallo.
  */
-export const resolveEventPaymentOptions = ({ paypalOffered = false, plan = null, env = null } = {}) => {
-    const paypalOk = !!paypalOffered && !!plan?.ok;
+export const resolveEventPaymentOptions = ({ paypalOffered = false, plan = null, env = null, blockedReason = null } = {}) => {
+    const paypalOk = !blockedReason && !!paypalOffered && !!plan?.ok;
     const paypal = {
         id: 'paypal',
         available: paypalOk,
         // El motivo viaja aunque no se le muestre al visitante: es lo que
         // permite diagnosticar un botón ausente sin abrir la base.
-        reason: !paypalOffered ? 'no_ofrecido' : (plan?.ok ? null : (plan?.reason || 'sin_plan')),
+        reason: blockedReason ? blockedReason : !paypalOffered ? 'no_ofrecido' : (plan?.ok ? null : (plan?.reason || 'sin_plan')),
         currency: paypalOk ? (plan.currency || null) : null,
         // ⚠️ LA CONVERSIÓN VIAJA PARA QUE LA PANTALLA LA DIGA antes de salir
         // hacia PayPal: convertir en silencio sería cambiarle el trato.
