@@ -15,13 +15,14 @@
 // en cada render (v4.971).
 // ════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, ChevronRight, Clapperboard, Clock, CreditCard, Loader2, PenLine, RefreshCw, Sparkles, Video } from 'lucide-react';
+import { AlertCircle, ChevronRight, Clapperboard, Clock, CreditCard, Loader2, PenLine, RefreshCw, Sparkles, Video } from 'lucide-react';
 import { BLUE } from './FormFields';
+import VideoOptionCard, { VideoBullets } from './VideoOptionCard';
+import type { CardToggle } from './CollapsibleCard';
 import VideoPitchPrice, { PRICE_CONTEXT, PRICE_EXPLANATION } from './VideoPitchPrice';
 import { vpDurationWords, vpFetch, vpFmtDateTime, vpTone, type VpCardCopy, type VpPortalView, type VpStatus } from '../../lib/videoPitch';
 
 const GOLD = '#F7A81B';
-const CARD = 'flex h-full min-w-0 flex-col rounded-2xl border-2 bg-white p-5 text-left shadow-md sm:p-6';
 
 export const VIDEO_PITCH_DESCRIPTION = 'Transforma los materiales de tu proyecto en un video cinematográfico diseñado para conectar con potenciales aliados internacionales.';
 
@@ -45,11 +46,11 @@ const ICONS = { start: Clapperboard, open: ChevronRight, pay: CreditCard, plan: 
 
 export type VpCardAction = 'start' | 'open' | 'pay' | 'plan';
 
-export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0, videoDelivered = false }: {
+export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0, videoDelivered = false, open, onToggle }: {
     token: string; onSessionExpired: () => void; onOpen: (action: VpCardAction) => void; refreshKey?: number;
     /** El proyecto ya cumplió con el video: esta opción deja de presentarse como lo que falta. */
     videoDelivered?: boolean;
-}) => {
+} & CardToggle) => {
     const [state, setState] = useState<VpPortalView | null>(null);
     const [loadError, setLoadError] = useState(false);
 
@@ -90,108 +91,108 @@ export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0
     // Ya hay un video entregado y no se empezó un Pitch: la opción sigue, sin pedirla como pendiente.
     const quiet = videoDelivered && status === 'not_requested';
 
-    const features = plan && (
-        <ul className="mt-4 space-y-2">
-            {plan.features.map(f => <li key={f} className="flex items-start gap-2 text-[14px] text-slate-700"><CheckCircle2 size={16} aria-hidden className="mt-0.5 shrink-0" style={{ color: BLUE }} /> <span>{f}</span></li>)}
-        </ul>
+    const statusBadges = state && status !== 'not_requested' && (
+                <>
+                    {commercial && commercial.status !== 'no_plan' && (
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${vpTone(commercial.tone).badge}`}>
+                            <CreditCard size={11} /> {commercial.label}
+                        </span>
+                    )}
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${tone.badge}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} /> {meta?.label || state.statusLabel}
+                    </span>
+                </>
+    );
+    // v4.1479 — El valor NO va de entrada: se ve al desplegar el detalle y en
+    // el resumen, siempre antes de pagar.
+    // Las primeras características van en el resumen; el detalle trae las demás.
+    const highlights = !req && !quiet && (plan?.features.length || 0) > 3 ? 3 : 0;
+    const details = offering && plan && (
+        <div className="space-y-5">
+            <VideoPitchPrice plan={plan} from={plans.length > 1} />
+            <div>
+                <h4 className="text-[14px] font-bold text-slate-900">¿En qué se invierte este valor?</h4>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600">{PRICE_EXPLANATION}</p>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600">{PRICE_CONTEXT}</p>
+            </div>
+            <div>
+                <h4 className="mb-2 text-[14px] font-bold text-slate-900">{highlights ? 'También incluye' : '¿Qué incluye?'}</h4>
+                <VideoBullets items={plan.features.slice(highlights)} />
+            </div>
+            <details className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <summary className="cursor-pointer text-[13px] font-bold" style={{ color: BLUE }}>¿Cómo funciona?</summary>
+                <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-[13px] leading-relaxed text-slate-600">{STEPS.map(t => <li key={t}>{t}</li>)}</ol>
+                <p className="mt-2 text-[13px] leading-relaxed text-slate-600">Duración recomendada: entre 2 minutos y 2 minutos y 30 segundos.{plan.revisionRounds ? ` Incluye ${plan.revisionRounds} rondas de ajustes.` : ''}</p>
+            </details>
+        </div>
     );
 
     return (
-        <div className={CARD} style={{ borderColor: GOLD }} data-testid="video-pitch-card">
-            <div className="flex items-start justify-between gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${GOLD}26`, color: BLUE }}>
-                    <Video size={19} />
-                </span>
-                {state && status !== 'not_requested' && (
-                    <span className="flex flex-wrap justify-end gap-1.5">
-                        {commercial && commercial.status !== 'no_plan' && (
-                            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${vpTone(commercial.tone).badge}`}>
-                                <CreditCard size={11} /> {commercial.label}
-                            </span>
-                        )}
-                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${tone.badge}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} /> {meta?.label || state.statusLabel}
-                        </span>
-                    </span>
-                )}
-            </div>
-
-            <h3 className="mt-3 break-words text-xl font-bold leading-snug text-slate-900">Video Pitch Profesional</h3>
-            <p className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: BLUE }}><Sparkles size={14} aria-hidden className="shrink-0" style={{ color: GOLD }} /> <span>Producción audiovisual con inteligencia artificial</span></p>
-            {req?.number && <p className="mt-1 text-[12px] font-semibold uppercase tracking-wide text-slate-500">Solicitud {req.number}</p>}
-            <p className="mt-1.5 break-words text-[13px] leading-relaxed text-slate-500">{VIDEO_PITCH_DESCRIPTION}</p>
-
-            {offering && plan && (
+        <VideoOptionCard
+            testId="video-pitch-card" open={open} onToggle={onToggle}
+            icon={<Video size={20} />} iconBackground={`${GOLD}26`} borderColor={GOLD}
+            title="Video Pitch Profesional" subtitle="Producción audiovisual con inteligencia artificial"
+            badges={statusBadges || (offering && plan ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700"><Clock size={11} aria-hidden /> Hasta {vpDurationWords(plan.maxDurationSec)}</span>
+            ) : null)}
+            details={details}
+            summary={(
                 <>
-                    {/* v4.1478 — Con un video ya entregado el Pitch es voluntario:
-                        lo que incluye se despliega, no alarga la sección. */}
-                    {quiet ? (
-                        <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                            <summary className="cursor-pointer text-[12.5px] font-bold" style={{ color: BLUE }}>¿Qué incluye?</summary>
-                            <div className="pb-1">{features}</div>
-                        </details>
-                    ) : features}
-                    <p className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-slate-800"><Clock size={14} aria-hidden style={{ color: BLUE }} /> <span>Hasta {vpDurationWords(plan.maxDurationSec)}</span></p>
-                    <div className="mt-4"><VideoPitchPrice plan={plan} from={plans.length > 1} /></div>
-                    <p className="mt-2.5 text-[12px] leading-relaxed text-slate-600">{PRICE_EXPLANATION}</p>
-                    <details className="group mt-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[12.5px] text-slate-700">
-                        <summary className="cursor-pointer font-bold" style={{ color: BLUE }}>¿Cómo funciona?</summary>
-                        <ol className="mt-2 list-decimal space-y-1.5 pl-4">{STEPS.map(t => <li key={t}>{t}</li>)}</ol>
-                        <p className="mt-2">Duración recomendada: entre 2 minutos y 2 minutos y 30 segundos.{plan.revisionRounds ? ` Incluye ${plan.revisionRounds} rondas de ajustes.` : ''}</p>
-                        <p className="mt-2">{PRICE_CONTEXT}</p>
-                    </details>
+                    {req?.number && <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">Solicitud {req.number}</p>}
+                    <p className="break-words text-[14px] leading-relaxed text-slate-600">{VIDEO_PITCH_DESCRIPTION}</p>
+                    {offering && plan && highlights > 0 && <div className="mt-4"><VideoBullets items={plan.features.slice(0, highlights)} /></div>}
+                    {!state && !loadError && (
+                        <p className="mt-3 flex items-center gap-1.5 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Consultando tu solicitud…</p>
+                    )}
+                    {loadError && (
+                        <p className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-red-700">
+                            <AlertCircle size={13} /> No pudimos consultar tu solicitud.
+                            <button type="button" onClick={load} className="inline-flex items-center gap-1 font-bold underline"><RefreshCw size={12} /> Reintentar</button>
+                        </p>
+                    )}
+                    {state && !state.available && (
+                        <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[12px] text-slate-600">{state.reason}</p>
+                    )}
+                    {quiet && state?.available && (
+                        <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800">Tu proyecto ya tiene un video entregado. Esta opción es voluntaria.</p>
+                    )}
+                    {state && state.available && req && req.status === 'draft' && req.completionPct < 100 && (
+                        <div className="mt-3">
+                            <p className="mb-1 flex justify-between text-[12px] font-semibold text-slate-600"><span>Configuración</span><span>{req.completionPct} %</span></p>
+                            <div role="progressbar" aria-label="Avance de la configuración del Video Pitch" aria-valuemin={0} aria-valuemax={100} aria-valuenow={req.completionPct} className="h-2 overflow-hidden rounded-full bg-slate-200">
+                                <div className="h-full rounded-full transition-all" style={{ width: `${req.completionPct}%`, background: BLUE }} />
+                            </div>
+                        </div>
+                    )}
+                    {card?.headline && (
+                        <p className={`mt-3 rounded-lg px-3 py-2 text-[12px] ${pendingPay ? 'bg-amber-50 text-amber-900' : commercial?.status === 'paid' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-50 text-slate-700'}`}>
+                            {card.headline}{commercial?.order ? <span className="mt-0.5 block text-[11px] opacity-80">{commercial.order.planName}</span> : null}
+                        </p>
+                    )}
+                    {state?.request?.infoRequest && state.status === 'info_required' && (
+                        <p className="mt-3 rounded-lg bg-orange-50 px-3 py-2 text-[12px] text-orange-900"><strong>El comité necesita:</strong> {state.request.infoRequest}</p>
+                    )}
+                    {dateLine && <p className="mt-2 text-[12px] text-slate-500">{dateLine}</p>}
                 </>
             )}
-
-            {!state && !loadError && (
-                <p className="mt-3 flex items-center gap-1.5 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Consultando tu solicitud…</p>
+            actions={(
+                <>
+                        {card && card.actions.length > 0 ? card.actions.map((a, i) => {
+                            const Icon = a.key === 'start' ? Sparkles : ICONS[a.key] || ChevronRight;
+                            return (
+                                <button key={a.key} type="button" onClick={() => onOpen(a.key)}
+                                    className={i > 0 ? 'inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 hover:underline'
+                                        : `inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 px-5 py-3 text-[15px] font-bold transition ${quiet ? 'bg-white hover:bg-amber-50' : 'shadow-sm hover:brightness-95'}`}
+                                    style={i > 0 ? undefined : { borderColor: GOLD, color: '#0c3c7c', ...(quiet ? {} : { background: GOLD }) }}>
+                                    <Icon size={i === 0 ? 17 : 15} aria-hidden /> {a.label}
+                                </button>
+                            );
+                        }) : (
+                            <span className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border-2 border-slate-200 px-5 py-3 text-[15px] font-bold text-slate-400"><Clapperboard size={15} /> Generar mi Video Pitch</span>
+                        )}
+                </>
             )}
-            {loadError && (
-                <p className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-red-700">
-                    <AlertCircle size={13} /> No pudimos consultar tu solicitud.
-                    <button type="button" onClick={load} className="inline-flex items-center gap-1 font-bold underline"><RefreshCw size={12} /> Reintentar</button>
-                </p>
-            )}
-            {state && !state.available && (
-                <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[12px] text-slate-600">{state.reason}</p>
-            )}
-            {quiet && state?.available && (
-                <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800">Tu proyecto ya tiene un video entregado. Esta opción es voluntaria.</p>
-            )}
-            {state && state.available && req && req.status === 'draft' && (
-                <div className="mt-3">
-                    <p className="mb-1 flex justify-between text-[12px] font-semibold text-slate-600"><span>Configuración</span><span>{req.completionPct} %</span></p>
-                    <div role="progressbar" aria-label="Avance de la configuración del Video Pitch" aria-valuemin={0} aria-valuemax={100} aria-valuenow={req.completionPct} className="h-2 overflow-hidden rounded-full bg-slate-200">
-                        <div className="h-full rounded-full transition-all" style={{ width: `${req.completionPct}%`, background: BLUE }} />
-                    </div>
-                </div>
-            )}
-            {card?.headline && (
-                <p className={`mt-3 rounded-lg px-3 py-2 text-[12px] ${pendingPay ? 'bg-amber-50 text-amber-900' : commercial?.status === 'paid' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-50 text-slate-700'}`}>
-                    {card.headline}{commercial?.order ? <span className="mt-0.5 block text-[11px] opacity-80">{commercial.order.planName} · <span translate="no">{commercial.order.amountLabel}</span></span> : null}
-                </p>
-            )}
-            {state?.request?.infoRequest && state.status === 'info_required' && (
-                <p className="mt-3 rounded-lg bg-orange-50 px-3 py-2 text-[12px] text-orange-900"><strong>El comité necesita:</strong> {state.request.infoRequest}</p>
-            )}
-            {dateLine && <p className="mt-2 text-[12px] text-slate-500">{dateLine}</p>}
-
-            <div className="mt-auto flex flex-wrap gap-x-5 gap-y-2 pt-4">
-                {card && card.actions.length > 0 ? card.actions.map((a, i) => {
-                    const Icon = a.key === 'start' ? Sparkles : ICONS[a.key] || ChevronRight;
-                    return (
-                        <button key={a.key} type="button" onClick={() => onOpen(a.key)}
-                            className={i > 0 ? 'inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 hover:underline'
-                                : `inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 px-5 py-3 text-[15px] font-bold transition ${quiet ? 'bg-white hover:bg-amber-50' : 'shadow-sm hover:brightness-95'}`}
-                            style={i > 0 ? undefined : { borderColor: GOLD, color: '#0c3c7c', ...(quiet ? {} : { background: GOLD }) }}>
-                            <Icon size={i === 0 ? 17 : 15} aria-hidden /> {a.label}
-                        </button>
-                    );
-                }) : (
-                    <span className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border-2 border-slate-200 px-5 py-3 text-[15px] font-bold text-slate-400"><Clapperboard size={15} /> Generar mi Video Pitch</span>
-                )}
-            </div>
-        </div>
+        />
     );
 };
 

@@ -130,7 +130,7 @@ const session = async (who, viewport, scale = 2) => {
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) fallos.push(`consola: ${m.text().slice(0, 200)}`); });
     page.on('pageerror', e => fallos.push(`página: ${e.message}`));
     await page.goto(`${ORIGIN}/mi-proyecto`);
-    await page.getByTestId('video-pitch-price').waitFor({ timeout: 20000 }).catch(() => {});
+    await page.getByTestId('video-pitch-card').getByRole('button', { name: /Ver detalle/ }).waitFor({ timeout: 20000 }).catch(() => {});
     await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
     await page.evaluate(() => document.fonts.ready);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -165,15 +165,24 @@ console.log('── Escritorio');
     await shot(forms, '16-formularios-con-detalle');
     await forms.getByRole('button', { name: /Minimizar «Formulación del proyecto»/ }).click();
     await page.reload();
-    await page.getByTestId('video-pitch-price').waitFor();
+    await page.getByTestId('video-pitch-card').getByRole('button', { name: /Ver detalle/ }).waitFor();
     await forms.locator('[data-tarjeta]').nth(3).waitFor().catch(() => {});
     if (await forms.locator('[data-tarjeta="minimizada"]').count() !== 1) fallos.push('no recordó qué tarjetas quedaron abiertas');
     await forms.getByRole('button', { name: 'Minimizar todo' }).click();
     await clean(page);
     await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
-    await shot(page.getByTestId('project-video-card'), '03-carga-tu-propio-video');
-    await shot(page.getByTestId('video-pitch-card'), '04-video-pitch-profesional');
+    // v4.1479 — Minimizadas miden lo mismo y el valor no está de entrada.
+    const own = page.getByTestId('project-video-card'); const pitch = page.getByTestId('video-pitch-card');
+    const [ho, hp] = [await own.boundingBox(), await pitch.boundingBox()];
+    if (Math.abs(ho.height - hp.height) > 1) fallos.push(`las dos tarjetas de video miden distinto (${ho.height} / ${hp.height})`);
+    if (await page.getByTestId('video-pitch-price').isVisible() || /USD/.test(await pitch.innerText())) fallos.push('el valor del Video Pitch aparece sin desplegar el detalle');
+    await shot(own, '03-carga-tu-propio-video');
+    await shot(pitch, '04-video-pitch-profesional');
+    await pitch.getByRole('button', { name: /Ver detalle/ }).click();
+    if (Math.abs((await own.boundingBox()).height - ho.height) > 40) fallos.push('al abrir el Video Pitch se estira la otra tarjeta');
+    await shot(page.getByTestId('audiovisual-section'), '19-video-pitch-con-detalle');
     await shot(page.getByTestId('video-pitch-price'), '05-valor-especial-usd-65');
+    await pitch.getByRole('button', { name: /Minimizar/ }).click();
     await shot(page.getByTestId('presentation-delivery-card'), '11-presentacion-del-proyecto');
 
     // El recorrido real: configurar, elegir idioma y voz, cargar materiales y ver el resumen.
@@ -207,7 +216,8 @@ console.log('── Escritorio');
     await page.getByRole('button', { name: 'Continuar el pago' }).waitFor();
     await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
     await clean(page);
-    await shot(page.getByTestId('video-pitch-card'), '12-video-pitch-pendiente-de-pago');
+    if (/USD/.test(await pitch.innerText())) fallos.push('con el pago pendiente, el valor aparece sin desplegar el detalle');
+    await shot(page.getByTestId('audiovisual-section'), '12-video-pitch-pendiente-de-pago');
     await ctx.close();
 }
 console.log('── Móvil y tableta');

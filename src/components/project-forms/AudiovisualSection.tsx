@@ -27,8 +27,10 @@ export const goToSection = (id: string) => {
     el.focus({ preventScroll: true });
 };
 
-const AudiovisualSection = ({ videoDelivered = false, videoValidated = false, children, footer }: {
+const AudiovisualSection = ({ videoDelivered = false, videoValidated = false, evenHeight = true, children, footer }: {
     videoDelivered?: boolean; videoValidated?: boolean;
+    /** Las dos minimizadas (o las dos abiertas) miden lo mismo; con una sola abierta, la otra no se estira. */
+    evenHeight?: boolean;
     /** Las dos tarjetas de video. */
     children: ReactNode;
     /** La entrega de la presentación. */
@@ -44,7 +46,7 @@ const AudiovisualSection = ({ videoDelivered = false, videoValidated = false, ch
             )}
         </div>
         <p className="mt-1 text-[15px] text-slate-600">Una plataforma, dos alternativas: sube el video de tu club o solicita un Video Pitch Profesional.</p>
-        <div className="mt-5 grid items-stretch gap-5 lg:grid-cols-2">{children}</div>
+        <div className={`mt-5 grid gap-5 lg:grid-cols-2 ${evenHeight ? 'items-stretch' : 'items-start'}`}>{children}</div>
         {footer && <div className="mt-5">{footer}</div>}
     </section>
 );

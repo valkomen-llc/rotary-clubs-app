@@ -34,6 +34,20 @@ export const useOpenCards = () => {
 
 export interface CardToggle { open: boolean; onToggle: () => void }
 
+/** La pestaña que minimiza y maximiza: la misma en toda la página. */
+export const CardToggleButton = ({ open, onToggle, title, bodyId, label }: CardToggle & {
+    title: string; bodyId: string;
+    /** Texto visible junto a la flecha, donde el detalle no se adivina. */
+    label?: string;
+}) => (
+    <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={bodyId}
+        aria-label={`${open ? 'Minimizar' : 'Ver detalle de'} «${title}»`} title={open ? 'Minimizar' : 'Ver detalle'}
+        className={`-mr-1 flex h-10 shrink-0 items-center justify-center gap-1 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${label ? 'min-w-10 px-2 text-[13px] font-semibold' : 'w-10'}`}>
+        {label && <span className="hidden sm:inline">{open ? 'Minimizar' : label}</span>}
+        <ChevronDown size={18} aria-hidden className={`transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+    </button>
+);
+
 const CollapsibleCard = ({ icon, title, badge, action, notice, open, onToggle, muted = false, children }: CardToggle & {
     icon: ReactNode; title: string;
     /** Estado (y porcentaje): a la vista en las dos formas. */
@@ -51,11 +65,7 @@ const CollapsibleCard = ({ icon, title, badge, action, notice, open, onToggle, m
             <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${BLUE}12`, color: BLUE }}>{icon}</span>
                 <h3 className="min-w-0 flex-1 self-center break-words text-[16px] font-bold leading-snug text-slate-900">{title}</h3>
-                <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={bodyId}
-                    aria-label={`${open ? 'Minimizar' : 'Ver detalle de'} «${title}»`} title={open ? 'Minimizar' : 'Ver detalle'}
-                    className="-mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300">
-                    <ChevronDown size={18} aria-hidden className={`transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
-                </button>
+                <CardToggleButton open={open} onToggle={onToggle} title={title} bodyId={bodyId} />
             </div>
             <div id={bodyId} hidden={!open} className="pt-2">{children}</div>
             {notice}
