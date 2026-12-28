@@ -545,3 +545,12 @@ Pedido del cliente sobre `/mi-proyecto`. Qué quedó y por qué:
 El porcentaje va sólo en la cabecera (`ProgressSummary`). `DocumentProgressPanel`
 conserva la barra y los requisitos, y muestra el semáforo únicamente si la
 edición tiene fecha límite y falta algo.
+
+### Explicaciones detrás de una «i» — v4.1482
+
+- `InfoTip` (cursor, toque y teclado; Esc cierra) reemplaza el texto de apoyo
+  bajo los cuatro títulos. **Una fecha límite, «Es opcional», un error o una
+  acción NO van ahí**: quedan a la vista. Va al lado del título, no dentro.
+- La cabecera muestra club, distrito y referencia en renglones. Se quitaron
+  «Postulación: …» e «Inscripción pagada»: el estado sigue en el detalle de la
+  caja de inscripción.

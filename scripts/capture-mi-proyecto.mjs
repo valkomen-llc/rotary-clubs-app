@@ -159,6 +159,16 @@ console.log('── Escritorio');
     const pctPanel = await page.getByRole('progressbar', { name: /Avance documental/ }).getAttribute('aria-valuenow');
     if (!pctHeader || pctHeader !== pctPanel) fallos.push(`la cabecera dice ${pctHeader} % y el panel ${pctPanel} %`);
     const forms = page.locator('#seccion-formularios-proyecto');
+    // v4.1482 — Las explicaciones: escondidas, y visibles con cursor, clic y teclado.
+    const infos = page.getByRole('button', { name: /^Información sobre/ });
+    if (await infos.count() !== 4 || await page.getByRole('tooltip').count()) fallos.push(`íconos de información: ${await infos.count()} (se esperaban 4, cerrados)`);
+    for (let i = 0; i < await infos.count(); i++) {
+        await infos.nth(i).hover(); await page.getByRole('tooltip').waitFor({ timeout: 2000 }).catch(() => fallos.push(`el ícono ${i + 1} no responde al cursor`));
+        await page.mouse.move(2, 2); await page.getByRole('tooltip').waitFor({ state: 'detached', timeout: 2000 }).catch(() => fallos.push(`el ícono ${i + 1} no se cierra al salir`));
+        await infos.nth(i).click(); await page.mouse.move(2, 2); await page.waitForTimeout(250);
+        if (!await page.getByRole('tooltip').isVisible()) fallos.push(`el ícono ${i + 1} no queda abierto al pulsarlo`);
+        await page.keyboard.press('Escape'); await page.getByRole('tooltip').waitFor({ state: 'detached', timeout: 2000 }).catch(() => fallos.push(`Esc no cierra el ícono ${i + 1}`));
+    }
     if (await forms.locator('[data-tarjeta="abierta"]').count()) fallos.push('las tarjetas no arrancan minimizadas');
     await shot(forms, '15-formularios-minimizados');
     await forms.getByRole('button', { name: 'Ver todo el detalle' }).click();
@@ -237,6 +247,10 @@ console.log('── Móvil y tableta');
     const top = await page.getByTestId('audiovisual-section').evaluate(e => ({ y: Math.round(e.getBoundingClientRect().top), focus: document.activeElement === e }));
     if (Math.abs(top.y) > 4 || !top.focus) fallos.push(`el avance documental no llevó a la sección (${JSON.stringify(top)})`);
     await shot(page, '10b-movil-pantalla');
+    await page.getByRole('button', { name: 'Información sobre «Presentación del proyecto»' }).click();
+    const tip = await page.getByRole('tooltip').boundingBox();
+    if (!tip || tip.x < 0 || tip.x + tip.width > 390) fallos.push(`la información se sale de la pantalla del teléfono (${JSON.stringify(tip)})`);
+    await page.waitForTimeout(250); await shot(page, '20-movil-informacion');
     await ctx.close();
     const t = await session(demo, { width: 820, height: 1180 }, 2);
     await clean(t.page);

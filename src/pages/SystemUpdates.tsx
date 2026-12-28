@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1482.0 | 2026-12-28 (Mi proyecto: cabecera más limpia y explicaciones detrás de un ícono)
 // UI V4.1481.0 | 2026-12-28 (Mi proyecto: el porcentaje de avance aparece una sola vez)
 // UI V4.1480.0 | 2026-12-28 (Mi proyecto: vocabulario de aportes, una sola plantilla y tres columnas)
 // UI V4.1479.0 | 2026-12-28 (Mi proyecto: tarjetas de video con detalle desplegable y ancho completo)
@@ -80,6 +81,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1482.0',
+        date: '2026-12-28',
+        title: 'Mi proyecto: menos texto a la vista',
+        description: 'El club, el distrito y la referencia van en renglones separados, y la explicación de cada bloque se abre desde un ícono de información.',
+        type: 'feature',
+        tags: ['Feria de Proyectos', 'Mi proyecto'],
+        changes: [
+            { type: 'changed', text: 'Cabecera: club, distrito y referencia uno debajo del otro. Se retiraron las etiquetas de postulación y de inscripción; ese estado sigue en el detalle de la inscripción.' },
+            { type: 'added', text: 'Ícono de información junto al título de «Avance documental», «Video y presentación», «Presentación del proyecto» y «Formularios y recursos»: la explicación aparece al pasar el cursor, tocarlo o llegar con el teclado.' },
+            { type: 'changed', text: 'Las fechas límite, cuando existen, siguen siempre a la vista.' },
+        ],
+    },
     {
         version: '4.1481.0',
         date: '2026-12-28',

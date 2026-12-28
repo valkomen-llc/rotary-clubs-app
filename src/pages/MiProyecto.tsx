@@ -45,6 +45,7 @@ import { fetchPortalLinkFromAttendee } from '../lib/usePortalLinkFromAttendee';
 import { FORM_STATE_META, fmtDateTime, type FormCard, type FormState, type EditWindow } from '../lib/projectForms';
 import { inputCls, BLUE } from '../components/project-forms/FormFields';
 import ProjectFormView from '../components/project-forms/ProjectFormView';
+import InfoTip from '../components/project-forms/InfoTip';
 import { NextStepCard } from '../components/project-forms/ProjectResourceCards';
 import { VideoPitchCard } from '../components/project-forms/VideoPitchCard';
 import VideoPitchRequestView from '../components/project-forms/VideoPitchRequestView';
@@ -698,17 +699,14 @@ const MiProyecto = () => {
                             {regProjects.length > 1 ? `Gestión de proyectos · Proyecto ${currentProject?.projectIndex || data.submission.projectIndex || 1} de ${regProjects.length}` : 'Gestión de proyectos'}
                         </p>
                         <h1 className="mt-1 break-words text-2xl font-bold leading-tight">{data.submission.projectName}</h1>
-                        <p className="mt-1 text-sm text-white/85">
-                            {data.submission.clubName} · {data.submission.district} · Ref. {data.submission.publicRef}
-                        </p>
-                        {/* v4.1478 — Lo que decían las tres cajas retiradas
-                            (Postulación, Formularios, Plazo), en una línea. */}
+                        {/* v4.1482 — Un dato por renglón: club, distrito y referencia. */}
+                        <div className="mt-1.5 space-y-0.5 text-sm text-white/85" data-testid="header-identity">
+                            <p className="break-words font-semibold text-white">{data.submission.clubName}</p>
+                            {data.submission.district && <p>{data.submission.district}</p>}
+                            <p>Ref. {data.submission.publicRef}</p>
+                        </div>
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                             {data.roleLabel && <span className={CHIP}><ShieldCheck size={12} /> {data.roleLabel}</span>}
-                            {data.application && <span className={CHIP}><Send size={12} /> Postulación: {data.application.projectStateLabel || 'Postulado'}</span>}
-                            {inscripcionPagada && (
-                                <button type="button" onClick={() => goToSection(REGISTRATION_ANCHOR)} className={`${CHIP} hover:bg-white/25`}><CheckCircle2 size={12} /> Inscripción pagada</button>
-                            )}
                             {data.application?.applied === false && plazo && (
                                 <span className={CHIP}><Clock size={12} /> Plazo: {fmtDate(data.deadline)} · {plazo.text}</span>
                             )}
@@ -872,10 +870,12 @@ const MiProyecto = () => {
                             Solicitud del FDD y Rotary 31A. La plantilla de presentación
                             salió de aquí: se repetía con «Presentación del proyecto». */}
                         <section id={FORMS_ANCHOR} tabIndex={-1} aria-labelledby="formularios-titulo" className="mb-8 scroll-mt-28 outline-none">
-                            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                                 <div className="min-w-0">
-                                    <h2 id="formularios-titulo" className="text-lg font-bold text-slate-900">Formularios y recursos del proyecto</h2>
-                                    <p className="mt-1 text-[15px] text-slate-600">El avance se guarda solo: vuelve cuantas veces necesites.</p>
+                                    <div className="flex items-center gap-0.5">
+                                        <h2 id="formularios-titulo" className="text-lg font-bold text-slate-900">Formularios y recursos del proyecto</h2>
+                                        <InfoTip title="Formularios y recursos del proyecto">El avance se guarda solo: vuelve cuantas veces necesites.</InfoTip>
+                                    </div>
                                 </div>
                                 <button type="button" onClick={() => tarjetas.save(Object.fromEntries(claves.map(([k]) => [k, !algunaAbierta])))}
                                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-[13px] font-semibold text-slate-700 hover:bg-slate-50">
