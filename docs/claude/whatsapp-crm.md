@@ -992,3 +992,32 @@ el parámetro `purpose` de `sendGuard`, y dos enganches en el camino de entrada
 (transferencia, horario, topes, instrucción compuesta) que **sólo actúan sobre
 líneas con perfil del módulo**. Todo en `docs/claude/whatsapp-inteligente.md`.
 
+## Listas inteligentes de la Feria de Proyectos (v4.1485)
+
+Pedido del cliente: una lista con los encargados de los proyectos que **aún no
+suben el video**, que se vacíe sola a medida que lo suben. Comunicaciones CRM →
+Listas → «Lista inteligente» (edición + qué falta: video, presentación o
+cualquiera), con vista previa de quiénes entran.
+
+- **Es una lista NORMAL**: la regla vive en `WhatsAppContactList.metadata.smart`
+  y los miembros se ESCRIBEN en `WhatsAppListMember`. Por eso campañas de
+  WhatsApp, correo, contenido y marketing la usan sin saberlo. Sin tablas nuevas.
+  Quien escriba `metadata` lo FUSIONA (`parseMeta`), nunca lo reemplaza.
+- **Una sola puerta**: `refreshSmartLists` (`server/lib/crmSmartLists.js`). Se
+  llama al abrir listas y contactos (edad máxima 60 s), en el cron
+  `crm-automation-tick` y **justo antes de enviar con `strict`**. Toda audiencia
+  nueva que lea `WhatsAppListMember` para enviar debe llamarla igual.
+- **Quién debe el video lo dice el motor del seguimiento** (`projectDeliveryOf`):
+  la lista y «Seguimiento de presentaciones y videos» cuentan lo mismo. Dos
+  proyectos de una persona = un contacto, que sale cuando los dos cumplen.
+- **Ante una lectura fallida no se toca la lista** (`loadSources(…, { strict })`
+  lanza en vez de quedar vacía) y la campaña responde 503 `SMART_LIST_STALE`: es
+  peor escribirle a quien ya entregó que no enviar.
+- **No reactiva ni pisa**: quien se dio de baja sigue de baja, el nombre del CRM
+  se conserva, y salir de la lista no borra el contacto. Un teléfono sin
+  indicativo válido no se inventa: entra por correo o se nombra como inalcanzable.
+- Agregar o quitar a mano no dura: la siguiente actualización lo corrige.
+- Crear y previsualizar: sólo la administración de la plataforma (datos
+  personales de la Feria). La lista queda fuera del «centro de preferencias».
+
+Pruebas: `npm run test:crm:smart-lists:e2e` (Postgres local y vacío).

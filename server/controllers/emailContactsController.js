@@ -14,6 +14,8 @@
 // ════════════════════════════════════════════════════════════════════
 import { randomUUID } from 'crypto';
 import db from '../lib/db.js';
+import { ensurePhoneOptional } from '../lib/contactPhoneOptional.js';
+import { refreshSmartLists } from '../lib/crmSmartLists.js';
 import { resolveMarketingClubId } from '../lib/emailMarketingTenant.js';
 import {
     MAX_IMPORT_ROWS, TEXT_FIELDS, sendableSql, normalizeEmail, normalizeContactRow,
@@ -52,17 +54,6 @@ const inTransaction = async (fn) => {
     } finally { client.release(); }
 };
 
-// El teléfono es opcional desde v4.570, pero la tabla original se creó con
-// NOT NULL. Se comprueba una vez por arranque; sólo altera si hace falta.
-let _phoneReady = null;
-const ensurePhoneOptional = () => {
-    _phoneReady = _phoneReady || (async () => {
-        const r = await db.query(`SELECT is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'WhatsAppContact' AND column_name = 'phone'`);
-        if (r.rows[0]?.is_nullable === 'NO') await db.query(`ALTER TABLE "WhatsAppContact" ALTER COLUMN "phone" DROP NOT NULL`);
-    })().catch((e) => { _phoneReady = null; throw e; });
-    return _phoneReady;
-};
-
 const clubCountry = async (clubId) => (await db.query(`SELECT country FROM "Club" WHERE id = $1`, [clubId])).rows[0]?.country || 'Colombia';
 const strings = (v, max = 5000) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && x))].slice(0, max) : []);
 
@@ -83,6 +74,7 @@ const LISTS_SQL = `
 const publicList = ({ metadata, ...l }) => ({ ...l, visibleInPreferences: isListPublic({ metadata }) });
 
 export const getLists = handler('getLists', async (clubId) => {
+    await refreshSmartLists({ clubId, maxAgeMs: 60_000 });
     const r = await db.query(`${LISTS_SQL} ORDER BY lower(l.name)`, [clubId]);
     return { lists: r.rows.map(publicList) };
 });

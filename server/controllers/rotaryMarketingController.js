@@ -6,6 +6,7 @@ import { fillLinkVars } from '../lib/contentActivationVariables.js';
 // y los informes de gobernanza y escalamiento distrital (Fases 1, 2, 3 y 4).
 import { randomUUID } from 'crypto';
 import db from '../lib/db.js';
+import { refreshSmartLists } from '../lib/crmSmartLists.js';
 import prisma from '../lib/prisma.js';
 import { DISTRICT_CATALOG, districtNumberOf } from '../lib/rotaryClubs.js';
 import { normClub, universe } from '../lib/rotaryDashboard.js';
@@ -2607,6 +2608,7 @@ export async function resolveAudienceRecipients(listIds) {
 
   // 2. Resolver listas regulares de WhatsAppListMember
   if (customListIds.length > 0) {
+    await refreshSmartLists({ listIds: customListIds, strict: true });
     const { rows } = await db.query(
       `SELECT 
          c.id,

@@ -573,3 +573,10 @@ indicadores. Ahora son enlaces (`ContactIcons.tsx`):
   el club.
 - Contacto manual ≠ recordatorio: no se registra ni suma al tope ni al
   intervalo de los recordatorios.
+
+## Lista inteligente en el CRM (v4.1485)
+
+`projectDeliveryOf` alimenta también las listas inteligentes del CRM (encargados
+con el video pendiente). Cambiar qué cuenta como «entregado» las cambia a ellas.
+`loadSources(ids, { strict: true })` lanza si una lectura falla: usarlo siempre
+que el resultado decida a quién se le escribe. Detalle: `whatsapp-crm.md`.

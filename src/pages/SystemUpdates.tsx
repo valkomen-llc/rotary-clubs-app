@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1485.0 | 2026-12-28 (Listas inteligentes: encargados de proyectos que aún no suben el video)
 // UI V4.1484.0 | 2026-12-28 (Escribir al encargado de un proyecto por WhatsApp Web o correo)
 // UI V4.1483.0 | 2026-12-28 (La Feria de Proyectos cobra sólo con tarjeta: sin PayPal)
 // UI V4.1482.0 | 2026-12-28 (Mi proyecto: cabecera más limpia y explicaciones detrás de un ícono)
@@ -83,6 +84,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1485.0',
+        date: '2026-12-28',
+        title: 'Listas inteligentes de la Feria de Proyectos en el CRM',
+        description: 'En Comunicaciones CRM → Listas se puede crear una lista con los encargados de los proyectos que aún no suben el video. Cuando el club lo sube, su encargado sale solo.',
+        type: 'feature',
+        tags: ['CRM', 'Feria de Proyectos'],
+        changes: [
+            { type: 'added', text: 'Botón «Lista inteligente»: se elige la edición y qué falta (video, presentación o cualquiera de los dos), y se ve quiénes entran antes de crearla.' },
+            { type: 'added', text: 'La lista se actualiza cada pocos minutos, al abrirla y justo antes de enviar una campaña de WhatsApp o de correo.' },
+            { type: 'added', text: 'Cada lista inteligente muestra cuándo se actualizó y cuántos contactos entraron o salieron.' },
+        ],
+    },
     {
         version: '4.1484.0',
         date: '2026-12-28',

@@ -1,3 +1,4 @@
+import { refreshSmartLists } from '../../lib/crmSmartLists.js';
 import db from '../../lib/prisma.js';
 import { resolveClubId } from '../crmController.js';
 import { validatePhoneNumber, sanitizeRawPhone } from '../../lib/phone.js';
@@ -111,6 +112,7 @@ export const getContacts = async (req, res) => {
 
     if (lists) {
       const listIds = Array.isArray(lists) ? lists : lists.split('|||');
+      await refreshSmartLists({ listIds, maxAgeMs: 60_000 });
       where.listMemberships = {
         some: { listId: { in: listIds } }
       };

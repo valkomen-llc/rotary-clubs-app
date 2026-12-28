@@ -50,32 +50,36 @@ const ensureSchemas = () => {
 };
 
 /** Todas las fuentes de N proyectos, agrupadas por id. */
-export const loadSources = async (ids) => {
+export const loadSources = async (ids, { strict = false } = {}) => {
+    // v4.1485 — `strict`: una lectura fallida LANZA en vez de quedar vacía. Para
+    // quien actúa con el resultado (a quién escribirle), «no pude leer los
+    // videos» no puede parecerse a «nadie los subió».
+    const read = strict ? (p) => p.then(r => r.rows) : safe;
     const list = [...new Set((ids || []).filter(Boolean))];
     const out = new Map(list.map(id => [id, { records: {}, presentation: null, videos: [], pitch: null, reviews: {}, reminders: [] }]));
     if (!list.length) return out;
     await ensureSchemas();
 
     const [master, generic, files, videos, pitches, reviews, reminders] = await Promise.all([
-        safe(db.query(`SELECT "submissionId", answers, status, "completionPct", "submittedAt", "lastEditedAt", "reviewStatus"
+        read(db.query(`SELECT "submissionId", answers, status, "completionPct", "submittedAt", "lastEditedAt", "reviewStatus"
                        FROM "ProjectFairMasterForm" WHERE "submissionId" = ANY($1::text[])`, [list])),
-        safe(db.query(`SELECT "submissionId", "formKey", answers, status, "completionPct", "submittedAt", "lastEditedAt", "reviewStatus"
+        read(db.query(`SELECT "submissionId", "formKey", answers, status, "completionPct", "submittedAt", "lastEditedAt", "reviewStatus"
                        FROM "ProjectFairProjectForm" WHERE "submissionId" = ANY($1::text[])`, [list])),
-        safe(db.query(`SELECT f.*, (SELECT COUNT(*) FROM "ProjectPresentationFile" x WHERE x."submissionId" = f."submissionId")::int AS "versionCount"
+        read(db.query(`SELECT f.*, (SELECT COUNT(*) FROM "ProjectPresentationFile" x WHERE x."submissionId" = f."submissionId")::int AS "versionCount"
                        FROM (SELECT DISTINCT ON ("submissionId") * FROM "ProjectPresentationFile"
                              WHERE "submissionId" = ANY($1::text[]) AND "retiredAt" IS NULL
                              ORDER BY "submissionId", "versionNumber" DESC) f`, [list])),
-        safe(db.query(`SELECT v.id, v."submissionId", v.status, v."currentVersionId", v."reviewNote", v."reviewedAt", v."submittedAt",
+        read(db.query(`SELECT v.id, v."submissionId", v.status, v."currentVersionId", v."reviewNote", v."reviewedAt", v."submittedAt",
                               v."lastEditedAt", v."updatedAt", cv."fileName" AS "cvFileName"
                        FROM "ProjectVideo" v LEFT JOIN "ProjectVideoVersion" cv ON cv.id = v."currentVersionId"
                        WHERE v."submissionId" = ANY($1::text[])`, [list])),
-        safe(db.query(`SELECT id, "submissionId", status, number, "commercialStatus", "paymentWaived", "lastEditedAt"
+        read(db.query(`SELECT id, "submissionId", status, number, "commercialStatus", "paymentWaived", "lastEditedAt"
                        FROM "VideoPitchRequest" WHERE "submissionId" = ANY($1::text[])`, [list])),
-        safe(db.query(`SELECT * FROM "ProjectDocumentReview" WHERE "submissionId" = ANY($1::text[])`, [list])),
+        read(db.query(`SELECT * FROM "ProjectDocumentReview" WHERE "submissionId" = ANY($1::text[])`, [list])),
         // v4.1462 — Un ENVÍO por lote: el correo y el WhatsApp de la misma
         // notificación cuentan como un recordatorio, no como dos (el tope).
         // v4.1467 — Con su CANAL: el intervalo mínimo se mide por canal.
-        safe(db.query(`SELECT s.sid, r."batchId", COALESCE(r.channel, 'email') AS channel, MAX(r."sentAt") AS "sentAt"
+        read(db.query(`SELECT s.sid, r."batchId", COALESCE(r.channel, 'email') AS channel, MAX(r."sentAt") AS "sentAt"
                        FROM "ProjectDocumentReminder" r, unnest(r."submissionIds") AS s(sid)
                        WHERE r.status = 'sent' AND r."submissionIds" && $1::text[]
                        GROUP BY s.sid, r."batchId", COALESCE(r.channel, 'email')`, [list])),

@@ -3,6 +3,7 @@
 // EventRegistration como fuentes secundarias. No duplica contactos.
 // Backend valida el ámbito; este resolver solo combina lo permitido.
 import db from './db.js';
+import { refreshSmartLists } from './crmSmartLists.js';
 import { ensureContentActivationSchema } from './ensureContentActivationSchema.js';
 import { ensureAutomationSchema } from './ensureAutomationSchema.js';
 import { expandScope } from './contentActivationScope.js';
@@ -131,6 +132,7 @@ export async function previewAudience(clubId, audienceDef = {}, opts = {}) {
   let listMemberIds = null;
   if (wantedLists.length) {
     try {
+      await refreshSmartLists({ listIds: wantedLists, strict: true });
       const { rows } = await db.query(`SELECT "contactId" FROM "WhatsAppListMember" WHERE "listId"=ANY($1) LIMIT 5000`, [wantedLists]);
       listMemberIds = new Set(rows.map((r) => String(r.contactId)));
     } catch { listMemberIds = new Set(); }
