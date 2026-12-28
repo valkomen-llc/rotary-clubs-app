@@ -5,6 +5,7 @@ import { PROJECT_FAIR_CLUB_ID } from '../lib/siteModulesSpec.js';
 import { randomUUID } from 'crypto';
 import prisma from '../lib/prisma.js';
 import db from '../lib/db.js';
+import { refreshSmartLists } from '../lib/crmSmartLists.js';
 // v4.1442 — el sitio de la petición ya no cae al central para quien no es
 // administrador de la plataforma (`emailMarketingTenant.js`).
 import { recordRecipientActivity, checkCampaignDelivery, linkKey } from '../lib/emailRecipientActivity.js';
@@ -108,6 +109,8 @@ const resolveRecipients = async (clubId, audience, listId, tag, listIds, institu
             if (!okIds.length) {
                 contacts = [];
             } else {
+                // v4.1485 — Lista inteligente: al día antes de contar o enviar.
+                await refreshSmartLists({ listIds: okIds, strict: true });
                 const members = await prisma.contactListMember.findMany({
                     where: { listId: { in: okIds } },
                     include: { contact: true },

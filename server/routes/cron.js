@@ -678,6 +678,16 @@ router.get('/crm-automation-tick', async (req, res) => {
             console.error('[CRON crm-automation] sesiones de WhatsApp Inteligente:', e.message);
         }
 
+        // v4.1485 — Listas inteligentes: quien ya subió su video sale, aunque
+        // nadie abra el CRM. Con tope de edad para no repetir lo recién hecho.
+        let smartLists = { checked: 0 };
+        try {
+            const { refreshSmartLists } = await import('../lib/crmSmartLists.js');
+            smartLists = await refreshSmartLists({ maxAgeMs: 120_000 });
+        } catch (e) {
+            console.error('[CRON crm-automation] listas inteligentes:', e.message);
+        }
+
         // La observación corre SIEMPRE, haya o no cuenta de WhatsApp: el tablero
         // de ciclo de vida es útil por sí solo, y separar las dos cosas evita que
         // una integración a medias deje al panel sin datos.
@@ -706,7 +716,7 @@ router.get('/crm-automation-tick', async (req, res) => {
                 `eventos=${lifecycle.eventsCreated} inscripciones=${enrollment.enrolled} enviados=${delivery.sent} ` +
                 `alertas=${alerts.created} entrantes-retomados=${inboundRetry.retried}/${inboundRetry.found} en ${elapsedMs}ms`);
         }
-        res.json({ ok: true, clubId, inboundRetry, smartSessions, lifecycle, seeds, enrollment, delivery, alerts, elapsedMs });
+        res.json({ ok: true, clubId, inboundRetry, smartSessions, smartLists, lifecycle, seeds, enrollment, delivery, alerts, elapsedMs });
     } catch (e) {
         console.error('[CRON crm-automation] error:', e);
         res.status(500).json({ error: e.message });

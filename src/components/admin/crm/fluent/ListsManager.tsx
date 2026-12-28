@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../../../hooks/useAuth';
-import { List, Plus, Trash2, Edit3, X, Loader2, Users, ListPlus, Search, LayoutGrid, Rows3, Tag, Building2, Link2, Filter, CheckSquare, Square } from 'lucide-react';
+import { List, Plus, Trash2, Edit3, X, Loader2, Users, ListPlus, Search, LayoutGrid, Rows3, Tag, Building2, Link2, Filter, CheckSquare, Square, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import SmartListForm, { SmartListStatus } from './SmartListForm';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
@@ -9,7 +10,8 @@ interface SiteOption { id: string; name: string; type: string; }
 interface TagOption { id: string; name: string; color?: string; }
 
 export default function ListsManager({ onViewDetails }: { onViewDetails?: (id: string) => void }) {
-    const { token } = useAuth();
+    const { token, user } = useAuth();
+    const isPlatformAdmin = ['administrator', 'superadmin'].includes(user?.role || '');
     const [lists, setLists] = useState<any[]>([]);
     const [availableTags, setAvailableTags] = useState<TagOption[]>([]);
     const [availableSites, setAvailableSites] = useState<SiteOption[]>([]);
@@ -21,6 +23,8 @@ export default function ListsManager({ onViewDetails }: { onViewDetails?: (id: s
 
     // Creación masiva (importar listados por nombre)
     const [showBulk, setShowBulk] = useState(false);
+    // v4.1485 — Lista inteligente de la Feria de Proyectos
+    const [showSmart, setShowSmart] = useState(false);
     const [bulkText, setBulkText] = useState('');
     const [bulkColor, setBulkColor] = useState('#3B82F6');
     const [bulkLoading, setBulkLoading] = useState(false);
@@ -121,7 +125,7 @@ export default function ListsManager({ onViewDetails }: { onViewDetails?: (id: s
     const startEdit = (e: React.MouseEvent, l: any) => {
         e.stopPropagation();
         setForm({ name: l.name, description: l.description || '', color: l.color, tags: l.tags || [], siteIds: l.siteIds || [] });
-        setEditId(l.id); setShowBulk(false); setShowForm(true);
+        setEditId(l.id); setShowBulk(false); setShowSmart(false); setShowForm(true);
     };
 
     // ── Filtro + selección ────────────────────────────────────────────────
@@ -204,8 +208,8 @@ export default function ListsManager({ onViewDetails }: { onViewDetails?: (id: s
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden p-6">
             <div className="flex items-start justify-between mb-6 gap-4 flex-wrap">
                 <div>
-                    <h2 className="text-lg font-bold text-gray-900">Listas Estáticas</h2>
-                    <p className="text-sm text-gray-500">Agrupa contactos manualmente en listas fijas (Ej: Asistentes Evento 2024)</p>
+                    <h2 className="text-lg font-bold text-gray-900">Listas</h2>
+                    <p className="text-sm text-gray-500">Listas fijas que llenas a mano, y listas inteligentes que se actualizan solas.</p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                     <div className="flex items-center bg-gray-100 rounded-lg p-0.5">
@@ -218,16 +222,27 @@ export default function ListsManager({ onViewDetails }: { onViewDetails?: (id: s
                             <Rows3 className="w-4 h-4" />
                         </button>
                     </div>
-                    <button onClick={() => { setShowForm(false); setShowBulk(v => !v); }}
+                    <button onClick={() => { setShowForm(false); setShowSmart(false); setShowBulk(v => !v); }}
                         className="flex items-center gap-2 bg-white border border-gray-200 text-gray-700 px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-50 transition-colors">
                         <ListPlus className="w-4 h-4" /> Importar listas
                     </button>
-                    <button onClick={() => { setShowBulk(false); resetForm(); setShowForm(true); }}
+                    {isPlatformAdmin && (
+                        <button onClick={() => { setShowForm(false); setShowBulk(false); setShowSmart(v => !v); }}
+                            className="flex items-center gap-2 bg-violet-50 border border-violet-200 text-violet-800 px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-violet-100 transition-colors">
+                            <Sparkles className="w-4 h-4" /> Lista inteligente
+                        </button>
+                    )}
+                    <button onClick={() => { setShowBulk(false); setShowSmart(false); resetForm(); setShowForm(true); }}
                         className="flex items-center gap-2 bg-rotary-blue text-white px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-sky-800 transition-colors">
                         <Plus className="w-4 h-4" /> Nueva Lista
                     </button>
                 </div>
             </div>
+
+            {showSmart && (
+                <SmartListForm token={token} tags={availableTags} colors={colors}
+                    onClose={() => setShowSmart(false)} onCreated={() => { setShowSmart(false); fetchLists(); }} />
+            )}
 
             {/* ── Importar listas (creación masiva por nombre) ── */}
             {showBulk && (() => {
@@ -494,6 +509,7 @@ export default function ListsManager({ onViewDetails }: { onViewDetails?: (id: s
                                                 {l.description && <span className="block text-xs text-gray-400">{l.description}</span>}
                                             </span>
                                         </button>
+                                        {l.smart && <div className="mt-1.5 pl-5"><SmartListStatus listId={l.id} smart={l.smart} token={token} onRefreshed={fetchLists} /></div>}
                                     </td>
                                     <td className="p-3 text-gray-600"><span className="font-bold">{l._count?.members || 0}</span></td>
                                     <td className="p-3"><MetaChips l={l} compact /></td>
@@ -546,6 +562,7 @@ export default function ListsManager({ onViewDetails }: { onViewDetails?: (id: s
                                 <Users className="w-4 h-4 text-gray-400" />
                                 <span className="font-bold">{l._count?.members || 0}</span> contactos
                             </div>
+                            {l.smart && <SmartListStatus listId={l.id} smart={l.smart} token={token} onRefreshed={fetchLists} />}
                             <MetaChips l={l} />
                         </div>
                     ))}

@@ -4,6 +4,7 @@
  * NOTA: Club.id es TEXT en esta BD (no UUID puro), todas las FKs son TEXT
  */
 
+import { refreshSmartLists } from '../lib/crmSmartLists.js';
 import db from '../lib/db.js';
 import crypto from 'crypto';
 import { s3 } from '../lib/storage.js';
@@ -570,6 +571,7 @@ export const getContacts = async (req, res) => {
                 where.push(`$${idx++} = ANY(c.tags)`);
                 params.push(tagName);
             } else {
+                await refreshSmartLists({ listIds: [listId], maxAgeMs: 60_000 });
                 joinClause = `JOIN "WhatsAppListMember" m ON m."contactId"=c.id AND m."listId"=$${idx++}`;
                 params.push(listId);
             }
@@ -1990,6 +1992,7 @@ export const getCampaignPreflight = async (req, res) => {
         const plainListIds = listRefs.filter(x => !String(x).startsWith('tag:'));
         const contactsById = new Map();
 
+        await refreshSmartLists({ listIds: plainListIds, maxAgeMs: 60_000 });
         if (plainListIds.length) {
             const contactsR = await db.query(
                 `SELECT c.* FROM "WhatsAppContact" c JOIN "WhatsAppListMember" m ON m."contactId"=c.id
@@ -2194,6 +2197,13 @@ export const sendCampaign = async (req, res) => {
         const tagNames = listRefs.filter(x => String(x).startsWith('tag:')).map(x => String(x).slice(4));
         const plainListIds = listRefs.filter(x => !String(x).startsWith('tag:'));
         const contactsById = new Map();
+        // v4.1485 — Lista inteligente: se pone al día justo antes de enviar, o no se envía.
+        // Va antes de marcar la campaña como «enviando»: si falla, queda igual.
+        try {
+            await refreshSmartLists({ listIds: plainListIds, strict: true });
+        } catch (e) {
+            return res.status(503).json({ error: e.message, code: 'SMART_LIST_STALE' });
+        }
         if (plainListIds.length) {
             const contactsR = await db.query(
                 `SELECT c.* FROM "WhatsAppContact" c JOIN "WhatsAppListMember" m ON m."contactId"=c.id

@@ -6,7 +6,7 @@
 import express from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { getContacts, getContactById, createContact, updateContact, deleteContact } from '../controllers/crm/contacts.controller.js';
-import { getLists, getListById, createList, bulkCreateLists, updateList, deleteList, bulkUpdateLists, bulkDeleteLists, getLinkableSites } from '../controllers/crm/lists.controller.js';
+import { getLists, getListById, createList, bulkCreateLists, updateList, deleteList, bulkUpdateLists, bulkDeleteLists, getLinkableSites, getSmartListOptions, previewSmartList, refreshSmartList } from '../controllers/crm/lists.controller.js';
 import { getTags, getTagById, createTag, updateTag, deleteTag } from '../controllers/crm/tags.controller.js';
 import { getCustomFields, createCustomField, updateCustomField, deleteCustomField } from '../controllers/crm/custom-fields.controller.js';
 import { getGroups, createGroup, updateGroup, deleteGroup } from '../controllers/crm/custom-field-groups.controller.js';
@@ -155,6 +155,10 @@ router.post('/fix-phones', fixPhoneNumbers);
 
 // ── Listas (NUEVO) ───────────────────────────────────────────────────────
 router.get('/lists', getLists);
+// Listas inteligentes (v4.1485): literales antes de /lists/:id
+router.get('/lists/smart/options', getSmartListOptions);
+router.post('/lists/smart/preview', previewSmartList);
+router.post('/lists/:id/refresh', refreshSmartList);
 router.get('/lists/:id', getListById);
 router.post('/lists', createList);
 router.post('/lists/bulk', bulkCreateLists); // Creación masiva por nombres (importar listados)

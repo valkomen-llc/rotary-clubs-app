@@ -1,9 +1,46 @@
 import db from '../../lib/prisma.js';
 import { resolveClubId } from '../crmController.js';
+import { refreshSmartLists, smartSummary, smartOptions, loadPending, buildSmartMetadata, SmartListError } from '../../lib/crmSmartLists.js';
+
+// v4.1485 — Las listas inteligentes traen datos personales de los encargados de
+// la Feria: crearlas o previsualizarlas es de la administración de la plataforma.
+const canUseSmart = (req) => ['administrator', 'superadmin'].includes(req.user?.role);
+const NO_SMART = 'Sólo la administración de la plataforma puede crear listas inteligentes de la Feria de Proyectos.';
+const failSmart = (res, error) => {
+  if (!(error instanceof SmartListError)) console.error('[smart-lists]', error);
+  res.status(error.status || 500).json({ error: error.message });
+};
+
+export const getSmartListOptions = async (req, res) => {
+  if (!canUseSmart(req)) return res.json({ allowed: false, editions: [], criteria: [] });
+  try { res.json({ allowed: true, ...(await smartOptions()) }); } catch (error) { failSmart(res, error); }
+};
+
+/** Quiénes entrarían hoy, sin crear nada. */
+export const previewSmartList = async (req, res) => {
+  if (!canUseSmart(req)) return res.status(403).json({ error: NO_SMART });
+  try {
+    const r = await loadPending(String(req.body?.eventId || '').trim(), req.body?.criterion);
+    res.json({ stats: r.stats, people: r.people.slice(0, 300), unreachable: r.unreachable.slice(0, 100) });
+  } catch (error) { failSmart(res, error); }
+};
+
+export const refreshSmartList = async (req, res) => {
+  try {
+    const clubId = await resolveClubId(req);
+    const own = await db.crmList.findFirst({ where: { id: req.params.id, OR: [{ clubId }, { siteIds: { has: clubId } }] }, select: { id: true } });
+    if (!own) return res.status(404).json({ error: 'Lista no encontrada.' });
+    const r = await refreshSmartLists({ listIds: [own.id] });
+    if (r.failed) return res.status(503).json({ error: 'No se pudo actualizar ahora. La lista conserva sus contactos anteriores.' });
+    const list = await db.crmList.findFirst({ where: { id: own.id }, include: { _count: { select: { members: true } } } });
+    res.json({ members: list._count.members, smart: smartSummary(list.metadata) });
+  } catch (error) { failSmart(res, error); }
+};
 
 export const getLists = async (req, res) => {
   try {
     const clubId = await resolveClubId(req);
+    await refreshSmartLists({ clubId, maxAgeMs: 60_000 });
     // Listas propias del sitio + listas de OTROS sitios que fueron vinculadas a este
     // sitio vía siteIds (para que el sitio pueda verlas y usarlas en campañas). Solo
     // suma listas visibles — no oculta ni modifica nada.
@@ -18,7 +55,7 @@ export const getLists = async (req, res) => {
     });
 
     // Marca las que no son propias como "vinculadas" (solo lectura para este sitio).
-    res.json(lists.map(l => ({ ...l, isLinked: l.clubId !== clubId })));
+    res.json(lists.map(l => ({ ...l, isLinked: l.clubId !== clubId, smart: smartSummary(l.metadata) })));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -70,11 +107,28 @@ export const createList = async (req, res) => {
     const clubId = await resolveClubId(req, true);
     const { name, color, description, tags, siteIds } = req.body;
 
+    if (req.body.smart) {
+      if (!canUseSmart(req)) return res.status(403).json({ error: NO_SMART });
+      if (!String(name || '').trim()) return res.status(400).json({ error: 'Escribe el nombre de la lista.' });
+      const metadata = await buildSmartMetadata(req.body.smart);
+      const smartList = await db.crmList.create({
+        data: { clubId, name: String(name).trim(), color, description, tags: tags || [], siteIds: siteIds || [], metadata }
+      });
+      const r = await refreshSmartLists({ listIds: [smartList.id] });
+      if (r.failed) {
+        await db.crmList.delete({ where: { id: smartList.id } });
+        return res.status(503).json({ error: 'No se pudo leer la Feria de Proyectos. La lista no se creó; intenta de nuevo.' });
+      }
+      const fresh = await db.crmList.findFirst({ where: { id: smartList.id }, include: { _count: { select: { members: true } } } });
+      return res.status(201).json({ ...fresh, smart: smartSummary(fresh.metadata) });
+    }
+
     const list = await db.crmList.create({
       data: { clubId, name, color, description, tags: tags || [], siteIds: siteIds || [] }
     });
     res.status(201).json(list);
   } catch (error) {
+    if (error instanceof SmartListError) return failSmart(res, error);
     res.status(500).json({ error: error.message });
   }
 };
