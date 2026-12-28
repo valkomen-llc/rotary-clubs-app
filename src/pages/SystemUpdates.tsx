@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1479.0 | 2026-12-28 (Mi proyecto: tarjetas de video con detalle desplegable y ancho completo)
 // UI V4.1478.0 | 2026-12-28 (Mi proyecto más simple: avance en la cabecera y tarjetas minimizables)
 // UI V4.1477.0 | 2026-12-28 (Mi proyecto: presentación audiovisual al frente y Video Pitch a USD 65)
 // UI V4.1476.0 | 2026-12-23 (Marketing por Correo: reenviar sólo a quienes recibieron el enlace dañado)
@@ -77,6 +78,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1479.0',
+        date: '2026-12-28',
+        title: 'Mi proyecto: tarjetas de video compactas y página más ancha',
+        description: 'Las dos alternativas de video se ven resumidas y del mismo tamaño, con el botón siempre abajo. El valor del Video Pitch aparece sólo al desplegar el detalle. La página usa el ancho de la ficha del evento.',
+        type: 'feature',
+        tags: ['Feria de Proyectos', 'Mi proyecto', 'Video Pitch'],
+        changes: [
+            { type: 'changed', text: '«Carga tu propio video» y «Video Pitch Profesional» comparten estructura y altura, con la misma pestaña de los formularios para ver u ocultar el detalle.' },
+            { type: 'changed', text: 'El valor del Video Pitch, su reducción y en qué se invierte están en el detalle. Antes de pagar, el resumen lo muestra siempre.' },
+            { type: 'changed', text: 'Las recomendaciones del comité para el video propio pasan al detalle y ahora también se ven en el teléfono.' },
+            { type: 'changed', text: 'La página ocupa el mismo ancho que la ficha del evento y el encabezado del sitio; el avance documental se lee en una sola fila en pantallas grandes.' },
+        ],
+    },
     {
         version: '4.1478.0',
         date: '2026-12-28',

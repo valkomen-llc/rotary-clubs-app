@@ -512,3 +512,16 @@ Pedido del cliente sobre `/mi-proyecto`. Qué quedó y por qué:
   `notice` (observación del comité, error o resultado de una descarga); la que
   ofrece «Solicitar autorización para editar» arranca abierta.
 - El marco de la tarjeta ya no es un botón: tiene dos controles distintos.
+
+### Tarjetas de video compactas y ancho de la página — v4.1479
+
+- `VideoOptionCard` es el marco de `ProjectVideoCard` y `VideoPitchCard`:
+  encabezado, estado, resumen, detalle y acción abajo. Minimizadas miden lo
+  mismo; con una sola abierta, la otra no se estira (`evenHeight`).
+- **El valor del Video Pitch no va de entrada** (pedido del cliente): sólo en el
+  detalle, también con el pago pendiente. El resumen lo muestra SIEMPRE antes de
+  pagar; no quitarlo de ahí.
+- «¿En qué se invierte este valor?» usa el texto aprobado. **No hay un reparto
+  en porcentajes porque nadie lo ha definido: no inventarlo.**
+- Ancho: `max-w-7xl` con `sm:px-6`, como `EventoDetalle`; las cajas de la
+  cabecera usan `77rem` porque su relleno va por fuera.

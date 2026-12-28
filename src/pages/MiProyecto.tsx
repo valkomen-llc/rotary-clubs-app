@@ -692,7 +692,7 @@ const MiProyecto = () => {
             <Navbar />
 
             <header style={PAGE_HEADER_BACKGROUND} className="px-4 py-7 text-white sm:px-6">
-                <div className="mx-auto flex max-w-5xl flex-wrap items-start justify-between gap-4">
+                <div className="mx-auto flex max-w-[77rem] flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0 flex-1 basis-72">
                         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/70">
                             {regProjects.length > 1 ? `Gestión de proyectos · Proyecto ${currentProject?.projectIndex || data.submission.projectIndex || 1} de ${regProjects.length}` : 'Gestión de proyectos'}
@@ -765,7 +765,10 @@ const MiProyecto = () => {
                 )}
             </header>
 
-            <main className="mx-auto max-w-[67rem] px-4 py-8 sm:px-6">
+            {/* v4.1479 — El mismo ancho de la ficha del evento y del encabezado del
+                sitio. Las cajas de la cabecera miden 77rem porque su relleno va
+                por fuera: 80rem − 3rem. */}
+            <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
                 {openSecondProject && reg ? (
                     <SecondProjectView
                         registration={reg}
@@ -857,10 +860,11 @@ const MiProyecto = () => {
                         <AudiovisualSection
                             videoDelivered={Boolean(videoReq?.applies && videoReq.complete)}
                             videoValidated={Boolean(videoReq?.validated)}
+                            evenHeight={tarjetas.isOpen('video') === tarjetas.isOpen('video_pitch')}
                             footer={<PresentationDeliveryCard key={`pres-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onChanged={() => setDocRefresh(k => k + 1)} />}
                         >
-                            <ProjectVideoCard key={`pv-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openProjectVideoView(true, action === 'edit' ? 'edit' : action === 'replace' ? 'replace' : null)} refreshKey={pvRefresh} />
-                            <VideoPitchCard key={`vp-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openVideoPitchView(true, action === 'pay' ? 'pay' : action === 'plan' ? 'plan' : null)} refreshKey={vpRefresh} videoDelivered={Boolean(videoReq?.applies && videoReq.complete)} />
+                            <ProjectVideoCard key={`pv-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openProjectVideoView(true, action === 'edit' ? 'edit' : action === 'replace' ? 'replace' : null)} refreshKey={pvRefresh} {...tarjeta('video')} />
+                            <VideoPitchCard key={`vp-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onOpen={action => openVideoPitchView(true, action === 'pay' ? 'pay' : action === 'plan' ? 'plan' : null)} refreshKey={vpRefresh} videoDelivered={Boolean(videoReq?.applies && videoReq.complete)} {...tarjeta('video_pitch')} />
                         </AudiovisualSection>
 
                         {/* Formularios y recursos del proyecto.
@@ -1201,7 +1205,7 @@ const PaymentCallout = ({ pago, application, submission, registration, eventName
  * encabezado. Cada pestaña dice su posición, su nombre y sus dos estados.
  */
 const ProjectSwitcher = ({ projects, onSwitch }: { projects: RegistrationProject[]; onSwitch: (p: RegistrationProject) => void }) => (
-    <div className="mx-auto mt-5 max-w-5xl">
+    <div className="mx-auto mt-5 max-w-[77rem]">
         <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70"><Layers size={12} /> Mis proyectos postulados</p>
         <div className="grid gap-2 sm:grid-cols-2" role="tablist" aria-label="Proyectos de la inscripción">
             {projects.map(p => (
@@ -1241,7 +1245,7 @@ const SecondProjectHeaderAction = ({ action, editionName, onAct }: {
     };
     const esFinal = action.key === 'complete';
     return (
-        <div className="mx-auto mt-5 flex max-w-5xl flex-wrap items-center justify-between gap-3 rounded-xl border border-white/25 bg-white/10 px-4 py-3">
+        <div className="mx-auto mt-5 flex max-w-[77rem] flex-wrap items-center justify-between gap-3 rounded-xl border border-white/25 bg-white/10 px-4 py-3">
             <p className="flex items-center gap-2 text-sm text-white/90">
                 {esFinal ? <CheckCircle2 size={16} className="shrink-0 text-emerald-300" /> : <PlusCircle size={16} className="shrink-0 text-white/80" />}
                 {texto[action.key] || ''}
@@ -1642,7 +1646,7 @@ const EventStrip = ({ event, edition }: { event: PortalData['event']; edition: P
     if (!titulo && !lugar && !fechas) return null;
 
     return (
-        <div className="mx-auto mt-5 max-w-5xl border-t border-white/15 pt-4">
+        <div className="mx-auto mt-5 max-w-[77rem] border-t border-white/15 pt-4">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/85">
                 {titulo && (
                     <span className="flex items-center gap-1.5 font-semibold text-white">

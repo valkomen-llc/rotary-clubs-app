@@ -89,7 +89,7 @@ const DocumentProgressPanel = ({ token, status: data, onGoTo }: {
                 <div className="h-full rounded-full" style={{ width: `${data.overallPct}%`, background: data.complete ? '#10B981' : BLUE }} />
             </div>
 
-            <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                 {data.requirements.filter(r => r.applies).map(r => {
                     const irA = onGoTo?.[r.key] || (r.kind === 'form' ? onGoTo?.form : undefined);
                     return (
