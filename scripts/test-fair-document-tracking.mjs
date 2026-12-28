@@ -269,6 +269,8 @@ const ui = read('src/pages/admin/PostulacionesPagos.tsx');
 ok(ui.includes('<DocumentTrackingStrip') && ui.includes('<DocumentTrackingDrawer') && ui.includes('<DocumentRemindersDialog') && ui.includes('<DocumentTrackingConfigDialog'), 'la tabla monta la franja, el detalle, los recordatorios y la configuración');
 ok(!/\.reduce\([^)]*completionPct/.test(read('src/components/admin/feria/seguimiento/DocumentTrackingCells.tsx')), 'el navegador no calcula porcentajes');
 const mp = read('src/pages/MiProyecto.tsx');
+const panel = read('src/components/project-forms/DocumentProgressPanel.tsx');
+ok(!/text-3xl[^\n]*overallPct/.test(panel) && panel.includes('data.deadline && !data.complete'), 'el panel no repite el porcentaje de la cabecera ni dice «Sin fecha límite» (v4.1481)');
 ok(mp.includes('<DocumentProgressPanel') && mp.includes('<PresentationDeliveryCard'), '«Mi Proyecto» muestra el avance documental y la entrega de la presentación');
 ok(mp.indexOf('footer={<PresentationDeliveryCard') > mp.indexOf('<AudiovisualSection') && mp.indexOf('<PresentationDeliveryCard') < mp.indexOf('forms.map(form => <FormCardTile'), 'la entrega cierra la sección audiovisual, antes de los formularios (v4.1477)');
 ok(mp.includes('onGoTo={DOC_SECTIONS}') && read('src/components/project-forms/DocumentProgressPanel.tsx').includes('onGoTo?.[r.key]'), 'el video y la presentación del avance llevan a su sección');

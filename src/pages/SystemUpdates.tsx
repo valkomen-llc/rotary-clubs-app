@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1481.0 | 2026-12-28 (Mi proyecto: el porcentaje de avance aparece una sola vez)
 // UI V4.1480.0 | 2026-12-28 (Mi proyecto: vocabulario de aportes, una sola plantilla y tres columnas)
 // UI V4.1479.0 | 2026-12-28 (Mi proyecto: tarjetas de video con detalle desplegable y ancho completo)
 // UI V4.1478.0 | 2026-12-28 (Mi proyecto más simple: avance en la cabecera y tarjetas minimizables)
@@ -79,6 +80,18 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1481.0',
+        date: '2026-12-28',
+        title: 'Mi proyecto: el avance se muestra una sola vez',
+        description: 'El porcentaje de avance documental queda en la cabecera y ya no se repite en el panel, que tampoco dice «Sin fecha límite».',
+        type: 'fix',
+        tags: ['Feria de Proyectos', 'Mi proyecto'],
+        changes: [
+            { type: 'removed', text: 'El porcentaje repetido y la etiqueta «Sin fecha límite» del panel «Avance documental del proyecto».' },
+            { type: 'changed', text: 'Si la edición define una fecha límite, el panel la muestra con su aviso de vencimiento.' },
+        ],
+    },
     {
         version: '4.1480.0',
         date: '2026-12-28',

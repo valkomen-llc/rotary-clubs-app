@@ -1,13 +1,13 @@
 # Recursos para motion graphics — Rotary Project Fair Colombia · Valledupar 2027
 
-Capturas de la interfaz REAL de «Mi proyecto» (v4.1480). Club, persona, proyecto
+Capturas de la interfaz REAL de «Mi proyecto» (v4.1481). Club, persona, proyecto
 y archivos son **inventados**; no hubo pagos (Stripe simulado).
 
 ## Capturas (`capturas/`, PNG)
 
 | Archivo | Descripción | Estado mostrado | Resolución | Uso sugerido |
 |---|---|---|---|---|
-| `01-mi-proyecto-completo.png` | Panel «Mi proyecto» completo, sin el pie | Postulado, inscripción sin pagar, video y presentación pendientes | 2880 × 4302 | Plano general; recorrido vertical |
+| `01-mi-proyecto-completo.png` | Panel «Mi proyecto» completo, sin el pie | Postulado, inscripción sin pagar, video y presentación pendientes | 2880 × 4276 | Plano general; recorrido vertical |
 | `02-presentacion-audiovisual.png` | Sección «Video y presentación del proyecto» | Sin video ni solicitud | 3696 × 1896 | Apertura; las dos alternativas |
 | `03-carga-tu-propio-video.png` | Tarjeta «Carga tu propio video» | Sin video | 1818 × 1077 | Alternativa con video propio |
 | `04-video-pitch-profesional.png` | Tarjeta «Video Pitch Profesional» | Sin solicitud | 1818 × 1077 | Alternativa con IA |
@@ -24,8 +24,8 @@ y archivos son **inventados**; no hubo pagos (Stripe simulado).
 | `14-video-entregado.png` | La sección con el video ya entregado | Video recibido, en espera del comité | 2464 × 1268 | Resultado: video entregado |
 | `15-formularios-minimizados.png` | Formularios y recursos, minimizados | Estado con porcentaje y acción | 3696 × 603 | Vista compacta |
 | `16-formularios-con-detalle.png` | Las mismas tarjetas con su detalle | Todas abiertas | 3696 × 1104 | Transición minimizar / maximizar |
-| `17-movil-mi-proyecto-completo.png` | Panel completo en un teléfono (390 px) | Inscripción sin pagar | 1170 × 12489 | Recorrido vertical en móvil |
-| `18-mi-proyecto-con-inscripcion-pagada.png` | Panel completo con la inscripción pagada | Video entregado; la inscripción va al final | 2560 × 4076 | Estado avanzado del proyecto |
+| `17-movil-mi-proyecto-completo.png` | Panel completo en un teléfono (390 px) | Inscripción sin pagar | 1170 × 12288 | Recorrido vertical en móvil |
+| `18-mi-proyecto-con-inscripcion-pagada.png` | Panel completo con la inscripción pagada | Video entregado; la inscripción va al final | 2560 × 4050 | Estado avanzado del proyecto |
 | `19-video-pitch-con-detalle.png` | El Video Pitch con el detalle desplegado | Valor, en qué se invierte y qué incluye | 3696 × 4047 | Revelar el valor |
 
 La cabecera de `01` muestra el logotipo genérico de la plataforma, no el de la
