@@ -483,3 +483,32 @@ foco (`goToSection`, respeta «Reducir movimiento»). `PresentationDeliveryCard`
 va dentro de la sección audiovisual y suma «Descargar plantilla» con el mismo
 hook de la tarjeta de la plantilla (`usePresentationTemplate`). **Las reglas de
 cálculo no cambiaron.**
+
+## «Mi proyecto» simplificado — v4.1478
+
+Pedido del cliente sobre `/mi-proyecto`. Qué quedó y por qué:
+
+- **El avance va en la cabecera**, donde estaba «Salir» (`ProgressSummary`): el
+  porcentaje y cuántas cosas faltan; al pulsarlo se llega al panel, también
+  desde un formulario abierto. «Salir» se retiró porque el avatar del
+  encabezado (`Navbar.signOut` → `closeAllSessions`) ya cierra también la sesión
+  del club. **No quitar esa salida del avatar**: es la única que queda.
+- **Una sola carga del avance**: `useClubDocStatus` la hace la página y la
+  reparte a la cabecera y a `DocumentProgressPanel`, que ya no consulta nada.
+  Se vuelve a pedir al guardar un formulario, la presentación o el video.
+- **Sin las cajas Postulación / Formularios / Plazo.** El estado de la
+  postulación es una etiqueta de la cabecera; el plazo de postulación sólo se
+  dice mientras el proyecto es un BORRADOR (después lo dicen los avisos de la
+  página y la fecha límite del panel).
+- **La inscripción se ubica sola**: con algo por pagar —de este proyecto o del
+  segundo del club— va primero; pagada del todo, al final, con la etiqueta
+  «Inscripción pagada» en la cabecera que lleva a ella.
+- **Sección de video sin cabecera azul ni franja de cierre**: un título como el
+  de las demás secciones. Con el video entregado, lo que incluye el Video Pitch
+  se pliega en «¿Qué incluye?».
+- **Tarjetas minimizables** (`CollapsibleCard`, `useOpenCards`): arrancan
+  minimizadas con ícono, título, estado con porcentaje y acción. Se recuerda en
+  el navegador (`mi_proyecto_tarjetas`). Lo que no puede quedar escondido va en
+  `notice` (observación del comité, error o resultado de una descarga); la que
+  ofrece «Solicitar autorización para editar» arranca abierta.
+- El marco de la tarjeta ya no es un botón: tiene dos controles distintos.

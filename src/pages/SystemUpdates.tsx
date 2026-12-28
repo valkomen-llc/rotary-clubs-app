@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1478.0 | 2026-12-28 (Mi proyecto más simple: avance en la cabecera y tarjetas minimizables)
 // UI V4.1477.0 | 2026-12-28 (Mi proyecto: presentación audiovisual al frente y Video Pitch a USD 65)
 // UI V4.1476.0 | 2026-12-23 (Marketing por Correo: reenviar sólo a quienes recibieron el enlace dañado)
 // UI V4.1472.0 | 2026-12-22 (Marketing por Correo: contactos y listados de cada sitio, importación y campañas por listado)
@@ -76,6 +77,22 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1478.0',
+        date: '2026-12-28',
+        title: 'Mi proyecto: una página más simple',
+        description: 'El avance documental pasa a la cabecera, junto al nombre del proyecto, y la página queda con menos cajas: los formularios y recursos se ven en una línea y se despliegan cuando hace falta.',
+        type: 'feature',
+        tags: ['Feria de Proyectos', 'Mi proyecto'],
+        changes: [
+            { type: 'added', text: 'Porcentaje del avance documental en la cabecera. Al pulsarlo se llega al detalle de lo que falta, también desde un formulario.' },
+            { type: 'changed', text: 'Sin el botón «Salir» en la cabecera: la sesión se cierra desde el avatar del encabezado.' },
+            { type: 'changed', text: 'Se retiraron las cajas Postulación, Formularios y Plazo de postulación. El estado de la postulación queda como una etiqueta en la cabecera.' },
+            { type: 'changed', text: 'La inscripción a la Feria va arriba mientras falte el pago y pasa al final de la página cuando está pagada.' },
+            { type: 'added', text: 'Tarjetas de formularios y recursos minimizables: ícono, título, estado con porcentaje y la acción. El navegador recuerda cuáles se dejaron abiertas.' },
+            { type: 'changed', text: 'La sección de video ya no lleva la cabecera «Tu proyecto. Tu historia. Tu impacto.» ni la franja de cierre.' },
+        ],
+    },
     {
         version: '4.1477.0',
         date: '2026-12-28',

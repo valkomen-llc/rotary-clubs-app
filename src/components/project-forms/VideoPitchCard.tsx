@@ -90,6 +90,12 @@ export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0
     // Ya hay un video entregado y no se empezó un Pitch: la opción sigue, sin pedirla como pendiente.
     const quiet = videoDelivered && status === 'not_requested';
 
+    const features = plan && (
+        <ul className="mt-4 space-y-2">
+            {plan.features.map(f => <li key={f} className="flex items-start gap-2 text-[14px] text-slate-700"><CheckCircle2 size={16} aria-hidden className="mt-0.5 shrink-0" style={{ color: BLUE }} /> <span>{f}</span></li>)}
+        </ul>
+    );
+
     return (
         <div className={CARD} style={{ borderColor: GOLD }} data-testid="video-pitch-card">
             <div className="flex items-start justify-between gap-3">
@@ -117,9 +123,14 @@ export const VideoPitchCard = ({ token, onSessionExpired, onOpen, refreshKey = 0
 
             {offering && plan && (
                 <>
-                    <ul className="mt-4 space-y-2">
-                        {plan.features.map(f => <li key={f} className="flex items-start gap-2 text-[14px] text-slate-700"><CheckCircle2 size={16} aria-hidden className="mt-0.5 shrink-0" style={{ color: BLUE }} /> <span>{f}</span></li>)}
-                    </ul>
+                    {/* v4.1478 — Con un video ya entregado el Pitch es voluntario:
+                        lo que incluye se despliega, no alarga la sección. */}
+                    {quiet ? (
+                        <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                            <summary className="cursor-pointer text-[12.5px] font-bold" style={{ color: BLUE }}>¿Qué incluye?</summary>
+                            <div className="pb-1">{features}</div>
+                        </details>
+                    ) : features}
                     <p className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-slate-800"><Clock size={14} aria-hidden style={{ color: BLUE }} /> <span>Hasta {vpDurationWords(plan.maxDurationSec)}</span></p>
                     <div className="mt-4"><VideoPitchPrice plan={plan} from={plans.length > 1} /></div>
                     <p className="mt-2.5 text-[12px] leading-relaxed text-slate-600">{PRICE_EXPLANATION}</p>

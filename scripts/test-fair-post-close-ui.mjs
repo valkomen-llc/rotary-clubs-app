@@ -149,7 +149,7 @@ for (const [nombre, viewport] of [['escritorio', { width: 1280, height: 1100 }],
     check('dice que los cambios quedan para revisión del comité', await page.getByText(/estarán disponibles para revisión por el comité organizador/).isVisible());
     check('la Formulación (53 %) ofrece «Continuar formulario»', await page.getByRole('button', { name: /Formulación del proyecto[\s\S]*Continuar formulario/ }).isVisible());
     check('la Solicitud del FDD (21 %) también', await page.getByRole('button', { name: /Solicitud de Aportes del FDD[\s\S]*Continuar formulario/ }).isVisible());
-    check('el plazo dice que se puede seguir editando', await page.getByText(/Postulaciones cerradas · puedes seguir editando/).isVisible());
+    check('la cabecera dice en qué va la postulación', await page.getByText(/Postulación: /).isVisible());
     check('sin desplazamiento horizontal', await sinScrollHorizontal(page));
     await aviso.scrollIntoViewIfNeeded().catch(() => {});
     await shot(page, `club-mi-proyecto-${viewport.width}`);
@@ -195,7 +195,7 @@ console.log('\n▸ Club, proyecto «Aprobado»: pedir autorización');
     const { page, errores } = await abrir({ viewport: { width: 390, height: 844 }, js: CLUB_JS, path: '/mi-proyecto', storage: { feria_portal_token: portalToken(AP) } });
     const pedir = page.getByRole('button', { name: 'Solicitar autorización para editar' }).first();
     await pedir.waitFor({ timeout: 15000 }).catch(() => {});
-    check('la tarjeta ofrece «Ver formulario» y «Solicitar autorización para editar»', await pedir.isVisible() && (await page.getByRole('button', { name: /^Ver formulario/ }).count()) > 0);
+    check('la tarjeta ofrece «Ver formulario» y «Solicitar autorización para editar»', await pedir.isVisible() && (await page.getByRole('button', { name: /: Ver formulario$/ }).count()) > 0);
     check('no aparece el aviso de edición abierta', !(await page.getByText(/Sin embargo, puedes continuar completando/).count()));
     page.once('dialog', d => d.accept('Actualizar el número de beneficiarios'));
     await pedir.click();

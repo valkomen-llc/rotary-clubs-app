@@ -11,6 +11,7 @@ import { AlertTriangle, ArrowDown, CheckCircle2, CircleDashed, ClipboardCheck, C
 import { BLUE } from './FormFields';
 import { leerJson } from '../../lib/leerJson';
 import FichaTecnicaButton from './FichaTecnicaButton';
+import { PROGRESS_ANCHOR } from './AudiovisualSection';
 
 const API = (import.meta as any).env?.VITE_API_URL || '/api';
 
@@ -34,37 +35,41 @@ const RISK_CLS: Record<string, string> = {
     emerald: 'bg-emerald-50 text-emerald-800 ring-emerald-200', slate: 'bg-slate-100 text-slate-700 ring-slate-200',
 };
 
-const DocumentProgressPanel = ({ token, refreshKey = 0, onLoaded, onGoTo }: {
-    token: string; refreshKey?: number; onLoaded?: (s: ClubDocStatus | null) => void;
-    /** v4.1477 — Qué requisitos llevan a su sección de esta misma página. */
-    onGoTo?: Record<string, () => void>;
-}) => {
-    const [data, setData] = useState<ClubDocStatus | null>(null);
-    const [failed, setFailed] = useState(false);
-
+/**
+ * v4.1478 — Una sola carga para toda la página: la cabecera y este panel dicen
+ * siempre la misma cifra. `null` = todavía no hay dato, el seguimiento está
+ * apagado o no respondió: es información de apoyo y la página sigue igual.
+ */
+export const useClubDocStatus = (token: string | null, refreshKey: string | number = 0): ClubDocStatus | null => {
+    const [loaded, setLoaded] = useState<{ token: string; status: ClubDocStatus | null } | null>(null);
     useEffect(() => {
+        if (!token) return;
         let vivo = true;
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 20_000);
         fetch(`${API}/project-fair/portal/document-status`, { headers: { Authorization: `Bearer ${token}` }, signal: ctrl.signal })
             .then(async res => {
                 const { data: body } = await leerJson<any>(res);
-                if (!vivo) return;
-                if (!res.ok || !body?.tracking) { setFailed(true); onLoaded?.(null); return; }
-                if (body.enabled === false) { setData(null); onLoaded?.(null); return; }
-                setData(body.tracking); setFailed(false); onLoaded?.(body.tracking);
+                if (vivo) setLoaded({ token, status: res.ok && body?.tracking && body.enabled !== false ? body.tracking : null });
             })
-            .catch(() => { if (vivo) { setFailed(true); onLoaded?.(null); } })
+            .catch(() => { if (vivo) setLoaded({ token, status: null }); })
             .finally(() => clearTimeout(timer));
         return () => { vivo = false; ctrl.abort(); clearTimeout(timer); };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [token, refreshKey]);
+    // Al cambiar de proyecto, la cifra del anterior no se muestra ni un instante.
+    return loaded && loaded.token === token ? loaded.status : null;
+};
 
+const DocumentProgressPanel = ({ token, status: data, onGoTo }: {
+    token: string; status: ClubDocStatus | null;
+    /** v4.1477 — Qué requisitos llevan a su sección de esta misma página. */
+    onGoTo?: Record<string, () => void>;
+}) => {
     // Información de apoyo: si no carga, «Mi Proyecto» sigue igual.
-    if (!data) return failed ? null : null;
+    if (!data) return null;
     const corrections = data.requirements.filter(r => r.applies && r.correction);
     return (
-        <section aria-labelledby="avance-documental" className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section id={PROGRESS_ANCHOR} tabIndex={-1} aria-labelledby="avance-documental" className="mb-8 scroll-mt-28 outline-none rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${BLUE}12`, color: BLUE }}><ClipboardCheck size={19} /></span>
                 <div className="min-w-0 flex-1">
@@ -85,15 +90,17 @@ const DocumentProgressPanel = ({ token, refreshKey = 0, onLoaded, onGoTo }: {
             </div>
 
             <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                {data.requirements.filter(r => r.applies).map(r => (
+                {data.requirements.filter(r => r.applies).map(r => {
+                    const irA = onGoTo?.[r.key] || (r.kind === 'form' ? onGoTo?.form : undefined);
+                    return (
                     <li key={r.key} className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
                         {r.complete ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" aria-hidden />
                             : r.correction ? <AlertTriangle size={16} className="mt-0.5 shrink-0 text-orange-600" aria-hidden />
                                 : r.kind === 'form' && r.pct > 0 ? <CircleDashed size={16} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
                                     : <Clock size={16} className="mt-0.5 shrink-0 text-slate-400" aria-hidden />}
                         <span className="min-w-0 text-[13px]">
-                            {onGoTo?.[r.key] ? (
-                                <button type="button" onClick={onGoTo[r.key]} className="inline-flex items-center gap-1 rounded text-left font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-current" style={{ color: BLUE }}>
+                            {irA ? (
+                                <button type="button" onClick={irA} className="inline-flex items-center gap-1 rounded text-left font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-current" style={{ color: BLUE }}>
                                     {r.label} <ArrowDown size={12} aria-hidden />
                                 </button>
                             ) : <span className="font-semibold text-slate-800">{r.label}</span>}
@@ -110,7 +117,8 @@ const DocumentProgressPanel = ({ token, refreshKey = 0, onLoaded, onGoTo }: {
                             )}
                         </span>
                     </li>
-                ))}
+                    );
+                })}
             </ul>
 
             {corrections.length > 0 && (

@@ -34,7 +34,7 @@ import { useLang } from '../contexts/LanguageContext';
 import { activeLocale } from '../lib/locale';
 import {
     AlertCircle, ArrowRight, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Clock, ExternalLink,
-    FileText, KeyRound, LayoutDashboard, Loader2, LogOut, Lock, MapPin, PenLine,
+    FileText, KeyRound, LayoutDashboard, Loader2, Lock, MapPin, PenLine,
     ShieldCheck, Trophy, Wallet, Download, Receipt, Send, Save, PlusCircle, Layers, RotateCcw, Trash2, Unlock,
 } from 'lucide-react';
 import { PAGE_HEADER_BACKGROUND } from '../lib/pageHeader';
@@ -50,8 +50,10 @@ import { VideoPitchCard } from '../components/project-forms/VideoPitchCard';
 import VideoPitchRequestView from '../components/project-forms/VideoPitchRequestView';
 import { ProjectVideoCard } from '../components/project-forms/ProjectVideoCard';
 // v4.1332 — Avance documental (la MISMA cifra que ve el comité) y entrega de la presentación.
-import AudiovisualSection, { editionBadgeOf, goToSection, PRESENTATION_ANCHOR, VIDEO_ANCHOR } from '../components/project-forms/AudiovisualSection';
-import DocumentProgressPanel, { type ClubDocStatus } from '../components/project-forms/DocumentProgressPanel';
+import AudiovisualSection, { FORMS_ANCHOR, goToSection, PRESENTATION_ANCHOR, PROGRESS_ANCHOR, REGISTRATION_ANCHOR, VIDEO_ANCHOR } from '../components/project-forms/AudiovisualSection';
+import DocumentProgressPanel, { useClubDocStatus } from '../components/project-forms/DocumentProgressPanel';
+import ProgressSummary from '../components/project-forms/ProgressSummary';
+import CollapsibleCard, { useOpenCards, type CardToggle } from '../components/project-forms/CollapsibleCard';
 import PresentationDeliveryCard from '../components/project-forms/PresentationDeliveryCard';
 import ProjectVideoView from '../components/project-forms/ProjectVideoView';
 import Navbar from '../sections/Navbar';
@@ -59,7 +61,8 @@ import Footer from '../sections/Footer';
 
 const API = (import.meta as any).env?.VITE_API_URL || '/api';
 // v4.1477 — Los requisitos del avance documental que se completan en esta misma página.
-const DOC_SECTIONS = { video: () => goToSection(VIDEO_ANCHOR), presentation: () => goToSection(PRESENTATION_ANCHOR) };
+const goToForms = () => goToSection(FORMS_ANCHOR);
+const DOC_SECTIONS = { form: goToForms, video: () => goToSection(VIDEO_ANCHOR), presentation: () => goToSection(PRESENTATION_ANCHOR) };
 const TOKEN_KEY = PROJECT_FAIR_PORTAL_TOKEN_KEY;
 
 interface PortalData {
@@ -263,7 +266,9 @@ const MiProyecto = () => {
     // v4.1332 — El avance documental lo calcula el servidor; se refresca al
     // volver de un formulario o tras entregar la presentación.
     const [docRefresh, setDocRefresh] = useState(0);
-    const [docStatus, setDocStatus] = useState<ClubDocStatus | null>(null);
+    const tarjetas = useOpenCards();
+    // v4.1478 — Una carga para la cabecera y el panel: siempre la misma cifra.
+    const docStatus = useClubDocStatus(activeToken, docRefresh + pvRefresh);
     const videoReq = docStatus?.requirements.find(r => r.key === 'video');
     // v4.1301 — El asistente «Postula un segundo proyecto de tu club», a
     // pantalla completa y en la URL (?segundoProyecto=1), como los demás.
@@ -621,6 +626,66 @@ const MiProyecto = () => {
     const regProjects = (reg?.projects || []).filter(p => p.active);
     const currentProject = reg?.projects.find(p => p.current) || null;
     const tokenActivo = activeToken as string;
+    const plazo = deadlineNotice(data.deadline);
+    // Pagada del todo: ni este proyecto ni el segundo del club deben nada.
+    const inscripcionPagada = Boolean(pago?.paid && !pago.canPay && !reg?.lines.some(l => l.owes));
+    const inscripcion = (
+        <div id={REGISTRATION_ANCHOR} tabIndex={-1} className="scroll-mt-28 outline-none">
+            {/* ⚠️ v4.1253 — INSCRIPCIÓN A LA FERIA DE PROYECTOS. Es la sección
+                del pago, y es INDEPENDIENTE de la postulación: muestra los
+                dos estados por separado, el valor con sus cargos y el total
+                que se cobra (lo calcula el servidor con la misma función
+                que arma la sesión de Stripe), y «Pagar inscripción» cuando
+                el club decida. Con el pago confirmado, el botón desaparece
+                y quedan la transacción y el comprobante. */}
+            {pago ? (
+                <PaymentCallout
+                    pago={pago}
+                    application={data.application || null}
+                    submission={data.submission}
+                    registration={reg}
+                    eventName={data.event?.title || data.edition?.name || ''}
+                    bloqueo={pago.canPay && !data.canEdit ? data.reason : null}
+                    onPay={handlePay}
+                    onReceipt={openReceipt}
+                    paying={paying}
+                    esperando={aguardandoPago && !!pago?.canPay}
+                />
+            ) : null}
+
+            {/* ── v4.1299 — EL SEGUNDO PROYECTO ──────────────────
+                Agregarlo (antes o después de pagar el primero),
+                quitarlo antes de pagar o restaurarlo. El veredicto
+                llega resuelto del servidor. */}
+            {reg ? (
+                <SecondProjectStatusBar
+                    registration={reg}
+                    onWithdraw={(id) => registrationAction(`/${id}/withdraw`, {}, 'Quitamos el segundo proyecto de tu inscripción. Su información se conserva por si decides restaurarlo.')}
+                    onRestore={(id) => registrationAction(`/${id}/restore`, {}, 'Restauramos tu segundo proyecto: vuelve a hacer parte de tu inscripción.')}
+                    onSwitch={switchProject}
+                />
+            ) : null}
+        </div>
+    );
+    const enPanel = !openSecondProject && !openProjectVideo && !openVideoPitch && !current;
+    // El detalle del avance vive en el panel: desde un formulario, primero se vuelve a él.
+    const openProgress = () => {
+        if (enPanel) { goToSection(PROGRESS_ANCHOR); return; }
+        if (openSecondProject) openSecondProjectView(false);
+        else if (openProjectVideo) openProjectVideoView(false);
+        else if (openVideoPitch) openVideoPitchView(false);
+        else openFormView(null);
+        setTimeout(() => goToSection(PROGRESS_ANCHOR), 60);
+    };
+    // v4.1478 — Tarjetas minimizables. La que ofrece pedir autorización para
+    // editar arranca abierta: esa acción está en el detalle.
+    const pideAtencion = (f: FormCard) => Boolean(!f.canEdit && f.editWindow?.requestable && !f.editWindow?.requestedAt);
+    const claves: [string, boolean][] = [...forms.map(f => [f.key, pideAtencion(f)] as [string, boolean]), ['plantilla', false], ...(data.nextStep?.url ? [['siguiente', false] as [string, boolean]] : [])];
+    const algunaAbierta = claves.some(([k, d]) => tarjetas.isOpen(k, d));
+    const tarjeta = (key: string, fallback = false): CardToggle => {
+        const open = tarjetas.isOpen(key, fallback);
+        return { open, onToggle: () => tarjetas.save({ [key]: !open }) };
+    };
 
     return (
         <div className="min-h-screen bg-rotary-concrete">
@@ -628,34 +693,35 @@ const MiProyecto = () => {
 
             <header style={PAGE_HEADER_BACKGROUND} className="px-4 py-7 text-white sm:px-6">
                 <div className="mx-auto flex max-w-5xl flex-wrap items-start justify-between gap-4">
-                    <div>
+                    <div className="min-w-0 flex-1 basis-72">
                         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/70">
                             {regProjects.length > 1 ? `Gestión de proyectos · Proyecto ${currentProject?.projectIndex || data.submission.projectIndex || 1} de ${regProjects.length}` : 'Gestión de proyectos'}
                         </p>
-                        <h1 className="mt-1 text-2xl font-bold leading-tight">{data.submission.projectName}</h1>
+                        <h1 className="mt-1 break-words text-2xl font-bold leading-tight">{data.submission.projectName}</h1>
                         <p className="mt-1 text-sm text-white/85">
                             {data.submission.clubName} · {data.submission.district} · Ref. {data.submission.publicRef}
                         </p>
-                        {data.roleLabel && (
-                            <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide">
-                                <ShieldCheck size={12} /> {data.roleLabel}
-                            </span>
-                        )}
+                        {/* v4.1478 — Lo que decían las tres cajas retiradas
+                            (Postulación, Formularios, Plazo), en una línea. */}
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                            {data.roleLabel && <span className={CHIP}><ShieldCheck size={12} /> {data.roleLabel}</span>}
+                            {data.application && <span className={CHIP}><Send size={12} /> Postulación: {data.application.projectStateLabel || 'Postulado'}</span>}
+                            {inscripcionPagada && (
+                                <button type="button" onClick={() => goToSection(REGISTRATION_ANCHOR)} className={`${CHIP} hover:bg-white/25`}><CheckCircle2 size={12} /> Inscripción pagada</button>
+                            )}
+                            {data.application?.applied === false && plazo && (
+                                <span className={CHIP}><Clock size={12} /> Plazo: {fmtDate(data.deadline)} · {plazo.text}</span>
+                            )}
+                            {/* Una sola persona puede llevar los dos roles. El
+                                enlace aparece SÓLO si esa otra sesión existe. */}
+                            {otherPanel && (
+                                <Link to={otherPanel.path} className={`${CHIP} hover:bg-white/25`}><LayoutDashboard size={12} /> {otherPanel.menu}</Link>
+                            )}
+                        </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                        {/* Una sola persona puede llevar los dos roles. El
-                            enlace aparece SÓLO si esa otra sesión existe: no se
-                            ofrece un panel al que no se puede entrar. */}
-                        {otherPanel && (
-                            <Link to={otherPanel.path}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20">
-                                <LayoutDashboard size={14} /> {otherPanel.menu}
-                            </Link>
-                        )}
-                        <button onClick={logout} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20">
-                            <LogOut size={14} /> Salir
-                        </button>
-                    </div>
+                    {/* v4.1478 — En el lugar de «Salir»: cerrar sesión ya está en
+                        el avatar del encabezado del sitio (cierra también ésta). */}
+                    {docStatus && <ProgressSummary status={docStatus} onOpen={openProgress} />}
                 </div>
 
                 {/* ── A qué feria postula ──────────────────────────────
@@ -699,7 +765,7 @@ const MiProyecto = () => {
                 )}
             </header>
 
-            <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+            <main className="mx-auto max-w-[67rem] px-4 py-8 sm:px-6">
                 {openSecondProject && reg ? (
                     <SecondProjectView
                         registration={reg}
@@ -735,7 +801,7 @@ const MiProyecto = () => {
                         token={tokenActivo}
                         formKey={current.key}
                         onBack={() => openFormView(null)}
-                        onProgress={() => loadPortal(tokenActivo, true)}
+                        onProgress={() => { loadPortal(tokenActivo, true); setDocRefresh(k => k + 1); }}
                     />
                 ) : (
                     <>
@@ -761,95 +827,9 @@ const MiProyecto = () => {
                             />
                         )}
 
-                        {/* Estado de la postulación */}
-                        <section className="mb-6 grid gap-3 sm:grid-cols-3">
-                            <div className="rounded-xl border border-slate-200 bg-white p-4">
-                                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                                    <Send size={13} /> Postulación
-                                </p>
-                                {/* El estado del PROYECTO, que ya no depende del pago. */}
-                                <p className="mt-1 text-lg font-bold" style={{ color: data.application?.applied === false ? '#b45309' : BLUE }}>
-                                    {data.application?.projectStateLabel || 'Postulado'}
-                                </p>
-                                <p className="text-xs text-slate-500">
-                                    {data.application?.appliedAt ? `Postulado el ${fmtDateTime(data.application.appliedAt)}` : 'Todavía no se ha enviado'}
-                                </p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-white p-4">
-                                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                                    <FileText size={13} /> Formularios
-                                </p>
-                                <p className="mt-1 text-lg font-bold" style={{ color: BLUE }}>
-                                    {forms.filter(f => ['submitted', 'in_review', 'approved'].includes(f.state)).length} de {forms.length} enviados
-                                </p>
-                                {/* v4.1332 — El avance documental del servidor (el mismo del comité). */}
-                                <p className="text-xs text-slate-500">{docStatus ? `Avance documental ${docStatus.overallPct}%` : `Avance general ${Math.round(forms.reduce((a, f) => a + f.completionPct, 0) / (forms.length || 1))}%`}</p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-white p-4">
-                                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                                    <Clock size={13} /> Plazo de postulación
-                                </p>
-                                <p className="mt-1 text-lg font-bold text-slate-800">{data.deadline ? fmtDate(data.deadline) : 'Sin fecha límite'}</p>
-                                {/* La fecha sola obliga a hacer la cuenta mental, y una ya
-                                    vencida se lee igual que una vigente. El nombre de la
-                                    edición salió de aquí: ahora está en el encabezado, y
-                                    repetirlo dejaba esta línea sin decir nada del plazo. */}
-                                {(() => {
-                                    const aviso = deadlineNotice(data.deadline);
-                                    if (!aviso) return <p className="text-xs text-slate-500">Tu club puede enviar cuando esté listo.</p>;
-                                    // v4.1330 — Vencido el plazo de POSTULACIÓN, lo
-                                    // inscrito se sigue editando si la política lo permite:
-                                    // decir «venció» en rojo, sin más, se leía como bloqueo.
-                                    if (aviso.over && data.canEdit && data.editWindow?.phase === 'post_close') {
-                                        return (
-                                            <p className="text-xs font-semibold text-sky-700">
-                                                Postulaciones cerradas · puedes seguir editando{data.editWindow.until ? ` hasta el ${fmtDay(data.editWindow.until)}` : ''}
-                                            </p>
-                                        );
-                                    }
-                                    return (
-                                        <p className={`text-xs font-semibold ${aviso.over ? 'text-red-600' : aviso.urgent ? 'text-amber-600' : 'text-slate-500'}`}>
-                                            {aviso.text}
-                                        </p>
-                                    );
-                                })()}
-                            </div>
-                        </section>
-
-                        {/* ⚠️ v4.1253 — INSCRIPCIÓN A LA FERIA DE PROYECTOS. Es la sección
-                            del pago, y es INDEPENDIENTE de la postulación: muestra los
-                            dos estados por separado, el valor con sus cargos y el total
-                            que se cobra (lo calcula el servidor con la misma función
-                            que arma la sesión de Stripe), y «Pagar inscripción» cuando
-                            el club decida. Con el pago confirmado, el botón desaparece
-                            y quedan la transacción y el comprobante. */}
-                        {pago ? (
-                            <PaymentCallout
-                                pago={pago}
-                                application={data.application || null}
-                                submission={data.submission}
-                                registration={reg}
-                                eventName={data.event?.title || data.edition?.name || ''}
-                                bloqueo={pago.canPay && !data.canEdit ? data.reason : null}
-                                onPay={handlePay}
-                                onReceipt={openReceipt}
-                                paying={paying}
-                                esperando={aguardandoPago && !!pago?.canPay}
-                            />
-                        ) : null}
-
-                        {/* ── v4.1299 — EL SEGUNDO PROYECTO ──────────────────
-                            Agregarlo (antes o después de pagar el primero),
-                            quitarlo antes de pagar o restaurarlo. El veredicto
-                            llega resuelto del servidor. */}
-                        {reg ? (
-                            <SecondProjectStatusBar
-                                registration={reg}
-                                onWithdraw={(id) => registrationAction(`/${id}/withdraw`, {}, 'Quitamos el segundo proyecto de tu inscripción. Su información se conserva por si decides restaurarlo.')}
-                                onRestore={(id) => registrationAction(`/${id}/restore`, {}, 'Restauramos tu segundo proyecto: vuelve a hacer parte de tu inscripción.')}
-                                onSwitch={switchProject}
-                            />
-                        ) : null}
+                        {/* v4.1478 — Con el pago pendiente, la inscripción va
+                            primero: es una acción. Pagada, al final. */}
+                        {!inscripcionPagada && inscripcion}
                         {/* Un formulario cerrado por otro motivo (plazo, comité,
                             reembolso, borrador) se dice aparte, con su candado. */}
                         {!data.canEdit && data.reason && !(pago?.canPay) ? (
@@ -867,7 +847,7 @@ const MiProyecto = () => {
 
                         {/* v4.1332 — Qué falta, con la fecha límite y las correcciones del comité.
                             v4.1477 — El video y la presentación llevan a su sección. */}
-                        <DocumentProgressPanel key={`doc-${data.submission.id}`} token={tokenActivo} refreshKey={docRefresh + pvRefresh} onLoaded={setDocStatus} onGoTo={DOC_SECTIONS} />
+                        <DocumentProgressPanel key={`doc-${data.submission.id}`} token={tokenActivo} status={docStatus} onGoTo={DOC_SECTIONS} />
 
                         {/* v4.1477 — EL VIDEO VA ANTES QUE LOS FORMULARIOS: es lo que más
                             proyectos tienen pendiente. Son las mismas tarjetas de v4.1298 y
@@ -875,7 +855,6 @@ const MiProyecto = () => {
                             generar el Video Pitch, y debajo la entrega de la presentación.
                             Sus procesos siguen siendo independientes. */}
                         <AudiovisualSection
-                            badge={editionBadgeOf(data.event, data.edition)}
                             videoDelivered={Boolean(videoReq?.applies && videoReq.complete)}
                             videoValidated={Boolean(videoReq?.validated)}
                             footer={<PresentationDeliveryCard key={`pres-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} onChanged={() => setDocRefresh(k => k + 1)} />}
@@ -891,11 +870,17 @@ const MiProyecto = () => {
                             y Rotary 31A (debajo del FDD), que dejó de ser una banda
                             de ancho completo. En el móvil, una columna en ese
                             mismo orden. */}
-                        <section>
-                            <h2 className="text-lg font-bold text-slate-900">Formularios y recursos del proyecto</h2>
-                            <p className="mt-1 text-[15px] text-slate-600">
-                                Diligéncialos en el orden que prefieras. El avance se guarda solo y puedes volver cuantas veces necesites.
-                            </p>
+                        <section id={FORMS_ANCHOR} tabIndex={-1} aria-labelledby="formularios-titulo" className="mb-8 scroll-mt-28 outline-none">
+                            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+                                <div className="min-w-0">
+                                    <h2 id="formularios-titulo" className="text-lg font-bold text-slate-900">Formularios y recursos del proyecto</h2>
+                                    <p className="mt-1 text-[15px] text-slate-600">El avance se guarda solo: vuelve cuantas veces necesites.</p>
+                                </div>
+                                <button type="button" onClick={() => tarjetas.save(Object.fromEntries(claves.map(([k]) => [k, !algunaAbierta])))}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-[13px] font-semibold text-slate-700 hover:bg-slate-50">
+                                    <ChevronDown size={15} aria-hidden className={algunaAbierta ? 'rotate-180' : ''} /> {algunaAbierta ? 'Minimizar todo' : 'Ver todo el detalle'}
+                                </button>
+                            </div>
 
                             {!forms.length && (
                                 <p className="mt-5 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-400">
@@ -903,14 +888,16 @@ const MiProyecto = () => {
                                 </p>
                             )}
 
-                            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                                {forms.map(form => <FormCardTile key={form.key} form={form} onOpen={() => openFormView(form.key)} onRequest={() => requestEdit(form)} />)}
+                            <div className="mt-5 grid items-start gap-4 sm:grid-cols-2">
+                                {forms.map(form => <FormCardTile key={form.key} form={form} onOpen={() => openFormView(form.key)} onRequest={() => requestEdit(form)} {...tarjeta(form.key, pideAtencion(form))} />)}
                                 {/* La descarga no depende del pago ni de los
                                     formularios: es un recurso de apoyo. */}
-                                <PresentationTemplateCard key={`tpl-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} />
-                                {data.nextStep?.url && <NextStepCard nextStep={data.nextStep} />}
+                                <PresentationTemplateCard key={`tpl-${data.submission.id}`} token={tokenActivo} onSessionExpired={logout} {...tarjeta('plantilla')} />
+                                {data.nextStep?.url && <NextStepCard nextStep={data.nextStep} {...tarjeta('siguiente')} />}
                             </div>
                         </section>
+
+                        {inscripcionPagada && inscripcion}
                     </>
                 )}
             </main>
@@ -1699,91 +1686,70 @@ const PostCloseNotice = ({ until }: { until: string | null }) => (
     </div>
 );
 
-const FormCardTile = ({ form, onOpen, onRequest }: { form: FormCard; onOpen: () => void; onRequest?: () => void }) => {
+const CHIP = 'inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[12px] font-semibold';
+
+const FormCardTile = ({ form, onOpen, onRequest, open, onToggle }: { form: FormCard; onOpen: () => void; onRequest?: () => void } & CardToggle) => {
     const meta = FORM_STATE_META[form.state] || FORM_STATE_META.not_started;
     const done = ['submitted', 'in_review', 'approved'].includes(form.state);
     // ADITIVO: ausente —un servidor anterior a v4.979— se comporta como antes.
-    // Con `false`, la tarjeta deja de ser un enlace: el formulario no se puede
-    // abrir todavía y un botón que no lleva a ninguna parte es peor que
-    // ninguno (v4.650). El motivo sigue abajo, con su candado.
+    // Con `false`, la tarjeta no ofrece abrir el formulario: un botón que no
+    // lleva a ninguna parte es peor que ninguno (v4.650).
     const abrible = form.available !== false;
     // v4.1330 — Después del cierre, si la política pide autorización, la
-    // tarjeta ofrece DOS acciones (ver y pedir autorización). Dos botones no
-    // pueden ir dentro de otro botón, así que en ese caso el marco es un `div`.
+    // tarjeta ofrece DOS acciones (ver y pedir autorización).
     const pedible = abrible && !form.canEdit && !!form.editWindow?.requestable && !form.editWindow?.requestedAt && !!onRequest;
     const pendiente = !form.canEdit && !!form.editWindow?.requestedAt;
     const etiqueta = form.action?.label
         || (form.canEdit ? ACTION_LABEL[form.state] : 'Ver formulario');
 
-    // Sin acción no es un `button`: un control desactivado que igual se puede
-    // enfocar con el tabulador anuncia algo que no va a pasar.
-    const Marco: any = abrible && !pedible ? 'button' : 'div';
-
     return (
-        <Marco
-            {...(abrible && !pedible ? { onClick: onOpen } : (abrible ? {} : { 'aria-disabled': true }))}
-            className={`group flex h-full flex-col rounded-2xl border p-5 text-left shadow-sm transition ${
-                abrible
-                    ? 'border-slate-200 bg-white hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md'
-                    : 'border-slate-200 bg-slate-50/70'
-            }`}>
-            <div className="flex items-start justify-between gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${BLUE}12`, color: BLUE }}>
-                    {form.icon === 'wallet' ? <Wallet size={19} /> : <FileText size={19} />}
-                </span>
+        <CollapsibleCard
+            open={open} onToggle={onToggle} muted={!abrible} title={form.title}
+            icon={form.icon === 'wallet' ? <Wallet size={19} /> : <FileText size={19} />}
+            badge={(
                 <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${meta.badge}`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} /> {meta.label}
+                    <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} /> {meta.label} · {form.completionPct}%
                 </span>
-            </div>
-
-            <h3 className="mt-3 text-[17px] font-bold leading-snug text-slate-900">{form.title}</h3>
+            )}
+            action={abrible ? (
+                <button type="button" onClick={onOpen} aria-label={`${form.title}: ${etiqueta}`}
+                    className="inline-flex items-center gap-1.5 py-1 text-left text-sm font-bold hover:underline" style={{ color: pendiente ? '#B45309' : BLUE }}>
+                    {form.canEdit ? <PenLine size={14} /> : pendiente ? <Clock size={14} /> : <FileText size={14} />}
+                    {etiqueta}
+                    <ChevronRight size={15} />
+                </button>
+            ) : (
+                <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-400">
+                    <Lock size={14} /> Se habilita con el pago
+                </span>
+            )}
+            notice={form.reviewNote && (
+                <p className="mt-3 rounded-lg bg-indigo-50 px-3 py-2 text-[12px] text-indigo-900">{form.reviewNote}</p>
+            )}>
             {form.subtitle && <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-400">{form.subtitle}</p>}
-            <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-slate-500">{form.intro}</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500">{form.intro}</p>
 
-            <div className="mt-4 flex items-center gap-2.5">
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
-                    <div className="h-full rounded-full transition-all"
-                        style={{ width: `${form.completionPct}%`, background: done ? '#10B981' : BLUE }} />
-                </div>
-                <span className="text-xs font-bold text-slate-600">{form.completionPct}%</span>
+            <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200" aria-hidden>
+                <div className="h-full rounded-full transition-all"
+                    style={{ width: `${form.completionPct}%`, background: done ? '#10B981' : BLUE }} />
             </div>
-
             <p className="mt-2 text-[12px] text-slate-400">
                 {form.submittedAt ? `Enviado el ${fmtDateTime(form.submittedAt)}`
                     : form.lastEditedAt ? `Editado el ${fmtDateTime(form.lastEditedAt)}`
                     : `${form.sections} secciones por diligenciar`}
             </p>
 
-            {form.reviewNote && (
-                <p className="mt-2 rounded-lg bg-indigo-50 px-3 py-2 text-[12px] text-indigo-900">{form.reviewNote}</p>
-            )}
             {!form.canEdit && form.reason && (
                 <p className="mt-2 flex items-start gap-1.5 text-[12px] text-amber-700">
                     <Lock size={12} className="mt-0.5 shrink-0" /> {form.reason}
                 </p>
             )}
-
-            {pedible ? (
-                <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
-                    <button type="button" onClick={onOpen} className="inline-flex items-center gap-1.5 text-sm font-bold hover:gap-2.5" style={{ color: BLUE }}>
-                        <FileText size={14} /> {etiqueta} <ChevronRight size={15} className="transition-all" />
-                    </button>
-                    <button type="button" onClick={onRequest} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-50">
-                        <Unlock size={13} /> Solicitar autorización para editar
-                    </button>
-                </div>
-            ) : abrible ? (
-                <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold group-hover:gap-2.5" style={{ color: pendiente ? '#B45309' : BLUE }}>
-                    {form.canEdit ? <PenLine size={14} /> : pendiente ? <Clock size={14} /> : <FileText size={14} />}
-                    {etiqueta}
-                    <ChevronRight size={15} className="transition-all" />
-                </span>
-            ) : (
-                <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-slate-400">
-                    <Lock size={14} /> Se habilita con el pago
-                </span>
+            {pedible && (
+                <button type="button" onClick={onRequest} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-50">
+                    <Unlock size={13} /> Solicitar autorización para editar
+                </button>
             )}
-        </Marco>
+        </CollapsibleCard>
     );
 };
 

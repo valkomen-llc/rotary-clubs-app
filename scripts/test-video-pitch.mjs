@@ -198,14 +198,18 @@ ok(claude.includes('docs/claude/video-pitch.md') && read('docs/claude/video-pitc
 
 console.log('── «Mi proyecto»');
 const mp = read('src/pages/MiProyecto.tsx');
-// v4.1477 — El orden pedido: inscripción → avance → audiovisual → presentación → formularios y recursos.
-const orden = ['<PaymentCallout', '<DocumentProgressPanel', '<AudiovisualSection', '<VideoPitchCard', 'Formularios y recursos del proyecto</h2>', 'forms.map(form => <FormCardTile', '<PresentationTemplateCard', '<NextStepCard'].map(t => mp.indexOf(t));
-ok(orden.every((p, i) => p > 0 && (i === 0 || p > orden[i - 1])), 'inscripción, avance documental, sección audiovisual y, debajo, los formularios y recursos');
-for (const c of ['ProjectVideoCard', 'VideoPitchCard', 'PresentationDeliveryCard', 'PresentationTemplateCard', 'NextStepCard']) ok(mp.split(`<${c}`).length === 2, `${c} aparece una sola vez: trasladada, no duplicada`);
+// v4.1478 — Orden: inscripción si está pendiente → avance → video y presentación → formularios → inscripción si ya se pagó.
+const orden = ['{!inscripcionPagada && inscripcion}', '<DocumentProgressPanel', '<AudiovisualSection', '<VideoPitchCard', 'Formularios y recursos del proyecto</h2>', 'forms.map(form => <FormCardTile', '<PresentationTemplateCard', '<NextStepCard', '{inscripcionPagada && inscripcion}'].map(t => mp.indexOf(t));
+ok(orden.every((p, i) => p > 0 && (i === 0 || p > orden[i - 1])), 'inscripción pendiente arriba; avance, video y presentación, formularios y recursos; pagada, al final');
+for (const c of ['PaymentCallout', 'ProjectVideoCard', 'VideoPitchCard', 'PresentationDeliveryCard', 'PresentationTemplateCard', 'NextStepCard']) ok(mp.split(`<${c}`).length === 2, `${c} aparece una sola vez: trasladada, no duplicada`);
 const cardSrc = read('src/components/project-forms/VideoPitchCard.tsx'); const priceSrc = read('src/components/project-forms/VideoPitchPrice.tsx'); const secSrc = read('src/components/project-forms/AudiovisualSection.tsx');
 ok([cardSrc, priceSrc, secSrc, viewSrc].every(s => !/USD\s*\d|\b(65|99|130|135)\b/.test(s.replace(/v4\.\d+/g, ''))), 'ningún precio escrito en las pantallas: sale del catálogo del servidor');
 ok(viewSrc.includes('<VideoPitchPrice') && cardSrc.includes('<VideoPitchPrice'), 'la tarjeta y el resumen pintan el precio con la misma pieza');
-ok(['Tu proyecto. Tu historia. Tu impacto.', 'Una plataforma. Dos alternativas.', 'Donde comienzan las alianzas globales.'].every(t => secSrc.includes(t)) && priceSrc.includes('consumo de tokens'), 'los textos de la sección y la explicación del valor');
+ok(!/Tu historia\. Tu impacto|Donde comienzan las alianzas/.test(secSrc + mp) && secSrc.includes('Una plataforma, dos alternativas') && priceSrc.includes('consumo de tokens'), 'sin cabecera ni cierre redundantes; quedan las dos alternativas y la explicación del valor (v4.1478)');
+ok(!/> Salir\b|<LogOut/.test(mp) && mp.includes('<ProgressSummary') && read('src/sections/Navbar.tsx').includes('closeAllSessions();'), 'la cabecera muestra el avance en vez de «Salir», y el avatar del sitio cierra también la sesión del club');
+ok(mp.split('useClubDocStatus(').length === 2 && !read('src/components/project-forms/ProgressSummary.tsx').includes('fetch('), 'una sola carga del avance: la cabecera y el panel no pueden decir cifras distintas');
+const colSrc = read('src/components/project-forms/CollapsibleCard.tsx');
+ok(['aria-expanded={open}', 'aria-controls={bodyId}', 'hidden={!open}', '{notice}'].every(t => colSrc.includes(t)) && colSrc.indexOf('{notice}') > colSrc.indexOf('hidden={!open}'), 'tarjetas minimizables accesibles; los avisos no se esconden al minimizar');
 ok(!read('src/components/project-forms/VideoPitchCard.tsx').includes('sm:col-span-2') && mp.indexOf('<ProjectVideoCard') < mp.indexOf('<VideoPitchCard'), 'una columna, al lado de la tarjeta del video propio (v4.1298)');
 ok(mp.includes("get('videoPitch') === '1'") && mp.includes('<VideoPitchRequestView'), 'la solicitud vive en la URL (?videoPitch=1) y se abre a pantalla completa');
 const view = read('src/components/project-forms/VideoPitchRequestView.tsx');

@@ -260,7 +260,8 @@ try {
         const st = await (await fetch(`${API_REAL}/api/project-fair/portal/document-status`, { headers: { Authorization: `Bearer ${portalToken(P)}` } })).json();
         check(`muestra la misma cifra que el comité (${st.tracking.overallPct} %)`, (await page.getByRole('progressbar', { name: `Avance documental: ${st.tracking.overallPct} %` }).count()) === 1);
         check('el FDD marcado «No aplica» no aparece como pendiente', !(await page.getByText('Solicitud de Aportes del FDD', { exact: false }).locator('xpath=ancestor::li').count()));
-        check('la tarjeta «Entrega de la presentación del proyecto» está', await page.getByText('Entrega de la presentación del proyecto').isVisible());
+        check('la tarjeta «Presentación del proyecto» está', await page.getByTestId('presentation-delivery-card').isVisible());
+        check('la cabecera dice la misma cifra', (await page.getByTestId('header-progress').innerText()).includes(`${st.tracking.overallPct}%`));
         check('con su botón de carga', await page.getByText('Cargar presentación').isVisible());
         if (CSS) check('sin desplazamiento horizontal', await sinScrollHorizontal(page));
         await shot(page, `club-mi-proyecto-${viewport.width}`, true);
