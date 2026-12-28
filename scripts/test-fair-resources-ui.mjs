@@ -101,6 +101,9 @@ const abrirPortal = async ({ width, card = CARD, download = { status: 200, json:
     await page.route('https://signed.example/**', r => { pedidos.push({ url: r.request().url(), method: 'GET-SIGNED' }); return r.fulfill({ status: 204, body: '' }); });
     await page.route('**/api/**', r => r.fulfill({ json: {} }));
     await page.route('**/api/clubs/by-domain*', r => r.fulfill({ json: { id: 'club-feria', name: 'Feria de Proyectos', domain: 'localhost', settings: [] } }));
+    // Lo que esta prueba no simula responde 404, no `{}`: las tarjetas de video y
+    // de avance leerían un objeto vacío como si fuera su estado.
+    await page.route('**/api/project-fair/portal/**', r => r.fulfill({ status: 404, json: { error: 'sin simular' } }));
     await page.route('**/api/project-fair/portal/me', r => r.fulfill({ json: PORTAL_ME }));
     await page.route('**/api/project-fair/portal/resources', r => { pedidos.push({ url: r.request().url(), method: r.request().method() }); return r.fulfill({ json: { resources: [card] } }); });
     await page.route('**/api/project-fair/portal/resources/presentation_template/download', r => {
@@ -112,7 +115,7 @@ const abrirPortal = async ({ width, card = CARD, download = { status: 200, json:
     await page.addScriptTag({ content: portalJs });
     if (CSS) await page.addStyleTag({ content: CSS });
     await page.evaluate(() => (window).go());
-    await page.getByText('Descargar plantilla').waitFor({ timeout: 15000 });
+    await page.locator('[data-tarjeta]').getByText('Descargar plantilla').waitFor({ timeout: 15000 });
     // La tarjeta pide su estado aparte: se espera a que lo tenga.
     await page.getByText('Consultando la plantilla…').waitFor({ state: 'detached', timeout: 15000 });
     return { page, errores, pedidos };
@@ -139,7 +142,7 @@ console.log('── «Mi proyecto» a 1280 px');
     const anchoPagina = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     check('sin desbordamiento horizontal', anchoPagina);
     if (process.env.SHOTS) await page.locator('section', { hasText: 'Formularios y recursos del proyecto' }).screenshot({ path: `${process.env.SHOTS}/mi-proyecto-1280.png` });
-    await page.getByRole('button', { name: 'Descargar plantilla' }).click();
+    await page.locator('[data-tarjeta]').getByRole('button', { name: 'Descargar plantilla' }).click();
     await page.getByText('Tu descarga comenzó').waitFor({ timeout: 5000 }).catch(() => {});
     const post = pedidos.find(p => p.method === 'POST');
     check('el botón hace POST al servidor con la sesión del club', post && post.auth === 'Bearer tok-club');
@@ -165,22 +168,22 @@ console.log('── Estados de la tarjeta');
 {
     const { page } = await abrirPortal({ width: 1280, card: { ...CARD, available: false, version: null, message: 'La plantilla oficial estará disponible próximamente.', updated: false } });
     check('sin plantilla: «disponible próximamente»', await page.getByText('La plantilla oficial estará disponible próximamente.').count() === 1);
-    check('y el botón deshabilitado', await page.getByRole('button', { name: 'Descargar plantilla' }).isDisabled());
+    check('y el botón deshabilitado', await page.locator('[data-tarjeta]').getByRole('button', { name: 'Descargar plantilla' }).isDisabled());
     if (process.env.SHOTS) await page.locator('section', { hasText: 'Formularios y recursos del proyecto' }).screenshot({ path: `${process.env.SHOTS}/mi-proyecto-proximamente.png` });
     await page.close();
 }
 {
     const { page, pedidos } = await abrirPortal({ width: 1280, download: { status: 503, json: { error: 'No fue posible descargar la plantilla. Inténtalo nuevamente.', code: 'storage_missing', ref: 'ABCD1234' } } });
-    await page.getByRole('button', { name: 'Descargar plantilla' }).click();
+    await page.locator('[data-tarjeta]').getByRole('button', { name: 'Descargar plantilla' }).click();
     await page.getByText('No fue posible descargar la plantilla').waitFor({ timeout: 5000 }).catch(() => {});
     check('error: mensaje del pedido con su referencia', await page.getByText('No fue posible descargar la plantilla. Inténtalo nuevamente.').count() === 1 && await page.getByText('Referencia: ABCD1234').count() === 1);
     check('error: no se sigue ningún enlace', !pedidos.some(p => p.method === 'GET-SIGNED'));
-    check('el botón queda disponible para reintentar', await page.getByRole('button', { name: 'Descargar plantilla' }).isEnabled());
+    check('el botón queda disponible para reintentar', await page.locator('[data-tarjeta]').getByRole('button', { name: 'Descargar plantilla' }).isEnabled());
     await page.close();
 }
 {
     const { page } = await abrirPortal({ width: 1280, card: { ...CARD, downloaded: true, lastDownloadedAt: '2026-10-25T14:00:00Z' } });
-    check('ya descargada: aviso discreto y el botón sigue activo', await page.getByText(/Ya descargaste esta plantilla/).count() === 1 && await page.getByRole('button', { name: 'Descargar plantilla' }).isEnabled());
+    check('ya descargada: aviso discreto y el botón sigue activo', await page.getByText(/Ya descargaste esta plantilla/).count() === 1 && await page.locator('[data-tarjeta]').getByRole('button', { name: 'Descargar plantilla' }).isEnabled());
     await page.close();
 }
 

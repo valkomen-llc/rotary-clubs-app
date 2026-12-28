@@ -134,7 +134,7 @@ const iTpl = grid.indexOf('<PresentationTemplateCard');
 const iNext = grid.indexOf('<NextStepCard');
 const iClose = grid.indexOf('</div>', iForms);
 ok(iForms > 0 && iForms < iTpl && iTpl < iNext && iNext < iClose, 'misma cuadrícula: formularios, luego plantilla (bajo la Formulación) y 31A (bajo el FDD)');
-ok(grid.slice(0, iClose).includes('grid gap-4 sm:grid-cols-2'), 'dos columnas en escritorio, una en el móvil');
+ok(grid.slice(0, iClose).includes('grid items-start gap-4 sm:grid-cols-2'), 'dos columnas en escritorio, una en el móvil');
 ok(!mp.includes('rounded-2xl border border-slate-200 bg-white p-6 text-center'), 'la banda de ancho completo de 31A ya no existe');
 const card = read('src/components/project-forms/ProjectResourceCards.tsx');
 ok(card.includes("'No fue posible descargar la plantilla. Inténtalo nuevamente.'"), 'mensaje de error del pedido');

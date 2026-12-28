@@ -287,3 +287,8 @@ sección.
   modelo de cuentas es uno a uno).
 - Recordatorios automáticos (guion sin decisión del club, información requerida
   sin respuesta): no hay; la bandeja y los filtros son la herramienta.
+
+> **v4.1478** — La sección audiovisual perdió la cabecera «Tu proyecto. Tu
+> historia. Tu impacto.» y la franja «Donde comienzan las alianzas globales.»
+> por pedido del cliente. No volver a ponerlas. Detalle:
+> `seguimiento-documental-de-proyectos.md`.
