@@ -1,10 +1,12 @@
 // ════════════════════════════════════════════════════════════════════
-// Agregar clubes: pegar enlaces de My Rotary o subir una captura (v4.1486)
+// Agregar clubes: pegar enlaces de My Rotary o subir una captura (v4.1486; importación
+// de una lista en un paso: v4.1487)
 //
-// Nada se guarda sin revisión: cada club leído se muestra, se corrige si hace
-// falta y se guarda. Los enlaces se leen de a uno, sin ráfagas.
+// «Importar» lee y guarda los clubes nuevos; «Revisar antes» y las capturas
+// muestran cada uno para corregirlo. Los enlaces se leen de a uno, sin ráfagas.
 // ════════════════════════════════════════════════════════════════════
 import { useEffect, useRef, useState } from 'react';
+import type { ClipboardEvent } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, ImageUp, Link2, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { myRotaryUrl, parseClubLinks } from '../../../../../server/lib/rotaryClubCardSpec.js';
@@ -14,34 +16,65 @@ import { imageToJpeg, plural } from './clubsApi';
 import type { ClubsApi, ReadResult } from './clubsApi';
 
 interface Item { key: string; result?: ReadResult; data?: CardData; error?: string; saved?: boolean; link: string }
-interface Props { api: ClubsApi; initialLinks: string[]; onClose: () => void; onSaved: () => void }
+interface Props { api: ClubsApi; initialLinks: string[]; known: Set<string>; onClose: () => void; onSaved: () => void }
 
-export default function AddClubs({ api, initialLinks, onClose, onSaved }: Props) {
+export default function AddClubs({ api, initialLinks, known, onClose, onSaved }: Props) {
     const [text, setText] = useState('');
     const [items, setItems] = useState<Item[]>([]);
     const [busy, setBusy] = useState('');
     const [open, setOpen] = useState<string | null>(null);
     const alive = useRef(true);
+    const stop = useRef(false);
     const patch = (key: string, p: Partial<Item>) => setItems(v => v.map(i => (i.key === key ? { ...i, ...p } : i)));
 
-    const readLinks = async (raw: string) => {
-        const { uuids, ignored } = parseClubLinks(raw);
-        if (ignored.length) toast.error(uuids.length ? `${plural(ignored.length, 'texto no era el enlace', 'textos no eran enlaces')} de una ficha y se omitió.` : 'Pega el enlace de la ficha del club: my.rotary.org/…/club/…/details');
-        const fresh = uuids.filter(u => !items.some(i => i.key === u && !i.error));
-        if (!fresh.length) return;
-        setText('');
-        setItems(v => [...v.filter(i => !fresh.includes(i.key)), ...fresh.map(u => ({ key: u, link: myRotaryUrl(u) || '' }))]);
-        for (const [n, u] of fresh.entries()) {
-            if (!alive.current) return;
-            setBusy(`Leyendo ${n + 1} de ${fresh.length}…`);
-            try { const result = await api.read(myRotaryUrl(u) || ''); patch(u, { result, data: result.data }); } catch (e) { patch(u, { error: (e as Error).message }); }
+    const parsed = parseClubLinks(text);
+    const isNew = (u: string) => !known.has(u) && !items.some(i => i.key === u && (i.saved || i.result));
+    const fresh = parsed.uuids.filter(isNew);
+
+    // De a un club, sin ráfagas. Con `direct`, el club nuevo se guarda apenas se
+    // lee; el que ya existía o no trae lo necesario queda para revisar.
+    const readLinks = async (uuids: string[], direct: boolean) => {
+        if (!uuids.length) return;
+        stop.current = false;
+        setItems(v => [...v.filter(i => !uuids.includes(i.key)), ...uuids.map(u => ({ key: u, link: myRotaryUrl(u) || '' }))]);
+        let saved = 0;
+        let failed = 0;
+        for (const [n, u] of uuids.entries()) {
+            if (!alive.current || stop.current) break;
+            setBusy(`${direct ? 'Importando' : 'Leyendo'} ${n + 1} de ${uuids.length}…`);
+            try {
+                const result = await api.read(myRotaryUrl(u) || '');
+                failed = 0;
+                patch(u, { result, data: result.data });
+                if (direct && !result.existing) {
+                    try { await api.save({ data: result.data, read: result.data, uuid: result.uuid, source: result.source }); saved += 1; patch(u, { saved: true }); } catch (e) { patch(u, { error: (e as Error).message }); }
+                }
+            } catch (e) {
+                patch(u, { error: (e as Error).message });
+                failed += 1;
+                // Varios fallos seguidos: My Rotary no está respondiendo; no se insiste.
+                if (failed === 4 && n < uuids.length - 1) { toast.error('My Rotary no está respondiendo. Se detuvo; puedes reintentar los que faltan.'); break; }
+            }
         }
         setBusy('');
+        if (saved) { toast.success(plural(saved, 'club importado', 'clubes importados')); onSaved(); }
+    };
+    const start = (direct: boolean) => { setText(''); readLinks(direct ? fresh : parsed.uuids, direct); };
+
+    // Copiar una tabla o una página puede traer los enlaces detrás de los nombres.
+    const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+        const html = e.clipboardData.getData('text/html');
+        if (!html || parseClubLinks(e.clipboardData.getData('text/plain')).uuids.length) return;
+        const hrefs = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('a[href]')].map(x => x.getAttribute('href') || '');
+        const { uuids } = parseClubLinks(hrefs.join('\n'));
+        if (!uuids.length) return;
+        e.preventDefault();
+        setText(t => [t.trim(), ...uuids.map(u => myRotaryUrl(u) || '')].filter(Boolean).join('\n'));
     };
 
     useEffect(() => {
         alive.current = true;
-        if (initialLinks.length) readLinks(initialLinks.join(' '));
+        if (initialLinks.length) readLinks(parseClubLinks(initialLinks.join(' ')).uuids, false);
         return () => { alive.current = false; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -71,34 +104,52 @@ export default function AddClubs({ api, initialLinks, onClose, onSaved }: Props)
         if (n) { toast.success(plural(n, 'club guardado', 'clubes guardados')); onSaved(); }
     };
     const pending = items.filter(i => i.result && !i.saved);
+    const unread = items.filter(i => !i.result && i.link);
+    const done = items.filter(i => i.saved).length;
     const saving = busy === 'Guardando…';
+    const reading = /^(Leyendo|Importando) \d/.test(busy);
+    const have = parsed.uuids.length - fresh.length;
 
     return (
         <section aria-label="Agregar clubes" className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
                 <div>
                     <h3 className="text-base font-bold text-gray-900">Agregar clubes</h3>
-                    <p className="text-sm text-gray-600">Pega el enlace de la ficha del club en My Rotary, o varios, uno por renglón.</p>
+                    <p className="text-sm text-gray-600">Pega todos los enlaces de My Rotary que quieras, de una sola vez.</p>
                 </div>
                 <button type="button" onClick={onClose} aria-label="Cerrar" className="p-1 text-gray-500 hover:text-gray-800"><X className="w-5 h-5" /></button>
             </div>
             <div className="space-y-2">
-                <textarea aria-label="Enlaces de My Rotary" rows={2} value={text} onChange={e => setText(e.target.value)} placeholder="https://my.rotary.org/es/domui/club/…/details"
+                <textarea aria-label="Enlaces de My Rotary" rows={Math.min(12, Math.max(5, text.split('\n').length + 1))} value={text} onPaste={onPaste} onChange={e => setText(e.target.value)} placeholder={'https://my.rotary.org/es/domui/club/…/details\nhttps://my.rotary.org/es/domui/club/…/details'}
                     className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:ring-2 focus:ring-rotary-blue outline-none" />
+                {text.trim() && (
+                    <p role="status" className="text-sm text-gray-600">
+                        {parsed.uuids.length ? plural(parsed.uuids.length, 'club detectado', 'clubes detectados') : 'Ningún enlace de ficha detectado: debe ser my.rotary.org/…/club/…/details'}
+                        {have > 0 && ` · ${have} ya ${have === 1 ? 'está' : 'están'} en tu lista`}
+                        {parsed.uuids.length > 0 && parsed.ignored.length > 0 && ` · ${plural(parsed.ignored.length, 'texto no es un enlace y se omite', 'textos no son enlaces y se omiten')}`}
+                    </p>
+                )}
                 <div className="flex flex-wrap items-center gap-3">
-                    <button type="button" disabled={!text.trim() || !!busy} onClick={() => readLinks(text)} className="inline-flex items-center gap-2 bg-rotary-blue text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-sky-800 disabled:opacity-50">
-                        <Link2 className="w-4 h-4" /> Leer ficha
+                    <button type="button" disabled={!fresh.length || !!busy} onClick={() => start(true)} className="inline-flex items-center gap-2 bg-rotary-blue text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-sky-800 disabled:opacity-50">
+                        <Link2 className="w-4 h-4" /> {fresh.length ? `Importar ${plural(fresh.length, 'club', 'clubes')}` : 'Importar clubes'}
                     </button>
+                    <button type="button" disabled={!parsed.uuids.length || !!busy} onClick={() => start(false)} className="px-4 py-2 rounded-lg font-bold text-sm border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50">Revisar antes de guardar</button>
                     <label className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm border border-gray-300 text-gray-700 hover:bg-gray-50 cursor-pointer focus-within:ring-2 focus-within:ring-rotary-blue ${busy ? 'opacity-50 pointer-events-none' : ''}`}>
                         <ImageUp className="w-4 h-4" /> Subir captura
                         <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" onChange={e => { readFiles(e.target.files); e.target.value = ''; }} />
                     </label>
                     {busy && <span role="status" className="text-sm text-gray-600 inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> {busy}</span>}
+                    {reading && <button type="button" onClick={() => { stop.current = true; }} className="text-sm font-bold text-rotary-blue">Detener</button>}
                 </div>
             </div>
 
+            {items.length > 1 && (
+                <p className="text-sm font-bold text-gray-900">
+                    {[plural(done, 'guardado', 'guardados'), pending.length && !reading ? `${pending.length} por revisar` : '', unread.length ? `${unread.length} sin leer` : ''].filter(Boolean).join(' · ')}
+                </p>
+            )}
             {items.length > 0 && (
-                <ul className="divide-y divide-gray-100 border border-gray-200 rounded-lg">
+                <ul className="max-h-[32rem] overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-lg">
                     {items.map(it => {
                         const d = it.data;
                         const expanded = open === it.key && d && !it.saved;
@@ -135,11 +186,16 @@ export default function AddClubs({ api, initialLinks, onClose, onSaved }: Props)
                     })}
                 </ul>
             )}
-            {pending.length > 0 && (
+            <div className="flex flex-wrap gap-3 empty:hidden">
+            {pending.length > 0 && !reading && (
                 <button type="button" disabled={!!busy} onClick={() => save(pending)} className="inline-flex items-center gap-2 bg-rotary-blue text-white px-5 py-2 rounded-lg font-bold text-sm hover:bg-sky-800 disabled:opacity-50">
                     {saving && <Loader2 className="w-4 h-4 animate-spin" />} Guardar {plural(pending.length, 'club', 'clubes')}
                 </button>
             )}
+            {unread.length > 0 && !busy && (
+                <button type="button" onClick={() => readLinks(unread.map(i => i.key), true)} className="px-4 py-2 rounded-lg font-bold text-sm border border-gray-300 text-gray-700 hover:bg-gray-50">Reintentar {plural(unread.length, 'club', 'clubes')}</button>
+            )}
+            </div>
         </section>
     );
 }

@@ -39,7 +39,7 @@ export const myRotaryUrl = (uuid) => (isClubUuid(uuid) ? `https://my.rotary.org/
 export const parseClubLinks = (text) => {
     const uuids = [];
     const ignored = [];
-    for (const piece of String(text || '').split(/[\s,;]+/).filter(Boolean)) {
+    for (const piece of String(text || '').split(/[\s,;|<>"']+|(?=https?:\/\/)/i).filter(Boolean)) {
         const m = piece.match(new RegExp(`^(?:https?://)?my\\.rotary\\.org/(?:[^?#]*/)?club/(${UUID.source})(?:[/?#].*)?$`, 'i'));
         if (!m) ignored.push(piece.slice(0, 120));
         else if (!uuids.includes(m[1].toLowerCase())) uuids.push(m[1].toLowerCase());
