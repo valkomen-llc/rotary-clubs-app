@@ -26,6 +26,7 @@ export const CATALOG_STATE_LABELS: Record<string, string> = {
   activo: 'Activo',
   inactivo: 'Inactivo',
   pendiente_verificacion: 'Pendiente de verificación',
+  externo: 'Externo (My Rotary)',
 };
 
 export const CLUB_TYPE_LABELS: Record<string, string> = {

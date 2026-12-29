@@ -26,6 +26,10 @@ import {
     getCampaigns, createCampaign, updateCampaign, deleteCampaign, sendCampaign, getCampaignLogs, getCampaignReport, getCampaignPreflight,
     getAnalytics, verifyWebhook, handleWebhook
 } from '../controllers/crmController.js';
+import {
+    platformAdminOnly, getRotaryClubs, getRotaryClub, readRotaryLink, readRotaryCapture, saveRotaryClub,
+    checkRotaryClub, applyRotaryClub, editRotaryClub, removeRotaryClub,
+} from '../controllers/crm/rotary-clubs.controller.js';
 import * as connections from '../controllers/crm/connections.controller.js';
 import * as institutional from '../controllers/crm/institutional.controller.js';
 
@@ -169,6 +173,18 @@ router.put('/lists/:id', updateList);
 router.delete('/lists/:id', deleteList);
 router.post('/lists/:id/members', addListMembers); // Legacy para WhatsApp (opcional)
 router.delete('/lists/:id/members', removeListMembers); // Legacy
+
+// ── Clubes de My Rotary (v4.1486) ─────────────────────────────────────────
+router.use('/rotary-clubs', platformAdminOnly);
+router.get('/rotary-clubs', getRotaryClubs);
+router.post('/rotary-clubs/read', readRotaryLink);
+router.post('/rotary-clubs/read-capture', readRotaryCapture);
+router.post('/rotary-clubs', saveRotaryClub);
+router.get('/rotary-clubs/:id', getRotaryClub);
+router.post('/rotary-clubs/:id/check', checkRotaryClub);
+router.post('/rotary-clubs/:id/apply', applyRotaryClub);
+router.put('/rotary-clubs/:id', editRotaryClub);
+router.delete('/rotary-clubs/:id', removeRotaryClub);
 
 // ── Etiquetas (NUEVO) ────────────────────────────────────────────────────
 router.get('/tags', getTags);

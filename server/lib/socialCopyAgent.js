@@ -219,7 +219,7 @@ const resolveCopyProviderOrder = () => {
     return order;
 };
 
-const callAiCopyJson = async ({ system, userText, imageUrl = null, clubId = null, userId = null, feature = 'content_studio.copy_assistant', maxTokens = 1800 }) => {
+export const callAiCopyJson = async ({ system, userText, imageUrl = null, clubId = null, userId = null, feature = 'content_studio.copy_assistant', maxTokens = 1800 }) => {
     const providers = resolveCopyProviderOrder();
     if (!providers.length) {
         throw new Error('No hay proveedor de IA configurado (GEMINI_API_KEY o KIE_API_KEY).');

@@ -604,6 +604,8 @@ export const ClubCatalogMaster: React.FC<{ defaultDistrict?: number }> = ({ defa
     return (data?.clubs || []).filter(c => {
       if (org !== 'todas' && (c.organizationType || 'rotary') !== org) return false;
       if (estado === 'duplicado' ? !c.mergedIntoId : (estado !== 'todos' && (c.mergedIntoId || c.catalogStatus !== estado))) return false;
+      // Los clubes de otras ubicaciones (CRM → Clubes) sólo se ven si se piden.
+      if (estado === 'todos' && (c.catalogStatus as string) === 'externo') return false;
       if (soloIncompletos && !(c.missing && c.missing.length)) return false;
       if (!t) return true;
       return [c.officialName, c.shortName, c.city, c.state, c.country, c.rotaryInternationalId, ...(c.aliases || [])].some(x => normText(String(x || '')).includes(t));

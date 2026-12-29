@@ -223,6 +223,14 @@ limpieza los dos se llaman igual: el formulario los muestra una sola vez (la
 lista no repite nombres) y el panel de duplicados los señala con confianza
 alta. La fusión la decide el Distrito, como siempre.
 
+## El estado `externo` (v4.1486)
+
+Clubes de otras ubicaciones traídos de My Rotary para el CRM. `selectable:
+false`, ficha en borrador, y `buildSnapshot` / `catalogDistricts` los OMITEN del
+todo: si no, su distrito aparecería vacío en los selectores. El CRM
+institucional tampoco los lee. En el panel sólo se ven con el filtro de estado.
+Detalle: `clubes-de-my-rotary-en-el-crm.md`.
+
 ## Pendiente (fase siguiente)
 
 - **Guardar el id del club en los demás formularios.** Hoy eventos,

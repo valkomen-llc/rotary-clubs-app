@@ -213,6 +213,7 @@ export default function SmartListForm({ token, tags, colors, onClose, onCreated 
 }
 
 export interface SmartInfo {
+    kind?: string;
     criterionLabel: string; eventTitle: string | null; syncedAt: string | null; error: string | null;
     stats: Preview['stats'] | null; lastChange: { at: string; added: number; removed: number } | null;
 }
@@ -244,7 +245,9 @@ export const SmartListStatus = ({ listId, smart, token, onRefreshed }: { listId:
             {smart.error ? <p className="text-red-600">No se pudo actualizar: {smart.error} Conserva los contactos anteriores.</p>
                 : smart.syncedAt && <p>Actualizada: {when(smart.syncedAt)}</p>}
             {c && <p>Último cambio ({when(c.at)}): {[c.removed ? plural(c.removed, 'salió', 'salieron') : '', c.added ? plural(c.added, 'entró', 'entraron') : ''].filter(Boolean).join(', ')}</p>}
-            {!!smart.stats?.unreachable && <p className="text-amber-700">{plural(smart.stats.unreachable, 'proyecto sin contacto válido', 'proyectos sin contacto válido')}</p>}
+            {!!smart.stats?.unreachable && <p className="text-amber-700">{smart.kind === 'rotary_clubs'
+                ? plural(smart.stats.unreachable, 'club sin correo ni teléfono válido', 'clubes sin correo ni teléfono válido')
+                : plural(smart.stats.unreachable, 'proyecto sin contacto válido', 'proyectos sin contacto válido')}</p>}
         </div>
     );
 };
