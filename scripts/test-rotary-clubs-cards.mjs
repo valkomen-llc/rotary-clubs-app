@@ -37,6 +37,8 @@ globalThis.fetch = async (u) => {
 console.log('\n1. Enlaces y lectura');
 const l = S.parseClubLinks(`https://my.rotary.org/es/domui/club/${U(1)}/details\n my.rotary.org/en/domui/club/${U(1).toUpperCase()}/details?x=1, https://otro.org/club/${U(2)}/details https://my.rotary.org.malo.com/club/${U(3)}/details`);
 ok(l.uuids.length === 1 && l.ignored.length === 2, 'reconoce la ficha, sin repetir, y sólo la de my.rotary.org', l);
+const pegados = S.parseClubLinks([1, 2, 3].map(n => `https://my.rotary.org/es/domui/club/${U(n)}/details`).join(''));
+ok(pegados.uuids.length === 3 && !pegados.ignored.length, 'los enlaces pegados sin separación se leen todos', pegados);
 web.set(U(1), org(1, 'Bahía Demo', { by: [{ parentClubId: U(2), type: 'Rotary Club', clubName: 'Cayo Demo', status: 'Active' }], of: [{ childClubId: U(9), type: 'Rotaract Club', clubName: 'Joven Demo', status: 'Terminated' }] }));
 const c1 = await R.readFromMyRotary(U(1));
 ok(c1.name === 'Bahía Demo' && c1.clubNumber === '90001' && c1.district === 6990 && c1.foundedYear === 2010 && c1.state === 'Florida' && c1.city === 'Miami' && c1.language === 'English', 'trae los datos del club', c1);

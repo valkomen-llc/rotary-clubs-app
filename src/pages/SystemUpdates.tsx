@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1487.0 | 2026-12-29 (CRM Clubes: importar una lista de enlaces en un paso y filtros en una línea)
 // UI V4.1486.0 | 2026-12-29 (CRM: clubes de otras ubicaciones con su ficha de My Rotary y listas por zona)
 // UI V4.1485.0 | 2026-12-28 (Listas inteligentes: encargados de proyectos que aún no suben el video)
 // UI V4.1484.0 | 2026-12-28 (Escribir al encargado de un proyecto por WhatsApp Web o correo)
@@ -85,6 +86,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1487.0',
+        date: '2026-12-29',
+        title: 'Importar muchos clubes a la vez',
+        description: 'En Comunicaciones CRM → Clubes se pegan todos los enlaces de My Rotary juntos y se importan con un solo botón.',
+        type: 'feature',
+        tags: ['CRM', 'Clubes'],
+        changes: [
+            { type: 'added', text: 'Importación de una lista de enlaces: cuenta los clubes, omite los que ya tienes, guarda uno por uno y permite detener o reintentar los que falten.' },
+            { type: 'fixed', text: 'Los enlaces pegados seguidos, sin separación, se reconocen todos.' },
+            { type: 'improved', text: 'Los ocho filtros quedan en una sola línea en computador.' },
+        ],
+    },
     {
         version: '4.1486.0',
         date: '2026-12-29',

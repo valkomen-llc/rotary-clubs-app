@@ -17,7 +17,7 @@ import type { ClubCard } from './clubsApi';
 
 const LABELS: Record<string, string> = { countries: 'País', states: 'Estado', cities: 'Ciudad', districts: 'Distrito', languages: 'Idioma', types: 'Tipo' };
 const KMS = [10, 30, 50, 100, 200];
-const select = 'w-full px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white focus:ring-2 focus:ring-rotary-blue outline-none';
+const select = 'w-full min-w-0 truncate px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white focus:ring-2 focus:ring-rotary-blue outline-none';
 const secondary = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm border border-gray-300 text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50';
 type Panel = { kind: 'add'; links: string[]; n: number } | { kind: 'update'; cards: ClubCard[]; images?: string[]; n: number } | null;
 
@@ -97,7 +97,7 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
                 <button type="button" onClick={() => add([])} className="inline-flex items-center gap-2 bg-rotary-blue text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-sky-800"><Plus className="w-4 h-4" /> Agregar clubes</button>
             </div>
 
-            {panel?.kind === 'add' && <AddClubs key={panel.n} api={api} initialLinks={panel.links} onClose={() => setPanel(null)} onSaved={load} />}
+            {panel?.kind === 'add' && <AddClubs key={panel.n} api={api} initialLinks={panel.links} known={known} onClose={() => setPanel(null)} onSaved={load} />}
             {panel?.kind === 'update' && <ClubUpdates key={panel.n} api={api} cards={panel.cards} images={panel.images} onClose={() => setPanel(null)} onChanged={load} />}
 
             {stale > 0 && (
@@ -115,7 +115,7 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
             ) : (
                 <>
                     <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-4">
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 [&>label]:min-w-0">
                             {FILTER_KEYS.map(({ key }) => (
                                 <label key={key}>
                                     <span className="block text-xs font-bold text-gray-600 mb-1">{LABELS[key]}</span>
@@ -140,7 +140,7 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
                         <div className="flex flex-wrap items-center gap-3">
                             <p className="text-sm font-bold text-gray-900 mr-auto">{plural(shown.length, 'club', 'clubes')}
                                 {(!isEmptyFilter(rule) || q || onlyCheck) && <button type="button" className="ml-3 font-bold text-rotary-blue" onClick={() => { setFilter({}); setKm(0); setQ(''); setOnlyCheck(false); setListName(null); }}>Quitar filtros</button>}</p>
-                            {related.size > 0 && <button type="button" className={secondary} onClick={() => add([...related.keys()].slice(0, 25).map(u => myRotaryUrl(u) || ''))} title={[...related.values()].join(', ')}><Plus className="w-4 h-4" /> Agregar {plural(Math.min(25, related.size), 'club relacionado', 'clubes relacionados')}</button>}
+                            {related.size > 0 && <button type="button" className={secondary} onClick={() => add([...related.keys()].map(u => myRotaryUrl(u) || ''))} title={[...related.values()].join(', ')}><Plus className="w-4 h-4" /> Agregar {plural(related.size, 'club relacionado', 'clubes relacionados')}</button>}
                             <button type="button" className={secondary} disabled={!linkable.length} onClick={() => showPanel({ kind: 'update', cards: linkable, n: Date.now() })}><RefreshCw className="w-4 h-4" /> Actualizar {plural(linkable.length, 'club', 'clubes')}</button>
                             <button type="button" className={secondary} disabled={isEmptyFilter(rule) || !shown.length} title={isEmptyFilter(rule) ? 'Elige al menos un filtro' : undefined} onClick={() => setListName(`Clubes · ${describeFilter(rule)}`)}><ListPlus className="w-4 h-4" /> Crear lista</button>
                         </div>

@@ -24,7 +24,12 @@ período. Está en Comunicaciones CRM → **Clubes** (administrador o superadmin
 - **Sólo se guarda lo que la ficha muestra.** La respuesta trae además correos
   secundarios y la clave de la reunión virtual; `cardFromMyRotary` los descarta.
   Los directivos no se piden.
-- **Nada se guarda sin revisión.** Un enlace leído de una captura sólo vale si
+- **Importar una lista (v4.1487).** «Importar N clubes» lee y guarda en un paso
+  los clubes NUEVOS leídos de su enlace. No se guarda solo: lo que ya existía
+  (`existing`), lo incompleto y toda captura; quedan «por revisar». Va de a uno,
+  se puede detener y se frena solo tras 4 fallos seguidos. `parseClubLinks`
+  separa enlaces pegados sin espacio, y al pegar una tabla se leen los `href`.
+- **Lo demás no se guarda sin revisión.** Un enlace leído de una captura sólo vale si
   al abrirlo sale el MISMO club; si no, se pide pegarlo.
 - **El club vive una vez**, en el Catálogo Maestro. Se reconoce por nº de club o
   por nombre dentro de su distrito. Uno nuevo entra `externo` (ver
