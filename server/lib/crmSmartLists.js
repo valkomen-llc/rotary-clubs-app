@@ -25,8 +25,12 @@ import { isActiveForDelivery, projectDeliveryOf } from './projectDeliveryTrackin
 import { loadSources, loadTracking } from './projectDocumentTrackingStore.js';
 import { ensurePhoneOptional } from './contactPhoneOptional.js';
 import { parseMeta } from './emailContactsSpec.js';
+import { clubsForFilter, contactIdsForCards } from './rotaryClubCards.js';
+import { describeFilter, isEmptyFilter, shapeFilter } from './rotaryClubCardSpec.js';
 
 export const SMART_KIND = 'fair_pending';
+// v4.1486 — Clubes de My Rotary por ubicación, distrito, idioma o tipo.
+export const CLUBS_KIND = 'rotary_clubs';
 
 export const SMART_CRITERIA = [
     { key: 'video', label: 'No han subido el video', short: 'Video pendiente', test: (d) => d.video.state === 'pending' },
@@ -37,6 +41,7 @@ const criterionOf = (key) => SMART_CRITERIA.find(c => c.key === key) || null;
 
 export const smartRuleOf = (metadata) => {
     const s = parseMeta(metadata).smart;
+    if (s?.kind === CLUBS_KIND) return isEmptyFilter(shapeFilter(s.filter)) ? null : s;
     return s && s.kind === SMART_KIND && s.eventId && criterionOf(s.criterion) ? s : null;
 };
 
@@ -44,8 +49,14 @@ export const smartRuleOf = (metadata) => {
 export const smartSummary = (metadata) => {
     const s = smartRuleOf(metadata);
     if (!s) return null;
+    if (s.kind === CLUBS_KIND) {
+        return {
+            kind: s.kind, filter: s.filter, criterionLabel: `Clubes · ${describeFilter(s.filter)}`, eventTitle: null,
+            syncedAt: s.syncedAt || null, stats: s.stats || null, lastChange: s.lastChange || null, error: s.error || null,
+        };
+    }
     return {
-        criterion: s.criterion, criterionLabel: criterionOf(s.criterion).short, eventId: s.eventId, eventTitle: s.eventTitle || null,
+        kind: s.kind, criterion: s.criterion, criterionLabel: criterionOf(s.criterion).short, eventId: s.eventId, eventTitle: s.eventTitle || null,
         syncedAt: s.syncedAt || null, stats: s.stats || null, lastChange: s.lastChange || null, error: s.error || null,
     };
 };
@@ -165,14 +176,14 @@ const contactIdsFor = async (client, clubId, people) => {
 
 /** Deja los miembros de UNA lista igual a la regla. En una transacción, con la fila bloqueada. */
 const applySync = async (listId, pending) => {
-    if (pending.people.some(p => !p.phone)) await ensurePhoneOptional();
+    if (pending.people?.some(p => !p.phone)) await ensurePhoneOptional();
     const client = await db.pool.connect();
     try {
         await client.query('BEGIN');
         const list = (await client.query('SELECT id, "clubId", metadata FROM "WhatsAppContactList" WHERE id = $1 FOR UPDATE', [listId])).rows[0];
         const rule = list && smartRuleOf(list.metadata);
         if (!rule) { await client.query('ROLLBACK'); return null; }
-        const ids = await contactIdsFor(client, list.clubId, pending.people);
+        const ids = pending.cards ? await contactIdsForCards(client, list.clubId, pending.cards) : await contactIdsFor(client, list.clubId, pending.people);
         const out = await client.query('DELETE FROM "WhatsAppListMember" WHERE "listId" = $1 AND NOT ("contactId" = ANY($2::text[]))', [listId, ids]);
         const inn = await client.query(
             `INSERT INTO "WhatsAppListMember" (id, "listId", "contactId", "addedAt")
@@ -204,7 +215,7 @@ export const refreshSmartLists = async ({ listIds = null, clubId = null, maxAgeM
     const done = { checked: 0, updated: 0, failed: 0 };
     let rows;
     try {
-        const where = [`metadata LIKE '%"${SMART_KIND}"%'`];
+        const where = [`(metadata LIKE '%"${SMART_KIND}"%' OR metadata LIKE '%"${CLUBS_KIND}"%')`];
         const params = [];
         if (listIds) {
             const ids = listIds.map(String).filter(Boolean);
@@ -225,14 +236,15 @@ export const refreshSmartLists = async ({ listIds = null, clubId = null, maxAgeM
         done.checked += 1;
         if (!rule.error && maxAgeMs && rule.syncedAt && Date.now() - new Date(rule.syncedAt).getTime() < maxAgeMs) continue;
         try {
-            const key = `${rule.eventId}|${rule.criterion}`;
-            if (!cache.has(key)) cache.set(key, await loadPending(rule.eventId, rule.criterion));
+            const clubs = rule.kind === CLUBS_KIND;
+            const key = clubs ? JSON.stringify(rule.filter) : `${rule.eventId}|${rule.criterion}`;
+            if (!cache.has(key)) cache.set(key, clubs ? await clubsForFilter(rule.filter) : await loadPending(rule.eventId, rule.criterion));
             await applySync(l.id, cache.get(key));
             done.updated += 1;
         } catch (err) {
             done.failed += 1;
             console.error(`[smart-lists] «${l.name}» no se actualizó:`, err?.message);
-            const message = err instanceof SmartListError ? err.message : 'No se pudo leer la Feria de Proyectos.';
+            const message = err instanceof SmartListError ? err.message : rule.kind === CLUBS_KIND ? 'No se pudieron leer los clubes.' : 'No se pudo leer la Feria de Proyectos.';
             await db.query(
                 `UPDATE "WhatsAppContactList" SET metadata = jsonb_set(metadata::jsonb, '{smart,error}', to_jsonb($2::text))::text WHERE id = $1`, [l.id, message]).catch(() => {});
             if (strict) throw new SmartListError(503, `No se pudo actualizar la lista inteligente «${l.name}», así que no se envió nada. Intenta de nuevo en un momento.`);
@@ -242,7 +254,12 @@ export const refreshSmartLists = async ({ listIds = null, clubId = null, maxAgeM
 };
 
 /** La regla ya validada, lista para guardarse en `metadata`. */
-export const buildSmartMetadata = async ({ eventId, criterion } = {}) => {
+export const buildSmartMetadata = async ({ kind, filter, eventId, criterion } = {}) => {
+    if (kind === CLUBS_KIND) {
+        const f = shapeFilter(filter);
+        if (isEmptyFilter(f)) throw new SmartListError(400, 'Elige al menos un criterio: ubicación, distrito, idioma o tipo de club.');
+        return JSON.stringify({ prefsHidden: true, smart: { kind: CLUBS_KIND, filter: f } });
+    }
     const id = String(eventId || '').trim().slice(0, 60);
     if (!id) throw new SmartListError(400, 'Elige la edición de la Feria de Proyectos.');
     if (!criterionOf(criterion)) throw new SmartListError(400, 'Elige qué debe faltar para estar en la lista.');

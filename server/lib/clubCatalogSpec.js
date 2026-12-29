@@ -30,6 +30,9 @@ export const CATALOG_STATES = {
     activo: { key: 'activo', label: 'Activo', selectable: true },
     inactivo: { key: 'inactivo', label: 'Inactivo', selectable: false },
     pendiente_verificacion: { key: 'pendiente_verificacion', label: 'Pendiente de verificación', selectable: false },
+    // v4.1486 — Club de otra ubicación, traído de My Rotary para el CRM: no se
+    // ofrece en formularios ni sale en el Directorio.
+    externo: { key: 'externo', label: 'Externo (My Rotary)', selectable: false },
 };
 export const CATALOG_STATE_KEYS = Object.keys(CATALOG_STATES);
 export const DEFAULT_CATALOG_STATE = 'activo';
@@ -518,11 +521,12 @@ export function summarizeCatalog(clubs = []) {
     const cuenta = (s) => vivos.filter(c => (c.catalogStatus || 'activo') === s).length;
     const fechas = clubs.map(c => c.catalogUpdatedAt || c.updatedAt).filter(Boolean).map(d => new Date(d).getTime()).filter(Number.isFinite);
     return {
-        total: vivos.length,
+        total: vivos.length - cuenta('externo'),
         activos: cuenta('activo'),
         inactivos: cuenta('inactivo'),
         pendientes: cuenta('pendiente_verificacion'),
-        incompletos: vivos.filter(isIncomplete).length,
+        externos: cuenta('externo'),
+        incompletos: vivos.filter(c => c.catalogStatus !== 'externo').filter(isIncomplete).length,
         fusionados: clubs.length - vivos.length,
         lastUpdatedAt: fechas.length ? new Date(Math.max(...fechas)).toISOString() : null,
     };

@@ -210,7 +210,7 @@ export async function loadDirectoryProfiles({ force = false } = {}) {
   }
 
   const [{ rows: profiles }, { rows: clubs }, activations] = await Promise.all([
-    db.query(`SELECT * FROM "DistrictClubProfile" ORDER BY "districtNumber" ASC, "officialName" ASC`),
+    db.query(`SELECT * FROM "DistrictClubProfile" WHERE COALESCE(to_jsonb("DistrictClubProfile")->>'catalogStatus','activo') <> 'externo' ORDER BY "districtNumber" ASC, "officialName" ASC`),
     db.query(`SELECT id, name, category, type, status, domain, subdomain, city, district, logo FROM "Club"`),
     db.query(`SELECT id, "clubName", "matchedClubId", status, "isEcosystemActive", "createdAt" FROM "RotaryClubActivation" ORDER BY "createdAt" DESC`).catch(() => ({ rows: [] })),
   ]);

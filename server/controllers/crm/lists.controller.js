@@ -5,7 +5,7 @@ import { refreshSmartLists, smartSummary, smartOptions, loadPending, buildSmartM
 // v4.1485 — Las listas inteligentes traen datos personales de los encargados de
 // la Feria: crearlas o previsualizarlas es de la administración de la plataforma.
 const canUseSmart = (req) => ['administrator', 'superadmin'].includes(req.user?.role);
-const NO_SMART = 'Sólo la administración de la plataforma puede crear listas inteligentes de la Feria de Proyectos.';
+const NO_SMART = 'Sólo la administración de la plataforma puede crear listas inteligentes.';
 const failSmart = (res, error) => {
   if (!(error instanceof SmartListError)) console.error('[smart-lists]', error);
   res.status(error.status || 500).json({ error: error.message });
@@ -117,7 +117,7 @@ export const createList = async (req, res) => {
       const r = await refreshSmartLists({ listIds: [smartList.id] });
       if (r.failed) {
         await db.crmList.delete({ where: { id: smartList.id } });
-        return res.status(503).json({ error: 'No se pudo leer la Feria de Proyectos. La lista no se creó; intenta de nuevo.' });
+        return res.status(503).json({ error: 'No se pudieron leer los datos de la lista, así que no se creó. Intenta de nuevo.' });
       }
       const fresh = await db.crmList.findFirst({ where: { id: smartList.id }, include: { _count: { select: { members: true } } } });
       return res.status(201).json({ ...fresh, smart: smartSummary(fresh.metadata) });

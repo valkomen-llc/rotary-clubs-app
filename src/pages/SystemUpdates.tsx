@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1486.0 | 2026-12-29 (CRM: clubes de otras ubicaciones con su ficha de My Rotary y listas por zona)
 // UI V4.1485.0 | 2026-12-28 (Listas inteligentes: encargados de proyectos que aún no suben el video)
 // UI V4.1484.0 | 2026-12-28 (Escribir al encargado de un proyecto por WhatsApp Web o correo)
 // UI V4.1483.0 | 2026-12-28 (La Feria de Proyectos cobra sólo con tarjeta: sin PayPal)
@@ -84,6 +85,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1486.0',
+        date: '2026-12-29',
+        title: 'Clubes de otras ubicaciones en el CRM, con su ficha de My Rotary',
+        description: 'En Comunicaciones CRM → Clubes se agregan clubes con el enlace de su ficha o con una captura, y se crean listas por ciudad, distrito o cercanía que se llenan solas.',
+        type: 'feature',
+        tags: ['CRM', 'Clubes'],
+        changes: [
+            { type: 'added', text: 'Pestaña «Clubes»: pega uno o varios enlaces de My Rotary, o sube una captura, revisa los datos y guarda.' },
+            { type: 'added', text: 'Filtros por país, estado, ciudad, alrededores, distrito, idioma y tipo; cada filtro se puede convertir en una lista.' },
+            { type: 'added', text: '«Actualizar desde My Rotary», por club o en grupo, con el antes y el después de cada dato y su historial por período.' },
+            { type: 'added', text: 'Los clubes patrocinadores y patrocinados se pueden agregar con un clic.' },
+        ],
+    },
     {
         version: '4.1485.0',
         date: '2026-12-28',

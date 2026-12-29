@@ -214,7 +214,7 @@ const normRow = (r) => ({
 export function buildSnapshot(rows) {
     const districts = {};
     for (const r of rows) {
-        if ((r.organizationType || 'rotary') !== 'rotary' || r.mergedIntoId || r.status === 'archived') continue;
+        if ((r.organizationType || 'rotary') !== 'rotary' || r.mergedIntoId || r.status === 'archived' || r.catalogStatus === 'externo') continue;
         const n = Number(r.districtNumber);
         if (!n) continue;
         const d = districts[n] || (districts[n] = { active: [], known: [] });
@@ -308,7 +308,7 @@ export async function catalogDistricts() {
     await ensureClubCatalogSchema();
     const { rows } = await db.query(
         `SELECT "districtNumber" AS n, COUNT(*) FILTER (WHERE "catalogStatus" = 'activo' AND "mergedIntoId" IS NULL AND COALESCE(status,'') <> 'archived')::int AS activos
-           FROM "DistrictClubProfile" WHERE "organizationType" = 'rotary' AND "districtNumber" IS NOT NULL
+           FROM "DistrictClubProfile" WHERE "organizationType" = 'rotary' AND "districtNumber" IS NOT NULL AND "catalogStatus" <> 'externo'
           GROUP BY 1 ORDER BY 1`
     );
     return rows.map(r => ({ number: Number(r.n), label: `Distrito ${r.n}`, active: r.activos }));
