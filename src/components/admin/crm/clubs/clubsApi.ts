@@ -21,7 +21,7 @@ export interface SearchMatchResult {
     comparison: (SearchRunDiff & { previousRunId: string; previousDate: string }) | null;
 }
 export interface SearchHistoryRun {
-    id: string; mode: 'url' | 'form'; city: string; country: string; radiusKm: number; distanceUnit: 'km' | 'mi';
+    id: string; label: string; saved: boolean; mode: 'url' | 'form'; city: string; country: string; radiusKm: number; distanceUnit: 'km' | 'mi';
     filters: Record<string, unknown>; searchUrl: string; status: 'completed' | 'partial' | 'failed';
     pagesExpected: number; pagesProcessed: number; failedPages: Array<{ page: number; error: string }>;
     totalResults: number; uniqueLinks: number; duplicatesRemoved: number; newClubsCount: number; existingClubsCount: number;
@@ -56,6 +56,7 @@ export const clubsApi = (token: string | null) => {
         saveSearchHistory: (payload: Record<string, unknown>) => call<{ run: SearchHistoryRun }>('/rotary-clubs/search/history', 'POST', payload),
         listSearchHistory: () => call<{ runs: SearchHistoryRun[] }>('/rotary-clubs/search/history'),
         getSearchHistory: (runId: string) => call<{ run: SearchHistoryRun }>(`/rotary-clubs/search/history/${runId}`),
+        updateSearchHistory: (runId: string, payload: { label?: string; saved?: boolean }) => call<{ run: SearchHistoryRun }>(`/rotary-clubs/search/history/${runId}`, 'PATCH', payload),
         deleteSearchHistory: (runId: string) => call<{ ok: true }>(`/rotary-clubs/search/history/${runId}`, 'DELETE'),
     };
 };

@@ -12,7 +12,7 @@ import { ClubReadError, readFromMyRotary } from '../../lib/rotaryClubReader.js';
 import { isClubUuid, myRotaryUrl } from '../../lib/rotaryClubCardSpec.js';
 import { fetchMyRotarySearchPage, prepareSearchCriteria } from '../../lib/myRotarySearchConnector.js';
 import { deduplicateSearchResults, diffSearchRuns, matchSearchItemsAgainstCrm } from '../../lib/myRotarySearchSpec.js';
-import { deleteSearchRun, getSearchRun, listSearchRuns, saveSearchRun } from '../../lib/myRotarySearchHistory.js';
+import { deleteSearchRun, getSearchRun, listSearchRuns, saveSearchRun, updateSearchRun } from '../../lib/myRotarySearchHistory.js';
 
 const actorOf = (req) => ({ id: req.user?.id || null, name: req.user?.name || req.user?.email || null });
 
@@ -132,6 +132,13 @@ export const getSearchHistoryDetail = wrap(async (req, res) => {
             existingClubsCount: matched.existingCount,
         },
     });
+});
+
+/** Actualiza el nombre/etiqueta o marca como listado guardado una búsqueda del historial. */
+export const updateSearchHistory = wrap(async (req, res) => {
+    const b = req.body || {};
+    const run = await updateSearchRun(req.params.runId, { label: b.label, saved: b.saved });
+    res.json({ run });
 });
 
 /** Elimina una entrada del historial de búsquedas. */

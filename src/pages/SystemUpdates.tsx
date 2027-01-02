@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1489.0 | 2027-01-01 (CRM Clubes: vista independiente de Importar desde My Rotary y listados guardados autoseleccionables en Agregar clubes)
 // UI V4.1488.0 | 2027-01-01 (CRM Clubes: extractor paginado de enlaces de clubes de My Rotary, exportación e historial)
 // UI V4.1487.0 | 2026-12-29 (CRM Clubes: importar una lista de enlaces en un paso y filtros en una línea)
 // UI V4.1486.0 | 2026-12-29 (CRM: clubes de otras ubicaciones con su ficha de My Rotary y listas por zona)
@@ -87,6 +88,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1489.0',
+        date: '2027-01-01',
+        title: 'Listados guardados de My Rotary y vista independiente',
+        description: 'La herramienta «Importar desde My Rotary» ahora se abre como espacio independiente (sin mostrar debajo el listado de clubes del CRM) y permite guardar listados de enlaces por ciudad para autoseleccionarlos con un clic dentro de «Agregar clubes».',
+        type: 'improvement',
+        tags: ['CRM', 'Clubes', 'My Rotary'],
+        changes: [
+            { type: 'improved', text: 'Al entrar a «Importar desde My Rotary» se oculta la lista de clubes existentes para trabajar en una vista dedicada, con botón «Volver a clubes».' },
+            { type: 'added', text: 'Botón «Guardar listado» con nombre personalizable por ciudad y botón «Cargar enlaces en Agregar clubes» desde los resultados y desde el historial.' },
+            { type: 'added', text: 'Etiquetas de listados guardados dentro de «Agregar clubes»: al hacer clic en una ciudad se cargan automáticamente todos los enlaces de todas sus páginas para importarlos en un solo paso.' },
+        ],
+    },
     {
         version: '4.1488.0',
         date: '2027-01-01',

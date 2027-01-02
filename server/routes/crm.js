@@ -32,7 +32,7 @@ import {
 } from '../controllers/crm/rotary-clubs.controller.js';
 import {
     prepareMyRotarySearch, fetchMyRotaryPage, matchMyRotaryResults, linkExistingMyRotaryClub,
-    createSearchHistory, listSearchHistory, getSearchHistoryDetail, removeSearchHistory,
+    createSearchHistory, listSearchHistory, getSearchHistoryDetail, updateSearchHistory, removeSearchHistory,
 } from '../controllers/crm/rotary-search.controller.js';
 import * as connections from '../controllers/crm/connections.controller.js';
 import * as institutional from '../controllers/crm/institutional.controller.js';
@@ -190,6 +190,7 @@ router.post('/rotary-clubs/search/link-existing', linkExistingMyRotaryClub);
 router.get('/rotary-clubs/search/history', listSearchHistory);
 router.post('/rotary-clubs/search/history', createSearchHistory);
 router.get('/rotary-clubs/search/history/:runId', getSearchHistoryDetail);
+router.patch('/rotary-clubs/search/history/:runId', updateSearchHistory);
 router.delete('/rotary-clubs/search/history/:runId', removeSearchHistory);
 router.post('/rotary-clubs', saveRotaryClub);
 router.get('/rotary-clubs/:id', getRotaryClub);
