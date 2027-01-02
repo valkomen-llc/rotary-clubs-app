@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1492.0 | 2027-01-01 (CRM Clubes: selección múltiple de listados guardados de países y estado en vivo Importado vs Pendiente en Agregar clubes)
 // UI V4.1491.0 | 2027-01-01 (CRM Clubes: búsqueda por múltiples ciudades de un país con pegado de listas, deduplicación global y guardado por país)
 // UI V4.1490.0 | 2027-01-01 (CRM Clubes: búsqueda por ciudad con autocompletado y país automático, selector de países, alcances rápidos y filtro «Sólo esta ciudad»)
 // UI V4.1489.0 | 2027-01-01 (CRM Clubes: vista independiente de Importar desde My Rotary y listados guardados autoseleccionables en Agregar clubes)
@@ -90,6 +91,18 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1492.0',
+        date: '2027-01-01',
+        title: 'Selección múltiple de países y estado de importación en Agregar clubes',
+        description: 'En «Agregar clubes» ahora puedes seleccionar varios listados guardados a la vez (por ejemplo, Guatemala + Belice) e identificar de un vistazo qué países ya fueron importados y cuántos clubes faltan por importar en cada uno.',
+        type: 'improvement',
+        tags: ['CRM', 'Clubes', 'My Rotary'],
+        changes: [
+            { type: 'added', text: 'Selección múltiple de etiquetas de países/ciudades guardadas: combina y deduplica todos sus enlaces al instante en el cuadro de importación.' },
+            { type: 'added', text: 'Estado en tiempo real contra el CRM en cada etiqueta: «Importado», «X pend. / Total» (parcial) o «N pend.», con filtros «Pendientes», «Ya importados» y botón «Seleccionar pendientes».' },
+        ],
+    },
     {
         version: '4.1491.0',
         date: '2027-01-01',

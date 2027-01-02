@@ -5,9 +5,9 @@
 // «Importar» lee y guarda los clubes nuevos; «Revisar antes» y las capturas
 // muestran cada uno para corregirlo. Los enlaces se leen de a uno, sin ráfagas.
 // ════════════════════════════════════════════════════════════════════
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent } from 'react';
-import { AlertTriangle, Bookmark, CheckCircle2, ChevronDown, Globe, ImageUp, Link2, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, Check, CheckCircle2, ChevronDown, Globe, ImageUp, Link2, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { myRotaryUrl, parseClubLinks } from '../../../../../server/lib/rotaryClubCardSpec.js';
 import type { CardData } from '../../../../../server/lib/rotaryClubCardSpec.js';
@@ -25,7 +25,9 @@ export default function AddClubs({ api, initialLinks, prefillLinks, known, onClo
     const [open, setOpen] = useState<string | null>(null);
     const [savedLists, setSavedLists] = useState<SearchHistoryRun[]>([]);
     const [loadingListId, setLoadingListId] = useState<string | null>(null);
-    const [activeListId, setActiveListId] = useState<string | null>(null);
+    const [selectedListIds, setSelectedListIds] = useState<Set<string>>(new Set());
+    const [listFilter, setListFilter] = useState<'all' | 'pending' | 'imported'>('all');
+    const [uuidsByRun, setUuidsByRun] = useState<Record<string, string[]>>({});
     const alive = useRef(true);
     const stop = useRef(false);
     const patch = (key: string, p: Partial<Item>) => setItems(v => v.map(i => (i.key === key ? { ...i, ...p } : i)));
@@ -33,30 +35,114 @@ export default function AddClubs({ api, initialLinks, prefillLinks, known, onClo
     useEffect(() => {
         let mounted = true;
         api.listSearchHistory()
-            .then(res => { if (mounted) setSavedLists((res.runs || []).filter(r => r.uniqueLinks > 0)); })
+            .then(res => {
+                if (!mounted) return;
+                const runs = (res.runs || []).filter(r => r.uniqueLinks > 0);
+                setSavedLists(runs);
+                const map: Record<string, string[]> = {};
+                for (const r of runs) if (r.uuids?.length) map[r.id] = r.uuids;
+                setUuidsByRun(map);
+            })
             .catch(() => { /* opcional */ });
         return () => { mounted = false; };
     }, [api]);
 
-    const loadSavedList = async (run: SearchHistoryRun) => {
-        if (busy || loadingListId) return;
-        setLoadingListId(run.id);
-        try {
-            const { run: detail } = await api.getSearchHistory(run.id);
-            const links = (detail.items || []).map(i => i.url).filter((u): u is string => !!u);
-            if (!links.length) {
-                toast.error('Ese listado no tiene enlaces válidos de clubes.');
-                return;
+    // Estado real de importación por listado guardado, en vivo contra `known` del CRM.
+    const enrichedLists = useMemo(() => savedLists.map(run => {
+        const uuids = uuidsByRun[run.id] || run.uuids || [];
+        const total = uuids.length || run.uniqueLinks;
+        const imported = uuids.filter(u => known.has(u)).length;
+        const pending = Math.max(0, total - imported);
+        const importState: 'imported' | 'partial' | 'pending' =
+            uuids.length > 0 && pending === 0 ? 'imported'
+                : imported > 0 ? 'partial'
+                    : 'pending';
+        const title = run.label || [run.city, run.country].filter(Boolean).join(', ') || 'Búsqueda My Rotary';
+        return { run, uuids, total, imported, pending, importState, title };
+    }), [savedLists, uuidsByRun, known]);
+
+    // Orden: pendientes/parciales primero (guardados arriba), ya importados al final.
+    const sortedLists = useMemo(() => {
+        const rank = (s: 'pending' | 'partial' | 'imported') => (s === 'pending' ? 0 : s === 'partial' ? 1 : 2);
+        return [...enrichedLists].sort((a, b) => {
+            const diff = rank(a.importState) - rank(b.importState);
+            if (diff !== 0) return diff;
+            if (a.run.saved !== b.run.saved) return a.run.saved ? -1 : 1;
+            return new Date(b.run.createdAt).getTime() - new Date(a.run.createdAt).getTime();
+        });
+    }, [enrichedLists]);
+
+    const visibleLists = useMemo(() => sortedLists.filter(x => {
+        if (listFilter === 'pending') return x.importState !== 'imported';
+        if (listFilter === 'imported') return x.importState === 'imported';
+        return true;
+    }), [sortedLists, listFilter]);
+
+    const pendingListsCount = useMemo(() => enrichedLists.filter(x => x.importState !== 'imported').length, [enrichedLists]);
+    const importedListsCount = useMemo(() => enrichedLists.filter(x => x.importState === 'imported').length, [enrichedLists]);
+
+    const applySelectedListsToTextarea = (nextIds: Set<string>, mapSnapshot: Record<string, string[]>) => {
+        const combined = new Set<string>();
+        for (const id of nextIds) {
+            for (const u of mapSnapshot[id] || []) {
+                const url = myRotaryUrl(u);
+                if (url) combined.add(url);
             }
-            setText(links.join('\n'));
-            setActiveListId(run.id);
-            const title = run.label || [run.city, run.country].filter(Boolean).join(', ') || 'Búsqueda My Rotary';
-            toast.success(`${plural(links.length, 'enlace cargado', 'enlaces cargados')} de «${title}». Pulsa «Importar clubes» para traer sus fichas y contactos.`);
-        } catch (e) {
-            toast.error((e as Error).message);
-        } finally {
-            setLoadingListId(null);
         }
+        setText([...combined].join('\n'));
+    };
+
+    const toggleSavedList = async (run: SearchHistoryRun) => {
+        if (busy || loadingListId) return;
+        const nextIds = new Set(selectedListIds);
+        if (nextIds.has(run.id)) {
+            nextIds.delete(run.id);
+            setSelectedListIds(nextIds);
+            applySelectedListsToTextarea(nextIds, uuidsByRun);
+            return;
+        }
+
+        let mapSnapshot = uuidsByRun;
+        if (!mapSnapshot[run.id]?.length) {
+            setLoadingListId(run.id);
+            try {
+                const { run: detail } = await api.getSearchHistory(run.id);
+                const uuids = (detail.items || []).map(i => i.uuid).filter((u): u is string => !!u).map(u => u.toLowerCase());
+                if (!uuids.length) {
+                    toast.error('Ese listado no tiene enlaces válidos de clubes.');
+                    return;
+                }
+                mapSnapshot = { ...uuidsByRun, [run.id]: uuids };
+                setUuidsByRun(mapSnapshot);
+            } catch (e) {
+                toast.error((e as Error).message);
+                return;
+            } finally {
+                setLoadingListId(null);
+            }
+        }
+
+        nextIds.add(run.id);
+        setSelectedListIds(nextIds);
+        applySelectedListsToTextarea(nextIds, mapSnapshot);
+    };
+
+    const selectAllPendingLists = () => {
+        if (busy || loadingListId) return;
+        const nextIds = new Set<string>();
+        for (const item of enrichedLists) {
+            if (item.importState !== 'imported' && item.uuids.length > 0) nextIds.add(item.run.id);
+        }
+        setSelectedListIds(nextIds);
+        applySelectedListsToTextarea(nextIds, uuidsByRun);
+        if (nextIds.size > 0) {
+            toast.success(`${plural(nextIds.size, 'listado pendiente seleccionado', 'listados pendientes seleccionados')}. Pulsa «Importar clubes» para traer sus fichas y contactos.`);
+        }
+    };
+
+    const clearSelectedLists = () => {
+        setSelectedListIds(new Set());
+        setText('');
     };
 
     const parsed = parseClubLinks(text);
@@ -153,43 +239,91 @@ export default function AddClubs({ api, initialLinks, prefillLinks, known, onClo
             </div>
             <div className="space-y-3">
                 {savedLists.length > 0 && (
-                    <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2">
-                        <p className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                            <Bookmark className="w-3.5 h-3.5 text-rotary-blue" />
-                            Listados guardados de My Rotary — haz clic en una ciudad para cargar todos sus enlaces
-                        </p>
+                    <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                                <Bookmark className="w-3.5 h-3.5 text-rotary-blue" />
+                                Listados guardados de My Rotary — selecciona uno o varios países/ciudades para importarlos juntos
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <button type="button" onClick={() => setListFilter('all')} className={`px-2 py-0.5 rounded-full font-bold border ${listFilter === 'all' ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300'}`}>Todos ({enrichedLists.length})</button>
+                                <button type="button" onClick={() => setListFilter('pending')} className={`px-2 py-0.5 rounded-full font-bold border ${listFilter === 'pending' ? 'bg-rotary-blue text-white border-rotary-blue' : 'bg-white text-rotary-blue border-sky-200'}`}>Pendientes ({pendingListsCount})</button>
+                                <button type="button" onClick={() => setListFilter('imported')} className={`px-2 py-0.5 rounded-full font-bold border ${listFilter === 'imported' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-emerald-700 border-emerald-200'}`}>Ya importados ({importedListsCount})</button>
+                                {pendingListsCount > 0 && (
+                                    <button type="button" disabled={!!busy} onClick={selectAllPendingLists} className="ml-1 px-2.5 py-0.5 rounded-full font-bold bg-rotary-blue/10 text-rotary-blue hover:bg-rotary-blue/20 disabled:opacity-50">
+                                        Seleccionar pendientes
+                                    </button>
+                                )}
+                                {selectedListIds.size > 0 && (
+                                    <button type="button" disabled={!!busy} onClick={clearSelectedLists} className="px-2 py-0.5 rounded-full font-bold text-gray-600 hover:text-red-700">
+                                        Limpiar ({selectedListIds.size})
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
                         <div className="flex flex-wrap gap-2">
-                            {savedLists.map(run => {
-                                const title = run.label || [run.city, run.country].filter(Boolean).join(', ') || 'Búsqueda My Rotary';
-                                const isActive = activeListId === run.id;
+                            {visibleLists.map(({ run, title, total, imported, pending, importState }) => {
+                                const isSelected = selectedListIds.has(run.id);
                                 const isLoading = loadingListId === run.id;
+                                const isImported = importState === 'imported';
+                                const isPartial = importState === 'partial';
                                 return (
                                     <button
                                         key={run.id}
                                         type="button"
                                         disabled={!!busy || !!loadingListId}
-                                        onClick={() => loadSavedList(run)}
+                                        onClick={() => toggleSavedList(run)}
                                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors disabled:opacity-50 ${
-                                            isActive
+                                            isSelected
                                                 ? 'bg-rotary-blue text-white border-rotary-blue shadow-sm'
-                                                : run.saved
-                                                    ? 'bg-white text-rotary-blue border-sky-300 hover:bg-sky-100'
-                                                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
+                                                : isImported
+                                                    ? 'bg-emerald-50/80 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                                    : isPartial
+                                                        ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                                                        : run.saved
+                                                            ? 'bg-white text-rotary-blue border-sky-300 hover:bg-sky-100'
+                                                            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
                                         }`}
-                                        title={`Cargar los ${run.uniqueLinks} enlaces encontrados (${run.pagesProcessed} ${run.pagesProcessed === 1 ? 'página' : 'páginas'})`}
+                                        title={isImported
+                                            ? `Ya importado completo (${imported}/${total} en el CRM). Haz clic para seleccionar o revisar.`
+                                            : isPartial
+                                                ? `${imported} de ${total} ya están en el CRM · ${pending} pendientes por importar.`
+                                                : `${pending} clubes pendientes por importar (${run.pagesProcessed} ${run.pagesProcessed === 1 ? 'página' : 'páginas'}).`}
                                     >
-                                        {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : run.saved ? <Bookmark className="w-3.5 h-3.5 fill-current" /> : <Globe className="w-3.5 h-3.5" />}
+                                        {isLoading ? (
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : isSelected ? (
+                                            <Check className="w-3.5 h-3.5" />
+                                        ) : isImported ? (
+                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                        ) : run.saved ? (
+                                            <Bookmark className="w-3.5 h-3.5 fill-current" />
+                                        ) : (
+                                            <Globe className="w-3.5 h-3.5" />
+                                        )}
                                         <span>{title}</span>
-                                        <span className={`px-1.5 py-0.5 rounded-full text-[11px] ${isActive ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
-                                            {run.uniqueLinks}
+                                        <span className={`px-1.5 py-0.5 rounded-full text-[11px] ${
+                                            isSelected
+                                                ? 'bg-white/20 text-white'
+                                                : isImported
+                                                    ? 'bg-emerald-100 text-emerald-800'
+                                                    : isPartial
+                                                        ? 'bg-amber-200/70 text-amber-950'
+                                                        : 'bg-gray-100 text-gray-600'
+                                        }`}>
+                                            {isImported ? `Importado · ${total}` : isPartial ? `${pending} pend. / ${total}` : `${total} pend.`}
                                         </span>
                                     </button>
                                 );
                             })}
+                            {visibleLists.length === 0 && (
+                                <p className="text-xs text-gray-500">No hay listados en esta categoría.</p>
+                            )}
                         </div>
                     </div>
                 )}
-                <textarea aria-label="Enlaces de My Rotary" rows={Math.min(12, Math.max(5, text.split('\n').length + 1))} value={text} onPaste={onPaste} onChange={e => { setText(e.target.value); setActiveListId(null); }} placeholder={'https://my.rotary.org/es/domui/club/…/details\nhttps://my.rotary.org/es/domui/club/…/details'}
+                <textarea aria-label="Enlaces de My Rotary" rows={Math.min(12, Math.max(5, text.split('\n').length + 1))} value={text} onPaste={onPaste} onChange={e => { setText(e.target.value); setSelectedListIds(new Set()); }} placeholder={'https://my.rotary.org/es/domui/club/…/details\nhttps://my.rotary.org/es/domui/club/…/details'}
                     className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:ring-2 focus:ring-rotary-blue outline-none" />
                 {text.trim() && (
                     <p role="status" className="text-sm text-gray-600">
