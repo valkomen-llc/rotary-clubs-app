@@ -31,7 +31,7 @@ import {
     checkRotaryClub, applyRotaryClub, editRotaryClub, removeRotaryClub,
 } from '../controllers/crm/rotary-clubs.controller.js';
 import {
-    prepareMyRotarySearch, fetchMyRotaryPage, matchMyRotaryResults, linkExistingMyRotaryClub,
+    suggestMyRotaryLocations, prepareMyRotarySearch, fetchMyRotaryPage, matchMyRotaryResults, linkExistingMyRotaryClub,
     createSearchHistory, listSearchHistory, getSearchHistoryDetail, updateSearchHistory, removeSearchHistory,
 } from '../controllers/crm/rotary-search.controller.js';
 import * as connections from '../controllers/crm/connections.controller.js';
@@ -183,6 +183,7 @@ router.use('/rotary-clubs', platformAdminOnly);
 router.get('/rotary-clubs', getRotaryClubs);
 router.post('/rotary-clubs/read', readRotaryLink);
 router.post('/rotary-clubs/read-capture', readRotaryCapture);
+router.get('/rotary-clubs/search/locations', suggestMyRotaryLocations);
 router.post('/rotary-clubs/search/prepare', prepareMyRotarySearch);
 router.post('/rotary-clubs/search/page', fetchMyRotaryPage);
 router.post('/rotary-clubs/search/match', matchMyRotaryResults);

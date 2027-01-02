@@ -9,8 +9,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AlertTriangle, Bookmark, Check, CheckCircle2, Clock, Copy, Download, ExternalLink, FileSpreadsheet,
-    Globe, History, Link2, Loader2, Play, PlusCircle, RefreshCw, RotateCcw, Search, Square, Trash2, Upload, X,
+    Globe, History, Link2, Loader2, MapPin, Play, PlusCircle, RefreshCw, RotateCcw, Search, Square, Trash2, Upload, X,
 } from 'lucide-react';
+import { getCountries } from 'libphonenumber-js';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import { CLUB_TYPES, plain } from '../../../../../server/lib/rotaryClubCardSpec.js';
@@ -26,7 +27,26 @@ import {
 } from '../../../../../server/lib/myRotarySearchSpec.js';
 import type { MyRotarySearchCriteria, MyRotarySearchItem, SearchRunDiff } from '../../../../../server/lib/myRotarySearchSpec.js';
 import { plural } from './clubsApi';
-import type { ClubsApi, SearchHistoryRun } from './clubsApi';
+import type { ClubsApi, LocationSuggestion, SearchHistoryRun } from './clubsApi';
+
+const ALL_COUNTRIES: Array<{ code: string; name: string }> = (() => {
+    try {
+        const display = new Intl.DisplayNames(['es'], { type: 'region' });
+        return getCountries()
+            .map(code => ({ code, name: display.of(code) || code }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    } catch {
+        return [];
+    }
+})();
+
+const DISTANCE_PRESETS: Array<{ mode: 'auto' | 'fixed'; km?: number; label: string; title: string }> = [
+    { mode: 'auto', label: 'Ciudad (auto)', title: 'Ajusta el radio automáticamente al tamaño real de la ciudad' },
+    { mode: 'fixed', km: 25, label: '25 km', title: 'Área metropolitana estándar (igual a My Rotary)' },
+    { mode: 'fixed', km: 50, label: '50 km', title: 'Ciudad y municipios cercanos' },
+    { mode: 'fixed', km: 100, label: '100 km', title: 'Cobertura regional amplia' },
+    { mode: 'fixed', km: 200, label: '200 km', title: 'Cobertura zonal / distrital amplia' },
+];
 
 type TabMode = 'url' | 'form' | 'history';
 
@@ -91,18 +111,23 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
     // Modalidad A — URL
     const [searchUrlInput, setSearchUrlInput] = useState('');
 
-    // Modalidad B — Formulario
+    // Modalidad B — Formulario (Ciudad primero, País con detección automática o lista completa)
     const [form, setForm] = useState({
-        country: 'Colombia',
+        country: '',
         city: '',
         distance: '25',
         distanceUnit: 'km' as 'km' | 'mi',
+        distanceMode: 'fixed' as 'auto' | 'fixed',
         clubType: '',
         clubName: '',
         meetingDay: '',
         meetingFormat: '',
         meetingLanguage: '',
     });
+    const [selectedPlace, setSelectedPlace] = useState<LocationSuggestion | null>(null);
+    const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
+    const [suggestLoading, setSuggestLoading] = useState(false);
+    const [showSuggestions, setShowSuggestions] = useState(false);
 
     // Estado de consulta y resultados
     const [criteria, setCriteria] = useState<MyRotarySearchCriteria | null>(null);
@@ -119,6 +144,7 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
     // Selección y filtros de tabla
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [statusFilter, setStatusFilter] = useState<'all' | 'new' | 'existing' | 'existing_no_url'>('all');
+    const [onlyTargetCity, setOnlyTargetCity] = useState(false);
     const [typeFilter, setTypeFilter] = useState('');
     const [tableQuery, setTableQuery] = useState('');
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -154,6 +180,44 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
     useEffect(() => {
         if (tab === 'history') loadHistory();
     }, [tab, loadHistory]);
+
+    // Autocompletado debounced de ciudades (rellena país y coordenadas al seleccionar)
+    useEffect(() => {
+        const q = form.city.trim();
+        if (tab !== 'form' || q.length < 2 || (selectedPlace && plain(selectedPlace.city) === plain(q))) {
+            setSuggestions([]);
+            return;
+        }
+        let cancelled = false;
+        const t = setTimeout(async () => {
+            setSuggestLoading(true);
+            try {
+                const res = await api.suggestLocations(q, form.country);
+                if (!cancelled) {
+                    setSuggestions(res.locations || []);
+                    setShowSuggestions((res.locations || []).length > 0);
+                }
+            } catch {
+                if (!cancelled) setSuggestions([]);
+            } finally {
+                if (!cancelled) setSuggestLoading(false);
+            }
+        }, 320);
+        return () => { cancelled = true; clearTimeout(t); };
+    }, [api, form.city, form.country, tab, selectedPlace]);
+
+    const pickSuggestion = (place: LocationSuggestion) => {
+        const matchedCountry = ALL_COUNTRIES.find(c => c.code === place.countryCode)?.name || place.country;
+        setSelectedPlace(place);
+        setShowSuggestions(false);
+        setSuggestions([]);
+        setForm(f => ({
+            ...f,
+            city: place.city || f.city,
+            country: matchedCountry || f.country,
+            distance: f.distanceMode === 'auto' ? String(place.suggestedRadiusKm) : f.distance,
+        }));
+    };
 
     const urlPreview = useMemo(() => {
         if (!searchUrlInput.trim()) return null;
@@ -226,11 +290,12 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
     }, [api]);
 
     const handleSaveList = async () => {
-        if (!results.length) return;
+        const toSave = onlyTargetCity ? filteredResults : results;
+        if (!toSave.length) return;
         const label = saveLabel.trim() || [criteria?.city, criteria?.country].filter(Boolean).join(', ') || 'Listado My Rotary';
         setSavingList(true);
         try {
-            if (currentRunId) {
+            if (currentRunId && !onlyTargetCity) {
                 await api.updateSearchHistory(currentRunId, { label, saved: true });
             } else if (criteria) {
                 const res = await api.saveSearchHistory({
@@ -241,22 +306,22 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
                     country: criteria.country,
                     radiusKm: criteria.radiusKm,
                     distanceUnit: criteria.distanceUnit,
-                    filters: { ...criteria },
+                    filters: { ...criteria, onlyTargetCity },
                     searchUrl: criteria.searchUrl,
                     status: progress.status === 'partial' ? 'partial' : 'completed',
                     pagesExpected: progress.pagesExpected,
                     pagesProcessed: progress.pagesProcessed,
                     failedPages: progress.failedPages,
-                    totalResults: progress.totalExpected || results.length,
+                    totalResults: toSave.length,
                     duplicatesRemoved: progress.duplicatesRemoved,
-                    newClubsCount: results.filter(r => r.crmStatus === 'new').length,
-                    existingClubsCount: results.filter(r => r.crmStatus !== 'new').length,
-                    items: results,
+                    newClubsCount: toSave.filter(r => r.crmStatus === 'new').length,
+                    existingClubsCount: toSave.filter(r => r.crmStatus !== 'new').length,
+                    items: toSave,
                 });
                 if (res?.run?.id) setCurrentRunId(res.run.id);
             }
             setIsSavedList(true);
-            toast.success(`Listado «${label}» guardado. Ya aparece como etiqueta en «Agregar clubes».`);
+            toast.success(`Listado «${label}» (${plural(toSave.filter(i => i.url).length, 'enlace', 'enlaces')}) guardado. Ya aparece como etiqueta en «Agregar clubes».`);
         } catch (err) {
             toast.error((err as Error).message);
         } finally {
@@ -372,13 +437,23 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
 
     const handleStartFormSearch = async () => {
         setRunError('');
+        setOnlyTargetCity(false);
+        setShowSuggestions(false);
         setProgress({ ...EMPTY_PROGRESS, running: true, status: 'running' });
         try {
             const { criteria: prepared } = await api.prepareSearch({
                 mode: 'form',
                 ...form,
                 distance: Number(form.distance) || 25,
+                latitude: selectedPlace?.latitude ?? null,
+                longitude: selectedPlace?.longitude ?? null,
+                suggestedRadiusKm: selectedPlace?.suggestedRadiusKm ?? null,
             });
+            // Si el país venía vacío ("Detectar automáticamente"), reflejar el país detectado en el formulario.
+            if (!form.country && prepared.country) {
+                const matchedCountry = ALL_COUNTRIES.find(c => plain(c.name) === plain(prepared.country))?.name || prepared.country;
+                setForm(f => ({ ...f, country: matchedCountry }));
+            }
             await runExtraction(prepared);
         } catch (err) {
             setRunError((err as Error).message);
@@ -523,7 +598,14 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
     };
 
     // Filtrado de resultados
+    const targetCityNorm = plain(criteria?.city || '');
+    const exactCityCount = useMemo(
+        () => (targetCityNorm ? results.filter(i => plain(i.city) === targetCityNorm).length : 0),
+        [results, targetCityNorm],
+    );
+
     const filteredResults = useMemo(() => results.filter(i => {
+        if (onlyTargetCity && targetCityNorm && plain(i.city) !== targetCityNorm) return false;
         if (statusFilter === 'new' && i.crmStatus !== 'new') return false;
         if (statusFilter === 'existing' && i.crmStatus !== 'existing') return false;
         if (statusFilter === 'existing_no_url' && i.crmStatus !== 'existing_no_url' && i.crmStatus !== 'possible_match') return false;
@@ -533,7 +615,7 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
             if (!hay.includes(plain(tableQuery))) return false;
         }
         return true;
-    }), [results, statusFilter, typeFilter, tableQuery]);
+    }), [results, onlyTargetCity, targetCityNorm, statusFilter, typeFilter, tableQuery]);
 
     // Los botones de copia/exportación/importación respetan filtros y selección
     const activeTargetItems = useMemo(() => {
@@ -778,24 +860,93 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
             {tab === 'form' && (
                 <div className="space-y-4 bg-gray-50/70 border border-gray-200 rounded-xl p-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {/* Ciudad primero, con autocompletado inteligente que detecta el país */}
+                        <div className="relative">
+                            <label className="block">
+                                <span className="block text-xs font-bold text-gray-700 mb-1">Ciudad</span>
+                                <div className="relative">
+                                    <input
+                                        className={`${inputCls} pr-8`}
+                                        value={form.city}
+                                        onFocus={() => { if (suggestions.length) setShowSuggestions(true); }}
+                                        onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                                        onChange={e => {
+                                            setForm(f => ({ ...f, city: e.target.value }));
+                                            setSelectedPlace(null);
+                                        }}
+                                        placeholder="Ej. Toronto, Tuluá, Miami…"
+                                    />
+                                    {suggestLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-400 absolute right-2.5 top-3" />}
+                                </div>
+                            </label>
+                            {showSuggestions && suggestions.length > 0 && (
+                                <ul className="absolute z-20 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-gray-100">
+                                    {suggestions.map(place => (
+                                        <li key={`${place.label}-${place.latitude}`}>
+                                            <button
+                                                type="button"
+                                                onMouseDown={e => { e.preventDefault(); pickSuggestion(place); }}
+                                                className="w-full text-left px-3 py-2 hover:bg-sky-50 flex items-start gap-2 text-xs"
+                                            >
+                                                <MapPin className="w-3.5 h-3.5 text-rotary-blue shrink-0 mt-0.5" />
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="font-bold text-gray-900 block truncate">{place.label}</span>
+                                                    <span className="text-[11px] text-gray-500">Radio sugerido de ciudad: ~{place.suggestedRadiusKm} km</span>
+                                                </span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+
+                        {/* País con lista completa + detección automática */}
                         <label>
                             <span className="block text-xs font-bold text-gray-700 mb-1">País</span>
-                            <input className={inputCls} value={form.country} onChange={e => setForm(f => ({ ...f, country: e.target.value }))} placeholder="Ej. Colombia" />
+                            <select
+                                className={inputCls}
+                                value={form.country}
+                                onChange={e => {
+                                    setForm(f => ({ ...f, country: e.target.value }));
+                                    setSelectedPlace(null);
+                                }}
+                            >
+                                <option value="">Detectar automáticamente por ciudad</option>
+                                {form.country && !ALL_COUNTRIES.some(c => c.name === form.country) && (
+                                    <option value={form.country}>{form.country}</option>
+                                )}
+                                {ALL_COUNTRIES.map(c => (
+                                    <option key={c.code} value={c.name}>{c.name}</option>
+                                ))}
+                            </select>
                         </label>
+
+                        {/* Radio de distancia con modo automático o manual */}
                         <label>
-                            <span className="block text-xs font-bold text-gray-700 mb-1">Ciudad</span>
-                            <input className={inputCls} value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value }))} placeholder="Ej. Tuluá" />
-                        </label>
-                        <label>
-                            <span className="block text-xs font-bold text-gray-700 mb-1">Radio de distancia</span>
+                            <span className="block text-xs font-bold text-gray-700 mb-1">
+                                Radio de distancia {form.distanceMode === 'auto' && <span className="text-rotary-blue font-normal">(auto)</span>}
+                            </span>
                             <div className="flex gap-2">
-                                <input type="number" min={1} max={500} className={inputCls} value={form.distance} onChange={e => setForm(f => ({ ...f, distance: e.target.value }))} />
-                                <select className="px-2.5 py-2 rounded-lg border border-gray-300 text-sm bg-white" value={form.distanceUnit} onChange={e => setForm(f => ({ ...f, distanceUnit: e.target.value === 'mi' ? 'mi' : 'km' }))}>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={500}
+                                    disabled={form.distanceMode === 'auto'}
+                                    className={`${inputCls} disabled:bg-gray-100 disabled:text-gray-500`}
+                                    value={form.distanceMode === 'auto' ? (selectedPlace?.suggestedRadiusKm ?? form.distance) : form.distance}
+                                    onChange={e => setForm(f => ({ ...f, distance: e.target.value, distanceMode: 'fixed' }))}
+                                />
+                                <select
+                                    className="px-2.5 py-2 rounded-lg border border-gray-300 text-sm bg-white"
+                                    value={form.distanceUnit}
+                                    onChange={e => setForm(f => ({ ...f, distanceUnit: e.target.value === 'mi' ? 'mi' : 'km' }))}
+                                >
                                     <option value="km">km</option>
                                     <option value="mi">mi</option>
                                 </select>
                             </div>
                         </label>
+
                         <label>
                             <span className="block text-xs font-bold text-gray-700 mb-1">Tipo de club</span>
                             <select className={inputCls} value={form.clubType} onChange={e => setForm(f => ({ ...f, clubType: e.target.value }))}>
@@ -825,6 +976,36 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
                             </select>
                         </label>
                     </div>
+
+                    {/* Botones rápidos de alcance geográfico */}
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-bold text-gray-600 mr-1">Alcance rápido:</span>
+                        {DISTANCE_PRESETS.map(p => {
+                            const active = p.mode === 'auto'
+                                ? form.distanceMode === 'auto'
+                                : form.distanceMode === 'fixed' && Number(form.distance) === p.km && form.distanceUnit === 'km';
+                            return (
+                                <button
+                                    key={p.label}
+                                    type="button"
+                                    title={p.title}
+                                    onClick={() => setForm(f => ({
+                                        ...f,
+                                        distanceMode: p.mode,
+                                        distance: p.mode === 'auto' ? String(selectedPlace?.suggestedRadiusKm || 25) : String(p.km),
+                                        distanceUnit: 'km',
+                                    }))}
+                                    className={`px-2.5 py-1 rounded-full font-bold border transition-colors ${
+                                        active ? 'bg-rotary-blue text-white border-rotary-blue' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
+                                    }`}
+                                >
+                                    {p.label}
+                                </button>
+                            );
+                        })}
+                        <span className="text-gray-500 ml-1">Los clubes ya importados en el CRM nunca se duplican aunque dos búsquedas cercanas se crucen.</span>
+                    </div>
+
                     <div className="flex flex-wrap items-center gap-3">
                         <button type="button" onClick={handleStartFormSearch} disabled={progress.running}
                             className="inline-flex items-center gap-2 bg-rotary-blue text-white px-5 py-2.5 rounded-lg font-bold text-sm hover:bg-sky-800 disabled:opacity-50">
@@ -1017,6 +1198,16 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
                         <button type="button" onClick={() => setStatusFilter('existing')} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${statusFilter === 'existing' ? 'bg-gray-700 text-white border-gray-700' : 'bg-white text-gray-700 border-gray-200'}`}>Ya en CRM ({existingCount})</button>
                         {linkableExistingCount > 0 && (
                             <button type="button" onClick={() => setStatusFilter('existing_no_url')} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${statusFilter === 'existing_no_url' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-amber-800 border-amber-200'}`}>Por vincular ({linkableExistingCount})</button>
+                        )}
+                        {criteria?.city && exactCityCount > 0 && exactCityCount < results.length && (
+                            <button
+                                type="button"
+                                onClick={() => { setOnlyTargetCity(v => !v); setIsSavedList(false); }}
+                                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border ${onlyTargetCity ? 'bg-rotary-blue text-white border-rotary-blue' : 'bg-white text-rotary-blue border-sky-200 hover:bg-sky-50'}`}
+                                title="Oculta los clubes de municipios vecinos que entraron por el radio de distancia"
+                            >
+                                <MapPin className="w-3.5 h-3.5" /> Sólo {criteria.city} ({exactCityCount})
+                            </button>
                         )}
                         <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs bg-white">
                             <option value="">Todos los tipos</option>

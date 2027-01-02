@@ -10,7 +10,7 @@ import { allCatalogRows } from '../../lib/clubCatalog.js';
 import { listCards, saveCard, ensureRotaryClubCardSchema } from '../../lib/rotaryClubCards.js';
 import { ClubReadError, readFromMyRotary } from '../../lib/rotaryClubReader.js';
 import { isClubUuid, myRotaryUrl } from '../../lib/rotaryClubCardSpec.js';
-import { fetchMyRotarySearchPage, prepareSearchCriteria } from '../../lib/myRotarySearchConnector.js';
+import { fetchMyRotarySearchPage, prepareSearchCriteria, suggestLocations } from '../../lib/myRotarySearchConnector.js';
 import { deduplicateSearchResults, diffSearchRuns, matchSearchItemsAgainstCrm } from '../../lib/myRotarySearchSpec.js';
 import { deleteSearchRun, getSearchRun, listSearchRuns, saveSearchRun, updateSearchRun } from '../../lib/myRotarySearchHistory.js';
 
@@ -24,6 +24,14 @@ const wrap = (fn) => async (req, res) => {
         res.status(e.status || 500).json({ error: e.status ? e.message : 'No se pudo completar la consulta. Intenta de nuevo.' });
     }
 };
+
+/** Sugerencias de ciudades/lugares para autocompletado y detección automática de país y radio. */
+export const suggestMyRotaryLocations = wrap(async (req, res) => {
+    const q = String(req.query?.q || '').trim();
+    const country = String(req.query?.country || '').trim();
+    const locations = q.length >= 2 ? await suggestLocations({ query: q, country }) : [];
+    res.json({ locations });
+});
 
 /** Modalidad A (URL) o Modalidad B (Formulario): valida, interpreta filtros y resuelve coordenadas. */
 export const prepareMyRotarySearch = wrap(async (req, res) => {

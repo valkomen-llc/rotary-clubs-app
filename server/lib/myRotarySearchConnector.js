@@ -11,6 +11,7 @@
 // - Control de concurrencia, pausas razonables y reintentos acotados.
 // ════════════════════════════════════════════════════════════════════
 import { ClubReadError } from './rotaryClubReader.js';
+import { kmBetween } from './rotaryClubCardSpec.js';
 import {
     DEFAULT_PAGE_SIZE,
     MAX_SEARCH_PAGES,
@@ -48,6 +49,88 @@ const withConcurrencyGuard = async (fn) => {
     }
 };
 
+/** Calcula un radio razonable (10–50 km) a partir del boundingbox de Nominatim. */
+export const radiusFromBoundingBox = (bbox) => {
+    if (!Array.isArray(bbox) || bbox.length < 4) return 25;
+    const [south, north, west, east] = bbox.map(Number);
+    if (![south, north, west, east].every(Number.isFinite)) return 25;
+    const diagKm = kmBetween({ lat: south, lng: west }, { lat: north, lng: east });
+    // Mitad de la diagonal con pequeño margen urbano, acotado entre 10 y 50 km.
+    const half = Math.round((diagKm / 2) * 1.15);
+    if (!Number.isFinite(half) || half <= 0) return 25;
+    return Math.max(10, Math.min(50, half));
+};
+
+const shapeNominatimPlace = (item, fallbackCity = '', fallbackCountry = '') => {
+    const lat = Number(item?.lat);
+    const lng = Number(item?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    const addr = item.address || {};
+    const city = String(addr.city || addr.town || addr.village || addr.municipality || addr.county || fallbackCity || '').trim();
+    const state = String(addr.state || addr.region || addr.province || '').trim();
+    const country = String(addr.country || fallbackCountry || '').trim();
+    const countryCode = String(addr.country_code || '').toUpperCase();
+    const label = [city, state && state !== city ? state : '', country].filter(Boolean).join(', ') || String(item.display_name || '');
+    return {
+        label,
+        displayName: String(item.display_name || label),
+        city: city || fallbackCity || '',
+        state,
+        country,
+        countryCode,
+        latitude: lat,
+        longitude: lng,
+        suggestedRadiusKm: radiusFromBoundingBox(item.boundingbox),
+    };
+};
+
+/**
+ * Sugerencias de ciudades/lugares para autocompletado en Modalidad B.
+ * Permite escribir sólo la ciudad y detectar automáticamente el país y el radio.
+ */
+export const suggestLocations = async ({ query = '', country = '' }, { fetchImpl = fetch } = {}) => {
+    const q = String([query, country].filter(Boolean).join(', ')).trim();
+    if (q.length < 2) return [];
+
+    const url = new URL(GEOCODE_ENDPOINT);
+    url.searchParams.set('format', 'json');
+    url.searchParams.set('limit', '6');
+    url.searchParams.set('addressdetails', '1');
+    url.searchParams.set('accept-language', 'es,en');
+    url.searchParams.set('q', q);
+
+    let res;
+    try {
+        res = await fetchImpl(url.toString(), {
+            headers: {
+                Accept: 'application/json',
+                'User-Agent': 'ClubPlatformForRotary/1.0 (CRM Directory Search)',
+            },
+            redirect: 'error',
+            signal: AbortSignal.timeout(8_000),
+        });
+    } catch {
+        return [];
+    }
+
+    if (!res.ok) return [];
+    let list = [];
+    try { list = JSON.parse(await res.text()); } catch { list = []; }
+    if (!Array.isArray(list)) return [];
+
+    const seen = new Set();
+    const out = [];
+    for (const raw of list) {
+        const shaped = shapeNominatimPlace(raw, '', country);
+        if (!shaped) continue;
+        const key = `${shaped.label.toLowerCase()}|${shaped.countryCode}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(shaped);
+    }
+    return out;
+};
+
 /**
  * Resuelve coordenadas públicas (lat/lng) para una ciudad y país cuando la
  * búsqueda se inicia desde el formulario de Club Platform (Modalidad B) o
@@ -61,6 +144,7 @@ export const geocodeLocation = async ({ city = '', country = '', query = '' }, {
     url.searchParams.set('format', 'json');
     url.searchParams.set('limit', '1');
     url.searchParams.set('addressdetails', '1');
+    url.searchParams.set('accept-language', 'es,en');
     url.searchParams.set('q', q);
 
     let res;
@@ -87,17 +171,7 @@ export const geocodeLocation = async ({ city = '', country = '', query = '' }, {
     const first = Array.isArray(list) ? list[0] : null;
     if (!first) return null;
 
-    const lat = Number(first.lat);
-    const lng = Number(first.lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-
-    return {
-        latitude: lat,
-        longitude: lng,
-        displayName: String(first.display_name || q),
-        city: first.address?.city || first.address?.town || first.address?.village || first.address?.municipality || city || '',
-        country: first.address?.country || country || '',
-    };
+    return shapeNominatimPlace(first, city, country);
 };
 
 /**
@@ -125,34 +199,52 @@ export const prepareSearchCriteria = async (input = {}, { fetchImpl = fetch } = 
     }
 
     // Modalidad B — Búsqueda desde Club Platform
-    const country = String(input.country || '').trim();
-    const city = String(input.city || '').trim();
+    let country = String(input.country || '').trim();
+    let city = String(input.city || '').trim();
     const clubName = String(input.clubName || '').trim();
     const clubType = normalizeClubTypeParam(input.clubType);
     const meetingDay = normalizeWeekdayParam(input.meetingDay);
     const meetingFormat = normalizeMeetingFormatParam(input.meetingFormat);
     const meetingLanguage = normalizeLanguageParam(input.meetingLanguage);
     const distanceUnit = input.distanceUnit === 'mi' ? 'mi' : 'km';
+    const isAutoDistance = input.distanceMode === 'auto';
     const rawDist = Number(input.distance || 25);
-    const distance = Number.isFinite(rawDist) && rawDist > 0 ? Math.min(500, Math.max(1, rawDist)) : 25;
-    const radiusKm = distanceUnit === 'mi' ? Math.min(1000, milesToKm(distance)) : distance;
+    let distance = Number.isFinite(rawDist) && rawDist > 0 ? Math.min(500, Math.max(1, rawDist)) : 25;
+    let radiusKm = distanceUnit === 'mi' ? Math.min(1000, milesToKm(distance)) : distance;
 
     if (!city && !country && !clubName && !clubType && !meetingDay && !meetingFormat && !meetingLanguage) {
         throw new ClubReadError(400, 'Ingresa al menos una ubicación (ciudad/país) o un criterio de búsqueda.');
     }
 
-    let latitude = null;
-    let longitude = null;
+    const passedLat = input.latitude !== null && input.latitude !== undefined && input.latitude !== '' ? Number(input.latitude) : null;
+    const passedLng = input.longitude !== null && input.longitude !== undefined && input.longitude !== '' ? Number(input.longitude) : null;
+    const hasPassedCoords = passedLat !== null && passedLng !== null && Number.isFinite(passedLat) && Number.isFinite(passedLng) && Math.abs(passedLat) <= 90 && Math.abs(passedLng) <= 180;
+
+    let latitude = hasPassedCoords ? passedLat : null;
+    let longitude = hasPassedCoords ? passedLng : null;
+    let suggestedRadiusKm = Number.isFinite(Number(input.suggestedRadiusKm)) && Number(input.suggestedRadiusKm) > 0 ? Number(input.suggestedRadiusKm) : null;
     let meetingLocation = [city, country].filter(Boolean).join(', ');
 
-    if (city || country) {
+    if ((city || country) && (!hasPassedCoords || !country || (isAutoDistance && !suggestedRadiusKm))) {
         const geo = await geocodeLocation({ city, country }, { fetchImpl });
-        if (!geo) {
+        if (!geo && !hasPassedCoords) {
             throw new ClubReadError(422, `No se pudo ubicar «${meetingLocation}». Verifica el nombre de la ciudad y país o usa la modalidad por URL.`);
         }
-        latitude = geo.latitude;
-        longitude = geo.longitude;
-        if (!meetingLocation) meetingLocation = geo.displayName;
+        if (geo) {
+            if (!hasPassedCoords) {
+                latitude = geo.latitude;
+                longitude = geo.longitude;
+            }
+            if (!country && geo.country) country = geo.country;
+            if (!city && geo.city) city = geo.city;
+            if (!suggestedRadiusKm) suggestedRadiusKm = geo.suggestedRadiusKm;
+            meetingLocation = [city, country].filter(Boolean).join(', ') || geo.displayName;
+        }
+    }
+
+    if (isAutoDistance && suggestedRadiusKm) {
+        radiusKm = suggestedRadiusKm;
+        distance = distanceUnit === 'mi' ? Math.max(1, Math.round(suggestedRadiusKm / 1.60934)) : suggestedRadiusKm;
     }
 
     const criteria = {
