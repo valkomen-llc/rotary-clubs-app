@@ -67,6 +67,11 @@ const toSummary = (r) => ({
     newClubsCount: Number(r.newClubsCount) || 0,
     existingClubsCount: Number(r.existingClubsCount) || 0,
     actorName: r.actorName || null,
+    uuids: Array.isArray(r.uuids)
+        ? [...new Set(r.uuids.filter(Boolean).map(u => String(u).toLowerCase()))]
+        : Array.isArray(r.items)
+            ? [...new Set(r.items.map(i => i?.uuid).filter(Boolean).map(u => String(u).toLowerCase()))]
+            : [],
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
 });
@@ -151,7 +156,13 @@ export const listSearchRuns = async ({ limit = 40 } = {}) => {
         `SELECT id, label, saved, mode, city, country, "radiusKm", "distanceUnit", filters, "searchUrl",
                 status, "pagesExpected", "pagesProcessed", "failedPages",
                 "totalResults", "uniqueLinks", "duplicatesRemoved",
-                "newClubsCount", "existingClubsCount", "actorName", "createdAt", "updatedAt"
+                "newClubsCount", "existingClubsCount", "actorName", "createdAt", "updatedAt",
+                COALESCE(
+                    (SELECT jsonb_agg(DISTINCT lower(elem->>'uuid'))
+                       FROM jsonb_array_elements(items) elem
+                      WHERE elem->>'uuid' IS NOT NULL AND elem->>'uuid' <> ''),
+                    '[]'::jsonb
+                ) AS uuids
            FROM "MyRotarySearchRun"
           ORDER BY saved DESC, "createdAt" DESC
           LIMIT $1`,

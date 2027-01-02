@@ -29,7 +29,7 @@ export interface SearchHistoryRun {
     filters: Record<string, unknown>; searchUrl: string; status: 'completed' | 'partial' | 'failed';
     pagesExpected: number; pagesProcessed: number; failedPages: Array<{ page: number; error: string }>;
     totalResults: number; uniqueLinks: number; duplicatesRemoved: number; newClubsCount: number; existingClubsCount: number;
-    actorName: string | null; createdAt: string; updatedAt: string; items?: MyRotarySearchItem[];
+    actorName: string | null; uuids?: string[]; createdAt: string; updatedAt: string; items?: MyRotarySearchItem[];
 }
 
 export const clubsApi = (token: string | null) => {
