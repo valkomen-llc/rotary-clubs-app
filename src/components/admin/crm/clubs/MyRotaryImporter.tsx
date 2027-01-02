@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AlertTriangle, Bookmark, Check, CheckCircle2, Clock, Copy, Download, ExternalLink, FileSpreadsheet,
-    Globe, History, Link2, Loader2, MapPin, Play, PlusCircle, RefreshCw, RotateCcw, Search, Square, Trash2, Upload, X,
+    Globe, History, Layers, Link2, Loader2, MapPin, Play, PlusCircle, RefreshCw, RotateCcw, Search, Square, Trash2, Upload, X,
 } from 'lucide-react';
 import { getCountries } from 'libphonenumber-js';
 import * as XLSX from 'xlsx';
@@ -23,6 +23,7 @@ import {
     MY_ROTARY_WEEKDAYS,
     deduplicateSearchResults,
     formatLinksForCopy,
+    parseMultiCityInput,
     parseMyRotarySearchUrl,
 } from '../../../../../server/lib/myRotarySearchSpec.js';
 import type { MyRotarySearchCriteria, MyRotarySearchItem, SearchRunDiff } from '../../../../../server/lib/myRotarySearchSpec.js';
@@ -39,6 +40,7 @@ const ALL_COUNTRIES: Array<{ code: string; name: string }> = (() => {
         return [];
     }
 })();
+const ALL_COUNTRY_NAMES = ALL_COUNTRIES.map(c => c.name);
 
 const DISTANCE_PRESETS: Array<{ mode: 'auto' | 'fixed'; km?: number; label: string; title: string }> = [
     { mode: 'auto', label: 'Ciudad (auto)', title: 'Ajusta el radio automáticamente al tamaño real de la ciudad' },
@@ -48,7 +50,15 @@ const DISTANCE_PRESETS: Array<{ mode: 'auto' | 'fixed'; km?: number; label: stri
     { mode: 'fixed', km: 200, label: '200 km', title: 'Cobertura zonal / distrital amplia' },
 ];
 
-type TabMode = 'url' | 'form' | 'history';
+type TabMode = 'url' | 'form' | 'multi' | 'history';
+
+interface CityRunStatus {
+    city: string;
+    status: 'pending' | 'running' | 'done' | 'error';
+    found: number;
+    pages: number;
+    error?: string;
+}
 
 interface Props {
     api: ClubsApi;
@@ -128,6 +138,17 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
     const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
     const [suggestLoading, setSuggestLoading] = useState(false);
     const [showSuggestions, setShowSuggestions] = useState(false);
+
+    // Modalidad C — Múltiples ciudades de un país
+    const [multiCountry, setMultiCountry] = useState('');
+    const [multiCitiesText, setMultiCitiesText] = useState('');
+    const [multiDistance, setMultiDistance] = useState('25');
+    const [multiDistanceUnit, setMultiDistanceUnit] = useState<'km' | 'mi'>('km');
+    const [multiDistanceMode, setMultiDistanceMode] = useState<'auto' | 'fixed'>('fixed');
+    const [multiClubType, setMultiClubType] = useState('');
+    const [multiLanguage, setMultiLanguage] = useState('');
+    const [multiCityRuns, setMultiCityRuns] = useState<CityRunStatus[]>([]);
+    const [multiActiveLabel, setMultiActiveLabel] = useState('');
 
     // Estado de consulta y resultados
     const [criteria, setCriteria] = useState<MyRotarySearchCriteria | null>(null);
@@ -223,6 +244,22 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
         if (!searchUrlInput.trim()) return null;
         return parseMyRotarySearchUrl(searchUrlInput);
     }, [searchUrlInput]);
+
+    const parsedMulti = useMemo(
+        () => parseMultiCityInput(multiCitiesText, ALL_COUNTRY_NAMES),
+        [multiCitiesText],
+    );
+
+    useEffect(() => {
+        if (parsedMulti.detectedCountry && !multiCountry) {
+            setMultiCountry(parsedMulti.detectedCountry);
+        }
+    }, [parsedMulti.detectedCountry, multiCountry]);
+
+    const removeCityFromMulti = (cityToRemove: string) => {
+        const remaining = parsedMulti.cities.filter(c => plain(c) !== plain(cityToRemove));
+        setMultiCitiesText(remaining.join('\n'));
+    };
 
     const finalizeAndSave = useCallback(async (
         activeCriteria: MyRotarySearchCriteria,
@@ -459,6 +496,163 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
             setRunError((err as Error).message);
             setProgress({ ...EMPTY_PROGRESS, status: 'failed' });
         }
+    };
+
+    const runMultiCityBatch = async (
+        citiesToRun: string[],
+        opts: { existingRaw?: MyRotarySearchItem[]; existingRuns?: CityRunStatus[] } = {},
+    ) => {
+        if (!citiesToRun.length) return;
+        stopRef.current = false;
+        setRunError('');
+        setImportStats(null);
+        setOnlyTargetCity(false);
+        setComparison(null);
+
+        const countryLabel = multiCountry.trim() || parsedMulti.detectedCountry || '';
+        const collected: MyRotarySearchItem[] = opts.existingRaw ? [...opts.existingRaw] : [];
+        const failedPages: Array<{ page: number; error: string }> = [];
+        let cityRuns: CityRunStatus[] = opts.existingRuns
+            ? opts.existingRuns.map(r => (citiesToRun.includes(r.city) ? { ...r, status: 'pending', error: undefined } : r))
+            : citiesToRun.map(city => ({ city, status: 'pending', found: 0, pages: 0 }));
+
+        if (!opts.existingRaw) {
+            setResults([]);
+            setSelected(new Set());
+        }
+        setMultiCityRuns(cityRuns);
+
+        let totalPagesExpected = 0;
+        let totalPagesProcessed = 0;
+        let totalRawExpected = 0;
+
+        const syncBatchProgress = (running: boolean, status: ProgressState['status'], currentIdx: number) => {
+            const { items: uniq, duplicatesRemoved } = deduplicateSearchResults(collected);
+            const next: ProgressState = {
+                running,
+                stopped: stopRef.current,
+                pagesExpected: totalPagesExpected || citiesToRun.length,
+                pagesProcessed: totalPagesProcessed,
+                currentPage: currentIdx,
+                totalExpected: totalRawExpected || collected.length,
+                rawFound: collected.length,
+                uniqueLinks: uniq.filter(i => i.url).length,
+                duplicatesRemoved,
+                failedPages: [...failedPages],
+                status,
+            };
+            if (aliveRef.current) setProgress(next);
+            return next;
+        };
+
+        syncBatchProgress(true, 'running', 1);
+
+        for (let idx = 0; idx < citiesToRun.length; idx += 1) {
+            if (!aliveRef.current || stopRef.current) break;
+            const city = citiesToRun[idx];
+            cityRuns = cityRuns.map(r => (r.city === city ? { ...r, status: 'running', error: undefined } : r));
+            if (aliveRef.current) {
+                setMultiCityRuns(cityRuns);
+                setMultiActiveLabel(`Ciudad ${idx + 1} de ${citiesToRun.length}: ${city}`);
+            }
+
+            if (idx > 0) await sleep(350);
+            if (!aliveRef.current || stopRef.current) break;
+
+            try {
+                const { criteria: prepared } = await api.prepareSearch({
+                    mode: 'form',
+                    country: countryLabel,
+                    city,
+                    distance: Number(multiDistance) || 25,
+                    distanceUnit: multiDistanceUnit,
+                    distanceMode: multiDistanceMode,
+                    clubType: multiClubType,
+                    meetingLanguage: multiLanguage,
+                });
+
+                const first = await api.fetchSearchPage(prepared, 1, DEFAULT_PAGE_SIZE);
+                const pages = first.totalPages || (first.items.length ? 1 : 0);
+                totalPagesExpected += Math.max(1, pages);
+                totalPagesProcessed += 1;
+                totalRawExpected += first.totalCount;
+                collected.push(...first.items);
+
+                let cityFound = first.items.length;
+                let cityPagesDone = 1;
+                syncBatchProgress(true, 'running', totalPagesProcessed);
+
+                for (let p = 2; p <= pages; p += 1) {
+                    if (!aliveRef.current || stopRef.current) break;
+                    if (aliveRef.current) setMultiActiveLabel(`Ciudad ${idx + 1} de ${citiesToRun.length}: ${city} · Pág. ${p} de ${pages}`);
+                    await sleep(220);
+                    if (!aliveRef.current || stopRef.current) break;
+                    try {
+                        const pageRes = await api.fetchSearchPage(prepared, p, DEFAULT_PAGE_SIZE);
+                        totalPagesProcessed += 1;
+                        cityPagesDone += 1;
+                        cityFound += pageRes.items.length;
+                        collected.push(...pageRes.items);
+                        syncBatchProgress(true, 'running', totalPagesProcessed);
+                    } catch (err) {
+                        failedPages.push({ page: p, error: `${city} (pág. ${p}): ${(err as Error).message}` });
+                    }
+                }
+
+                cityRuns = cityRuns.map(r => (r.city === city ? { ...r, status: 'done', found: cityFound, pages: cityPagesDone } : r));
+                if (aliveRef.current) {
+                    setMultiCityRuns(cityRuns);
+                    setRawCollected([...collected]);
+                }
+            } catch (err) {
+                const msg = (err as Error).message || `Error consultando ${city}`;
+                cityRuns = cityRuns.map(r => (r.city === city ? { ...r, status: 'error', error: msg } : r));
+                failedPages.push({ page: idx + 1, error: `${city}: ${msg}` });
+                if (aliveRef.current) setMultiCityRuns(cityRuns);
+            }
+        }
+
+        const hasFailedCities = cityRuns.some(r => r.status === 'error');
+        const hasPendingCities = cityRuns.some(r => r.status === 'pending' || r.status === 'running');
+        const doneCities = cityRuns.filter(r => r.status === 'done').length;
+        const finalStatus: ProgressState['status'] =
+            doneCities === 0 && (hasFailedCities || failedPages.length > 0)
+                ? 'failed'
+                : (hasFailedCities || hasPendingCities || failedPages.length > 0)
+                    ? 'partial'
+                    : 'completed';
+
+        const finalProg = syncBatchProgress(false, finalStatus, totalPagesProcessed);
+        if (!aliveRef.current) return;
+
+        setMultiActiveLabel('');
+        setRawCollected([...collected]);
+
+        const totalCitiesCount = cityRuns.length;
+        const radiusText = multiDistanceMode === 'auto' ? 'auto' : `${multiDistance} ${multiDistanceUnit}`;
+        const batchLabel = `${countryLabel || 'Múltiples ciudades'} · ${totalCitiesCount} ${totalCitiesCount === 1 ? 'ciudad' : 'ciudades'} (${radiusText})`;
+        const batchCriteria: MyRotarySearchCriteria = {
+            mode: 'form',
+            searchUrl: '',
+            clubName: '',
+            meetingLocation: `${countryLabel || 'Múltiples ciudades'} (${cityRuns.map(c => c.city).slice(0, 5).join(', ')}${cityRuns.length > 5 ? '…' : ''})`,
+            city: `${totalCitiesCount} ciudades`,
+            country: countryLabel,
+            latitude: null,
+            longitude: null,
+            radiusKm: multiDistanceMode === 'auto' ? 0 : (Number(multiDistance) || 25),
+            distance: Number(multiDistance) || 25,
+            distanceUnit: multiDistanceUnit,
+            clubType: multiClubType,
+            rotaractType: '',
+            meetingDay: '',
+            meetingFormat: '',
+            meetingLanguage: multiLanguage,
+        };
+        setCriteria(batchCriteria);
+
+        await finalizeAndSave(batchCriteria, collected, finalProg);
+        if (aliveRef.current) setSaveLabel(batchLabel);
     };
 
     const handleRetryFailedPages = async () => {
@@ -804,6 +998,10 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-colors ${tab === 'form' ? 'bg-rotary-blue text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
                     <Search className="w-4 h-4" /> Buscar por ciudad
                 </button>
+                <button type="button" onClick={() => setTab('multi')}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-colors ${tab === 'multi' ? 'bg-rotary-blue text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
+                    <Layers className="w-4 h-4" /> Múltiples ciudades
+                </button>
                 <button type="button" onClick={() => setTab('history')}
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-colors ${tab === 'history' ? 'bg-rotary-blue text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
                     <History className="w-4 h-4" /> Historial de búsquedas
@@ -1017,6 +1215,191 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
                 </div>
             )}
 
+            {/* Modalidad C — Múltiples ciudades de un país */}
+            {tab === 'multi' && (
+                <div className="space-y-4 bg-gray-50/70 border border-gray-200 rounded-xl p-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <label>
+                            <span className="block text-xs font-bold text-gray-700 mb-1">País</span>
+                            <select
+                                className={inputCls}
+                                value={multiCountry}
+                                onChange={e => setMultiCountry(e.target.value)}
+                            >
+                                <option value="">Detectar automáticamente (o selecciona país)</option>
+                                {multiCountry && !ALL_COUNTRIES.some(c => c.name === multiCountry) && (
+                                    <option value={multiCountry}>{multiCountry}</option>
+                                )}
+                                {ALL_COUNTRIES.map(c => (
+                                    <option key={c.code} value={c.name}>{c.name}</option>
+                                ))}
+                            </select>
+                        </label>
+                        <label>
+                            <span className="block text-xs font-bold text-gray-700 mb-1">
+                                Radio por ciudad {multiDistanceMode === 'auto' && <span className="text-rotary-blue font-normal">(auto)</span>}
+                            </span>
+                            <div className="flex gap-2">
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={500}
+                                    disabled={multiDistanceMode === 'auto'}
+                                    className={`${inputCls} disabled:bg-gray-100 disabled:text-gray-500`}
+                                    value={multiDistance}
+                                    onChange={e => { setMultiDistance(e.target.value); setMultiDistanceMode('fixed'); }}
+                                />
+                                <select
+                                    className="px-2.5 py-2 rounded-lg border border-gray-300 text-sm bg-white"
+                                    value={multiDistanceUnit}
+                                    onChange={e => setMultiDistanceUnit(e.target.value === 'mi' ? 'mi' : 'km')}
+                                >
+                                    <option value="km">km</option>
+                                    <option value="mi">mi</option>
+                                </select>
+                            </div>
+                        </label>
+                        <label>
+                            <span className="block text-xs font-bold text-gray-700 mb-1">Tipo de club (opcional)</span>
+                            <select className={inputCls} value={multiClubType} onChange={e => setMultiClubType(e.target.value)}>
+                                {MY_ROTARY_CLUB_TYPES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </select>
+                        </label>
+                        <label>
+                            <span className="block text-xs font-bold text-gray-700 mb-1">Idioma (opcional)</span>
+                            <select className={inputCls} value={multiLanguage} onChange={e => setMultiLanguage(e.target.value)}>
+                                {MY_ROTARY_LANGUAGES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </select>
+                        </label>
+                    </div>
+
+                    <label className="block">
+                        <span className="block text-xs font-bold text-gray-700 mb-1">
+                            Pega el listado de ciudades (una por línea, con viñetas o separadas por coma)
+                        </span>
+                        <textarea
+                            rows={5}
+                            value={multiCitiesText}
+                            onChange={e => setMultiCitiesText(e.target.value)}
+                            placeholder={'Canadá: 665 clubes\n• Toronto\n• Montreal\n• Vancouver\n• Calgary\n• Ottawa'}
+                            className={inputCls}
+                        />
+                    </label>
+
+                    {/* Alcances rápidos para lote */}
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-bold text-gray-600 mr-1">Alcance por ciudad:</span>
+                        {DISTANCE_PRESETS.map(p => {
+                            const active = p.mode === 'auto'
+                                ? multiDistanceMode === 'auto'
+                                : multiDistanceMode === 'fixed' && Number(multiDistance) === p.km && multiDistanceUnit === 'km';
+                            return (
+                                <button
+                                    key={p.label}
+                                    type="button"
+                                    title={p.title}
+                                    onClick={() => {
+                                        setMultiDistanceMode(p.mode);
+                                        if (p.km) setMultiDistance(String(p.km));
+                                        setMultiDistanceUnit('km');
+                                    }}
+                                    className={`px-2.5 py-1 rounded-full font-bold border transition-colors ${
+                                        active ? 'bg-rotary-blue text-white border-rotary-blue' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
+                                    }`}
+                                >
+                                    {p.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {/* Ciudades detectadas */}
+                    {parsedMulti.cities.length > 0 && (
+                        <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                                <span className="font-bold text-emerald-700 inline-flex items-center gap-1">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    {plural(parsedMulti.cities.length, 'ciudad detectada', 'ciudades detectadas')}
+                                </span>
+                                {(multiCountry || parsedMulti.detectedCountry) && (
+                                    <span className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-rotary-blue font-bold">
+                                        País: {multiCountry || parsedMulti.detectedCountry}
+                                    </span>
+                                )}
+                                <span className="text-gray-500">Todos los clubes se consolidan y deduplican en un solo listado del país.</span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                                {parsedMulti.cities.map(c => (
+                                    <span key={c} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-100 text-gray-800 text-xs font-medium">
+                                        {c}
+                                        <button type="button" onClick={() => removeCityFromMulti(c)} aria-label={`Quitar ${c}`} className="text-gray-400 hover:text-red-600">
+                                            <X className="w-3 h-3" />
+                                        </button>
+                                    </span>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => runMultiCityBatch(parsedMulti.cities)}
+                            disabled={progress.running || parsedMulti.cities.length === 0}
+                            className="inline-flex items-center gap-2 bg-rotary-blue text-white px-5 py-2.5 rounded-lg font-bold text-sm hover:bg-sky-800 disabled:opacity-50"
+                        >
+                            {progress.running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}
+                            {parsedMulti.cities.length
+                                ? `Buscar en ${plural(parsedMulti.cities.length, 'ciudad', 'ciudades')}`
+                                : 'Buscar en múltiples ciudades'}
+                        </button>
+                        {!progress.running && multiCityRuns.some(r => r.status === 'error') && (
+                            <button
+                                type="button"
+                                onClick={() => runMultiCityBatch(
+                                    multiCityRuns.filter(r => r.status === 'error').map(r => r.city),
+                                    { existingRaw: rawCollected, existingRuns: multiCityRuns },
+                                )}
+                                className={btnSec}
+                            >
+                                <RotateCcw className="w-3.5 h-3.5" /> Reintentar {plural(multiCityRuns.filter(r => r.status === 'error').length, 'ciudad fallida', 'ciudades fallidas')}
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Estado en vivo por ciudad */}
+                    {multiCityRuns.length > 0 && (
+                        <div className="border-t border-gray-200 pt-3 space-y-2">
+                            {multiActiveLabel && (
+                                <p className="text-xs font-bold text-rotary-blue flex items-center gap-1.5">
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> {multiActiveLabel}
+                                </p>
+                            )}
+                            <div className="flex flex-wrap gap-1.5">
+                                {multiCityRuns.map(r => (
+                                    <span
+                                        key={r.city}
+                                        title={r.error || `${r.found} resultados en ${r.pages} pág.`}
+                                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border ${
+                                            r.status === 'done' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : r.status === 'running' ? 'bg-sky-50 text-rotary-blue border-sky-300'
+                                                    : r.status === 'error' ? 'bg-red-50 text-red-700 border-red-200'
+                                                        : 'bg-white text-gray-500 border-gray-200'
+                                        }`}
+                                    >
+                                        {r.status === 'running' && <Loader2 className="w-3 h-3 animate-spin" />}
+                                        {r.status === 'done' && <Check className="w-3 h-3" />}
+                                        {r.status === 'error' && <AlertTriangle className="w-3 h-3" />}
+                                        <span>{r.city}</span>
+                                        {r.status === 'done' && <span className="opacity-75">({r.found})</span>}
+                                    </span>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
+
             {/* Historial de búsquedas (Sección 8) */}
             {tab === 'history' && (
                 <div className="space-y-3">
@@ -1170,7 +1553,7 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks,
                     {/* Guardar listado para autoseleccionar en «Agregar clubes» */}
                     <div className="flex flex-wrap items-center gap-2 bg-sky-50/70 border border-sky-200 rounded-xl p-3">
                         <Bookmark className={`w-4 h-4 shrink-0 ${isSavedList ? 'text-rotary-blue fill-current' : 'text-rotary-blue'}`} />
-                        <span className="text-xs font-bold text-gray-800">Guardar listado por ciudad:</span>
+                        <span className="text-xs font-bold text-gray-800">{tab === 'multi' ? 'Guardar listado por país:' : 'Guardar listado por ciudad:'}</span>
                         <input
                             value={saveLabel}
                             onChange={e => { setSaveLabel(e.target.value); setIsSavedList(false); }}

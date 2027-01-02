@@ -72,3 +72,4 @@ export function normalizeSearchResultItem(raw: Record<string, unknown>, meta?: {
 export function deduplicateSearchResults(items: MyRotarySearchItem[]): { items: MyRotarySearchItem[]; duplicatesRemoved: number };
 export function diffSearchRuns(previousItems: MyRotarySearchItem[], currentItems: MyRotarySearchItem[]): SearchRunDiff;
 export function formatLinksForCopy(items: MyRotarySearchItem[], opts?: { includeNames?: boolean }): string;
+export function parseMultiCityInput(rawText: string, countryNames?: string[]): { cities: string[]; detectedCountry: string | null };

@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1491.0 | 2027-01-01 (CRM Clubes: búsqueda por múltiples ciudades de un país con pegado de listas, deduplicación global y guardado por país)
 // UI V4.1490.0 | 2027-01-01 (CRM Clubes: búsqueda por ciudad con autocompletado y país automático, selector de países, alcances rápidos y filtro «Sólo esta ciudad»)
 // UI V4.1489.0 | 2027-01-01 (CRM Clubes: vista independiente de Importar desde My Rotary y listados guardados autoseleccionables en Agregar clubes)
 // UI V4.1488.0 | 2027-01-01 (CRM Clubes: extractor paginado de enlaces de clubes de My Rotary, exportación e historial)
@@ -89,6 +90,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1491.0',
+        date: '2027-01-01',
+        title: 'Importar clubes por múltiples ciudades de un país',
+        description: 'Nueva pestaña «Múltiples ciudades» dentro de «Importar desde My Rotary»: pega directamente un listado de ciudades (con viñetas, numerado o por línea), detecta automáticamente el país y las ciudades, recorre todas sus páginas consolidando sin duplicados y guarda un solo listado por país para «Agregar clubes».',
+        type: 'feature',
+        tags: ['CRM', 'Clubes', 'My Rotary'],
+        changes: [
+            { type: 'added', text: 'Pestaña «Múltiples ciudades» con parser inteligente que limpia viñetas, numeración, encabezados de región y detecta automáticamente el país si viene en el título.' },
+            { type: 'added', text: 'Ejecución por lotes ciudad por ciudad con progreso en vivo por cada ciudad, deduplicación global entre ciudades cercanas, pausa/detención y reintento de ciudades fallidas.' },
+            { type: 'added', text: 'Guardado consolidado como listado del país (ej. «Canadá · 15 ciudades») listo para autoseleccionar en un clic dentro de «Agregar clubes».' },
+        ],
+    },
     {
         version: '4.1490.0',
         date: '2027-01-01',

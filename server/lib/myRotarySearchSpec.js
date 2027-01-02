@@ -487,3 +487,67 @@ export const formatLinksForCopy = (items = [], { includeNames = false } = {}) =>
     if (!includeNames) return valid.map(i => i.url).join('\n');
     return valid.map(i => `${i.name || 'Club'} — ${i.url}`).join('\n');
 };
+
+const REGION_HEADERS = new Set([
+    'norteamerica', 'centroamerica', 'sudamerica', 'suramerica', 'latinoamerica',
+    'america del norte', 'america central', 'america del sur', 'america latina',
+    'caribe', 'el caribe', 'europa', 'asia', 'africa', 'oceania',
+]);
+
+/**
+ * Interpreta un listado pegado de múltiples ciudades (con viñetas, numeración,
+ * saltos de línea o comas). Ignora encabezados de región y detecta si una línea
+ * trae un encabezado de país (ej. "Canadá: 665 clubes (marzo de 2026)").
+ */
+export const parseMultiCityInput = (rawText = '', countryNames = []) => {
+    const text = String(rawText || '');
+    if (!text.trim()) return { cities: [], detectedCountry: null };
+
+    const countryLookup = new Map();
+    for (const c of countryNames) {
+        const norm = plain(c);
+        if (norm) countryLookup.set(norm, c);
+    }
+
+    const rawLines = text.includes('\n')
+        ? text.split(/\r?\n/)
+        : text.split(/[;,]+/);
+
+    let detectedCountry = null;
+    const seen = new Set();
+    const cities = [];
+
+    for (const rawLine of rawLines) {
+        // Quitar viñetas, numeración inicial y espacios extra
+        let line = rawLine
+            .replace(/^[\s•·▪▫◦‣⁃\-–—*✓✔→]+/, '')
+            .replace(/^\d+[.)]\s+/, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!line || line.length < 2) continue;
+
+        const normFull = plain(line);
+        if (REGION_HEADERS.has(normFull)) continue;
+
+        // Detectar encabezado de país tipo "Canadá: 665 clubes (marzo de 2026)" o "Canadá"
+        const beforeColon = line.includes(':') ? line.split(':')[0].trim() : line;
+        const normBeforeColon = plain(beforeColon);
+        if (countryLookup.has(normBeforeColon)) {
+            if (!detectedCountry) detectedCountry = countryLookup.get(normBeforeColon);
+            continue;
+        }
+        // También ignorar líneas tipo "665 clubes (marzo de 2026)" si tienen conteo de clubes
+        if (/\b\d+\s+club(es)?\b/i.test(line)) continue;
+
+        // Limpiar paréntesis informativos finales (ej. "Toronto (39 clubes)")
+        line = line.replace(/\s*\([^)]*\)\s*$/, '').trim();
+        if (!line || line.length < 2) continue;
+
+        const key = plain(line);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        cities.push(line.slice(0, 100));
+    }
+
+    return { cities: cities.slice(0, 80), detectedCountry };
+};
