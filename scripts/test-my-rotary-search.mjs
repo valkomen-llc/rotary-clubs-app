@@ -13,6 +13,7 @@ import {
     formatLinksForCopy,
     matchSearchItemsAgainstCrm,
     normalizeSearchResultItem,
+    parseMultiCityInput,
     parseMyRotarySearchUrl,
 } from '../server/lib/myRotarySearchSpec.js';
 import {
@@ -196,6 +197,23 @@ await test('calcula radio automático razonable desde boundingbox y aplica dista
     });
     assert.equal(c.radiusKm, 28);
     assert.equal(c.distance, 28);
+});
+
+await test('parseMultiCityInput detecta país, limpia viñetas/encabezados y deduplica ciudades', () => {
+    const pasted = `
+Norteamérica
+Canadá: 665 clubes (marzo de 2026)
+• Toronto
+• Montreal
+• Vancouver
+• Calgary
+• Toronto
+- Ottawa
+1. Halifax
+`;
+    const parsed = parseMultiCityInput(pasted, ['Canadá', 'Colombia', 'Estados Unidos', 'México']);
+    assert.equal(parsed.detectedCountry, 'Canadá');
+    assert.deepEqual(parsed.cities, ['Toronto', 'Montreal', 'Vancouver', 'Calgary', 'Ottawa', 'Halifax']);
 });
 
 if (process.argv.includes('--live')) {
