@@ -41,12 +41,24 @@ const CRMManagement: React.FC = () => {
     const { token, user } = useAuth();
     const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
-    
-    // Default to 'crm-contacts' to show the new Directory by default
+    const isPlatformAdmin = ['administrator', 'superadmin'].includes(user?.role || '');
+
+    // Por defecto abre «Clubes» (con el Mapa Inteligente) para administradores de plataforma.
     const [activeTab, setActiveTab] = useState<TabKey>(() => {
         const params = new URLSearchParams(window.location.search);
-        return (params.get('tab') as TabKey) || 'crm-contacts';
+        const tabParam = params.get('tab') as TabKey | null;
+        if (tabParam) return tabParam;
+        return isPlatformAdmin ? 'crm-clubs' : 'crm-contacts';
     });
+
+    // Si `user` termina de cargar después del primer render y no había `?tab=`, abrir Clubes.
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (!params.get('tab') && isPlatformAdmin && activeTab === 'crm-contacts') {
+            setActiveTab('crm-clubs');
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isPlatformAdmin]);
     
     const [selectedAudienceId, setSelectedAudienceId] = useState<string | null>(null);
 
@@ -99,10 +111,10 @@ const CRMManagement: React.FC = () => {
     };
 
     const crmTabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
+        ...(isPlatformAdmin ? [{ key: 'crm-clubs' as TabKey, label: 'Clubes', icon: <Globe2 className="w-4 h-4" /> }] : []),
         { key: 'crm-contacts', label: 'Contactos', icon: <Users className="w-4 h-4" /> },
         { key: 'crm-intelligence', label: 'Inteligencia institucional', icon: <Sparkles className="w-4 h-4" /> },
         { key: 'crm-lists', label: 'Listas', icon: <List className="w-4 h-4" /> },
-        ...(['administrator', 'superadmin'].includes(user?.role || '') ? [{ key: 'crm-clubs' as TabKey, label: 'Clubes', icon: <Globe2 className="w-4 h-4" /> }] : []),
         { key: 'crm-tags', label: 'Etiquetas', icon: <Tag className="w-4 h-4" /> },
         { key: 'crm-settings', label: 'Ajustes', icon: <Settings className="w-4 h-4" /> },
     ];
@@ -149,7 +161,7 @@ const CRMManagement: React.FC = () => {
                 {/* Channel Selector */}
                 <div className="flex flex-wrap gap-3 mb-6">
                     <button
-                        onClick={() => setActiveTab('crm-contacts')}
+                        onClick={() => setActiveTab(isPlatformAdmin ? 'crm-clubs' : 'crm-contacts')}
                         className={`flex items-center gap-2.5 px-5 py-3 rounded-xl font-bold text-sm transition-all border-2 ${isCrmTab ? 'border-purple-500 bg-purple-50 text-purple-700 shadow-sm' : 'border-gray-100 text-gray-500 hover:bg-gray-50'}`}
                     >
                         <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isCrmTab ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-400'}`}>

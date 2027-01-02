@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1493.0 | 2027-01-02 (CRM Clubes: Mapa Inteligente interactivo con continentes, países, distritos, ciudades, KPIs de correo/WhatsApp y Clubes como vista inicial)
 // UI V4.1492.0 | 2027-01-01 (CRM Clubes: selección múltiple de listados guardados de países y estado en vivo Importado vs Pendiente en Agregar clubes)
 // UI V4.1491.0 | 2027-01-01 (CRM Clubes: búsqueda por múltiples ciudades de un país con pegado de listas, deduplicación global y guardado por país)
 // UI V4.1490.0 | 2027-01-01 (CRM Clubes: búsqueda por ciudad con autocompletado y país automático, selector de países, alcances rápidos y filtro «Sólo esta ciudad»)
@@ -91,6 +92,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1493.0',
+        date: '2027-01-02',
+        title: 'Mapa Inteligente de Clubes y vista inicial en Comunicaciones CRM',
+        description: 'Al ingresar a Comunicaciones y CRM ahora se abre directamente la sección Clubes con un Mapa Mundial Inteligente interactivo que resume tu base de datos por continentes, países, distritos, ciudades y cobertura de contacto (correo y WhatsApp).',
+        type: 'feature',
+        tags: ['CRM', 'Clubes', 'Mapa Inteligente'],
+        changes: [
+            { type: 'added', text: 'Mapa mundial interactivo dot-matrix con zoom automático por continente y país, modo Ejecutivo Claro y modo Comando Oscuro, capas de Países y Ciudades, arcos de conexión e inspección al pasar el mouse.' },
+            { type: 'added', text: 'Paneles interactivos de Continentes, Rankings por Países / Distritos / Ciudades y anillos circulares de KPIs (con correo, con WhatsApp, alcanzables y fichas al día) sincronizados en vivo con los filtros del directorio.' },
+            { type: 'improved', text: 'Clubes pasa a ser la primera pestaña abierta por defecto al entrar a Comunicaciones y CRM para administradores de plataforma.' },
+        ],
+    },
     {
         version: '4.1492.0',
         date: '2027-01-01',
