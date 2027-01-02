@@ -112,6 +112,7 @@
 // y EmailProviderWebhookEvent (eventos ya procesados: idempotencia).
 // Y EmailRecipientActivity (v4.1474): cada apertura y clic con su destinatario.
 // Y RotaryClubCard (v4.1486): la ficha de My Rotary de cada club y lo corregido a mano.
+// Y MyRotarySearchRun: historial de búsquedas y extracción de enlaces del buscador de My Rotary.
 //
 // ⚠️ SocialDailyMetric es el HISTÓRICO PROPIO de Facebook e Instagram, y es lo
 // que un `db push` no puede borrar sin consecuencia: Meta guarda 30 días de

@@ -30,6 +30,10 @@ import {
     platformAdminOnly, getRotaryClubs, getRotaryClub, readRotaryLink, readRotaryCapture, saveRotaryClub,
     checkRotaryClub, applyRotaryClub, editRotaryClub, removeRotaryClub,
 } from '../controllers/crm/rotary-clubs.controller.js';
+import {
+    prepareMyRotarySearch, fetchMyRotaryPage, matchMyRotaryResults, linkExistingMyRotaryClub,
+    createSearchHistory, listSearchHistory, getSearchHistoryDetail, removeSearchHistory,
+} from '../controllers/crm/rotary-search.controller.js';
 import * as connections from '../controllers/crm/connections.controller.js';
 import * as institutional from '../controllers/crm/institutional.controller.js';
 
@@ -174,11 +178,19 @@ router.delete('/lists/:id', deleteList);
 router.post('/lists/:id/members', addListMembers); // Legacy para WhatsApp (opcional)
 router.delete('/lists/:id/members', removeListMembers); // Legacy
 
-// ── Clubes de My Rotary (v4.1486) ─────────────────────────────────────────
+// ── Clubes de My Rotary (v4.1486) + Extractor de búsquedas ───────────────
 router.use('/rotary-clubs', platformAdminOnly);
 router.get('/rotary-clubs', getRotaryClubs);
 router.post('/rotary-clubs/read', readRotaryLink);
 router.post('/rotary-clubs/read-capture', readRotaryCapture);
+router.post('/rotary-clubs/search/prepare', prepareMyRotarySearch);
+router.post('/rotary-clubs/search/page', fetchMyRotaryPage);
+router.post('/rotary-clubs/search/match', matchMyRotaryResults);
+router.post('/rotary-clubs/search/link-existing', linkExistingMyRotaryClub);
+router.get('/rotary-clubs/search/history', listSearchHistory);
+router.post('/rotary-clubs/search/history', createSearchHistory);
+router.get('/rotary-clubs/search/history/:runId', getSearchHistoryDetail);
+router.delete('/rotary-clubs/search/history/:runId', removeSearchHistory);
 router.post('/rotary-clubs', saveRotaryClub);
 router.get('/rotary-clubs/:id', getRotaryClub);
 router.post('/rotary-clubs/:id/check', checkRotaryClub);

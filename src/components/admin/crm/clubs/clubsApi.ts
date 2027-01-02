@@ -1,6 +1,7 @@
 // Clubes de My Rotary en el CRM (v4.1486): tipos y llamadas al servidor.
 import { leerJson } from '../../../../lib/leerJson';
 import type { CardData, ClubFilter, FieldChange, FieldKey } from '../../../../../server/lib/rotaryClubCardSpec.js';
+import type { MyRotarySearchCriteria, MyRotarySearchItem, SearchRunDiff } from '../../../../../server/lib/myRotarySearchSpec.js';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
@@ -12,6 +13,20 @@ export type Source = 'link' | 'capture';
 export interface ReadResult { data: CardData; uuid: string | null; source: Source; existing: { id: string; name: string } | null; changes: FieldChange[] }
 export interface CheckResult { card: ClubCard; fresh: CardData; changes: FieldChange[]; source: Source; uuid: string | null }
 export interface HistoryItem { action: string; changes: FieldChange[]; actorName: string | null; createdAt: string; period: string }
+export interface SearchPageResult {
+    pageNumber: number; pageSize: number; totalCount: number; totalPages: number; rawCount: number; items: MyRotarySearchItem[];
+}
+export interface SearchMatchResult {
+    items: MyRotarySearchItem[]; duplicatesRemoved: number; newCount: number; existingCount: number; uniqueLinks: number;
+    comparison: (SearchRunDiff & { previousRunId: string; previousDate: string }) | null;
+}
+export interface SearchHistoryRun {
+    id: string; mode: 'url' | 'form'; city: string; country: string; radiusKm: number; distanceUnit: 'km' | 'mi';
+    filters: Record<string, unknown>; searchUrl: string; status: 'completed' | 'partial' | 'failed';
+    pagesExpected: number; pagesProcessed: number; failedPages: Array<{ page: number; error: string }>;
+    totalResults: number; uniqueLinks: number; duplicatesRemoved: number; newClubsCount: number; existingClubsCount: number;
+    actorName: string | null; createdAt: string; updatedAt: string; items?: MyRotarySearchItem[];
+}
 
 export const clubsApi = (token: string | null) => {
     const call = async <T,>(path: string, method = 'GET', body?: unknown): Promise<T> => {
@@ -33,6 +48,15 @@ export const clubsApi = (token: string | null) => {
         edit: (id: string, data: CardData) => call<{ card: ClubCard }>(`/rotary-clubs/${id}`, 'PUT', { data }),
         remove: (id: string) => call<{ ok: true }>(`/rotary-clubs/${id}`, 'DELETE'),
         createList: (name: string, filter: ClubFilter) => call<{ _count?: { members: number } }>('/lists', 'POST', { name, color: '#0067C8', tags: [], smart: { kind: 'rotary_clubs', filter } }),
+        // Extractor de enlaces de búsquedas de My Rotary
+        prepareSearch: (payload: Record<string, unknown>) => call<{ criteria: MyRotarySearchCriteria }>('/rotary-clubs/search/prepare', 'POST', payload),
+        fetchSearchPage: (criteria: MyRotarySearchCriteria, pageNumber: number, pageSize = 10) => call<SearchPageResult>('/rotary-clubs/search/page', 'POST', { criteria, pageNumber, pageSize }),
+        matchSearch: (items: MyRotarySearchItem[], compareWithRunId?: string | null) => call<SearchMatchResult>('/rotary-clubs/search/match', 'POST', { items, compareWithRunId: compareWithRunId || undefined }),
+        linkExisting: (payload: { cardId?: string | null; uuid: string }) => call<{ ok: true; linked: boolean; url: string }>('/rotary-clubs/search/link-existing', 'POST', payload),
+        saveSearchHistory: (payload: Record<string, unknown>) => call<{ run: SearchHistoryRun }>('/rotary-clubs/search/history', 'POST', payload),
+        listSearchHistory: () => call<{ runs: SearchHistoryRun[] }>('/rotary-clubs/search/history'),
+        getSearchHistory: (runId: string) => call<{ run: SearchHistoryRun }>(`/rotary-clubs/search/history/${runId}`),
+        deleteSearchHistory: (runId: string) => call<{ ok: true }>(`/rotary-clubs/search/history/${runId}`, 'DELETE'),
     };
 };
 export type ClubsApi = ReturnType<typeof clubsApi>;
