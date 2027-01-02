@@ -4,7 +4,7 @@
 // una lista que se llena sola.
 // ════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Globe, ListPlus, Loader2, Plus, RefreshCw, Search, Users2 } from 'lucide-react';
+import { ArrowLeft, Globe, ListPlus, Loader2, Plus, RefreshCw, Search, Users2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../../hooks/useAuth';
 import { CLUB_TYPES, FILTER_KEYS, coordsOf, describeFilter, isEmptyFilter, matchesFilter, myRotaryUrl, plain } from '../../../../../server/lib/rotaryClubCardSpec.js';
@@ -20,7 +20,7 @@ const LABELS: Record<string, string> = { countries: 'País', states: 'Estado', c
 const KMS = [10, 30, 50, 100, 200];
 const select = 'w-full min-w-0 truncate px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white focus:ring-2 focus:ring-rotary-blue outline-none';
 const secondary = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm border border-gray-300 text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50';
-type Panel = { kind: 'add'; links: string[]; n: number } | { kind: 'update'; cards: ClubCard[]; images?: string[]; n: number } | { kind: 'search'; n: number } | null;
+type Panel = { kind: 'add'; links: string[]; prefill?: string[]; n: number } | { kind: 'update'; cards: ClubCard[]; images?: string[]; n: number } | { kind: 'search'; n: number } | null;
 
 export default function RotaryClubsManager({ onListCreated }: { onListCreated: () => void }) {
     const { token } = useAuth();
@@ -74,6 +74,8 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
     const set = (key: string, v: string) => { setFilter(f => ({ ...f, [key]: v })); if (key === 'cities' && !v) setKm(0); setListName(null); };
     const showPanel = (p: Panel) => { setPanel(p); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     const add = (links: string[]) => showPanel({ kind: 'add', links, n: Date.now() });
+    const prefillAdd = (prefill: string[]) => showPanel({ kind: 'add', links: [], prefill, n: Date.now() });
+    const inSearchView = panel?.kind === 'search';
 
     const createList = async () => {
         if (!listName?.trim()) return;
@@ -92,26 +94,30 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
         <div className="space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 className="text-xl font-bold text-gray-900">Clubes</h2>
-                    <p className="text-sm text-gray-600">Clubes de otras ubicaciones con su ficha de My Rotary.</p>
+                    <h2 className="text-xl font-bold text-gray-900">{inSearchView ? 'Importar desde My Rotary' : 'Clubes'}</h2>
+                    <p className="text-sm text-gray-600">{inSearchView ? 'Herramienta independiente para buscar, recopilar y guardar listados de enlaces de clubes por ciudad.' : 'Clubes de otras ubicaciones con su ficha de My Rotary.'}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={() => showPanel({ kind: 'search', n: Date.now() })} className="inline-flex items-center gap-2 bg-sky-50 border border-sky-200 text-rotary-blue px-4 py-2 rounded-lg font-bold text-sm hover:bg-sky-100"><Globe className="w-4 h-4" /> Importar desde My Rotary</button>
+                    {inSearchView ? (
+                        <button type="button" onClick={() => setPanel(null)} className={secondary}><ArrowLeft className="w-4 h-4" /> Volver a clubes</button>
+                    ) : (
+                        <button type="button" onClick={() => showPanel({ kind: 'search', n: Date.now() })} className="inline-flex items-center gap-2 bg-sky-50 border border-sky-200 text-rotary-blue px-4 py-2 rounded-lg font-bold text-sm hover:bg-sky-100"><Globe className="w-4 h-4" /> Importar desde My Rotary</button>
+                    )}
                     <button type="button" onClick={() => add([])} className="inline-flex items-center gap-2 bg-rotary-blue text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-sky-800"><Plus className="w-4 h-4" /> Agregar clubes</button>
                 </div>
             </div>
 
-            {panel?.kind === 'search' && <MyRotaryImporter key={panel.n} api={api} onClose={() => setPanel(null)} onSaved={load} onReviewLinks={add} />}
-            {panel?.kind === 'add' && <AddClubs key={panel.n} api={api} initialLinks={panel.links} known={known} onClose={() => setPanel(null)} onSaved={load} />}
+            {panel?.kind === 'search' && <MyRotaryImporter key={panel.n} api={api} onClose={() => setPanel(null)} onSaved={load} onReviewLinks={add} onSendToAddClubs={prefillAdd} />}
+            {panel?.kind === 'add' && <AddClubs key={panel.n} api={api} initialLinks={panel.links} prefillLinks={panel.prefill} known={known} onClose={() => setPanel(null)} onSaved={load} />}
             {panel?.kind === 'update' && <ClubUpdates key={panel.n} api={api} cards={panel.cards} images={panel.images} onClose={() => setPanel(null)} onChanged={load} />}
 
-            {stale > 0 && (
+            {!inSearchView && stale > 0 && (
                 <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
                     Empezó un nuevo período rotario: {plural(stale, 'club está', 'clubes están')} por verificar. {!onlyCheck && <button type="button" className="font-bold underline" onClick={() => setOnlyCheck(true)}>Ver cuáles</button>}
                 </p>
             )}
 
-            {all.length === 0 ? (
+            {!inSearchView && (all.length === 0 ? (
                 <div className="text-center border border-dashed border-gray-300 rounded-xl py-12 px-4">
                     <Users2 className="w-8 h-8 mx-auto text-gray-400" />
                     <p className="mt-3 font-bold text-gray-900">Aún no hay clubes</p>
@@ -181,7 +187,7 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
                         {!shown.length && <li className="p-6 text-center text-sm text-gray-600">Ningún club cumple estos filtros.</li>}
                     </ul>
                 </>
-            )}
+            ))}
         </div>
     );
 }

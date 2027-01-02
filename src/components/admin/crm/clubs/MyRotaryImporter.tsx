@@ -8,8 +8,8 @@
 // ════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    AlertTriangle, Check, CheckCircle2, Clock, Copy, Download, ExternalLink, FileSpreadsheet,
-    Globe, History, Link2, Loader2, Play, RefreshCw, RotateCcw, Search, Square, Trash2, Upload, X,
+    AlertTriangle, Bookmark, Check, CheckCircle2, Clock, Copy, Download, ExternalLink, FileSpreadsheet,
+    Globe, History, Link2, Loader2, Play, PlusCircle, RefreshCw, RotateCcw, Search, Square, Trash2, Upload, X,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
@@ -35,6 +35,7 @@ interface Props {
     onClose: () => void;
     onSaved: () => void;
     onReviewLinks: (links: string[]) => void;
+    onSendToAddClubs: (links: string[]) => void;
 }
 
 interface ProgressState {
@@ -84,7 +85,7 @@ const downloadBlob = (blob: Blob, filename: string) => {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks }: Props) {
+export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks, onSendToAddClubs }: Props) {
     const [tab, setTab] = useState<TabMode>('url');
 
     // Modalidad A — URL
@@ -110,6 +111,10 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks 
     const [progress, setProgress] = useState<ProgressState>(EMPTY_PROGRESS);
     const [comparison, setComparison] = useState<(SearchRunDiff & { previousRunId: string; previousDate: string }) | null>(null);
     const [runError, setRunError] = useState('');
+    const [currentRunId, setCurrentRunId] = useState<string | null>(null);
+    const [saveLabel, setSaveLabel] = useState('');
+    const [isSavedList, setIsSavedList] = useState(false);
+    const [savingList, setSavingList] = useState(false);
 
     // Selección y filtros de tabla
     const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -178,8 +183,15 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks 
             ? (prog.pagesProcessed === 0 ? 'failed' : 'partial')
             : 'completed';
 
+        const defaultLabel = [activeCriteria.city || activeCriteria.meetingLocation, activeCriteria.country].filter(Boolean).join(', ')
+            + (activeCriteria.radiusKm > 0 ? ` (${Math.round(activeCriteria.radiusKm)} km)` : '');
+        setSaveLabel(defaultLabel || 'Búsqueda My Rotary');
+        setIsSavedList(false);
+
         try {
-            await api.saveSearchHistory({
+            const savedRes = await api.saveSearchHistory({
+                label: defaultLabel || 'Búsqueda My Rotary',
+                saved: false,
                 mode: activeCriteria.mode,
                 city: activeCriteria.city || activeCriteria.meetingLocation,
                 country: activeCriteria.country,
@@ -207,10 +219,50 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks 
                 existingClubsCount: matched.existingCount,
                 items: matched.items,
             });
+            if (aliveRef.current && savedRes?.run?.id) setCurrentRunId(savedRes.run.id);
         } catch {
             // El guardado en historial no bloquea el uso de los resultados extraídos.
         }
     }, [api]);
+
+    const handleSaveList = async () => {
+        if (!results.length) return;
+        const label = saveLabel.trim() || [criteria?.city, criteria?.country].filter(Boolean).join(', ') || 'Listado My Rotary';
+        setSavingList(true);
+        try {
+            if (currentRunId) {
+                await api.updateSearchHistory(currentRunId, { label, saved: true });
+            } else if (criteria) {
+                const res = await api.saveSearchHistory({
+                    label,
+                    saved: true,
+                    mode: criteria.mode,
+                    city: criteria.city || criteria.meetingLocation,
+                    country: criteria.country,
+                    radiusKm: criteria.radiusKm,
+                    distanceUnit: criteria.distanceUnit,
+                    filters: { ...criteria },
+                    searchUrl: criteria.searchUrl,
+                    status: progress.status === 'partial' ? 'partial' : 'completed',
+                    pagesExpected: progress.pagesExpected,
+                    pagesProcessed: progress.pagesProcessed,
+                    failedPages: progress.failedPages,
+                    totalResults: progress.totalExpected || results.length,
+                    duplicatesRemoved: progress.duplicatesRemoved,
+                    newClubsCount: results.filter(r => r.crmStatus === 'new').length,
+                    existingClubsCount: results.filter(r => r.crmStatus !== 'new').length,
+                    items: results,
+                });
+                if (res?.run?.id) setCurrentRunId(res.run.id);
+            }
+            setIsSavedList(true);
+            toast.success(`Listado «${label}» guardado. Ya aparece como etiqueta en «Agregar clubes».`);
+        } catch (err) {
+            toast.error((err as Error).message);
+        } finally {
+            setSavingList(false);
+        }
+    };
 
     const runExtraction = useCallback(async (
         prepared: MyRotarySearchCriteria,
@@ -402,6 +454,9 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks 
             setRawCollected(items);
             setSelected(new Set(items.map(itemKey)));
             setComparison(null);
+            setCurrentRunId(run.id);
+            setSaveLabel(run.label || [run.city, run.country].filter(Boolean).join(', ') || 'Búsqueda My Rotary');
+            setIsSavedList(Boolean(run.saved));
             setProgress({
                 running: false,
                 stopped: false,
@@ -812,9 +867,12 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks 
                                     {history.map(run => (
                                         <tr key={run.id} className="hover:bg-gray-50">
                                             <td className="px-3 py-2.5">
-                                                <p className="font-bold text-gray-900">{[run.city, run.country].filter(Boolean).join(', ') || 'Búsqueda por filtros'}</p>
+                                                <p className="font-bold text-gray-900 flex items-center gap-1.5">
+                                                    {run.saved && <Bookmark className="w-3.5 h-3.5 text-rotary-blue fill-current shrink-0" />}
+                                                    <span>{run.label || [run.city, run.country].filter(Boolean).join(', ') || 'Búsqueda por filtros'}</span>
+                                                </p>
                                                 <p className="text-gray-500">
-                                                    {run.radiusKm > 0 ? `Radio ${run.radiusKm} km` : 'Sin radio'} · {run.mode === 'url' ? 'Desde URL' : 'Por ciudad'}
+                                                    {run.radiusKm > 0 ? `Radio ${run.radiusKm} km` : 'Sin radio'} · {run.mode === 'url' ? 'Desde URL' : 'Por ciudad'}{run.saved ? ' · Listado guardado' : ''}
                                                 </p>
                                             </td>
                                             <td className="px-3 py-2.5 text-gray-600 whitespace-nowrap">
@@ -831,6 +889,14 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks 
                                                 </span>
                                             </td>
                                             <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-1.5">
+                                                <button type="button" onClick={async () => {
+                                                    try {
+                                                        const { run: detail } = await api.getSearchHistory(run.id);
+                                                        const links = (detail.items || []).map(i => i.url).filter((u): u is string => !!u);
+                                                        if (!links.length) { toast.error('Este listado no tiene enlaces.'); return; }
+                                                        onSendToAddClubs(links);
+                                                    } catch (e) { toast.error((e as Error).message); }
+                                                }} className="px-2.5 py-1 rounded border border-emerald-200 bg-emerald-50 font-bold text-emerald-700 hover:bg-emerald-100">Cargar en Agregar clubes</button>
                                                 <button type="button" onClick={() => handleOpenHistoryRun(run.id)} className="px-2.5 py-1 rounded border border-gray-300 font-bold text-gray-700 hover:bg-gray-100">Ver</button>
                                                 <button type="button" onClick={() => handleRerunAndCompare(run)} className="px-2.5 py-1 rounded border border-sky-200 bg-sky-50 font-bold text-rotary-blue hover:bg-sky-100">Reconsultar y comparar</button>
                                                 <button type="button" onClick={async () => { await api.deleteSearchHistory(run.id); loadHistory(); toast.success('Registro eliminado.'); }} aria-label="Eliminar" className="p-1 text-gray-400 hover:text-red-600 align-middle"><Trash2 className="w-3.5 h-3.5" /></button>
@@ -920,6 +986,30 @@ export default function MyRotaryImporter({ api, onClose, onSaved, onReviewLinks 
             {/* Resultados consolidados (Secciones 6 y 7) */}
             {tab !== 'history' && results.length > 0 && (
                 <div className="space-y-3">
+                    {/* Guardar listado para autoseleccionar en «Agregar clubes» */}
+                    <div className="flex flex-wrap items-center gap-2 bg-sky-50/70 border border-sky-200 rounded-xl p-3">
+                        <Bookmark className={`w-4 h-4 shrink-0 ${isSavedList ? 'text-rotary-blue fill-current' : 'text-rotary-blue'}`} />
+                        <span className="text-xs font-bold text-gray-800">Guardar listado por ciudad:</span>
+                        <input
+                            value={saveLabel}
+                            onChange={e => { setSaveLabel(e.target.value); setIsSavedList(false); }}
+                            placeholder="Ej. Tuluá, Colombia (25 km)"
+                            className="px-3 py-1.5 rounded-lg border border-gray-300 text-xs bg-white w-56 outline-none focus:ring-2 focus:ring-rotary-blue"
+                        />
+                        <button type="button" disabled={savingList || !saveLabel.trim()} onClick={handleSaveList} className={btnPri}>
+                            {savingList ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : isSavedList ? <Check className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
+                            {isSavedList ? 'Listado guardado' : 'Guardar listado'}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={!activeTargetItems.some(i => i.url)}
+                            onClick={() => onSendToAddClubs(activeTargetItems.map(i => i.url).filter((u): u is string => !!u))}
+                            className="ml-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-lg font-bold text-xs bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                            <PlusCircle className="w-3.5 h-3.5" /> Cargar {plural(activeTargetItems.filter(i => i.url).length, 'enlace', 'enlaces')} en Agregar clubes
+                        </button>
+                    </div>
+
                     {/* Filtros de tabla */}
                     <div className="flex flex-wrap items-center gap-2">
                         <button type="button" onClick={() => setStatusFilter('all')} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${statusFilter === 'all' ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200'}`}>Todos ({results.length})</button>

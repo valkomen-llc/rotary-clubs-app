@@ -39,6 +39,8 @@ export const ensureMyRotarySearchSchema = () => {
                 "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`);
             await db.query(`CREATE INDEX IF NOT EXISTS "MyRotarySearchRun_createdAt_idx" ON "MyRotarySearchRun" ("createdAt" DESC)`);
+            await db.query(`ALTER TABLE "MyRotarySearchRun" ADD COLUMN IF NOT EXISTS label TEXT NOT NULL DEFAULT ''`);
+            await db.query(`ALTER TABLE "MyRotarySearchRun" ADD COLUMN IF NOT EXISTS saved BOOLEAN NOT NULL DEFAULT false`);
         })().catch((e) => { _ready = null; throw e; });
     }
     return _ready;
@@ -46,6 +48,8 @@ export const ensureMyRotarySearchSchema = () => {
 
 const toSummary = (r) => ({
     id: r.id,
+    label: r.label || '',
+    saved: Boolean(r.saved),
     mode: r.mode,
     city: r.city,
     country: r.country,
@@ -82,16 +86,23 @@ export const saveSearchRun = async (payload = {}, actor = {}) => {
         : rawStatus;
 
     const uniqueLinks = items.filter(i => i?.url).length;
+    const defaultLabel = [payload.city, payload.country].filter(Boolean).join(', ')
+        + (Number(payload.radiusKm) > 0 ? ` (${Math.round(Number(payload.radiusKm))} km)` : '');
+    const label = String(payload.label || defaultLabel || 'Búsqueda My Rotary').trim().slice(0, 140);
+    const saved = Boolean(payload.saved);
+
     const { rows } = await db.query(
         `INSERT INTO "MyRotarySearchRun" (
-            id, mode, city, country, "radiusKm", "distanceUnit", filters, "searchUrl",
+            id, label, saved, mode, city, country, "radiusKm", "distanceUnit", filters, "searchUrl",
             status, "pagesExpected", "pagesProcessed", "failedPages",
             "totalResults", "uniqueLinks", "duplicatesRemoved",
             "newClubsCount", "existingClubsCount", items, "actorId", "actorName"
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17,$18::jsonb,$19,$20)
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20::jsonb,$21,$22)
         RETURNING *`,
         [
             id,
+            label,
+            saved,
             payload.mode === 'form' ? 'form' : 'url',
             String(payload.city || '').slice(0, 120),
             String(payload.country || '').slice(0, 120),
@@ -116,16 +127,33 @@ export const saveSearchRun = async (payload = {}, actor = {}) => {
     return { ...toSummary(rows[0]), items: rows[0].items || [] };
 };
 
+export const updateSearchRun = async (id, { label, saved } = {}) => {
+    await ensureMyRotarySearchSchema();
+    const cleanLabel = label !== undefined ? String(label || '').trim().slice(0, 140) : null;
+    const savedVal = saved !== undefined ? Boolean(saved) : null;
+    const { rows } = await db.query(
+        `UPDATE "MyRotarySearchRun"
+            SET label = COALESCE($2, label),
+                saved = COALESCE($3, saved),
+                "updatedAt" = NOW()
+          WHERE id = $1
+      RETURNING *`,
+        [String(id || ''), cleanLabel, savedVal],
+    );
+    if (!rows[0]) throw new ClubReadError(404, 'Esa consulta ya no existe en el historial.');
+    return { ...toSummary(rows[0]), items: Array.isArray(rows[0].items) ? rows[0].items : [] };
+};
+
 export const listSearchRuns = async ({ limit = 40 } = {}) => {
     await ensureMyRotarySearchSchema();
     const safeLimit = Math.max(1, Math.min(100, Number(limit) || 40));
     const { rows } = await db.query(
-        `SELECT id, mode, city, country, "radiusKm", "distanceUnit", filters, "searchUrl",
+        `SELECT id, label, saved, mode, city, country, "radiusKm", "distanceUnit", filters, "searchUrl",
                 status, "pagesExpected", "pagesProcessed", "failedPages",
                 "totalResults", "uniqueLinks", "duplicatesRemoved",
                 "newClubsCount", "existingClubsCount", "actorName", "createdAt", "updatedAt"
            FROM "MyRotarySearchRun"
-          ORDER BY "createdAt" DESC
+          ORDER BY saved DESC, "createdAt" DESC
           LIMIT $1`,
         [safeLimit],
     );

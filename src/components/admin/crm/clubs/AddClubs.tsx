@@ -7,25 +7,57 @@
 // ════════════════════════════════════════════════════════════════════
 import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, ImageUp, Link2, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, CheckCircle2, ChevronDown, Globe, ImageUp, Link2, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { myRotaryUrl, parseClubLinks } from '../../../../../server/lib/rotaryClubCardSpec.js';
 import type { CardData } from '../../../../../server/lib/rotaryClubCardSpec.js';
 import ClubForm from './ClubForm';
 import { imageToJpeg, plural } from './clubsApi';
-import type { ClubsApi, ReadResult } from './clubsApi';
+import type { ClubsApi, ReadResult, SearchHistoryRun } from './clubsApi';
 
 interface Item { key: string; result?: ReadResult; data?: CardData; error?: string; saved?: boolean; link: string }
-interface Props { api: ClubsApi; initialLinks: string[]; known: Set<string>; onClose: () => void; onSaved: () => void }
+interface Props { api: ClubsApi; initialLinks: string[]; prefillLinks?: string[]; known: Set<string>; onClose: () => void; onSaved: () => void }
 
-export default function AddClubs({ api, initialLinks, known, onClose, onSaved }: Props) {
-    const [text, setText] = useState('');
+export default function AddClubs({ api, initialLinks, prefillLinks, known, onClose, onSaved }: Props) {
+    const [text, setText] = useState(() => (prefillLinks?.length ? prefillLinks.join('\n') : ''));
     const [items, setItems] = useState<Item[]>([]);
     const [busy, setBusy] = useState('');
     const [open, setOpen] = useState<string | null>(null);
+    const [savedLists, setSavedLists] = useState<SearchHistoryRun[]>([]);
+    const [loadingListId, setLoadingListId] = useState<string | null>(null);
+    const [activeListId, setActiveListId] = useState<string | null>(null);
     const alive = useRef(true);
     const stop = useRef(false);
     const patch = (key: string, p: Partial<Item>) => setItems(v => v.map(i => (i.key === key ? { ...i, ...p } : i)));
+
+    useEffect(() => {
+        let mounted = true;
+        api.listSearchHistory()
+            .then(res => { if (mounted) setSavedLists((res.runs || []).filter(r => r.uniqueLinks > 0)); })
+            .catch(() => { /* opcional */ });
+        return () => { mounted = false; };
+    }, [api]);
+
+    const loadSavedList = async (run: SearchHistoryRun) => {
+        if (busy || loadingListId) return;
+        setLoadingListId(run.id);
+        try {
+            const { run: detail } = await api.getSearchHistory(run.id);
+            const links = (detail.items || []).map(i => i.url).filter((u): u is string => !!u);
+            if (!links.length) {
+                toast.error('Ese listado no tiene enlaces válidos de clubes.');
+                return;
+            }
+            setText(links.join('\n'));
+            setActiveListId(run.id);
+            const title = run.label || [run.city, run.country].filter(Boolean).join(', ') || 'Búsqueda My Rotary';
+            toast.success(`${plural(links.length, 'enlace cargado', 'enlaces cargados')} de «${title}». Pulsa «Importar clubes» para traer sus fichas y contactos.`);
+        } catch (e) {
+            toast.error((e as Error).message);
+        } finally {
+            setLoadingListId(null);
+        }
+    };
 
     const parsed = parseClubLinks(text);
     const isNew = (u: string) => !known.has(u) && !items.some(i => i.key === u && (i.saved || i.result));
@@ -119,8 +151,45 @@ export default function AddClubs({ api, initialLinks, known, onClose, onSaved }:
                 </div>
                 <button type="button" onClick={onClose} aria-label="Cerrar" className="p-1 text-gray-500 hover:text-gray-800"><X className="w-5 h-5" /></button>
             </div>
-            <div className="space-y-2">
-                <textarea aria-label="Enlaces de My Rotary" rows={Math.min(12, Math.max(5, text.split('\n').length + 1))} value={text} onPaste={onPaste} onChange={e => setText(e.target.value)} placeholder={'https://my.rotary.org/es/domui/club/…/details\nhttps://my.rotary.org/es/domui/club/…/details'}
+            <div className="space-y-3">
+                {savedLists.length > 0 && (
+                    <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2">
+                        <p className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                            <Bookmark className="w-3.5 h-3.5 text-rotary-blue" />
+                            Listados guardados de My Rotary — haz clic en una ciudad para cargar todos sus enlaces
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            {savedLists.map(run => {
+                                const title = run.label || [run.city, run.country].filter(Boolean).join(', ') || 'Búsqueda My Rotary';
+                                const isActive = activeListId === run.id;
+                                const isLoading = loadingListId === run.id;
+                                return (
+                                    <button
+                                        key={run.id}
+                                        type="button"
+                                        disabled={!!busy || !!loadingListId}
+                                        onClick={() => loadSavedList(run)}
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors disabled:opacity-50 ${
+                                            isActive
+                                                ? 'bg-rotary-blue text-white border-rotary-blue shadow-sm'
+                                                : run.saved
+                                                    ? 'bg-white text-rotary-blue border-sky-300 hover:bg-sky-100'
+                                                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
+                                        }`}
+                                        title={`Cargar los ${run.uniqueLinks} enlaces encontrados (${run.pagesProcessed} ${run.pagesProcessed === 1 ? 'página' : 'páginas'})`}
+                                    >
+                                        {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : run.saved ? <Bookmark className="w-3.5 h-3.5 fill-current" /> : <Globe className="w-3.5 h-3.5" />}
+                                        <span>{title}</span>
+                                        <span className={`px-1.5 py-0.5 rounded-full text-[11px] ${isActive ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
+                                            {run.uniqueLinks}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+                <textarea aria-label="Enlaces de My Rotary" rows={Math.min(12, Math.max(5, text.split('\n').length + 1))} value={text} onPaste={onPaste} onChange={e => { setText(e.target.value); setActiveListId(null); }} placeholder={'https://my.rotary.org/es/domui/club/…/details\nhttps://my.rotary.org/es/domui/club/…/details'}
                     className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:ring-2 focus:ring-rotary-blue outline-none" />
                 {text.trim() && (
                     <p role="status" className="text-sm text-gray-600">
