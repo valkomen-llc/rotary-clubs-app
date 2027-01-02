@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1488.0 | 2027-01-01 (CRM Clubes: extractor paginado de enlaces de clubes de My Rotary, exportación e historial)
 // UI V4.1487.0 | 2026-12-29 (CRM Clubes: importar una lista de enlaces en un paso y filtros en una línea)
 // UI V4.1486.0 | 2026-12-29 (CRM: clubes de otras ubicaciones con su ficha de My Rotary y listas por zona)
 // UI V4.1485.0 | 2026-12-28 (Listas inteligentes: encargados de proyectos que aún no suben el video)
@@ -86,6 +87,19 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1488.0',
+        date: '2027-01-01',
+        title: 'Extractor de enlaces de clubes de My Rotary',
+        description: 'En Comunicaciones CRM → Clubes ahora puedes extraer automáticamente todos los enlaces individuales de clubes desde una URL de resultados de My Rotary o buscando por ciudad, país y radio, recorriendo todas las páginas de resultados.',
+        type: 'feature',
+        tags: ['CRM', 'Clubes', 'My Rotary'],
+        changes: [
+            { type: 'added', text: 'Botón «Importar desde My Rotary» con dos modalidades: pegar URL oficial de resultados o buscar por país, ciudad, radio y filtros.' },
+            { type: 'added', text: 'Recorrido automático de todas las páginas con progreso en vivo, eliminación de duplicados, pausa/reanudación y reintento de páginas fallidas.' },
+            { type: 'added', text: 'Tabla consolidada con cruce contra el CRM existente, copia masiva de URLs (solas o con nombre), exportación a CSV y Excel (.xlsx), vinculación segura e historial de búsquedas con comparación.' },
+        ],
+    },
     {
         version: '4.1487.0',
         date: '2026-12-29',

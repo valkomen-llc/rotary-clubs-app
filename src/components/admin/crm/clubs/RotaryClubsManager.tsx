@@ -4,7 +4,7 @@
 // una lista que se llena sola.
 // ════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ListPlus, Loader2, Plus, RefreshCw, Search, Users2 } from 'lucide-react';
+import { Globe, ListPlus, Loader2, Plus, RefreshCw, Search, Users2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../../hooks/useAuth';
 import { CLUB_TYPES, FILTER_KEYS, coordsOf, describeFilter, isEmptyFilter, matchesFilter, myRotaryUrl, plain } from '../../../../../server/lib/rotaryClubCardSpec.js';
@@ -12,6 +12,7 @@ import type { ClubFilter } from '../../../../../server/lib/rotaryClubCardSpec.js
 import AddClubs from './AddClubs';
 import ClubDetail from './ClubDetail';
 import ClubUpdates from './ClubUpdates';
+import MyRotaryImporter from './MyRotaryImporter';
 import { clubsApi, plural } from './clubsApi';
 import type { ClubCard } from './clubsApi';
 
@@ -19,7 +20,7 @@ const LABELS: Record<string, string> = { countries: 'País', states: 'Estado', c
 const KMS = [10, 30, 50, 100, 200];
 const select = 'w-full min-w-0 truncate px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white focus:ring-2 focus:ring-rotary-blue outline-none';
 const secondary = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm border border-gray-300 text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50';
-type Panel = { kind: 'add'; links: string[]; n: number } | { kind: 'update'; cards: ClubCard[]; images?: string[]; n: number } | null;
+type Panel = { kind: 'add'; links: string[]; n: number } | { kind: 'update'; cards: ClubCard[]; images?: string[]; n: number } | { kind: 'search'; n: number } | null;
 
 export default function RotaryClubsManager({ onListCreated }: { onListCreated: () => void }) {
     const { token } = useAuth();
@@ -94,9 +95,13 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
                     <h2 className="text-xl font-bold text-gray-900">Clubes</h2>
                     <p className="text-sm text-gray-600">Clubes de otras ubicaciones con su ficha de My Rotary.</p>
                 </div>
-                <button type="button" onClick={() => add([])} className="inline-flex items-center gap-2 bg-rotary-blue text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-sky-800"><Plus className="w-4 h-4" /> Agregar clubes</button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => showPanel({ kind: 'search', n: Date.now() })} className="inline-flex items-center gap-2 bg-sky-50 border border-sky-200 text-rotary-blue px-4 py-2 rounded-lg font-bold text-sm hover:bg-sky-100"><Globe className="w-4 h-4" /> Importar desde My Rotary</button>
+                    <button type="button" onClick={() => add([])} className="inline-flex items-center gap-2 bg-rotary-blue text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-sky-800"><Plus className="w-4 h-4" /> Agregar clubes</button>
+                </div>
             </div>
 
+            {panel?.kind === 'search' && <MyRotaryImporter key={panel.n} api={api} onClose={() => setPanel(null)} onSaved={load} onReviewLinks={add} />}
             {panel?.kind === 'add' && <AddClubs key={panel.n} api={api} initialLinks={panel.links} known={known} onClose={() => setPanel(null)} onSaved={load} />}
             {panel?.kind === 'update' && <ClubUpdates key={panel.n} api={api} cards={panel.cards} images={panel.images} onClose={() => setPanel(null)} onChanged={load} />}
 
