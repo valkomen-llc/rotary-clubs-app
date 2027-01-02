@@ -13,6 +13,9 @@ import AddClubs from './AddClubs';
 import ClubDetail from './ClubDetail';
 import ClubUpdates from './ClubUpdates';
 import MyRotaryImporter from './MyRotaryImporter';
+import RotaryClubsMap from './RotaryClubsMap';
+import { continentOf } from './clubGeoIntelligence';
+import type { ContinentId } from './clubGeoIntelligence';
 import { clubsApi, plural } from './clubsApi';
 import type { ClubCard } from './clubsApi';
 
@@ -27,6 +30,7 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
     const api = useMemo(() => clubsApi(token), [token]);
     const [cards, setCards] = useState<ClubCard[] | null>(null);
     const [error, setError] = useState('');
+    const [continent, setContinent] = useState<ContinentId | ''>('');
     const [filter, setFilter] = useState<Record<string, string>>({});
     const [km, setKm] = useState(0);
     const [q, setQ] = useState('');
@@ -58,8 +62,9 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
         return f;
     }, [filter, km, all]);
 
-    const shown = useMemo(() => all.filter(c => matchesFilter(c.data, rule) && (!onlyCheck || c.needsCheck)
-        && (!q.trim() || plain([c.data.name, c.data.clubNumber, c.data.city, c.data.email, c.data.district].join(' ')).includes(plain(q)))), [all, rule, q, onlyCheck]);
+    const shown = useMemo(() => all.filter(c => (!continent || continentOf(c.data.country, coordsOf(c.data)) === continent)
+        && matchesFilter(c.data, rule) && (!onlyCheck || c.needsCheck)
+        && (!q.trim() || plain([c.data.name, c.data.clubNumber, c.data.city, c.data.email, c.data.district].join(' ')).includes(plain(q)))), [all, continent, rule, q, onlyCheck]);
     const known = useMemo(() => new Set(all.map(c => c.uuid).filter((u): u is string => !!u)), [all]);
     const related = useMemo(() => {
         const out = new Map<string, string>();
@@ -125,6 +130,43 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
                 </div>
             ) : (
                 <>
+                    <RotaryClubsMap
+                        allCards={all}
+                        shownCards={shown}
+                        activeContinent={continent}
+                        activeCountry={filter.countries || ''}
+                        activeDistrict={filter.districts || ''}
+                        activeCity={filter.cities || ''}
+                        onSelectContinent={(id) => {
+                            setContinent(id);
+                            setFilter(f => ({ ...f, countries: '', states: '', cities: '', districts: '' }));
+                            setKm(0);
+                            setListName(null);
+                        }}
+                        onSelectCountry={(country) => {
+                            setFilter(f => ({ ...f, countries: country, states: '', cities: '', districts: '' }));
+                            setKm(0);
+                            setListName(null);
+                        }}
+                        onSelectDistrict={(district) => {
+                            setFilter(f => ({ ...f, districts: district }));
+                            setListName(null);
+                        }}
+                        onSelectCity={(city, country) => {
+                            setFilter(f => ({ ...f, countries: country || f.countries || '', cities: city }));
+                            setKm(0);
+                            setListName(null);
+                        }}
+                        onResetGeo={() => {
+                            setContinent('');
+                            setFilter({});
+                            setKm(0);
+                            setQ('');
+                            setOnlyCheck(false);
+                            setListName(null);
+                        }}
+                    />
+
                     <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-4">
                         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 [&>label]:min-w-0">
                             {FILTER_KEYS.map(({ key }) => (
@@ -150,7 +192,7 @@ export default function RotaryClubsManager({ onListCreated }: { onListCreated: (
                         </div>
                         <div className="flex flex-wrap items-center gap-3">
                             <p className="text-sm font-bold text-gray-900 mr-auto">{plural(shown.length, 'club', 'clubes')}
-                                {(!isEmptyFilter(rule) || q || onlyCheck) && <button type="button" className="ml-3 font-bold text-rotary-blue" onClick={() => { setFilter({}); setKm(0); setQ(''); setOnlyCheck(false); setListName(null); }}>Quitar filtros</button>}</p>
+                                {(continent || !isEmptyFilter(rule) || q || onlyCheck) && <button type="button" className="ml-3 font-bold text-rotary-blue" onClick={() => { setContinent(''); setFilter({}); setKm(0); setQ(''); setOnlyCheck(false); setListName(null); }}>Quitar filtros</button>}</p>
                             {related.size > 0 && <button type="button" className={secondary} onClick={() => add([...related.keys()].map(u => myRotaryUrl(u) || ''))} title={[...related.values()].join(', ')}><Plus className="w-4 h-4" /> Agregar {plural(related.size, 'club relacionado', 'clubes relacionados')}</button>}
                             <button type="button" className={secondary} disabled={!linkable.length} onClick={() => showPanel({ kind: 'update', cards: linkable, n: Date.now() })}><RefreshCw className="w-4 h-4" /> Actualizar {plural(linkable.length, 'club', 'clubes')}</button>
                             <button type="button" className={secondary} disabled={isEmptyFilter(rule) || !shown.length} title={isEmptyFilter(rule) ? 'Elige al menos un filtro' : undefined} onClick={() => setListName(`Clubes · ${describeFilter(rule)}`)}><ListPlus className="w-4 h-4" /> Crear lista</button>
