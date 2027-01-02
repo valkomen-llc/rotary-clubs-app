@@ -17,6 +17,7 @@ import {
 } from '../server/lib/myRotarySearchSpec.js';
 import {
     prepareSearchCriteria,
+    radiusFromBoundingBox,
     runFullMyRotarySearch,
 } from '../server/lib/myRotarySearchConnector.js';
 
@@ -175,6 +176,26 @@ await test('recorre todas las páginas y marca parcial si falla una página inte
     assert.equal(partialRun.failedPages.length, 1);
     assert.equal(partialRun.failedPages[0].page, 2);
     assert.equal(partialRun.items.length, 15);
+});
+
+await test('calcula radio automático razonable desde boundingbox y aplica distanceMode=auto', async () => {
+    const smallCity = radiusFromBoundingBox(['4.06', '4.11', '-76.22', '-76.17']);
+    assert.ok(smallCity >= 10 && smallCity <= 20, `radio ciudad pequeña: ${smallCity}`);
+    const bigCity = radiusFromBoundingBox(['43.58', '43.86', '-79.64', '-79.11']);
+    assert.ok(bigCity >= 20 && bigCity <= 50, `radio ciudad grande: ${bigCity}`);
+
+    const c = await prepareSearchCriteria({
+        mode: 'form',
+        city: 'Toronto',
+        country: 'Canadá',
+        latitude: 43.6532,
+        longitude: -79.3832,
+        suggestedRadiusKm: 28,
+        distanceMode: 'auto',
+        distanceUnit: 'km',
+    });
+    assert.equal(c.radiusKm, 28);
+    assert.equal(c.distance, 28);
 });
 
 if (process.argv.includes('--live')) {

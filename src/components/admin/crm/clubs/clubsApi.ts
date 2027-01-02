@@ -20,6 +20,10 @@ export interface SearchMatchResult {
     items: MyRotarySearchItem[]; duplicatesRemoved: number; newCount: number; existingCount: number; uniqueLinks: number;
     comparison: (SearchRunDiff & { previousRunId: string; previousDate: string }) | null;
 }
+export interface LocationSuggestion {
+    label: string; displayName: string; city: string; state: string; country: string; countryCode: string;
+    latitude: number; longitude: number; suggestedRadiusKm: number;
+}
 export interface SearchHistoryRun {
     id: string; label: string; saved: boolean; mode: 'url' | 'form'; city: string; country: string; radiusKm: number; distanceUnit: 'km' | 'mi';
     filters: Record<string, unknown>; searchUrl: string; status: 'completed' | 'partial' | 'failed';
@@ -49,6 +53,7 @@ export const clubsApi = (token: string | null) => {
         remove: (id: string) => call<{ ok: true }>(`/rotary-clubs/${id}`, 'DELETE'),
         createList: (name: string, filter: ClubFilter) => call<{ _count?: { members: number } }>('/lists', 'POST', { name, color: '#0067C8', tags: [], smart: { kind: 'rotary_clubs', filter } }),
         // Extractor de enlaces de búsquedas de My Rotary
+        suggestLocations: (q: string, country = '') => call<{ locations: LocationSuggestion[] }>(`/rotary-clubs/search/locations?q=${encodeURIComponent(q)}&country=${encodeURIComponent(country)}`),
         prepareSearch: (payload: Record<string, unknown>) => call<{ criteria: MyRotarySearchCriteria }>('/rotary-clubs/search/prepare', 'POST', payload),
         fetchSearchPage: (criteria: MyRotarySearchCriteria, pageNumber: number, pageSize = 10) => call<SearchPageResult>('/rotary-clubs/search/page', 'POST', { criteria, pageNumber, pageSize }),
         matchSearch: (items: MyRotarySearchItem[], compareWithRunId?: string | null) => call<SearchMatchResult>('/rotary-clubs/search/match', 'POST', { items, compareWithRunId: compareWithRunId || undefined }),

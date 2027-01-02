@@ -34,6 +34,7 @@ interface UpdateItem {
     details?: string[];
 }
 
+// UI V4.1490.0 | 2027-01-01 (CRM Clubes: búsqueda por ciudad con autocompletado y país automático, selector de países, alcances rápidos y filtro «Sólo esta ciudad»)
 // UI V4.1489.0 | 2027-01-01 (CRM Clubes: vista independiente de Importar desde My Rotary y listados guardados autoseleccionables en Agregar clubes)
 // UI V4.1488.0 | 2027-01-01 (CRM Clubes: extractor paginado de enlaces de clubes de My Rotary, exportación e historial)
 // UI V4.1487.0 | 2026-12-29 (CRM Clubes: importar una lista de enlaces en un paso y filtros en una línea)
@@ -88,6 +89,20 @@ interface UpdateItem {
 // Partido en tramos anotados se comprueba igual, entrada por entrada, y el
 // export une los tramos. Al agregar una entrada, va arriba del TRAMO_1.
 const TRAMO_1: UpdateItem[] = [
+    {
+        version: '4.1490.0',
+        date: '2027-01-01',
+        title: 'Búsqueda inteligente por ciudad, lista de países y alcances rápidos',
+        description: 'Simplificamos la búsqueda en «Importar desde My Rotary»: Ciudad primero con autocompletado que detecta el país automáticamente, selector completo de países, botones rápidos de alcance (incluido «Ciudad (auto)») y filtro «Sólo esta ciudad» en resultados.',
+        type: 'improvement',
+        tags: ['CRM', 'Clubes', 'My Rotary'],
+        changes: [
+            { type: 'added', text: 'Autocompletado de ciudades que rellena el país automáticamente y fija coordenadas exactas para evitar ambigüedades.' },
+            { type: 'added', text: 'Selector desplegable con todos los países (opción por defecto: detectar automáticamente según la ciudad).' },
+            { type: 'added', text: 'Botones rápidos de alcance: «Ciudad (auto)» ajustado a los límites reales de la ciudad, 25 km, 50 km, 100 km y 200 km.' },
+            { type: 'added', text: 'Filtro rápido «Sólo [Ciudad]» en resultados para excluir municipios vecinos antes de guardar el listado o importar.' },
+        ],
+    },
     {
         version: '4.1489.0',
         date: '2027-01-01',
